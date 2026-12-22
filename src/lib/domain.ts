@@ -9,6 +9,10 @@ export type Categoria =
   | 'Rede'
   | 'Active Directory'
   | 'Hardware'
+  | 'Segurança'
+  | 'Telefonia'
+  | 'Sistemas'
+  | 'Backup'
   | 'Outro';
 
 export interface Usuario {
@@ -85,6 +89,10 @@ export const CATEGORIAS: Categoria[] = [
   'Rede',
   'Active Directory',
   'Hardware',
+  'Segurança',
+  'Telefonia',
+  'Sistemas',
+  'Backup',
   'Outro',
 ];
 
@@ -676,17 +684,25 @@ export function buscaGlobal(
   return [...doChamado.slice(0, Math.ceil(max / 2) + 2), ...doArtigo].slice(0, max);
 }
 
-/** Separa o conteúdo do artigo em passos numerados e parágrafos. */
-export function parsearConteudo(
-  conteudo: string,
-): { tipo: 'passo' | 'texto'; texto: string }[] {
+export type BlocoArtigo =
+  | { tipo: 'passo'; texto: string }
+  | { tipo: 'texto'; texto: string }
+  | { tipo: 'secao'; rotulo: string; texto: string };
+
+const ROTULOS_SECAO = ['Sintomas', 'Causa provável', 'Quando escalar'];
+
+/** Separa o conteúdo do artigo em seções (Sintomas/Causa/Quando escalar), passos e parágrafos. */
+export function parsearConteudo(conteudo: string): BlocoArtigo[] {
   return conteudo
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((l) => {
+    .map((l): BlocoArtigo => {
       const m = /^\d+[.)]\s*(.*)$/.exec(l);
-      return m ? { tipo: 'passo' as const, texto: m[1] } : { tipo: 'texto' as const, texto: l };
+      if (m) return { tipo: 'passo', texto: m[1] };
+      const secao = ROTULOS_SECAO.find((r) => l.startsWith(`${r}:`));
+      if (secao) return { tipo: 'secao', rotulo: secao, texto: l.slice(secao.length + 1).trim() };
+      return { tipo: 'texto', texto: l };
     });
 }
 

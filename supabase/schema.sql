@@ -46,7 +46,7 @@ create table if not exists public.chamados (
   titulo text not null check (char_length(titulo) between 8 and 200),
   descricao text not null check (char_length(descricao) >= 20),
   categoria text not null check (categoria in
-    ('Windows','Microsoft 365','Impressora','Rede','Active Directory','Hardware','Outro')),
+    ('Windows','Microsoft 365','Impressora','Rede','Active Directory','Hardware','Segurança','Telefonia','Sistemas','Backup','Outro')),
   prioridade text not null default 'media' check (prioridade in ('baixa','media','alta','critica')),
   status text not null default 'aberto' check (status in ('aberto','em_atendimento','resolvido','fechado')),
   solicitante_id uuid not null references public.perfis (id),
