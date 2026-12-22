@@ -94,6 +94,87 @@ create table if not exists public.anexos (
   criado_em timestamptz not null default now()
 );
 
+-- ---------------------------------------------------------------------------
+-- Compatibilidade: se as tabelas já existiam de uma versão anterior do
+-- esquema, o `create table if not exists` acima não as altera. Os comandos
+-- abaixo adicionam as colunas que o cliente usa e relaxam colunas legadas
+-- que o cliente não preenche. Idempotente: pode rodar de novo sem erro.
+-- ---------------------------------------------------------------------------
+alter table public.chamados
+  add column if not exists codigo text,
+  add column if not exists reaberturas integer not null default 0,
+  add column if not exists resolucoes integer not null default 0,
+  add column if not exists satisfacao integer;
+alter table public.historico
+  add column if not exists descricao text;
+alter table public.anexos
+  add column if not exists comentario_id uuid references public.comentarios (id) on delete cascade,
+  add column if not exists url text;
+alter table public.artigos
+  add column if not exists palavras_chave text[] not null default '{}';
+
+-- Preenche o código legível de chamados antigos que só tinham `numero`.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'chamados' and column_name = 'numero') then
+    update public.chamados set codigo = 'CH-' || numero::text where codigo is null;
+  end if;
+  update public.chamados
+     set codigo = public.gerar_codigo_chamado()
+   where codigo is null;
+end $$;
+alter table public.chamados
+  alter column codigo set default public.gerar_codigo_chamado();
+create unique index if not exists idx_chamados_codigo on public.chamados (codigo);
+
+-- Histórico antigo guardava o texto em `acao`; copia para `descricao`.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'historico' and column_name = 'acao') then
+    update public.historico set descricao = acao where descricao is null;
+    alter table public.historico alter column acao drop not null;
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'historico' and column_name = 'autor_id') then
+    alter table public.historico alter column autor_id drop not null;
+  end if;
+end $$;
+update public.historico set descricao = '' where descricao is null;
+alter table public.historico alter column descricao set not null;
+
+-- Anexos antigos guardavam o caminho em `caminho`; copia para `url` e
+-- relaxa as colunas legadas que o cliente não preenche.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'anexos' and column_name = 'caminho') then
+    update public.anexos set url = caminho where url is null;
+    alter table public.anexos alter column caminho drop not null;
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'anexos' and column_name = 'tipo') then
+    alter table public.anexos alter column tipo drop not null;
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'anexos' and column_name = 'tamanho') then
+    alter table public.anexos alter column tamanho drop not null;
+  end if;
+end $$;
+update public.anexos set url = '' where url is null;
+alter table public.anexos alter column url set not null;
+
+-- Perfis antigos tinham `email`/`ativo`; o trigger atual não os preenche.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'perfis' and column_name = 'email') then
+    alter table public.perfis alter column email drop not null;
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'perfis' and column_name = 'ativo') then
+    alter table public.perfis alter column ativo set default true;
+    alter table public.perfis alter column ativo drop not null;
+  end if;
+end $$;
+
 create index if not exists idx_chamados_status on public.chamados (status);
 create index if not exists idx_chamados_solicitante on public.chamados (solicitante_id);
 create index if not exists idx_chamados_tecnico on public.chamados (tecnico_id);
