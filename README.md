@@ -4,6 +4,8 @@ Sistema de chamados de suporte técnico com controle de SLA, fluxo de atendiment
 
 **Demo:** **https://joaovitorpru.github.io/helpdesk-pro/** — entre com o perfil de exemplo **João Prudencio (técnico)** ou **Fernanda Rocha (solicitante)**, sem cadastro.
 
+![Tela de login](docs/screenshots/login.png)
+
 ![Dashboard](docs/screenshots/dashboard.png)
 
 ## O problema
@@ -12,7 +14,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ## Funcionalidades
 
-- **Login de demonstração** com perfis de técnico e solicitante (sem fricção para testar)
+- **Login com cara de produto**: marca, proposta de valor e números do sistema (resolvidos, % de SLA, satisfação) ao lado dos perfis de demonstração de técnico e solicitante, sem fricção para testar
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -30,7 +32,11 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Base de conhecimento** com 12 artigos de solução pesquisáveis (Outlook pedindo senha, impressora offline, Wi-Fi caindo, conta do AD bloqueada…); ao abrir um chamado, o sistema **sugere artigos pelo título/descrição/categoria** e permite encerrar ali mesmo se o artigo resolver — menos chamado repetido na fila
 - **Anexo de imagem** no chamado e nos comentários (print do erro), com preview e ampliação
 - **Avaliação de satisfação** de 1 a 5 estrelas pelo solicitante, com média no dashboard
+- **Quadro kanban arrastar-e-soltar** por status (Aberto / Em atendimento / Resolvido / Fechado), respeitando a máquina de estados: coluna inválida sinaliza em vermelho e explica o que é permitido; alternativa por botões/teclado em cada cartão
+- **Ações rápidas na fila e no quadro**: assumir o chamado e avançar o status sem abrir o detalhe, com **confirmação antes de fechar**
+- **Notificações internas** (sininho com contador): chamado atribuído a você, SLA em risco/vencido e comentário novo, com lidas persistidas por usuário
 - **Filtros salvos** na fila (inclui "Meus urgentes" e "Sem técnico" prontos)
+- **Acabamento de produto**: ícones Lucide, tipografia Inter, avatares com iniciais coloridas, estados vazios ilustrados, skeleton de carregamento, animações suaves (desligadas com `prefers-reduced-motion`) e números do dashboard animados
 - **Modo escuro** persistido, respeitando a preferência do sistema
 - **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
 - **Exportação CSV** da fila filtrada e do resumo do dashboard
@@ -39,6 +45,10 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ![Fila de chamados](docs/screenshots/chamados.png)
 
+![Quadro kanban](docs/screenshots/quadro.png)
+
+![Notificações](docs/screenshots/notificacoes.png)
+
 ![Detalhe do chamado](docs/screenshots/detalhe.png)
 
 ## Stack
@@ -46,16 +56,17 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** (opcional) — Postgres, Auth, Realtime, Storage e RLS
-- **Vitest** — 60 testes das regras de negócio
-- **Playwright** — testes E2E do fluxo principal no navegador
-- CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular
+- **Vitest** — 86 testes das regras de negócio e da lógica de UX
+- **Playwright** — 13 testes E2E (fluxo principal + quadro, ações rápidas, notificações e confirmações)
+- **Lucide** — ícones da interface
+- CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
 
 ## Como rodar
 
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (60)
+npm test         # testes das regras de negócio (86)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -84,13 +95,13 @@ Sem o `.env`, o app continua em **modo demonstração** local — é assim que a
 
 ## Testes
 
-21 testes cobrindo as regras principais: prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
+86 testes cobrindo as regras principais e a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
 
 ```bash
 npm test
-# ✓ src/lib/domain.test.ts (60 tests)
+# ✓ 86 testes (domain.test.ts + ux.test.ts)
 npm run test:e2e
-# ✓ 5 testes de fluxo no navegador (login, chamado completo, base de conhecimento, tema, busca global)
+# ✓ 13 testes no navegador (fluxo principal + quadro, ações rápidas, notificações, confirmação ao fechar)
 ```
 
 ## Estrutura
@@ -98,15 +109,20 @@ npm run test:e2e
 ```
 src/
   App.tsx              navegação, atalhos, tema e estado global
-  telas/               Login, Dashboard, ListaChamados, DetalheChamado,
-                       NovoChamado, BaseConhecimento, BuscaGlobal
+  telas/               Login, Dashboard, ListaChamados, QuadroKanban,
+                       DetalheChamado, NovoChamado, BaseConhecimento,
+                       BuscaGlobal, Notificacoes
   componentes.tsx      badges, modais e peças compartilhadas
   toast.tsx            notificações de confirmação
   index.css            identidade visual (claro/escuro) e responsivo
   lib/
     domain.ts          tipos e regras puras (SLA, status, métricas, filtros,
                        sugestão de artigos, satisfação, CSV)
-    domain.test.ts     60 testes das regras
+    domain.test.ts     testes das regras
+    fluxo.ts           ações rápidas e validação do quadro
+    notificacoes.ts    geração e leitura das notificações
+    avatar.ts          iniciais e cor determinística por nome
+    ux.test.ts         testes da lógica de UX
     repositorio.ts     abstração de dados + implementação local (demo)
     repositorioSupabase.ts  implementação Supabase (Auth, Realtime, Storage)
     supabase.ts        cliente Supabase (só com variáveis de ambiente)
@@ -115,7 +131,7 @@ src/
 supabase/
   schema.sql           tabelas, RLS, Realtime, bucket e trigger de perfil
   seed.sql             artigos da base de conhecimento
-e2e/                   testes Playwright do fluxo principal
+e2e/                   testes Playwright (fluxo principal + UX)
 docs/screenshots/      capturas das telas para este README
 ```
 
