@@ -46,3 +46,44 @@ export function salvarTema(tema: Tema): void {
     /* ignora */
   }
 }
+
+// ---- visão da fila (lista ou quadro) ----------------------------------------
+
+const CHAVE_VISAO = 'helpdesk-pro-visao-chamados';
+
+export type VisaoChamados = 'lista' | 'quadro';
+
+export function carregarVisao(): VisaoChamados {
+  try {
+    return localStorage.getItem(CHAVE_VISAO) === 'quadro' ? 'quadro' : 'lista';
+  } catch {
+    return 'lista';
+  }
+}
+
+export function salvarVisao(visao: VisaoChamados): void {
+  try {
+    localStorage.setItem(CHAVE_VISAO, visao);
+  } catch {
+    /* ignora */
+  }
+}
+
+// ---- notificações lidas (por usuário) ---------------------------------------
+
+export function carregarLidas(chave: string): Set<string> {
+  try {
+    const lista = JSON.parse(localStorage.getItem(chave) ?? '[]') as unknown;
+    return new Set(Array.isArray(lista) ? lista.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function gravarLidas(chave: string, ids: string[]): void {
+  try {
+    localStorage.setItem(chave, JSON.stringify(ids));
+  } catch {
+    /* ignora */
+  }
+}
