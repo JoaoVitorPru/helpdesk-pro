@@ -361,10 +361,18 @@ export function Modal({
 export function ArtigoLeitura({ artigo }: { artigo: Artigo }) {
   const blocos = parsearConteudo(artigo.conteudo);
   const passos = blocos.filter((b) => b.tipo === 'passo');
+  const secoes = blocos.filter((b) => b.tipo === 'secao');
   const intro = blocos.filter((b) => b.tipo === 'texto');
+  const antes = secoes.filter((b) => b.rotulo !== 'Quando escalar');
+  const escalar = secoes.filter((b) => b.rotulo === 'Quando escalar');
   return (
     <article className="artigo">
       <span className="badge status-aberto">{artigo.categoria}</span>
+      {antes.map((b, i) => (
+        <p key={i} className="artigo-secao">
+          <strong>{b.rotulo}:</strong> {b.texto}
+        </p>
+      ))}
       {intro.map((b, i) => (
         <p key={i} className="artigo-intro">
           {b.texto}
@@ -375,6 +383,11 @@ export function ArtigoLeitura({ artigo }: { artigo: Artigo }) {
           <li key={i}>{p.texto}</li>
         ))}
       </ol>
+      {escalar.map((b, i) => (
+        <p key={i} className="artigo-escalar">
+          <strong>{b.rotulo}:</strong> {b.texto}
+        </p>
+      ))}
     </article>
   );
 }

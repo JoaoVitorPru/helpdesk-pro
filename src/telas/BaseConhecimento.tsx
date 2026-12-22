@@ -1,8 +1,46 @@
 import { useState, type CSSProperties } from 'react';
-import { BookX, ListOrdered } from 'lucide-react';
+import { BookX, Flame, ListOrdered } from 'lucide-react';
 import { CATEGORIAS, buscarArtigos, parsearConteudo, type Artigo, type Categoria } from '../lib/domain';
 import { EstadoVazio } from '../componentes';
 import { ICONE_CATEGORIA } from '../icones';
+
+/** Artigos que o suporte mais indica — atalho no topo da base. */
+const MAIS_CONSULTADOS = [
+  'kb-senha-ad',
+  'kb-outlook-senha',
+  'kb-impressora-offline',
+  'kb-wifi-caindo',
+  'kb-email-phishing',
+  'kb-windows-lento',
+];
+
+function CartaoArtigo({
+  artigo,
+  indice,
+  onAbrir,
+}: {
+  artigo: Artigo;
+  indice: number;
+  onAbrir: (id: string) => void;
+}) {
+  const passos = parsearConteudo(artigo.conteudo).filter((b) => b.tipo === 'passo').length;
+  const Ic = ICONE_CATEGORIA[artigo.categoria];
+  return (
+    <li className="entrada-escalonada" style={{ '--i': Math.min(indice, 12) } as CSSProperties}>
+      <button type="button" className="cartao-artigo" onClick={() => onAbrir(artigo.id)}>
+        <span className="badge status-aberto">
+          <Ic size={12} strokeWidth={2.5} className="icone" />
+          {artigo.categoria}
+        </span>
+        <strong>{artigo.titulo}</strong>
+        <small className="texto-suave cartao-artigo-passos">
+          <ListOrdered size={14} className="icone" />
+          {passos} passos
+        </small>
+      </button>
+    </li>
+  );
+}
 
 export function BaseConhecimento({
   artigos,
@@ -17,6 +55,10 @@ export function BaseConhecimento({
   const [categoria, setCategoria] = useState<Categoria | 'todas'>('todas');
   const lista = buscarArtigos(artigos, termo, categoria);
   const usadas = CATEGORIAS.filter((c) => artigos.some((a) => a.categoria === c));
+  const semFiltro = !termo.trim() && categoria === 'todas';
+  const maisConsultados = MAIS_CONSULTADOS.map((id) => artigos.find((a) => a.id === id)).filter(
+    (a): a is Artigo => Boolean(a),
+  );
 
   return (
     <>
@@ -39,19 +81,31 @@ export function BaseConhecimento({
           value={termo}
           onChange={(e) => setTermo(e.target.value)}
         />
-        <select
-          aria-label="Filtrar por categoria"
-          value={categoria}
-          onChange={(e) => setCategoria(e.target.value as Categoria | 'todas')}
-        >
-          <option value="todas">Todas as categorias</option>
-          {usadas.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
       </section>
+
+      <div className="filtros-salvos" role="group" aria-label="Filtrar por categoria">
+        <span className={`chip ${categoria === 'todas' ? 'ativo' : ''}`}>
+          <button type="button" onClick={() => setCategoria('todas')} aria-pressed={categoria === 'todas'}>
+            Todas<span className="chip-contador">{artigos.length}</span>
+          </button>
+        </span>
+        {usadas.map((c) => {
+          const Ic = ICONE_CATEGORIA[c];
+          const qtd = artigos.filter((a) => a.categoria === c).length;
+          return (
+            <span key={c} className={`chip ${categoria === c ? 'ativo' : ''}`}>
+              <button
+                type="button"
+                onClick={() => setCategoria(categoria === c ? 'todas' : c)}
+                aria-pressed={categoria === c}
+              >
+                <Ic size={13} className="icone" /> {c}
+                <span className="chip-contador">{qtd}</span>
+              </button>
+            </span>
+          );
+        })}
+      </div>
 
       {lista.length === 0 ? (
         <section className="painel">
@@ -62,27 +116,43 @@ export function BaseConhecimento({
             acao={{ rotulo: 'Abrir um chamado', onClick: onNovoChamado }}
           />
         </section>
-      ) : (
-        <ul className="grade-artigos">
-          {lista.map((a, i) => {
-            const passos = parsearConteudo(a.conteudo).filter((b) => b.tipo === 'passo').length;
-            const Ic = ICONE_CATEGORIA[a.categoria];
+      ) : semFiltro ? (
+        <>
+          {maisConsultados.length > 0 && (
+            <section className="grupo-artigos" aria-label="Mais consultados">
+              <h2 className="grupo-artigos-titulo">
+                <Flame size={17} className="icone" /> Mais consultados
+              </h2>
+              <ul className="grade-artigos">
+                {maisConsultados.map((a, i) => (
+                  <CartaoArtigo key={a.id} artigo={a} indice={i} onAbrir={onAbrirArtigo} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {usadas.map((c) => {
+            const doGrupo = lista.filter((a) => a.categoria === c);
+            const Ic = ICONE_CATEGORIA[c];
             return (
-              <li key={a.id} className="entrada-escalonada" style={{ '--i': Math.min(i, 12) } as CSSProperties}>
-                <button type="button" className="cartao-artigo" onClick={() => onAbrirArtigo(a.id)}>
-                  <span className="badge status-aberto">
-                    <Ic size={12} strokeWidth={2.5} className="icone" />
-                    {a.categoria}
-                  </span>
-                  <strong>{a.titulo}</strong>
-                  <small className="texto-suave cartao-artigo-passos">
-                    <ListOrdered size={14} className="icone" />
-                    {passos} passos
-                  </small>
-                </button>
-              </li>
+              <section key={c} className="grupo-artigos" aria-label={c}>
+                <h2 className="grupo-artigos-titulo">
+                  <Ic size={17} className="icone" /> {c}
+                  <span className="chip-contador">{doGrupo.length}</span>
+                </h2>
+                <ul className="grade-artigos">
+                  {doGrupo.map((a, i) => (
+                    <CartaoArtigo key={a.id} artigo={a} indice={i} onAbrir={onAbrirArtigo} />
+                  ))}
+                </ul>
+              </section>
             );
           })}
+        </>
+      ) : (
+        <ul className="grade-artigos">
+          {lista.map((a, i) => (
+            <CartaoArtigo key={a.id} artigo={a} indice={i} onAbrir={onAbrirArtigo} />
+          ))}
         </ul>
       )}
     </>

@@ -1403,6 +1403,20 @@ kbd {
 }
 
 /* Artigos */
+.artigo-secao {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+
+.artigo-escalar {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--primaria);
+  background: var(--superficie-2, var(--fundo));
+  border-radius: 0 8px 8px 0;
+  line-height: 1.5;
+}
+
 .artigo-intro {
   margin: 14px 0 4px;
   color: var(--texto-suave);
@@ -3265,4 +3279,17 @@ button.estrela:disabled {
   .kanban-cartao.arrastando {
     transform: none;
   }
+}
+
+/* Base de conhecimento agrupada */
+.grupo-artigos {
+  margin-top: 26px;
+}
+
+.grupo-artigos-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  margin: 0 0 14px;
 }
