@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { ArrowRight, Award, CircleCheck, Download, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Award, CircleCheck, Download, FileText, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
   DIAS_SEMANA,
@@ -25,6 +25,7 @@ import { Avatar, BadgePrioridade, BadgeSla, EstadoVazio, Estrelas } from '../com
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { useToast } from '../toast';
 import { useContagem } from '../hooks';
+import { Relatorio } from './Relatorio';
 
 /** Número que "conta" até o valor (respeita prefers-reduced-motion via useContagem). */
 function Contagem({ valor, formatar = (n) => String(Math.round(n)) }: { valor: number; formatar?: (n: number) => string }) {
@@ -73,6 +74,7 @@ export function Dashboard({
 }) {
   const notificar = useToast();
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
+  const [relatorioAberto, setRelatorioAberto] = useState(false);
   const doPeriodo = filtrarPorPeriodo(chamados, periodo, agora);
   const m = calcularMetricas(doPeriodo, agora);
   const ranking = rankingTecnicos(chamados, periodo, agora);
@@ -125,6 +127,15 @@ export function Dashboard({
           >
             <Download size={16} className="icone" />
             <span className="rotulo-opcional">Exportar CSV</span>
+          </button>
+          <button
+            className="botao-secundario botao-exportar"
+            onClick={() => setRelatorioAberto(true)}
+            title="Abre o relatório do período para imprimir ou salvar em PDF"
+            aria-label="Relatório do período"
+          >
+            <FileText size={16} className="icone" />
+            <span className="rotulo-opcional">Relatório</span>
           </button>
           <button className="botao-primario" onClick={onVerChamados}>
             Ver chamados
@@ -396,6 +407,14 @@ export function Dashboard({
           )}
         </section>
       </div>
+      {relatorioAberto && (
+        <Relatorio
+          chamados={chamados}
+          periodo={periodo}
+          agora={agora}
+          onFechar={() => setRelatorioAberto(false)}
+        />
+      )}
     </>
   );
 }

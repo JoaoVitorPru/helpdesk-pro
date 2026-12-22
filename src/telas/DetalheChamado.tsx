@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, MessageSquare, Send, UserPlus } from 'lucide-react';
+import { ArrowLeft, BookOpen, MessageSquare, Send, Sparkles, UserPlus } from 'lucide-react';
 import {
   ROTULO_NOTA,
   ROTULO_STATUS,
@@ -10,8 +10,10 @@ import {
   podeAvaliar,
   prazoSla,
   progressoSla,
+  sugerirArtigos,
   tempoRestanteSla,
   type Anexo,
+  type Artigo,
   type Chamado,
   type Status,
   type Usuario,
@@ -32,12 +34,14 @@ import {
 } from '../componentes';
 import { ICONE_STATUS } from '../icones';
 import { formatarData } from '../lib/util';
+import { montarRascunhoResposta } from '../lib/completude';
 
 export function DetalheChamado({
   chamado,
   usuario,
   agora,
   tecnicos,
+  artigos,
   podeGerenciar,
   onVoltar,
   onAtualizar,
@@ -49,6 +53,7 @@ export function DetalheChamado({
   usuario: Usuario;
   agora: Date;
   tecnicos: Tecnico[];
+  artigos: Artigo[];
   podeGerenciar: boolean;
   onVoltar: () => void;
   onAtualizar: (novo: Chamado, mensagem: string) => void;
@@ -60,6 +65,7 @@ export function DetalheChamado({
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [confirmarFechar, setConfirmarFechar] = useState(false);
+  const [confirmarRascunho, setConfirmarRascunho] = useState(false);
 
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
   const estado = estadoSla(chamado, agora);
@@ -80,6 +86,20 @@ export function DetalheChamado({
       atribuirChamado(chamado, nome || null),
       nome ? `Chamado atribuído para ${nome}.` : 'Atribuição removida.',
     );
+  }
+
+  const artigoSugerido = podeGerenciar
+    ? sugerirArtigos(artigos, { titulo: chamado.titulo, descricao: chamado.descricao, categoria: chamado.categoria }, 1)[0]
+    : undefined;
+
+  function usarRascunho() {
+    if (!artigoSugerido) return;
+    if (comentario.trim() && !confirmarRascunho) {
+      setConfirmarRascunho(true);
+      return;
+    }
+    setComentario(montarRascunhoResposta(chamado, artigoSugerido, usuario.nome));
+    setConfirmarRascunho(false);
   }
 
   async function enviarComentario(e: React.FormEvent) {
@@ -177,6 +197,18 @@ export function DetalheChamado({
                   </li>
                 ))}
               </ul>
+            )}
+            {artigoSugerido && (
+              <div className="sugestao-resposta">
+                <BookOpen size={16} className="icone" aria-hidden="true" />
+                <p>
+                  A base de conhecimento tem um artigo relacionado: <strong>{artigoSugerido.titulo}</strong>
+                </p>
+                <button type="button" className="botao-secundario" onClick={usarRascunho}>
+                  <Sparkles size={15} className="icone" />
+                  {confirmarRascunho ? 'Substituir o texto atual?' : 'Sugerir resposta'}
+                </button>
+              </div>
             )}
             <form onSubmit={enviarComentario} className="form-comentario">
               <textarea

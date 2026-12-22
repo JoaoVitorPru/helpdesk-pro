@@ -4408,3 +4408,192 @@ button.estrela:disabled {
     font-size: 16px;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* PWA: botão instalar + passos iOS                                    */
+/* ------------------------------------------------------------------ */
+.botao-instalar {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  color: #bfdbfe;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  min-height: 36px;
+}
+.botao-instalar:hover {
+  background: rgba(59, 130, 246, 0.28);
+  color: #fff;
+}
+.passos-instalar {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 10px;
+  line-height: 1.55;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sugestão de resposta a partir da base                               */
+/* ------------------------------------------------------------------ */
+.sugestao-resposta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 1px dashed var(--borda);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: var(--fundo);
+}
+.sugestao-resposta p {
+  margin: 0;
+  flex: 1;
+  min-width: 200px;
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Relatório imprimível / PDF                                          */
+/* ------------------------------------------------------------------ */
+.relatorio-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow-y: auto;
+  background: rgba(8, 15, 26, 0.72);
+  padding: 18px 14px 40px;
+}
+.relatorio-barra {
+  max-width: 820px;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #fff;
+  font-weight: 600;
+}
+.relatorio-barra > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.relatorio-folha {
+  max-width: 820px;
+  margin: 0 auto;
+  background: #fff;
+  color: #16233a;
+  border-radius: 14px;
+  padding: 36px 40px 28px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+.relatorio-folha h1 {
+  font-size: 22px;
+  margin: 0 0 4px;
+}
+.relatorio-folha h2 {
+  font-size: 15px;
+  margin: 26px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #101c2c;
+}
+.relatorio-cabecalho {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  border-bottom: 3px solid #101c2c;
+  padding-bottom: 16px;
+}
+.relatorio-cabecalho p {
+  margin: 0;
+  color: #52637a;
+  font-size: 13.5px;
+}
+.relatorio-marca {
+  margin: 0;
+}
+.relatorio-marca strong {
+  color: #101c2c;
+}
+.relatorio-colunas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 32px;
+}
+.relatorio-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.relatorio-tabela th,
+.relatorio-tabela td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+.relatorio-tabela thead th {
+  color: #52637a;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.relatorio-tabela td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.relatorio-tabela thead th:not(:first-child) {
+  text-align: right;
+}
+.relatorio-rodape {
+  margin-top: 30px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  color: #52637a;
+  font-size: 12.5px;
+}
+@media (max-width: 640px) {
+  .relatorio-folha {
+    padding: 24px 18px 20px;
+  }
+  .relatorio-colunas {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .relatorio-fundo {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    background: none;
+    padding: 0;
+  }
+  .relatorio-barra {
+    display: none;
+  }
+  .relatorio-folha,
+  .relatorio-folha * {
+    visibility: visible;
+  }
+  .relatorio-folha {
+    box-shadow: none;
+    border-radius: 0;
+    max-width: none;
+    padding: 8px 4px;
+  }
+  .relatorio-folha section {
+    break-inside: avoid;
+  }
+}

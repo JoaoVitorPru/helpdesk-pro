@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   BookOpen,
+  Download,
   Keyboard,
   LayoutDashboard,
   LogOut,
@@ -31,6 +32,7 @@ import {
   type VisaoChamados,
 } from './lib/armazenamento';
 import { gerarNotificacoes } from './lib/notificacoes';
+import { aplicarEscalonamento, avaliarEscalonamento } from './lib/completude';
 import {
   repositorioLocal,
   repositorioSupabase,
@@ -41,16 +43,28 @@ import {
 import { supabaseConfigurado } from './lib/supabase';
 import { ArtigoModal, Avatar, Esqueleto, MarcaIcone, Modal } from './componentes';
 import { focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
-import { useEsqueletoBreve, useRolouAlem } from './hooks';
+import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
 import { ProvedorToast, useToast } from './toast';
-import { BaseConhecimento } from './telas/BaseConhecimento';
-import { BuscaGlobal } from './telas/BuscaGlobal';
-import { Dashboard } from './telas/Dashboard';
-import { DetalheChamado } from './telas/DetalheChamado';
-import { ListaChamados } from './telas/ListaChamados';
 import { TelaLogin } from './telas/Login';
-import { NovoChamado } from './telas/NovoChamado';
+
+// Telas fora do bundle inicial (code-splitting): a primeira pintura é o login.
+const BaseConhecimento = lazy(() =>
+  import('./telas/BaseConhecimento').then((m) => ({ default: m.BaseConhecimento })),
+);
+const BuscaGlobal = lazy(() =>
+  import('./telas/BuscaGlobal').then((m) => ({ default: m.BuscaGlobal })),
+);
+const Dashboard = lazy(() => import('./telas/Dashboard').then((m) => ({ default: m.Dashboard })));
+const DetalheChamado = lazy(() =>
+  import('./telas/DetalheChamado').then((m) => ({ default: m.DetalheChamado })),
+);
+const ListaChamados = lazy(() =>
+  import('./telas/ListaChamados').then((m) => ({ default: m.ListaChamados })),
+);
+const NovoChamado = lazy(() =>
+  import('./telas/NovoChamado').then((m) => ({ default: m.NovoChamado })),
+);
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
@@ -126,6 +140,8 @@ function Aplicacao() {
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [atalhosAbertos, setAtalhosAbertos] = useState(false);
+  const [instalarIosAberto, setInstalarIosAberto] = useState(false);
+  const instalacao = useInstalacaoPwa();
   const [agora, setAgora] = useState(() => new Date());
   const [visao, setVisao] = useState<VisaoChamados>(carregarVisao);
   /** Chamado recém-criado/atualizado nesta aba, destacado por alguns segundos na fila. */
@@ -247,10 +263,41 @@ function Aplicacao() {
     });
   }, [idUsuario, modoAcesso, notificar, repositorio]);
 
+  // Escalonamento automático de SLA: chamado alta/crítica parado em "aberto"
+  // além do limiar do prazo sobe de prioridade e avisa a gestão (histórico +
+  // notificação). Só quem pode gerenciar aplica — no modo real, técnico (RLS).
+  const escalonamentosTentados = useRef(new Set<string>());
+  useEffect(() => {
+    if (!usuario || carregando || !podeGerenciarRef.current) return;
+    const devidos = chamados.filter(
+      (c) => !escalonamentosTentados.current.has(c.id) && avaliarEscalonamento(c, agora),
+    );
+    if (devidos.length === 0) return;
+    devidos.forEach((c) => escalonamentosTentados.current.add(c.id));
+    void (async () => {
+      for (const c of devidos) {
+        marcarMeu(c.id);
+        try {
+          const salvo = await repositorio.atualizarChamado(aplicarEscalonamento(c, agora), c);
+          setChamados((l) => inserirOuSubstituir(l, salvo));
+          notificar(
+            `Escalonamento automático: ${salvo.codigo} subiu de prioridade e a gestão foi avisada.`,
+            'info',
+          );
+        } catch {
+          escalonamentosTentados.current.delete(c.id);
+        }
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chamados, agora, usuario, carregando]);
+
   const selecionado = chamados.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
   const metricas = useMemo(() => calcularMetricas(chamados, agora), [chamados, agora]);
   const podeGerenciar = modoAcesso === 'demo' || usuario?.papel === 'tecnico';
+  const podeGerenciarRef = useRef(podeGerenciar);
+  podeGerenciarRef.current = podeGerenciar;
 
   const irPara = useCallback((nova: Tela) => {
     setTela(nova);
@@ -550,6 +597,19 @@ function Aplicacao() {
               <LogOut size={18} />
             </button>
           </div>
+          {(instalacao.estado === 'pronto' || instalacao.estado === 'ios') && (
+            <button
+              className="botao-instalar"
+              onClick={() =>
+                instalacao.estado === 'pronto'
+                  ? void instalacao.instalar().then((ok) => ok && notificar('HelpDesk Pro instalado. Bom trabalho!'))
+                  : setInstalarIosAberto(true)
+              }
+            >
+              <Download size={14} className="icone" />
+              Instalar app
+            </button>
+          )}
           {modoAcesso === 'demo' && (
             <button className="link-sair" onClick={() => void restaurarDemo()}>
               <RotateCcw size={13} className="icone" />
@@ -570,6 +630,7 @@ function Aplicacao() {
             onAbrir={abrirChamado}
           />
         </div>
+        <Suspense fallback={<Esqueleto tipo={tipoEsqueleto} />}>
         {mostrarEsqueleto ? (
           <Esqueleto tipo={tipoEsqueleto} />
         ) : selecionado ? (
@@ -579,6 +640,7 @@ function Aplicacao() {
               usuario={usuario}
               agora={agora}
               tecnicos={tecnicos}
+              artigos={artigos}
               podeGerenciar={podeGerenciar}
               onVoltar={() => setSelecionadoId(null)}
               onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
@@ -624,6 +686,7 @@ function Aplicacao() {
             )}
           </div>
         )}
+        </Suspense>
       </main>
 
       {rolou && (
@@ -653,12 +716,29 @@ function Aplicacao() {
         />
       )}
       {buscaAberta && (
+        <Suspense fallback={null}>
         <BuscaGlobal
           chamados={chamados}
           artigos={artigos}
           onFechar={() => setBuscaAberta(false)}
           onEscolher={escolherResultado}
         />
+        </Suspense>
+      )}
+      {instalarIosAberto && (
+        <Modal titulo="Instalar no iPhone/iPad" onFechar={() => setInstalarIosAberto(false)}>
+          <ol className="passos-instalar">
+            <li>
+              Toque no botão <strong>Compartilhar</strong> do Safari (o quadrado com a seta para cima).
+            </li>
+            <li>
+              Role e toque em <strong>Adicionar à Tela de Início</strong>.
+            </li>
+            <li>
+              Confirme em <strong>Adicionar</strong>. O HelpDesk Pro abre em tela cheia, igual a um app.
+            </li>
+          </ol>
+        </Modal>
       )}
       {atalhosAbertos && (
         <Modal titulo="Atalhos de teclado" onFechar={() => setAtalhosAbertos(false)}>
