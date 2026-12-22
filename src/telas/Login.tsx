@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen, ChevronRight, Kanban, LogIn, Timer } from 'lucide
 import { criarConta, entrar as entrarSupabase } from '../lib/auth';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
-import { repositorio } from '../lib/repositorio';
+import { repositorioLocal } from '../lib/repositorio';
 import { numerosVitrine, type NumerosVitrine } from '../lib/vitrine';
 import { chamadosSeed } from '../lib/seed';
 import { Avatar, MarcaIcone } from '../componentes';
@@ -85,79 +85,28 @@ function LayoutLogin({ numeros, children }: { numeros: NumerosVitrine | null; ch
   );
 }
 
-export function TelaLoginDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
-  const [email, setEmail] = useState('');
-  const [erro, setErro] = useState('');
-  // Números do que está salvo neste navegador (ou do seed, na primeira visita).
-  const [numeros, setNumeros] = useState<NumerosVitrine>(() => numerosVitrine(chamadosSeed()));
-  useEffect(() => {
-    let ativo = true;
-    repositorio
-      .listarChamados()
-      .then((lista) => ativo && setNumeros(numerosVitrine(lista)))
-      .catch(() => undefined);
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
-  function enviar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!email.includes('@')) {
-      setErro('Informe um e-mail válido para continuar.');
-      return;
-    }
-    const nome = email
-      .split('@')[0]
-      .split(/[._-]/)
-      .filter(Boolean)
-      .map((p) => p[0].toUpperCase() + p.slice(1))
-      .join(' ');
-    onEntrar({ nome: nome || 'Usuário', papel: 'solicitante' });
-  }
-
+function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
   return (
-    <LayoutLogin numeros={numeros}>
-        <h1>Acesse a central de chamados</h1>
-        <p className="texto-suave">
-          Ambiente de demonstração: entre com um perfil de exemplo ou qualquer e-mail para testar
-          abertura, atendimento e SLA de chamados.
-        </p>
-        <div className="perfis-demo">
-          {PERFIS_DEMO.map((p) => (
-            <button key={p.nome} className="perfil-demo" onClick={() => onEntrar(p)}>
-              <Avatar nome={p.nome} tamanho="g" />
-              <span className="perfil-demo-texto">
-                <strong>{p.nome}</strong>
-                <small>{p.papel === 'tecnico' ? 'Técnico de suporte · vê a fila toda' : 'Solicitante · Financeiro'}</small>
-              </span>
-              <ChevronRight size={18} className="icone perfil-demo-seta" />
-            </button>
-          ))}
-        </div>
-        <form onSubmit={enviar} className="login-form">
-          <label>
-            Ou entre com seu e-mail
-            <input
-              type="email"
-              placeholder="voce@empresa.com.br"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          {erro && <p className="erro">{erro}</p>}
-          <button type="submit" className="botao-primario">
-            Entrar
-            <ArrowRight size={16} className="icone" />
-          </button>
-        </form>
-        <p className="selo-modo-login">Modo demonstração · dados salvos apenas neste navegador</p>
-    </LayoutLogin>
+    <div className="perfis-demo">
+      {PERFIS_DEMO.map((p) => (
+        <button key={p.nome} className="perfil-demo" onClick={() => onEntrar(p)}>
+          <Avatar nome={p.nome} tamanho="g" />
+          <span className="perfil-demo-texto">
+            <strong>{p.nome}</strong>
+            <small>
+              {p.papel === 'tecnico'
+                ? 'Técnico de suporte · vê a fila toda'
+                : 'Solicitante · Financeiro'}
+            </small>
+          </span>
+          <ChevronRight size={18} className="icone perfil-demo-seta" />
+        </button>
+      ))}
+    </div>
   );
 }
 
-/** Login real (e-mail/senha) com criação de conta — usado só quando o Supabase está configurado. */
-export function TelaLoginSupabase() {
+function FormularioContaReal() {
   const [modo, setModo] = useState<'entrar' | 'criar'>('entrar');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -188,8 +137,11 @@ export function TelaLoginSupabase() {
           departamento,
         });
         if (!logado) {
-          setAviso('Conta criada! Confirme seu e-mail pelo link que enviamos e depois faça login.');
+          setAviso(
+            'Conta criada. Para proteger o acesso, o Supabase enviou um link de confirmação para seu e-mail (confira também spam/lixo eletrônico). Depois de confirmar, volte aqui e entre. Enquanto isso, você pode usar a demonstração sem cadastro acima.',
+          );
           setModo('entrar');
+          setSenha('');
         }
       }
     } catch (err) {
@@ -200,67 +152,176 @@ export function TelaLoginSupabase() {
   }
 
   return (
-    <LayoutLogin numeros={null}>
-        <h1>{modo === 'entrar' ? 'Acesse a central de chamados' : 'Crie sua conta'}</h1>
-        <div className="abas-login" role="tablist" aria-label="Entrar ou criar conta">
-          <button role="tab" aria-selected={modo === 'entrar'} className={modo === 'entrar' ? 'ativo' : ''} onClick={() => setModo('entrar')}>
-            Entrar
-          </button>
-          <button role="tab" aria-selected={modo === 'criar'} className={modo === 'criar' ? 'ativo' : ''} onClick={() => setModo('criar')}>
-            Criar conta
-          </button>
-        </div>
-        <form onSubmit={enviar} className="login-form">
-          {modo === 'criar' && (
-            <label>
-              Nome completo
-              <input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
-            </label>
-          )}
+    <>
+      <div className="abas-login" role="tablist" aria-label="Entrar ou criar conta real">
+        <button
+          role="tab"
+          aria-selected={modo === 'entrar'}
+          className={modo === 'entrar' ? 'ativo' : ''}
+          onClick={() => setModo('entrar')}
+          type="button"
+        >
+          Entrar
+        </button>
+        <button
+          role="tab"
+          aria-selected={modo === 'criar'}
+          className={modo === 'criar' ? 'ativo' : ''}
+          onClick={() => setModo('criar')}
+          type="button"
+        >
+          Criar conta
+        </button>
+      </div>
+      <form onSubmit={enviar} className="login-form">
+        {modo === 'criar' && (
           <label>
-            E-mail
-            <input type="email" placeholder="voce@empresa.com.br" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            Nome completo
+            <input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
           </label>
+        )}
+        <label>
+          E-mail
+          <input
+            type="email"
+            placeholder="voce@empresa.com.br"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+          />
+        </label>
+        <label>
+          Senha
+          <input
+            type="password"
+            value={senha}
+            onChange={(e) => setSenha(e.target.value)}
+            autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
+          />
+        </label>
+        {modo === 'criar' && (
+          <div className="grade-form grade-form-2">
+            <label>
+              Papel
+              <select
+                value={papel}
+                onChange={(e) => setPapel(e.target.value as 'solicitante' | 'tecnico')}
+              >
+                <option value="solicitante">Solicitante</option>
+                <option value="tecnico">Técnico de suporte</option>
+              </select>
+            </label>
+            <label>
+              Departamento
+              <select value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
+                {DEPARTAMENTOS.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {erro && (
+          <p className="erro" role="alert">
+            {erro}
+          </p>
+        )}
+        {aviso && (
+          <p className="aviso-ok" role="status">
+            {aviso}
+          </p>
+        )}
+        <button type="submit" className="botao-primario" disabled={carregando}>
+          <LogIn size={16} className="icone" />
+          {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar com conta real' : 'Criar conta real'}
+        </button>
+      </form>
+    </>
+  );
+}
+
+/**
+ * Login da publicação pública: demonstração local sem cadastro e, quando o
+ * Supabase está configurado, conta real. Ninguém precisa confirmar e-mail
+ * para conhecer o sistema.
+ */
+export function TelaLogin({
+  onEntrarDemo,
+  supabaseDisponivel,
+}: {
+  onEntrarDemo: (u: Usuario) => void;
+  supabaseDisponivel: boolean;
+}) {
+  const [emailDemo, setEmailDemo] = useState('');
+  const [erroDemo, setErroDemo] = useState('');
+  // Números do que está salvo neste navegador (ou do seed, na primeira visita).
+  const [numeros, setNumeros] = useState<NumerosVitrine>(() => numerosVitrine(chamadosSeed()));
+  useEffect(() => {
+    let ativo = true;
+    repositorioLocal
+      .listarChamados()
+      .then((lista) => ativo && setNumeros(numerosVitrine(lista)))
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  function enviarDemo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!emailDemo.includes('@')) {
+      setErroDemo('Informe um e-mail válido para continuar na demonstração.');
+      return;
+    }
+    const nome = emailDemo
+      .split('@')[0]
+      .split(/[._-]/)
+      .filter(Boolean)
+      .map((parte) => parte[0].toUpperCase() + parte.slice(1))
+      .join(' ');
+    onEntrarDemo({ nome: nome || 'Usuário', papel: 'solicitante' });
+  }
+
+  return (
+    <LayoutLogin numeros={numeros}>
+      <h1>Acesse a central de chamados</h1>
+      <section className="login-caminho login-caminho-demo" aria-labelledby="login-demo-titulo">
+        <h2 id="login-demo-titulo">Testar agora, sem cadastro</h2>
+        <p className="texto-suave">
+          Entre com um perfil de exemplo e explore abertura, atendimento e SLA. Os dados ficam
+          apenas neste navegador.
+        </p>
+        <PerfisDemo onEntrar={onEntrarDemo} />
+        <form onSubmit={enviarDemo} className="login-form login-form-demo">
           <label>
-            Senha
+            Ou use um e-mail só para a demonstração
             <input
-              type="password"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
+              type="email"
+              placeholder="voce@empresa.com.br"
+              value={emailDemo}
+              onChange={(e) => setEmailDemo(e.target.value)}
             />
           </label>
-          {modo === 'criar' && (
-            <div className="grade-form grade-form-2">
-              <label>
-                Papel
-                <select value={papel} onChange={(e) => setPapel(e.target.value as 'solicitante' | 'tecnico')}>
-                  <option value="solicitante">Solicitante</option>
-                  <option value="tecnico">Técnico de suporte</option>
-                </select>
-              </label>
-              <label>
-                Departamento
-                <select value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
-                  {DEPARTAMENTOS.map((d) => (
-                    <option key={d}>{d}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-          {erro && (
-            <p className="erro" role="alert">
-              {erro}
-            </p>
-          )}
-          {aviso && <p className="aviso-ok">{aviso}</p>}
-          <button type="submit" className="botao-primario" disabled={carregando}>
-            <LogIn size={16} className="icone" />
-            {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar' : 'Criar conta'}
+          {erroDemo && <p className="erro">{erroDemo}</p>}
+          <button type="submit" className="botao-secundario">
+            Entrar na demonstração
+            <ArrowRight size={16} className="icone" />
           </button>
         </form>
-        <p className="selo-modo-login">Conectado ao Supabase</p>
+      </section>
+
+      {supabaseDisponivel && (
+        <section className="login-caminho login-caminho-real" aria-labelledby="login-real-titulo">
+          <h2 id="login-real-titulo">Conta real no Supabase</h2>
+          <p className="texto-suave">
+            Use sua conta para salvar chamados no banco, com login protegido e atualização em
+            tempo real. Ao criar a conta, pode ser necessário confirmar o e-mail antes do
+            primeiro acesso.
+          </p>
+          <FormularioContaReal />
+          <p className="selo-modo-login">Backend conectado · dados reais ficam no Supabase</p>
+        </section>
+      )}
     </LayoutLogin>
   );
 }

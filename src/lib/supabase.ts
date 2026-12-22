@@ -11,4 +11,4 @@ export const supabase: SupabaseClient | null =
       })
     : null;
 
-export const modoSupabase: boolean = supabase !== null;
+export const supabaseConfigurado: boolean = supabase !== null;

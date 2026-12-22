@@ -14,6 +14,17 @@ test('login demo abre o dashboard com métricas e satisfação', async ({ page }
   await expect(page.getByText('Modo demonstração')).toBeVisible();
 });
 
+test('login oferece demonstração sem cadastro e conta real no Supabase', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Testar agora, sem cadastro' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conta real no Supabase' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar com conta real' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Criar conta' }).click();
+  await expect(page.getByText(/confirmar o e-mail antes do primeiro acesso/)).toBeVisible();
+  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByText('Modo demonstração')).toBeVisible();
+});
+
 test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ page }) => {
   await page.getByRole('button', { name: /João Prudencio/ }).click();
   await page.getByRole('button', { name: 'Novo chamado', exact: true }).first().click();

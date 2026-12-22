@@ -32,11 +32,13 @@ import {
 } from './lib/armazenamento';
 import { gerarNotificacoes } from './lib/notificacoes';
 import {
-  repositorio,
+  repositorioLocal,
+  repositorioSupabase,
   type NovoChamadoDados,
+  type Repositorio,
   type Tecnico,
 } from './lib/repositorio';
-import { modoSupabase } from './lib/supabase';
+import { supabaseConfigurado } from './lib/supabase';
 import { ArtigoModal, Avatar, Esqueleto, MarcaIcone, Modal } from './componentes';
 import { focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useRolouAlem } from './hooks';
@@ -47,13 +49,15 @@ import { BuscaGlobal } from './telas/BuscaGlobal';
 import { Dashboard } from './telas/Dashboard';
 import { DetalheChamado } from './telas/DetalheChamado';
 import { ListaChamados } from './telas/ListaChamados';
-import { TelaLoginDemo, TelaLoginSupabase } from './telas/Login';
+import { TelaLogin } from './telas/Login';
 import { NovoChamado } from './telas/NovoChamado';
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
+const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
 const DESTAQUE_MS = 3000;
 
 type Tela = 'dashboard' | 'chamados' | 'novo' | 'conhecimento';
+type ModoAcesso = 'demo' | 'supabase';
 
 const ATALHOS: [string, string][] = [
   ['/', 'Focar a busca da fila de chamados'],
@@ -92,8 +96,7 @@ export default function App() {
 function Aplicacao() {
   const notificar = useToast();
   const [tema, setTema] = useState<Tema>(temaInicial);
-  const [usuario, setUsuario] = useState<Usuario | null>(() => {
-    if (modoSupabase) return null;
+  const [usuarioDemoInicial] = useState<Usuario | null>(() => {
     try {
       const salvo = localStorage.getItem(CHAVE_USUARIO);
       return salvo ? (JSON.parse(salvo) as Usuario) : null;
@@ -101,7 +104,19 @@ function Aplicacao() {
       return null;
     }
   });
-  const [verificandoSessao, setVerificandoSessao] = useState(modoSupabase);
+  const [usuario, setUsuario] = useState<Usuario | null>(usuarioDemoInicial);
+  const [modoAcesso, setModoAcesso] = useState<ModoAcesso | null>(
+    usuarioDemoInicial ? 'demo' : null,
+  );
+  // Mesmo com demo salva, espera a leitura da sessão real: evita mostrar a
+  // demo por um instante e trocar para a conta real logo em seguida.
+  const [verificandoSessao, setVerificandoSessao] = useState(supabaseConfigurado);
+  const repositorio: Repositorio =
+    modoAcesso === 'supabase' && repositorioSupabase ? repositorioSupabase : repositorioLocal;
+  const modoAcessoRef = useRef(modoAcesso);
+  useEffect(() => { modoAcessoRef.current = modoAcesso; }, [modoAcesso]);
+  /** Invalida aplicações de sessão antigas quando a pessoa sai ou escolhe demo. */
+  const geracaoSessao = useRef(0);
   const [chamados, setChamados] = useState<Chamado[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
@@ -132,17 +147,50 @@ function Aplicacao() {
     return () => clearInterval(t);
   }, []);
 
-  // Sessão real (Supabase)
+  // Sessão real (Supabase). Se a pessoa escolheu a demonstração nesta aba,
+  // um login feito em outra aba não troca o modo no meio do uso. Sem essa
+  // escolha explícita (ex.: link de confirmação de e-mail), a sessão real entra.
   useEffect(() => {
-    if (!modoSupabase) return;
+    if (!supabaseConfigurado) return;
     let ativo = true;
+    const limparDados = () => {
+      setChamados([]);
+      setTecnicos([]);
+      setArtigos([]);
+      setSelecionadoId(null);
+      setArtigoAbertoId(null);
+      setBuscaAberta(false);
+      setTela('dashboard');
+    };
     const aplicar = async (sessao: Awaited<ReturnType<typeof obterSessao>>) => {
+      const geracao = geracaoSessao.current;
       if (!sessao) {
-        if (ativo) setUsuario(null);
+        if (ativo && modoAcessoRef.current === 'supabase') {
+          limparDados();
+          setModoAcesso(null);
+          setUsuario(null);
+        }
+        return;
+      }
+      if (
+        modoAcessoRef.current === 'demo' &&
+        sessionStorage.getItem(CHAVE_DEMO_NESTA_ABA) === '1'
+      ) {
         return;
       }
       const u = await usuarioDaSessao(sessao);
-      if (ativo) setUsuario(u);
+      if (!ativo || geracao !== geracaoSessao.current) return;
+      if (
+        modoAcessoRef.current === 'demo' &&
+        sessionStorage.getItem(CHAVE_DEMO_NESTA_ABA) === '1'
+      ) {
+        return;
+      }
+      localStorage.removeItem(CHAVE_USUARIO);
+      sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
+      limparDados();
+      setModoAcesso('supabase');
+      setUsuario(u);
     };
     obterSessao()
       .then(aplicar)
@@ -178,7 +226,7 @@ function Aplicacao() {
     return () => {
       ativo = false;
     };
-  }, [idUsuario, notificar]);
+  }, [idUsuario, modoAcesso, notificar, repositorio]);
 
   // Tempo real: Supabase Realtime ou evento 'storage' entre abas (demo)
   useEffect(() => {
@@ -197,12 +245,12 @@ function Aplicacao() {
         );
       }
     });
-  }, [idUsuario, notificar]);
+  }, [idUsuario, modoAcesso, notificar, repositorio]);
 
   const selecionado = chamados.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
   const metricas = useMemo(() => calcularMetricas(chamados, agora), [chamados, agora]);
-  const podeGerenciar = !modoSupabase || usuario?.papel === 'tecnico';
+  const podeGerenciar = modoAcesso === 'demo' || usuario?.papel === 'tecnico';
 
   const irPara = useCallback((nova: Tela) => {
     setTela(nova);
@@ -294,17 +342,42 @@ function Aplicacao() {
   }
 
   function entrarDemo(u: Usuario) {
+    geracaoSessao.current += 1;
+    sessionStorage.setItem(CHAVE_DEMO_NESTA_ABA, '1');
+    setChamados([]);
+    setSelecionadoId(null);
+    setModoAcesso('demo');
     setUsuario(u);
     localStorage.setItem(CHAVE_USUARIO, JSON.stringify(u));
   }
 
   async function sair() {
-    if (modoSupabase) await sairSupabase().catch(() => undefined);
-    else localStorage.removeItem(CHAVE_USUARIO);
+    geracaoSessao.current += 1;
+    const eraSupabase = modoAcesso === 'supabase';
+    sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
+    if (eraSupabase) await sairSupabase().catch(() => undefined);
+    localStorage.removeItem(CHAVE_USUARIO);
+    setModoAcesso(null);
     setUsuario(null);
     setChamados([]);
+    setTecnicos([]);
+    setArtigos([]);
     setSelecionadoId(null);
+    setArtigoAbertoId(null);
     setTela('dashboard');
+    // Se havia sessão real em outra aba enquanto esta estava na demo, ela
+    // passa a valer agora que a escolha pela demo terminou.
+    if (!eraSupabase && supabaseConfigurado) {
+      const geracao = geracaoSessao.current;
+      const sessao = await obterSessao().catch(() => null);
+      if (sessao && geracao === geracaoSessao.current) {
+        const u = await usuarioDaSessao(sessao).catch(() => null);
+        if (u && geracao === geracaoSessao.current) {
+          setModoAcesso('supabase');
+          setUsuario(u);
+        }
+      }
+    }
   }
 
   async function atualizarChamado(novo: Chamado, mensagem: string) {
@@ -392,7 +465,7 @@ function Aplicacao() {
         Carregando…
       </div>
     );
-  if (!usuario) return modoSupabase ? <TelaLoginSupabase /> : <TelaLoginDemo onEntrar={entrarDemo} />;
+  if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
 
   const itensNav: { tela: Tela; rotulo: string; curto: string; icone: LucideIcon; atalho: string }[] = [
     { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
@@ -450,9 +523,9 @@ function Aplicacao() {
           </button>
         </nav>
         <div className="sidebar-rodape">
-          <span className={`selo-modo ${modoSupabase ? 'selo-conectado' : ''}`}>
+          <span className={`selo-modo ${modoAcesso === 'supabase' ? 'selo-conectado' : ''}`}>
             <span className="selo-ponto" aria-hidden="true" />
-            {modoSupabase ? 'Conectado ao Supabase' : 'Modo demonstração'}
+            {modoAcesso === 'supabase' ? 'Conta real · Supabase' : 'Modo demonstração'}
           </span>
           <div className="usuario">
             <Avatar nome={usuario.nome} />
@@ -477,7 +550,7 @@ function Aplicacao() {
               <LogOut size={18} />
             </button>
           </div>
-          {!modoSupabase && (
+          {modoAcesso === 'demo' && (
             <button className="link-sair" onClick={() => void restaurarDemo()}>
               <RotateCcw size={13} className="icone" />
               Restaurar dados de exemplo

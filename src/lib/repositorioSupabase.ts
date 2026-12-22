@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ARTIGOS } from './artigos';
 import {
+  CATEGORIAS,
   normalizarChamado,
   type Anexo,
   type Artigo,
@@ -136,7 +137,11 @@ export function criarRepositorioSupabase(): Repositorio {
       return data.map((a) => ({
         id: a.id as string,
         titulo: a.titulo as string,
-        categoria: a.categoria as Categoria,
+        // Categoria fora do domínio (base antiga/editada à mão) cai em "Outro"
+        // para não quebrar ícone, filtro e agrupamento da tela da base.
+        categoria: CATEGORIAS.includes(a.categoria as Categoria)
+          ? (a.categoria as Categoria)
+          : 'Outro',
         conteudo: a.conteudo as string,
         palavrasChave: (a.palavras_chave ?? []) as string[],
       }));

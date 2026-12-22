@@ -7,6 +7,20 @@ function cliente() {
   return supabase;
 }
 
+function traduzirErroAuth(mensagem: string): string {
+  const m = mensagem.toLowerCase();
+  if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
+  if (m.includes('email not confirmed'))
+    return 'Confirme seu e-mail antes de entrar. Procure o link do Supabase na caixa de entrada e no spam; enquanto isso, a demonstração sem cadastro continua disponível.';
+  if (m.includes('user already registered') || m.includes('already been registered'))
+    return 'Este e-mail já tem conta. Use a aba Entrar ou recupere o acesso pelo e-mail cadastrado.';
+  if (m.includes('password should be at least'))
+    return 'A senha deve ter pelo menos 6 caracteres.';
+  if (m.includes('rate limit') || m.includes('too many requests'))
+    return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos ou use a demonstração sem cadastro.';
+  return mensagem;
+}
+
 /** Monta o Usuario a partir da sessão, preferindo a linha de `perfis`. */
 export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
   const { data } = await cliente()
@@ -35,15 +49,7 @@ export function aoMudarSessao(cb: (sessao: Session | null) => void): () => void 
 
 export async function entrar(email: string, senha: string): Promise<void> {
   const { error } = await cliente().auth.signInWithPassword({ email, password: senha });
-  if (error) {
-    throw new Error(
-      error.message === 'Invalid login credentials'
-        ? 'E-mail ou senha incorretos.'
-        : error.message === 'Email not confirmed'
-          ? 'Confirme seu e-mail antes de entrar (veja a caixa de entrada).'
-          : error.message,
-    );
-  }
+  if (error) throw new Error(traduzirErroAuth(error.message));
 }
 
 /** Cria a conta. Retorna `true` se já há sessão ativa, `false` se falta confirmar o e-mail. */
@@ -57,9 +63,12 @@ export async function criarConta(dados: {
   const { data, error } = await cliente().auth.signUp({
     email: dados.email,
     password: dados.senha,
-    options: { data: { nome: dados.nome, papel: dados.papel, departamento: dados.departamento } },
+    options: {
+      data: { nome: dados.nome, papel: dados.papel, departamento: dados.departamento },
+      emailRedirectTo: window.location.href.split('#')[0],
+    },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(traduzirErroAuth(error.message));
   return data.session !== null;
 }
 

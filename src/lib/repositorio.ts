@@ -13,7 +13,7 @@ import {
 } from './domain';
 import { comprimirImagem } from './imagem';
 import { TECNICOS, chamadosSeed } from './seed';
-import { modoSupabase } from './supabase';
+import { supabase } from './supabase';
 import { criarRepositorioSupabase } from './repositorioSupabase';
 
 export interface NovoChamadoDados {
@@ -207,7 +207,12 @@ function criarRepositorioLocal(): Repositorio {
   };
 }
 
-/** Repositório ativo: Supabase se as variáveis de ambiente existirem, senão local (demo). */
-export const repositorio: Repositorio = modoSupabase
+/**
+ * Os dois repositórios podem coexistir na mesma publicação: a demo pública
+ * oferece conta real no Supabase e demonstração local sem cadastro. Quem
+ * escolhe é a sessão/modo de acesso no App, não apenas a presença do .env.
+ */
+export const repositorioLocal: Repositorio = criarRepositorioLocal();
+export const repositorioSupabase: Repositorio | null = supabase
   ? criarRepositorioSupabase()
-  : criarRepositorioLocal();
+  : null;

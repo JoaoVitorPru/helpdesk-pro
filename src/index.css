@@ -4363,3 +4363,48 @@ button.estrela:disabled {
     animation: none;
   }
 }
+
+/* Login público com dois caminhos: demonstração local + conta real. */
+.login-caminho {
+  margin-top: 22px;
+}
+.login-caminho h2 {
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+.login-caminho .texto-suave {
+  margin: 0;
+}
+.login-caminho-demo .perfis-demo {
+  margin: 16px 0;
+}
+.login-form-demo {
+  padding-top: 16px;
+}
+.login-form-demo .botao-secundario {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.login-caminho-real {
+  border-top: 1px solid var(--borda);
+  padding-top: 22px;
+}
+.login-caminho-real .abas-login {
+  margin-top: 16px;
+}
+.login-caminho-real .login-form {
+  border-top: 0;
+  padding-top: 14px;
+}
+@media (max-width: 720px) {
+  .login-caminho {
+    margin-top: 18px;
+  }
+  .login-caminho h2 {
+    font-size: 16px;
+  }
+}

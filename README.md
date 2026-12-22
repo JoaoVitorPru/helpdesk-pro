@@ -2,7 +2,7 @@
 
 Sistema de chamados de suporte técnico com controle de SLA, fluxo de atendimento e dashboard de métricas. Construído para demonstrar, na prática, como funciona a operação de um help desk: abertura de chamado pelo solicitante, triagem por prioridade, atribuição de técnico, atendimento com comentários e encerramento dentro do prazo.
 
-**Demo:** **https://joaovitorpru.github.io/helpdesk-pro/** — entre com o perfil de exemplo **João Prudencio (técnico)** ou **Fernanda Rocha (solicitante)**, sem cadastro.
+**Demo:** **https://joaovitorpru.github.io/helpdesk-pro/** — escolha **Testar agora, sem cadastro** (perfis de exemplo locais) ou **Conta real no Supabase** (login e dados no backend). Recrutador não precisa confirmar e-mail para conhecer o sistema.
 
 ![Tela de login](docs/screenshots/login.png)
 
@@ -14,7 +14,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ## Funcionalidades
 
-- **Login com cara de produto**: marca, proposta de valor e números do sistema (resolvidos, % de SLA, satisfação) ao lado dos perfis de demonstração de técnico e solicitante, sem fricção para testar
+- **Login com dois caminhos claros**: demonstração local sem cadastro (perfis de técnico/solicitante) e conta real no Supabase, lado a lado na mesma tela; marca, proposta de valor e números do sistema completam a primeira impressão
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -41,7 +41,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
 - **Exportação CSV** da fila filtrada e do resumo do dashboard
 - **Mobile pensado para o polegar** (celular, ~390px): barra superior fina, navegação inferior com botão **Novo** central elevado, alvos de toque de 44px ou mais, letra nunca abaixo de 12px e campos com 16px (sem zoom automático do iPhone); na fila, busca em destaque e filtros numa **gaveta inferior** — o primeiro chamado aparece sem rolar; no quadro, **chips de status** guiam as colunas sem depender de arrastar; no detalhe, ações de status fixas acima da navegação; login compacto com os perfis visíveis sem rolar
-- **Dois modos de operação**: demonstração local (localStorage, sem cadastro) ou **Supabase de verdade** — Postgres, Auth com e-mail/senha, Row Level Security por papel, Realtime e Storage para anexos (veja abaixo)
+- **Dois modos de operação na mesma publicação**: demonstração local (localStorage, sem cadastro) e **Supabase de verdade** — Postgres, Auth com e-mail/senha, Row Level Security por papel, Realtime e Storage para anexos (veja abaixo)
 - Persistência local no navegador no modo demo, com botão para restaurar os dados de exemplo; sincronização entre abas com aviso em tempo real
 
 ![Fila de chamados](docs/screenshots/chamados.png)
@@ -64,9 +64,9 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
-- **Supabase** (opcional) — Postgres, Auth, Realtime, Storage e RLS
+- **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
 - **Vitest** — 88 testes das regras de negócio e da lógica de UX
-- **Playwright** — 17 testes E2E (fluxo principal + quadro, ações rápidas, notificações, confirmações e fluxo mobile em 390px com toque)
+- **Playwright** — 18 testes E2E (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações e fluxo mobile em 390px com toque)
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
 
@@ -80,14 +80,32 @@ npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
 
-## Rodando com Supabase (backend real)
+## Supabase (backend real no ar)
+
+A demo pública está conectada ao projeto Supabase **helpdesk-pro** (`xpgdnzollhgmyqzergpo`, região `sa-east-1`), com as tabelas `perfis`, `chamados`, `comentarios`, `historico`, `artigos` e `anexos`, RLS, Realtime e bucket de anexos. O `supabase/seed.sql` deste repositório traz os 45 artigos da base embutida para popular um projeto novo.
+
+Na tela inicial há dois caminhos:
+
+1. **Testar agora, sem cadastro** — perfis de exemplo e dados apenas no navegador (`localStorage`). É o caminho rápido para recrutador.
+2. **Conta real no Supabase** — criar conta/entrar com e-mail e senha; chamados, comentários, artigos e anexos usam o backend. Se a confirmação de e-mail estiver ativa no projeto, o primeiro acesso só libera depois de clicar no link enviado (confira spam/lixo eletrônico); a demonstração continua disponível enquanto isso.
+
+As variáveis públicas do build de produção ficam em `.env.production`:
+
+```bash
+VITE_SUPABASE_URL=https://xpgdnzollhgmyqzergpo.supabase.co
+VITE_SUPABASE_ANON_KEY=<anon key pública do projeto>
+```
+
+A **anon key é pública por design**: ela identifica o projeto no navegador e não concede acesso administrativo. Quem protege os dados são as policies de Row Level Security. Nunca coloque `service_role` ou senha do banco no front-end.
+
+Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor do projeto, rode `supabase/schema.sql` (tabelas, RLS, Realtime, bucket de anexos e trigger de perfil) e depois `supabase/seed.sql` (artigos da base de conhecimento).
-3. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
-4. `npm run dev` — a tela de login passa a ser e-mail/senha de verdade, com criação de conta (nome, papel e departamento).
+2. No SQL Editor, rode `supabase/schema.sql` e depois `supabase/seed.sql`.
+3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
+4. `npm run dev` — o login mostrará demonstração local e conta real.
 
-Sem o `.env`, o app continua em **modo demonstração** local — é assim que a demo pública roda.
+Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ![Base de conhecimento](docs/screenshots/base-conhecimento.png)
 
@@ -96,7 +114,7 @@ Sem o `.env`, o app continua em **modo demonstração** local — é assim que a
 - **Regras de negócio isoladas e puras** (`src/lib/domain.ts`): cálculo de SLA, transições de status, métricas e filtros não dependem de React nem de banco. Isso permite testar tudo com Vitest e trocar a camada de dados sem tocar nas regras.
 - **Transições de status como máquina de estados**: o mapa `TRANSICOES` define o que é permitido a partir de cada status; transição inválida lança erro em vez de corromper o chamado. Resolver registra `resolvidoEm`; reabrir limpa — o tempo médio e o SLA são calculados a partir disso.
 - **SLA em horas corridas por prioridade**, com alerta de risco aos 75% do prazo: é o momento em que o técnico ainda consegue agir antes de vencer.
-- **Camada de dados plugável**: a interface fala só com uma abstração de repositório (`src/lib/repositorio.ts`). Sem variáveis de ambiente, roda a implementação local (localStorage + seed) — qualquer pessoa abre o link e testa em segundos, sem cadastro. Com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`, entra a implementação Supabase (`src/lib/repositorioSupabase.ts`): login real, dados no Postgres, **Realtime** (chamado/comentário novo aparece sem atualizar a página) e anexos no Storage. As regras de domínio não mudam entre os modos.
+- **Camada de dados plugável e modos coexistindo**: a interface fala só com uma abstração de repositório (`src/lib/repositorio.ts`). Na publicação pública, demonstração local (localStorage + seed) e Supabase (`src/lib/repositorioSupabase.ts`) ficam disponíveis ao mesmo tempo; a escolha vem do login/sessão, não só da presença das variáveis. No modo real há login, dados no Postgres, **Realtime** e anexos no Storage. As regras de domínio não mudam entre os modos.
 - **Segurança no banco, não só na tela**: `supabase/schema.sql` ativa Row Level Security em todas as tabelas — solicitante cria chamado e comenta, técnico muda status e atribui responsável, avaliação de satisfação passa por função controlada (`avaliar_chamado`).
 - **Ordenação da fila pensada para triagem**: chamados ativos antes dos encerrados, depois por prioridade (crítica primeiro) e recência.
 - **Período do dashboard com semântica explícita**: métricas e gráficos consideram os chamados *abertos* no período; o ranking de técnicos conta as *resoluções* cuja data caiu no período — é assim que um gestor lê "quem resolveu esta semana". Semana começa na segunda-feira.
@@ -110,7 +128,7 @@ Sem o `.env`, o app continua em **modo demonstração** local — é assim que a
 npm test
 # ✓ 88 testes (domain.test.ts + ux.test.ts)
 npm run test:e2e
-# ✓ 13 testes no navegador (fluxo principal + quadro, ações rápidas, notificações, confirmação ao fechar)
+# ✓ 18 testes no navegador (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações e mobile)
 ```
 
 ## Estrutura
@@ -146,7 +164,6 @@ docs/screenshots/      capturas das telas para este README
 
 ## Próximos passos
 
-- Publicar a demo conectada a um projeto Supabase (hoje a demo pública roda em modo local; o backend está pronto no repositório)
 - Notificações por e-mail na abertura e na mudança de status
 - Papel de técnico definido só no servidor em produção (hoje a criação de conta permite escolher, para facilitar a demonstração)
 - Deploy automático com GitHub Actions (pendente de escopo `workflow` no token)
