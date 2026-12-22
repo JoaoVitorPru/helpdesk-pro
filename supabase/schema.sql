@@ -175,6 +175,22 @@ do $$ begin
   end if;
 end $$;
 
+-- Constraints de domínio de uma versão anterior podem barrar os valores que
+-- o cliente usa (ex.: status 'em_atendimento'). Recria com os valores atuais.
+alter table public.chamados drop constraint if exists chamados_status_check;
+alter table public.chamados add constraint chamados_status_check
+  check (status in ('aberto','em_atendimento','resolvido','fechado'));
+alter table public.chamados drop constraint if exists chamados_prioridade_check;
+alter table public.chamados add constraint chamados_prioridade_check
+  check (prioridade in ('baixa','media','alta','critica'));
+alter table public.chamados drop constraint if exists chamados_categoria_check;
+alter table public.chamados add constraint chamados_categoria_check
+  check (categoria in
+    ('Windows','Microsoft 365','Impressora','Rede','Active Directory','Hardware','Segurança','Telefonia','Sistemas','Backup','Outro'));
+alter table public.chamados drop constraint if exists chamados_satisfacao_check;
+alter table public.chamados add constraint chamados_satisfacao_check
+  check (satisfacao is null or satisfacao between 1 and 5);
+
 create index if not exists idx_chamados_status on public.chamados (status);
 create index if not exists idx_chamados_solicitante on public.chamados (solicitante_id);
 create index if not exists idx_chamados_tecnico on public.chamados (tecnico_id);
