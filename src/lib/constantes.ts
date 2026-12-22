@@ -1,8 +1,8 @@
 import type { Usuario } from './domain';
 
 export const PERFIS_DEMO: Usuario[] = [
-  { nome: 'João Prudencio', papel: 'tecnico' },
-  { nome: 'Fernanda Rocha', papel: 'solicitante' },
+  { nome: 'João Prudencio', papel: 'tecnico', departamento: 'TI' },
+  { nome: 'Fernanda Rocha', papel: 'solicitante', departamento: 'Financeiro' },
 ];
 
 export const DEPARTAMENTOS = [

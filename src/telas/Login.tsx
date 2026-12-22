@@ -95,8 +95,8 @@ function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
             <strong>{p.nome}</strong>
             <small>
               {p.papel === 'tecnico'
-                ? 'Técnico de suporte · vê a fila toda'
-                : 'Solicitante · Financeiro'}
+                ? 'Técnico de suporte · dashboard, fila e quadro'
+                : 'Solicitante · Financeiro · só os seus chamados'}
             </small>
           </span>
           <ChevronRight size={18} className="icone perfil-demo-seta" />
@@ -288,13 +288,14 @@ export function TelaLogin({
       <section className="login-caminho login-caminho-demo" aria-labelledby="login-demo-titulo">
         <h2 id="login-demo-titulo">Testar agora, sem cadastro</h2>
         <p className="texto-suave">
-          Entre com um perfil de exemplo e explore abertura, atendimento e SLA. Os dados ficam
-          apenas neste navegador.
+          Cada perfil vê uma tela diferente: o técnico gerencia a fila toda e a solicitante só
+          acompanha os chamados dela. Teste os dois lados — entre com um perfil, saia e entre com o
+          outro. Os dados ficam apenas neste navegador.
         </p>
         <PerfisDemo onEntrar={onEntrarDemo} />
         <form onSubmit={enviarDemo} className="login-form login-form-demo">
           <label>
-            Ou use um e-mail só para a demonstração
+            Ou use um e-mail só para a demonstração (entra como solicitante)
             <input
               type="email"
               placeholder="voce@empresa.com.br"

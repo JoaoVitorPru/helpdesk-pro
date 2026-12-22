@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { STATUS_LIST, type Chamado } from './domain';
+import {
+  EXPLICACAO_STATUS_SIMPLES,
+  ROTULO_STATUS_SIMPLES,
+  chamadosVisiveisPara,
+  ehTecnico,
+  podeGerenciar,
+  resumoSolicitante,
+  telaInicial,
+  telasPermitidas,
+} from './papeis';
+
+let seq = 0;
+function chamado(parcial: Partial<Chamado> = {}): Chamado {
+  seq++;
+  return {
+    id: `c${seq}`,
+    codigo: `CH-${1000 + seq}`,
+    titulo: 'Teste',
+    descricao: '',
+    categoria: 'Outro',
+    prioridade: 'media',
+    status: 'aberto',
+    solicitante: 'Ana Souza',
+    departamento: 'Financeiro',
+    tecnico: null,
+    criadoEm: '2026-01-01T10:00:00.000Z',
+    atualizadoEm: '2026-01-01T10:00:00.000Z',
+    resolvidoEm: null,
+    reaberturas: 0,
+    resolucoes: 0,
+    comentarios: [],
+    historico: [],
+    satisfacao: null,
+    ...parcial,
+  };
+}
+
+describe('podeGerenciar / ehTecnico', () => {
+  it('só técnico gerencia', () => {
+    expect(podeGerenciar({ papel: 'tecnico' })).toBe(true);
+    expect(podeGerenciar({ papel: 'solicitante' })).toBe(false);
+    expect(ehTecnico({ papel: 'tecnico' })).toBe(true);
+    expect(ehTecnico({ papel: 'solicitante' })).toBe(false);
+  });
+
+  it('sem usuário não gerencia', () => {
+    expect(podeGerenciar(null)).toBe(false);
+    expect(podeGerenciar(undefined)).toBe(false);
+  });
+});
+
+describe('chamadosVisiveisPara', () => {
+  const daAna = chamado({ solicitante: 'Ana Souza' });
+  const doBruno = chamado({ solicitante: 'Bruno Lima' });
+  const todos = [daAna, doBruno];
+
+  it('solicitante vê apenas os próprios chamados', () => {
+    const vis = chamadosVisiveisPara(todos, { nome: 'Ana Souza', papel: 'solicitante' });
+    expect(vis).toEqual([daAna]);
+    expect(vis).not.toContain(doBruno);
+  });
+
+  it('solicitante sem chamados vê lista vazia', () => {
+    expect(chamadosVisiveisPara(todos, { nome: 'Carla', papel: 'solicitante' })).toEqual([]);
+  });
+
+  it('técnico vê todos', () => {
+    expect(chamadosVisiveisPara(todos, { nome: 'Técnico', papel: 'tecnico' })).toEqual(todos);
+  });
+});
+
+describe('telas por papel', () => {
+  it('tela inicial', () => {
+    expect(telaInicial('tecnico')).toBe('dashboard');
+    expect(telaInicial('solicitante')).toBe('inicio');
+  });
+
+  it('telas permitidas', () => {
+    expect(telasPermitidas('tecnico')).toEqual(['dashboard', 'chamados', 'novo', 'conhecimento']);
+    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'novo', 'conhecimento']);
+  });
+
+  it('a tela inicial está entre as permitidas', () => {
+    for (const p of ['tecnico', 'solicitante'] as const) {
+      expect(telasPermitidas(p)).toContain(telaInicial(p));
+    }
+  });
+
+  it('solicitante não acessa dashboard nem fila', () => {
+    expect(telasPermitidas('solicitante')).not.toContain('dashboard');
+    expect(telasPermitidas('solicitante')).not.toContain('chamados');
+  });
+});
+
+describe('resumoSolicitante', () => {
+  it('lista vazia', () => {
+    expect(resumoSolicitante([])).toEqual({ emAndamento: 0, aguardandoAvaliacao: 0, concluidos: 0, total: 0 });
+  });
+
+  it('conta andamento, avaliação pendente e concluídos', () => {
+    const lista = [
+      chamado({ status: 'aberto' }),
+      chamado({ status: 'em_atendimento' }),
+      chamado({ status: 'resolvido', satisfacao: null }),
+      chamado({ status: 'fechado', satisfacao: undefined }),
+      chamado({ status: 'fechado', satisfacao: 5 }),
+      chamado({ status: 'resolvido', satisfacao: 3 }),
+    ];
+    expect(resumoSolicitante(lista)).toEqual({
+      emAndamento: 2,
+      aguardandoAvaliacao: 2,
+      concluidos: 4,
+      total: 6,
+    });
+  });
+
+  it('chamado ativo nunca aguarda avaliação', () => {
+    expect(resumoSolicitante([chamado({ status: 'aberto', satisfacao: null })]).aguardandoAvaliacao).toBe(0);
+  });
+});
+
+describe('rótulos simples', () => {
+  it('cobrem todos os status com o texto esperado', () => {
+    expect(ROTULO_STATUS_SIMPLES).toEqual({
+      aberto: 'Aguardando atendimento',
+      em_atendimento: 'Sendo atendido',
+      resolvido: 'Resolvido',
+      fechado: 'Concluído',
+    });
+  });
+
+  it('todo status tem explicação não vazia e sem jargão de gestão', () => {
+    for (const s of STATUS_LIST) {
+      expect(EXPLICACAO_STATUS_SIMPLES[s].trim().length).toBeGreaterThan(10);
+      expect(EXPLICACAO_STATUS_SIMPLES[s]).not.toMatch(/SLA|fila|ranking/i);
+    }
+  });
+});

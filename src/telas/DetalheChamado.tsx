@@ -35,6 +35,7 @@ import {
 import { ICONE_STATUS } from '../icones';
 import { formatarData } from '../lib/util';
 import { montarRascunhoResposta } from '../lib/completude';
+import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES } from '../lib/papeis';
 
 export function DetalheChamado({
   chamado,
@@ -43,6 +44,7 @@ export function DetalheChamado({
   tecnicos,
   artigos,
   podeGerenciar,
+  rotuloVoltar = 'Voltar para chamados',
   onVoltar,
   onAtualizar,
   onComentar,
@@ -55,6 +57,7 @@ export function DetalheChamado({
   tecnicos: Tecnico[];
   artigos: Artigo[];
   podeGerenciar: boolean;
+  rotuloVoltar?: string;
   onVoltar: () => void;
   onAtualizar: (novo: Chamado, mensagem: string) => void;
   onComentar: (texto: string, anexos: Anexo[]) => Promise<boolean>;
@@ -119,7 +122,7 @@ export function DetalheChamado({
     <>
       <button className="link-voltar" onClick={onVoltar} title="Voltar (Esc)">
         <ArrowLeft size={16} className="icone" />
-        Voltar para chamados
+        {rotuloVoltar}
       </button>
       <header className="cabecalho">
         <div>
@@ -157,6 +160,13 @@ export function DetalheChamado({
           </div>
         )}
       </header>
+
+      {!podeGerenciar && (
+        <p className="sol-status-faixa" role="status">
+          <strong>{ROTULO_STATUS_SIMPLES[chamado.status]}.</strong>{' '}
+          {EXPLICACAO_STATUS_SIMPLES[chamado.status]}
+        </p>
+      )}
 
       <div className="grade-detalhe">
         <div className="coluna">
@@ -250,11 +260,12 @@ export function DetalheChamado({
                 </dd>
               </div>
               <div>
-                <dt>SLA</dt>
+                <dt>{podeGerenciar ? 'SLA' : 'Prazo de atendimento'}</dt>
                 <dd>
-                  <BadgeSla chamado={chamado} agora={agora} />
+                  {podeGerenciar && <BadgeSla chamado={chamado} agora={agora} />}
                   <small className="texto-suave bloco">
-                    {tempoRestanteSla(chamado, agora)} · prazo de {SLA_HORAS[chamado.prioridade]}h
+                    {tempoRestanteSla(chamado, agora)}
+                    {podeGerenciar ? ` · prazo de ${SLA_HORAS[chamado.prioridade]}h` : ''}
                   </small>
                   <div
                     className={`sla-barra sla-barra-${estado}`}
@@ -267,7 +278,8 @@ export function DetalheChamado({
                     <div style={{ width: `${pct}%` }} />
                   </div>
                   <small className="texto-suave bloco">
-                    {Math.round(progresso * 100)}% do prazo consumido · vence em{' '}
+                    {podeGerenciar ? `${Math.round(progresso * 100)}% do prazo consumido · ` : ''}
+                    {encerrado ? 'Prazo era até ' : 'Vence em '}{' '}
                     {prazoSla(chamado).toLocaleString('pt-BR', {
                       day: '2-digit',
                       month: '2-digit',

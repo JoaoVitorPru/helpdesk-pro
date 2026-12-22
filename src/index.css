@@ -4597,3 +4597,365 @@ button.estrela:disabled {
     break-inside: avoid;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Início do solicitante                                               */
+/* ------------------------------------------------------------------ */
+.sol-inicio {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 920px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.sol-boas-vindas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 24px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-cartao);
+}
+
+.sol-boas-vindas h1 {
+  margin: 0 0 6px;
+  font-size: var(--fs-h1);
+  line-height: 1.2;
+}
+
+.sol-subtitulo {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--texto-suave);
+  font-size: 16px;
+}
+
+.sol-cta.botao-primario {
+  min-height: 56px;
+  padding: 14px 26px;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: var(--raio);
+  white-space: nowrap;
+}
+
+.sol-resumo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sol-resumo-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 18px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-left-width: 4px;
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-cartao);
+}
+
+.sol-resumo-item strong {
+  font-size: 30px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sol-resumo-item span {
+  color: var(--texto-suave);
+  font-size: 15px;
+}
+
+.sol-resumo-andamento { border-left-color: var(--b-azul-fg); }
+.sol-resumo-andamento svg { color: var(--b-azul-fg); }
+.sol-resumo-avaliar { border-left-color: var(--destaque-borda); }
+.sol-resumo-avaliar svg { color: var(--destaque-borda); }
+.sol-resumo-concluidos { border-left-color: var(--b-verde-fg); }
+.sol-resumo-concluidos svg { color: var(--b-verde-fg); }
+
+.sol-secao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sol-secao-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 20px;
+}
+
+.sol-secao-titulo svg {
+  color: var(--destaque-borda);
+}
+
+.sol-secao-texto {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 15px;
+}
+
+.sol-lista,
+.sol-artigos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sol-cartao {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 16px 48px 16px 18px;
+  text-align: left;
+  color: var(--texto);
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-cartao);
+  transition:
+    border-color var(--duracao) ease,
+    background-color var(--duracao) ease,
+    box-shadow var(--duracao) ease;
+}
+
+.sol-cartao:hover {
+  background: var(--hover);
+  border-color: var(--primaria-texto);
+}
+
+.sol-cartao:focus-visible,
+.sol-artigo:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.sol-cartao-avaliar {
+  background: var(--destaque-bg);
+  border-color: var(--destaque-borda);
+  border-left-width: 5px;
+}
+
+.sol-cartao-avaliar:hover {
+  background: var(--destaque-bg);
+  border-color: var(--destaque-borda);
+  box-shadow: var(--sombra-elevada);
+}
+
+.sol-cartao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sol-cartao-codigo {
+  color: var(--texto-suave);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sol-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sol-status-aberto { background: var(--b-amarelo-bg); color: var(--b-amarelo-fg); }
+.sol-status-em_atendimento { background: var(--b-azul-bg); color: var(--b-azul-fg); }
+.sol-status-resolvido { background: var(--b-verde-bg); color: var(--b-verde-fg); }
+.sol-status-fechado { background: var(--b-neutro-bg); color: var(--b-neutro-fg); }
+
+.sol-cartao-titulo {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.sol-cartao-explicacao {
+  color: var(--texto-suave);
+  font-size: 15px;
+}
+
+.sol-cartao-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--texto-suave);
+  font-size: 14px;
+}
+
+.sol-cartao-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sol-cartao-aviso {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: var(--raio-p);
+  background: var(--destaque-borda);
+  color: #1d1600;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sol-cartao-seta {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+  color: var(--texto-suave);
+}
+
+.sol-artigos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sol-artigo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 14px 16px;
+  text-align: left;
+  color: var(--texto);
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-cartao);
+  transition:
+    border-color var(--duracao) ease,
+    background-color var(--duracao) ease;
+}
+
+.sol-artigo:hover {
+  background: var(--hover);
+  border-color: var(--primaria-texto);
+}
+
+.sol-artigo-titulo {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.sol-artigo .categoria {
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.sol-ver-base.botao-secundario {
+  align-self: flex-start;
+  min-height: 48px;
+  padding: 10px 18px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .sol-inicio {
+    gap: 22px;
+  }
+
+  .sol-boas-vindas {
+    padding: 18px;
+  }
+
+  .sol-boas-vindas h1 {
+    font-size: 23px;
+  }
+
+  .sol-cta.botao-primario,
+  .sol-ver-base.botao-secundario {
+    width: 100%;
+    white-space: normal;
+  }
+
+  .sol-resumo {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .sol-resumo-item {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .sol-resumo-item strong {
+    font-size: 24px;
+  }
+
+  .sol-artigos {
+    grid-template-columns: 1fr;
+  }
+
+  .sol-cartao {
+    padding: 14px 40px 14px 14px;
+  }
+
+  .sol-cartao-seta {
+    right: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sol-cartao,
+  .sol-artigo {
+    transition: none;
+  }
+}
+
+/* Faixa de status em linguagem simples (detalhe, solicitante) */
+.sol-status-faixa {
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--borda);
+  border-left: 5px solid var(--primaria);
+  border-radius: 10px;
+  background: var(--painel);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  /* Solicitante tem 3 itens de navegação: sem a busca rápida, o "Novo"
+     elevado fica no centro, como no técnico. A busca segue na base. */
+  .layout-solicitante .sidebar nav .nav-busca {
+    display: none;
+  }
+}

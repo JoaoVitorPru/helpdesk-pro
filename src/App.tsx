@@ -3,6 +3,7 @@ import {
   ArrowUp,
   BookOpen,
   Download,
+  House,
   Keyboard,
   LayoutDashboard,
   LogOut,
@@ -32,6 +33,13 @@ import {
   type VisaoChamados,
 } from './lib/armazenamento';
 import { gerarNotificacoes } from './lib/notificacoes';
+import {
+  chamadosVisiveisPara,
+  podeGerenciar as podeGerenciarPapel,
+  telaInicial,
+  telasPermitidas,
+  type TelaApp,
+} from './lib/papeis';
 import { aplicarEscalonamento, avaliarEscalonamento } from './lib/completude';
 import {
   repositorioLocal,
@@ -65,15 +73,18 @@ const ListaChamados = lazy(() =>
 const NovoChamado = lazy(() =>
   import('./telas/NovoChamado').then((m) => ({ default: m.NovoChamado })),
 );
+const InicioSolicitante = lazy(() =>
+  import('./telas/InicioSolicitante').then((m) => ({ default: m.InicioSolicitante })),
+);
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
 const DESTAQUE_MS = 3000;
 
-type Tela = 'dashboard' | 'chamados' | 'novo' | 'conhecimento';
+type Tela = TelaApp;
 type ModoAcesso = 'demo' | 'supabase';
 
-const ATALHOS: [string, string][] = [
+const ATALHOS_TECNICO: [string, string][] = [
   ['/', 'Focar a busca da fila de chamados'],
   ['n', 'Novo chamado'],
   ['d', 'Dashboard'],
@@ -82,6 +93,15 @@ const ATALHOS: [string, string][] = [
   ['1', 'Chamados em lista'],
   ['2', 'Chamados em quadro (kanban)'],
   ['Ctrl + K', 'Busca rápida (chamados e artigos)'],
+  ['?', 'Abrir esta ajuda'],
+  ['Esc', 'Fechar janela / voltar'],
+];
+
+const ATALHOS_SOLICITANTE: [string, string][] = [
+  ['n', 'Novo chamado'],
+  ['m', 'Meus chamados'],
+  ['k', 'Base de conhecimento'],
+  ['Ctrl + K', 'Busca rápida (meus chamados e artigos)'],
   ['?', 'Abrir esta ajuda'],
   ['Esc', 'Fechar janela / voltar'],
 ];
@@ -135,7 +155,7 @@ function Aplicacao() {
   const [carregando, setCarregando] = useState(true);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [artigos, setArtigos] = useState<Artigo[]>([]);
-  const [tela, setTela] = useState<Tela>('dashboard');
+  const [tela, setTela] = useState<Tela>(usuarioDemoInicial ? telaInicial(usuarioDemoInicial.papel) : 'dashboard');
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
@@ -205,6 +225,7 @@ function Aplicacao() {
       localStorage.removeItem(CHAVE_USUARIO);
       sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
       limparDados();
+      setTela(telaInicial(u.papel));
       setModoAcesso('supabase');
       setUsuario(u);
     };
@@ -253,6 +274,8 @@ function Aplicacao() {
         return;
       }
       setChamados((l) => inserirOuSubstituir(l, ev.chamado));
+      // Solicitante só é avisado dos próprios chamados.
+      if (usuario && usuario.papel !== 'tecnico' && ev.chamado.solicitante !== usuario.nome) return;
       const meu = (meusIds.current.get(ev.chamado.id) ?? 0) > Date.now() - 5000;
       if (!meu) {
         notificar(
@@ -261,7 +284,7 @@ function Aplicacao() {
         );
       }
     });
-  }, [idUsuario, modoAcesso, notificar, repositorio]);
+  }, [idUsuario, modoAcesso, notificar, repositorio, usuario]);
 
   // Escalonamento automático de SLA: chamado alta/crítica parado em "aberto"
   // além do limiar do prazo sobe de prioridade e avisa a gestão (histórico +
@@ -292,10 +315,16 @@ function Aplicacao() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chamados, agora, usuario, carregando]);
 
-  const selecionado = chamados.find((c) => c.id === selecionadoId) ?? null;
+  // Experiência por papel vale em qualquer modo (demo ou conta real):
+  // técnico gerencia a operação; solicitante só vê e acompanha os próprios chamados.
+  const podeGerenciar = podeGerenciarPapel(usuario);
+  const chamadosVisiveis = useMemo(
+    () => (usuario ? chamadosVisiveisPara(chamados, usuario) : []),
+    [chamados, usuario],
+  );
+  const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
-  const metricas = useMemo(() => calcularMetricas(chamados, agora), [chamados, agora]);
-  const podeGerenciar = modoAcesso === 'demo' || usuario?.papel === 'tecnico';
+  const metricas = useMemo(() => calcularMetricas(chamadosVisiveis, agora), [chamadosVisiveis, agora]);
   const podeGerenciarRef = useRef(podeGerenciar);
   podeGerenciarRef.current = podeGerenciar;
 
@@ -316,15 +345,20 @@ function Aplicacao() {
   }, []);
 
   const notificacoes = useMemo(
-    () => (usuario ? gerarNotificacoes(chamados, usuario, agora) : []),
-    [chamados, usuario, agora],
+    () => (usuario ? gerarNotificacoes(chamadosVisiveis, usuario, agora) : []),
+    [chamadosVisiveis, usuario, agora],
   );
+
+  // Tela fora do papel (ex.: solicitante caindo no dashboard) cai na inicial do papel.
+  const telaEfetiva: Tela =
+    usuario && !telasPermitidas(usuario.papel).includes(tela) ? telaInicial(usuario.papel) : tela;
 
   useEffect(() => () => clearTimeout(timerDestaque.current), []);
 
   // Atalhos de teclado
   useEffect(() => {
     if (!usuario) return;
+    const papelUsuario = usuario.papel;
     function aoTeclar(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -337,13 +371,15 @@ function Aplicacao() {
           topo();
         } else if (!ehCampoDeTexto(e.target)) {
           if (selecionadoId) setSelecionadoId(null);
-          else if (tela === 'novo') setTela('chamados');
+          else if (tela === 'novo') setTela(telaInicial(papelUsuario));
         }
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || ehCampoDeTexto(e.target) || pilhaEsc.length > 0) return;
+      const tecnico = papelUsuario === 'tecnico';
       switch (e.key) {
         case '/':
+          if (!tecnico) break;
           e.preventDefault();
           focarBuscaFila();
           break;
@@ -351,16 +387,20 @@ function Aplicacao() {
           irPara('novo');
           break;
         case 'd':
-          irPara('dashboard');
+          if (tecnico) irPara('dashboard');
           break;
         case 'c':
-          irPara('chamados');
+          if (tecnico) irPara('chamados');
+          break;
+        case 'm':
+          if (!tecnico) irPara('inicio');
           break;
         case 'k':
           irPara('conhecimento');
           break;
         case '1':
         case '2':
+          if (!tecnico) break;
           mudarVisao(e.key === '1' ? 'lista' : 'quadro');
           irPara('chamados');
           break;
@@ -384,7 +424,7 @@ function Aplicacao() {
   }
 
   function abrirChamado(id: string) {
-    setTela('chamados');
+    if (usuario) setTela(telaInicial(usuario.papel));
     setSelecionadoId(id);
   }
 
@@ -393,6 +433,7 @@ function Aplicacao() {
     sessionStorage.setItem(CHAVE_DEMO_NESTA_ABA, '1');
     setChamados([]);
     setSelecionadoId(null);
+    setTela(telaInicial(u.papel));
     setModoAcesso('demo');
     setUsuario(u);
     localStorage.setItem(CHAVE_USUARIO, JSON.stringify(u));
@@ -420,6 +461,7 @@ function Aplicacao() {
       if (sessao && geracao === geracaoSessao.current) {
         const u = await usuarioDaSessao(sessao).catch(() => null);
         if (u && geracao === geracaoSessao.current) {
+          setTela(telaInicial(u.papel));
           setModoAcesso('supabase');
           setUsuario(u);
         }
@@ -449,7 +491,7 @@ function Aplicacao() {
       setChamados((l) => inserirOuSubstituir(l, novo));
       destacar(novo.id);
       setSelecionadoId(novo.id);
-      setTela('chamados');
+      setTela(telaInicial(usuario.papel));
       notificar(`Chamado ${novo.codigo} criado com sucesso.`);
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
@@ -496,7 +538,7 @@ function Aplicacao() {
   function escolherResultado(r: ResultadoBusca) {
     setBuscaAberta(false);
     if (r.tipo === 'chamado') {
-      setTela('chamados');
+      if (usuario) setTela(telaInicial(usuario.papel));
       setSelecionadoId(r.id);
     } else {
       setArtigoAbertoId(r.id);
@@ -514,22 +556,29 @@ function Aplicacao() {
     );
   if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
 
-  const itensNav: { tela: Tela; rotulo: string; curto: string; icone: LucideIcon; atalho: string }[] = [
-    { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
-    { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
-    { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
-    { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
-  ];
+  const itensNav: { tela: Tela; rotulo: string; curto: string; icone: LucideIcon; atalho: string }[] =
+    usuario.papel === 'tecnico'
+      ? [
+          { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
+          { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
+          { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
+          { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
+        ]
+      : [
+          { tela: 'inicio', rotulo: 'Meus chamados', curto: 'Início', icone: House, atalho: 'm' },
+          { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
+          { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
+        ];
 
   const tipoEsqueleto =
-    tela === 'dashboard' ? 'dashboard' : tela === 'conhecimento' ? 'artigos' : visao === 'quadro' ? 'quadro' : 'lista';
-  const mostrarEsqueleto = carregando || (!selecionado && tela !== 'novo' && esqueletoTela);
+    telaEfetiva === 'dashboard' ? 'dashboard' : telaEfetiva === 'conhecimento' ? 'artigos' : visao === 'quadro' ? 'quadro' : 'lista';
+  const mostrarEsqueleto = carregando || (!selecionado && telaEfetiva !== 'novo' && esqueletoTela);
   const tituloTela = selecionado
-    ? `Chamados / ${selecionado.codigo}`
+    ? `${usuario.papel === 'tecnico' ? 'Chamados' : 'Meus chamados'} / ${selecionado.codigo}`
     : agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <div className="layout">
+    <div className={`layout layout-${usuario.papel}`}>
       <a className="pular-conteudo" href="#conteudo">
         Pular para o conteúdo
       </a>
@@ -548,17 +597,19 @@ function Aplicacao() {
               <button
                 key={item.tela}
                 className={[
-                  tela === item.tela && !selecionado ? 'ativo' : '',
+                  telaEfetiva === item.tela && !selecionado ? 'ativo' : '',
                   item.tela === 'novo' ? 'nav-novo' : '',
                 ].join(' ')}
-                aria-current={tela === item.tela && !selecionado ? 'page' : undefined}
+                aria-current={telaEfetiva === item.tela && !selecionado ? 'page' : undefined}
                 onClick={() => irPara(item.tela)}
                 title={`${item.rotulo} (atalho: ${item.atalho})`}
               >
                 <Ic size={18} className="icone" />
                 <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
                 <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
-                {item.tela === 'chamados' && <span className="contador">{metricas.ativos}</span>}
+                {(item.tela === 'chamados' || item.tela === 'inicio') && metricas.ativos > 0 && (
+                  <span className="contador">{metricas.ativos}</span>
+                )}
               </button>
             );
           })}
@@ -578,7 +629,11 @@ function Aplicacao() {
             <Avatar nome={usuario.nome} />
             <div>
               <strong>{usuario.nome}</strong>
-              <span>{usuario.papel === 'tecnico' ? 'Técnico de suporte' : 'Solicitante'}</span>
+              <span>
+                {usuario.papel === 'tecnico'
+                  ? 'Técnico de suporte'
+                  : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
+              </span>
             </div>
           </div>
           <div className="rodape-acoes">
@@ -642,6 +697,7 @@ function Aplicacao() {
               tecnicos={tecnicos}
               artigos={artigos}
               podeGerenciar={podeGerenciar}
+              rotuloVoltar={usuario.papel === 'tecnico' ? 'Voltar para chamados' : 'Voltar para meus chamados'}
               onVoltar={() => setSelecionadoId(null)}
               onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
               onComentar={(texto, anexos) => comentar(selecionado, texto, anexos)}
@@ -650,17 +706,28 @@ function Aplicacao() {
             />
           </div>
         ) : (
-          <div key={tela} className="tela-entrada">
-            {tela === 'dashboard' ? (
+          <div key={telaEfetiva} className="tela-entrada">
+            {telaEfetiva === 'inicio' ? (
+              <InicioSolicitante
+                usuario={usuario}
+                chamados={chamadosVisiveis}
+                artigos={artigos}
+                agora={agora}
+                onAbrir={(id) => setSelecionadoId(id)}
+                onNovo={() => irPara('novo')}
+                onConhecimento={() => irPara('conhecimento')}
+                onAbrirArtigo={setArtigoAbertoId}
+              />
+            ) : telaEfetiva === 'dashboard' ? (
               <Dashboard
-                chamados={chamados}
+                chamados={chamadosVisiveis}
                 agora={agora}
                 onAbrir={(id) => setSelecionadoId(id)}
                 onVerChamados={() => setTela('chamados')}
               />
-            ) : tela === 'chamados' ? (
+            ) : telaEfetiva === 'chamados' ? (
               <ListaChamados
-                chamados={chamados}
+                chamados={chamadosVisiveis}
                 agora={agora}
                 usuario={usuario}
                 podeGerenciar={podeGerenciar}
@@ -671,17 +738,17 @@ function Aplicacao() {
                 onNovo={() => setTela('novo')}
                 onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
               />
-            ) : tela === 'conhecimento' ? (
+            ) : telaEfetiva === 'conhecimento' ? (
               <BaseConhecimento artigos={artigos} onAbrirArtigo={setArtigoAbertoId} onNovoChamado={() => irPara('novo')} />
             ) : (
               <NovoChamado
                 artigos={artigos}
                 departamentoInicial={usuario.departamento}
                 onCriar={criarChamado}
-                onCancelar={() => setTela('chamados')}
+                onCancelar={() => setTela(telaInicial(usuario.papel))}
                 onAbrirArtigo={setArtigoAbertoId}
                 onEnviarAnexo={enviarAnexo}
-                onVoltarInicio={() => setTela('dashboard')}
+                onVoltarInicio={() => setTela(telaInicial(usuario.papel))}
               />
             )}
           </div>
@@ -706,7 +773,7 @@ function Aplicacao() {
           artigo={artigoAberto}
           onFechar={() => setArtigoAbertoId(null)}
           onAbrirChamado={
-            tela === 'novo'
+            telaEfetiva === 'novo'
               ? undefined
               : () => {
                   setArtigoAbertoId(null);
@@ -718,7 +785,7 @@ function Aplicacao() {
       {buscaAberta && (
         <Suspense fallback={null}>
         <BuscaGlobal
-          chamados={chamados}
+          chamados={chamadosVisiveis}
           artigos={artigos}
           onFechar={() => setBuscaAberta(false)}
           onEscolher={escolherResultado}
@@ -744,7 +811,7 @@ function Aplicacao() {
         <Modal titulo="Atalhos de teclado" onFechar={() => setAtalhosAbertos(false)}>
           <p className="texto-suave">Os atalhos de uma tecla não funcionam enquanto você digita em um campo.</p>
           <dl className="lista-atalhos">
-            {ATALHOS.map(([tecla, descricao]) => (
+            {(usuario.papel === 'tecnico' ? ATALHOS_TECNICO : ATALHOS_SOLICITANTE).map(([tecla, descricao]) => (
               <div key={tecla}>
                 <dt>
                   <kbd>{tecla}</kbd>
