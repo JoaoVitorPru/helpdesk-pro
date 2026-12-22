@@ -183,6 +183,7 @@ export function criarRepositorioSupabase(): Repositorio {
         .from('chamados')
         .update({
           status: novo.status,
+          prioridade: novo.prioridade,
           tecnico_id: tecnicoId,
           atualizado_em: novo.atualizadoEm,
           resolvido_em: novo.resolvidoEm,

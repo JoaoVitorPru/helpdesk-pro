@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlarmClock, ArrowRightLeft, Bell, BellOff, CheckCheck, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ArrowUpCircle, ArrowRightLeft, Bell, BellOff, CheckCheck, TriangleAlert, UserPlus, type LucideIcon } from 'lucide-react';
 import type { Usuario } from '../lib/domain';
 import {
   chaveLidas,
@@ -20,6 +20,7 @@ const ICONE: Record<Exclude<TipoNotificacao, 'comentario'>, LucideIcon> = {
   sla_risco: AlarmClock,
   sla_vencido: TriangleAlert,
   status: ArrowRightLeft,
+  escalonamento: ArrowUpCircle,
 };
 
 /** Sininho + painel. Monte com `key` por usuário: as lidas são carregadas na montagem. */

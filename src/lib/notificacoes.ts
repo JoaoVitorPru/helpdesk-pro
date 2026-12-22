@@ -12,7 +12,7 @@ import {
 } from './domain';
 import { estaEncerrado } from './fluxo';
 
-export type TipoNotificacao = 'atribuido' | 'sla_risco' | 'sla_vencido' | 'comentario' | 'status';
+export type TipoNotificacao = 'atribuido' | 'sla_risco' | 'sla_vencido' | 'comentario' | 'status' | 'escalonamento';
 
 export interface Notificacao {
   id: string;
@@ -71,6 +71,19 @@ export function gerarNotificacoes(
       if (!recente(ev.criadoEm)) continue;
       if (ev.descricao === `${PREFIXO_ATRIBUICAO}${nome}`) {
         lista.push({ ...base, id: `atr:${c.id}:${ev.id}`, tipo: 'atribuido', texto: 'Chamado atribuído a você', criadoEm: ev.criadoEm });
+        continue;
+      }
+      if (ev.descricao.startsWith('Escalonamento automático')) {
+        // Gestão = técnicos (todos) e quem abriu o chamado.
+        if (usuario.papel === 'tecnico' || envolve(c, nome)) {
+          lista.push({
+            ...base,
+            id: `esc:${c.id}:${ev.id}`,
+            tipo: 'escalonamento',
+            texto: 'Escalonado automaticamente — gestão avisada',
+            criadoEm: ev.criadoEm,
+          });
+        }
         continue;
       }
       const m = RE_STATUS.exec(ev.descricao);
