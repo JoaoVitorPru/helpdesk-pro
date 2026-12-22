@@ -19,8 +19,14 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **SLA por prioridade** — Crítica 4h, Alta 8h, Média 24h, Baixa 72h — com estados *dentro do prazo*, *em risco* (≥75% do prazo consumido), *vencido*, *cumprido* e *estourado*
 - **Atribuição de técnico** e histórico completo de eventos de cada chamado
 - **Comentários** entre solicitante e técnico dentro do chamado
-- **Dashboard** com chamados ativos, SLA vencido/em risco, tempo médio de resolução, % de SLA cumprido, fila priorizada e gráficos por prioridade e categoria
-- **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware), gerados com datas relativas para a demo nascer viva a qualquer momento
+- **Dashboard de gestão** com filtro de período (hoje / esta semana / este mês / tudo) afetando todas as métricas:
+  - **Alerta de SLA vencido** em destaque no topo, com os chamados mais atrasados clicáveis
+  - Cartões de chamados ativos, SLA vencido/em risco, tempo médio de resolução, % de SLA cumprido e **taxa de reabertura** (qualidade, não só velocidade)
+  - Fila priorizada e gráficos por prioridade e categoria
+  - **Chamados abertos por dia da semana** — enxerga os dias de pico para montar escala
+  - **Tempo médio de resolução por categoria** — mostra onde a fila trava
+  - **Ranking de técnicos** por chamados resolvidos no período, com tempo médio de cada um
+- **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware): 20 chamados espalhados por ~25 dias, 4 técnicos com resoluções registradas e casos de reabertura, gerados com datas relativas para a demo nascer viva a qualquer momento
 - Persistência local no navegador, com botão para restaurar os dados de exemplo
 
 ![Fila de chamados](docs/screenshots/chamados.png)
@@ -50,14 +56,16 @@ npm run build    # build de produção
 - **SLA em horas corridas por prioridade**, com alerta de risco aos 75% do prazo: é o momento em que o técnico ainda consegue agir antes de vencer.
 - **Demo sem backend, de propósito**: os dados vivem em `localStorage` com seed realista, para qualquer recrutador abrir o link e testar em segundos, sem criar conta. A arquitetura já separa domínio, seed e interface — a evolução natural é plugar **Supabase (Postgres + Auth)** mantendo as mesmas regras, trocando apenas a camada de persistência.
 - **Ordenação da fila pensada para triagem**: chamados ativos antes dos encerrados, depois por prioridade (crítica primeiro) e recência.
+- **Período do dashboard com semântica explícita**: métricas e gráficos consideram os chamados *abertos* no período; o ranking de técnicos conta as *resoluções* cuja data caiu no período — é assim que um gestor lê "quem resolveu esta semana". Semana começa na segunda-feira.
+- **Reabertura como contador de domínio**: cada chamado registra quantas vezes foi resolvido e quantas voltou para a fila; a taxa de reabertura sai desses contadores, não de adivinhação sobre o histórico.
 
 ## Testes
 
-13 testes cobrindo as regras principais: prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, contagens) e filtros/busca/ordenação da fila.
+21 testes cobrindo as regras principais: prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
 
 ```bash
 npm test
-# ✓ src/lib/domain.test.ts (13 tests)
+# ✓ src/lib/domain.test.ts (21 tests)
 ```
 
 ## Estrutura
@@ -78,7 +86,7 @@ docs/screenshots/    capturas das telas para este README
 - Persistência e login reais com Supabase (Postgres + Auth + Row Level Security por papel)
 - Notificações por e-mail na abertura e na mudança de status
 - Base de conhecimento com artigos dos problemas mais recorrentes
-- Relatórios por período e por técnico
+- Exportação de relatórios (CSV/PDF) a partir do dashboard
 
 ---
 
