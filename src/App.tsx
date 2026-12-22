@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CATEGORIAS,
+  DIAS_SEMANA,
+  PERIODOS,
   PRIORIDADES,
+  ROTULO_PERIODO,
   ROTULO_PRIORIDADE,
   ROTULO_SLA,
   ROTULO_STATUS,
@@ -12,11 +15,15 @@ import {
   calcularMetricas,
   estadoSla,
   filtrarChamados,
+  filtrarPorPeriodo,
   formatarDuracao,
+  prazoSla,
+  rankingTecnicos,
   tempoRestanteSla,
   type Categoria,
   type Chamado,
   type Filtros,
+  type Periodo,
   type Prioridade,
   type Status,
 } from './lib/domain';
@@ -40,7 +47,16 @@ type Tela = 'dashboard' | 'chamados' | 'novo';
 function carregarChamados(): Chamado[] {
   try {
     const salvo = localStorage.getItem(CHAVE_STORAGE);
-    if (salvo) return JSON.parse(salvo) as Chamado[];
+    if (salvo) {
+      const lista = JSON.parse(salvo) as Chamado[];
+      // Dados salvos antes dos contadores de reabertura existirem.
+      return lista.map((c) => ({
+        ...c,
+        reaberturas: c.reaberturas ?? 0,
+        resolucoes:
+          c.resolucoes ?? (c.status === 'resolvido' || c.status === 'fechado' ? 1 : 0),
+      }));
+    }
   } catch {
     /* ignora e usa seed */
   }
@@ -128,6 +144,8 @@ export default function App() {
       criadoEm: iso,
       atualizadoEm: iso,
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [],
       historico: [
         { id: `ev-${Date.now()}`, descricao: `Chamado aberto por ${usuario.nome}`, criadoEm: iso },
@@ -328,8 +346,14 @@ function Dashboard({
   onAbrir: (id: string) => void;
   onVerChamados: () => void;
 }) {
-  const m = calcularMetricas(chamados, agora);
-  const urgentes = filtrarChamados(chamados, {
+  const [periodo, setPeriodo] = useState<Periodo>('tudo');
+  const doPeriodo = filtrarPorPeriodo(chamados, periodo, agora);
+  const m = calcularMetricas(doPeriodo, agora);
+  const ranking = rankingTecnicos(chamados, periodo, agora);
+  const vencidos = doPeriodo
+    .filter((c) => estadoSla(c, agora) === 'vencido')
+    .sort((a, b) => prazoSla(a).getTime() - prazoSla(b).getTime());
+  const urgentes = filtrarChamados(doPeriodo, {
     busca: '',
     status: 'todos',
     prioridade: 'todas',
@@ -341,18 +365,70 @@ function Dashboard({
     .filter(([, q]) => q > 0)
     .sort((a, b) => b[1] - a[1]);
   const maxCategoria = Math.max(1, ...categoriasOrdenadas.map(([, q]) => q));
+  const maxDiaSemana = Math.max(1, ...m.porDiaSemana);
+  const maxTempoCategoria = Math.max(1, ...m.tempoMedioPorCategoria.map((t) => t.mediaHoras));
+  const maxRanking = Math.max(1, ...ranking.map((r) => r.resolvidos));
 
   return (
     <>
       <header className="cabecalho">
         <div>
           <h1>Dashboard</h1>
-          <p className="texto-suave">Visão geral da fila de suporte e dos prazos de SLA.</p>
+          <p className="texto-suave">
+            Visão geral da fila de suporte e dos prazos de SLA
+            {periodo !== 'tudo' ? ' — chamados abertos no período selecionado' : ''}.
+          </p>
         </div>
-        <button className="botao-primario" onClick={onVerChamados}>
-          Ver chamados
-        </button>
+        <div className="cabecalho-acoes">
+          <div className="seletor-periodo" role="group" aria-label="Período do dashboard">
+            {PERIODOS.map((p) => (
+              <button
+                key={p}
+                className={periodo === p ? 'ativo' : ''}
+                onClick={() => setPeriodo(p)}
+              >
+                {ROTULO_PERIODO[p]}
+              </button>
+            ))}
+          </div>
+          <button className="botao-primario" onClick={onVerChamados}>
+            Ver chamados
+          </button>
+        </div>
       </header>
+
+      {vencidos.length > 0 && (
+        <section className="alerta-sla" role="alert">
+          <span className="alerta-icone" aria-hidden="true">
+            !
+          </span>
+          <div className="alerta-conteudo">
+            <strong>
+              {vencidos.length}{' '}
+              {vencidos.length === 1 ? 'chamado com SLA vencido' : 'chamados com SLA vencido'}
+            </strong>
+            <ul>
+              {vencidos.slice(0, 3).map((c) => (
+                <li key={c.id}>
+                  <button onClick={() => onAbrir(c.id)}>
+                    {c.codigo} · {c.titulo}
+                    <small>
+                      {' '}
+                      — {tempoRestanteSla(c, agora).toLowerCase()}
+                      {c.tecnico ? ` · com ${c.tecnico}` : ' · sem técnico'}
+                    </small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {vencidos.length > 3 && (
+              <small className="texto-suave">
+                e mais {vencidos.length - 3} na fila de chamados.
+              </small>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="cartoes">
         <div className="cartao-metrica">
@@ -383,37 +459,69 @@ function Dashboard({
           </strong>
           <small>dos chamados encerrados no prazo</small>
         </div>
+        <div className="cartao-metrica">
+          <span>Taxa de reabertura</span>
+          <strong>
+            {m.taxaReaberturaPercentual !== null
+              ? `${Math.round(m.taxaReaberturaPercentual)}%`
+              : '—'}
+          </strong>
+          <small>
+            {m.reaberturas} {m.reaberturas === 1 ? 'reabertura' : 'reaberturas'} em {m.resolucoes}{' '}
+            {m.resolucoes === 1 ? 'resolução' : 'resoluções'}
+          </small>
+        </div>
       </section>
 
       <div className="grade-2">
-        <section className="painel">
-          <h2>Prioridade na fila</h2>
-          {urgentes.length === 0 ? (
-            <p className="texto-suave">Nenhum chamado ativo. Fila limpa!</p>
-          ) : (
-            <ul className="lista-urgentes">
-              {urgentes.map((c) => (
-                <li key={c.id}>
-                  <button onClick={() => onAbrir(c.id)}>
-                    <span className="urgente-info">
-                      <strong>
-                        {c.codigo} · {c.titulo}
-                      </strong>
-                      <small>
-                        {c.solicitante} · {c.departamento} ·{' '}
-                        {c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}
-                      </small>
-                    </span>
-                    <span className="urgente-badges">
-                      <BadgePrioridade prioridade={c.prioridade} />
-                      <BadgeSla chamado={c} agora={agora} />
-                    </span>
-                  </button>
-                </li>
+        <div className="coluna">
+          <section className="painel">
+            <h2>Prioridade na fila</h2>
+            {urgentes.length === 0 ? (
+              <p className="texto-suave">Nenhum chamado ativo no período. Fila limpa!</p>
+            ) : (
+              <ul className="lista-urgentes">
+                {urgentes.map((c) => (
+                  <li key={c.id}>
+                    <button onClick={() => onAbrir(c.id)}>
+                      <span className="urgente-info">
+                        <strong>
+                          {c.codigo} · {c.titulo}
+                        </strong>
+                        <small>
+                          {c.solicitante} · {c.departamento} ·{' '}
+                          {c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}
+                        </small>
+                      </span>
+                      <span className="urgente-badges">
+                        <BadgePrioridade prioridade={c.prioridade} />
+                        <BadgeSla chamado={c} agora={agora} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="painel">
+            <h2>Chamados abertos por dia da semana</h2>
+            <div className="grafico-semana">
+              {DIAS_SEMANA.map((dia, i) => (
+                <div key={dia} className="coluna-dia">
+                  <strong>{m.porDiaSemana[i]}</strong>
+                  <div className="coluna-trilha">
+                    <div
+                      className="coluna-preenchimento"
+                      style={{ height: `${(m.porDiaSemana[i] / maxDiaSemana) * 100}%` }}
+                    />
+                  </div>
+                  <span>{dia}</span>
+                </div>
               ))}
-            </ul>
-          )}
-        </section>
+            </div>
+          </section>
+        </div>
 
         <div className="coluna">
           <section className="painel">
@@ -435,20 +543,86 @@ function Dashboard({
           </section>
           <section className="painel">
             <h2>Chamados por categoria</h2>
-            {categoriasOrdenadas.map(([categoria, qtd]) => (
-              <div key={categoria} className="barra-linha">
-                <span>{categoria}</span>
-                <div className="barra-trilha">
-                  <div
-                    className="barra-preenchimento categoria-bg"
-                    style={{ width: `${(qtd / maxCategoria) * 100}%` }}
-                  />
+            {categoriasOrdenadas.length === 0 ? (
+              <p className="texto-suave">Nenhum chamado no período.</p>
+            ) : (
+              categoriasOrdenadas.map(([categoria, qtd]) => (
+                <div key={categoria} className="barra-linha">
+                  <span>{categoria}</span>
+                  <div className="barra-trilha">
+                    <div
+                      className="barra-preenchimento categoria-bg"
+                      style={{ width: `${(qtd / maxCategoria) * 100}%` }}
+                    />
+                  </div>
+                  <strong>{qtd}</strong>
                 </div>
-                <strong>{qtd}</strong>
-              </div>
-            ))}
+              ))
+            )}
           </section>
         </div>
+      </div>
+
+      <div className="grade-2 grade-inferior">
+        <section className="painel">
+          <h2>Tempo médio de resolução por categoria</h2>
+          {m.tempoMedioPorCategoria.length === 0 ? (
+            <p className="texto-suave">Nenhum chamado encerrado no período.</p>
+          ) : (
+            m.tempoMedioPorCategoria.map((t) => (
+              <div key={t.categoria} className="barra-linha barra-linha-larga">
+                <span>
+                  {t.categoria}{' '}
+                  <small>
+                    ({t.quantidade} {t.quantidade === 1 ? 'chamado' : 'chamados'})
+                  </small>
+                </span>
+                <div className="barra-trilha">
+                  <div
+                    className="barra-preenchimento tempo-bg"
+                    style={{ width: `${(t.mediaHoras / maxTempoCategoria) * 100}%` }}
+                  />
+                </div>
+                <strong>{formatarDuracao(t.mediaHoras)}</strong>
+              </div>
+            ))
+          )}
+        </section>
+
+        <section className="painel">
+          <h2>Ranking de técnicos</h2>
+          <p className="texto-suave painel-sub">
+            Chamados resolvidos {periodo === 'tudo' ? 'no total' : 'no período'}.
+          </p>
+          {ranking.length === 0 ? (
+            <p className="texto-suave">Nenhuma resolução no período.</p>
+          ) : (
+            <ol className="ranking">
+              {ranking.map((r, i) => (
+                <li key={r.tecnico}>
+                  <span className="ranking-posicao">{i + 1}º</span>
+                  <span className="avatar avatar-pequeno">{iniciais(r.tecnico)}</span>
+                  <span className="ranking-info">
+                    <strong>{r.tecnico}</strong>
+                    <small>
+                      tempo médio de {formatarDuracao(r.tempoMedioHoras)}
+                    </small>
+                    <span className="barra-trilha ranking-barra">
+                      <span
+                        className="barra-preenchimento categoria-bg"
+                        style={{ width: `${(r.resolvidos / maxRanking) * 100}%` }}
+                      />
+                    </span>
+                  </span>
+                  <strong className="ranking-total">
+                    {r.resolvidos}
+                    <small>{r.resolvidos === 1 ? ' resolvido' : ' resolvidos'}</small>
+                  </strong>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       </div>
     </>
   );

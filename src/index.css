@@ -368,7 +368,7 @@ label {
 /* Dashboard */
 .cartoes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -513,6 +513,228 @@ label {
 }
 .categoria-bg {
   background: var(--primaria);
+}
+
+
+/* Dashboard — período, alerta e gráficos */
+.cabecalho-acoes {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.seletor-periodo {
+  display: flex;
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.seletor-periodo button {
+  background: none;
+  border: none;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.seletor-periodo button + button {
+  border-left: 1px solid var(--borda);
+}
+
+.seletor-periodo button:hover {
+  color: var(--primaria);
+}
+
+.seletor-periodo button.ativo {
+  background: var(--primaria);
+  color: #fff;
+}
+
+.alerta-sla {
+  display: flex;
+  gap: 14px;
+  background: #fdecec;
+  border: 1px solid #f0b4b4;
+  border-left: 5px solid var(--perigo);
+  border-radius: 4px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.alerta-icone {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--perigo);
+  color: #fff;
+  font-weight: 800;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+
+.alerta-conteudo strong {
+  color: #9c1414;
+  font-size: 16px;
+}
+
+.alerta-conteudo ul {
+  list-style: none;
+  margin: 8px 0 4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.alerta-conteudo ul button {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.alerta-conteudo ul button:hover {
+  color: var(--perigo);
+  text-decoration: underline;
+}
+
+.alerta-conteudo ul small {
+  font-weight: 500;
+  color: #9c1414;
+}
+
+.grade-inferior {
+  margin-top: 16px;
+}
+
+.painel-sub {
+  margin: -8px 0 12px;
+  font-size: 13px;
+}
+
+.grafico-semana {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.coluna-dia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+
+.coluna-dia strong {
+  color: var(--texto);
+  font-size: 15px;
+}
+
+.coluna-trilha {
+  width: 100%;
+  max-width: 44px;
+  height: 120px;
+  background: #e6ebf1;
+  border-radius: 2px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.coluna-preenchimento {
+  width: 100%;
+  min-height: 0;
+  background: var(--primaria);
+  transition: height 0.3s ease;
+}
+
+.barra-linha-larga {
+  grid-template-columns: 190px 1fr 64px;
+}
+
+.barra-linha-larga > strong {
+  text-align: right;
+}
+
+.tempo-bg {
+  background: #5b7a99;
+}
+
+.ranking {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ranking li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+}
+
+.ranking li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.ranking-posicao {
+  font-weight: 800;
+  color: var(--texto-suave);
+  width: 28px;
+  text-align: center;
+}
+
+.ranking-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ranking-info strong {
+  font-size: 14.5px;
+}
+
+.ranking-info small {
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.ranking-barra {
+  display: block;
+  height: 7px;
+  margin-top: 5px;
+}
+
+.ranking-barra .barra-preenchimento {
+  display: block;
+}
+
+.ranking-total {
+  font-size: 20px;
+  text-align: right;
+}
+
+.ranking-total small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--texto-suave);
 }
 
 /* Badges */
@@ -808,6 +1030,12 @@ label {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+@media (max-width: 1100px) {
+  .cartoes {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 @media (max-width: 980px) {
