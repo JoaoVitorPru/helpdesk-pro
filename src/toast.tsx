@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
 type TipoToast = 'sucesso' | 'info' | 'erro';
@@ -39,7 +40,7 @@ export function ProvedorToast({ children }: { children: ReactNode }) {
               aria-label="Fechar aviso"
               onClick={() => setToasts((l) => l.filter((x) => x.id !== t.id))}
             >
-              ×
+              <X size={16} />
             </button>
           </div>
         ))}

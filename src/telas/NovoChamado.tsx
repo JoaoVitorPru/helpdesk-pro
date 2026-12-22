@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { BookOpen, CircleCheck, Send } from 'lucide-react';
 import {
   CATEGORIAS,
   PRIORIDADES,
@@ -93,7 +94,7 @@ export function NovoChamado({
         </header>
         <section className="painel confirmacao" role="status">
           <span className="confirmacao-icone" aria-hidden="true">
-            ✓
+            <CircleCheck size={28} />
           </span>
           <h2>Ótimo! Resolvido pelo artigo — nenhum chamado foi aberto.</h2>
           <p className="texto-suave">
@@ -185,7 +186,10 @@ export function NovoChamado({
 
         {sugestoes.length > 0 && (
           <aside className="sugestoes" aria-label="Artigos sugeridos">
-            <h2>Estes artigos podem resolver agora</h2>
+            <h2>
+              <BookOpen size={17} className="icone" />
+              Estes artigos podem resolver agora
+            </h2>
             <ul>
               {sugestoes.map((a) => (
                 <li key={a.id}>
@@ -224,6 +228,7 @@ export function NovoChamado({
             Cancelar
           </button>
           <button type="submit" className="botao-primario" disabled={enviando}>
+            {marcaResolvido ? <CircleCheck size={16} className="icone" /> : <Send size={16} className="icone" />}
             {marcaResolvido ? 'Confirmar: problema resolvido' : enviando ? 'Abrindo…' : 'Abrir chamado'}
           </button>
         </div>

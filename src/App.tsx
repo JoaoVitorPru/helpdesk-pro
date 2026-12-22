@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUp,
+  BookOpen,
+  Keyboard,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  RotateCcw,
+  Search,
+  SquarePlus,
+  Sun,
+  Ticket,
+  type LucideIcon,
+} from 'lucide-react';
+import {
   calcularMetricas,
   type Anexo,
   type Artigo,
@@ -8,15 +22,25 @@ import {
   type Usuario,
 } from './lib/domain';
 import { aoMudarSessao, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
-import { salvarTema, temaInicial, type Tema } from './lib/armazenamento';
+import {
+  carregarVisao,
+  salvarTema,
+  salvarVisao,
+  temaInicial,
+  type Tema,
+  type VisaoChamados,
+} from './lib/armazenamento';
+import { gerarNotificacoes } from './lib/notificacoes';
 import {
   repositorio,
   type NovoChamadoDados,
   type Tecnico,
 } from './lib/repositorio';
 import { modoSupabase } from './lib/supabase';
-import { ArtigoModal, Icone, Modal } from './componentes';
-import { iniciais, pilhaEsc } from './lib/util';
+import { ArtigoModal, Avatar, Esqueleto, MarcaIcone, Modal } from './componentes';
+import { focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
+import { useEsqueletoBreve, useRolouAlem } from './hooks';
+import { CentralNotificacoes } from './telas/Notificacoes';
 import { ProvedorToast, useToast } from './toast';
 import { BaseConhecimento } from './telas/BaseConhecimento';
 import { BuscaGlobal } from './telas/BuscaGlobal';
@@ -27,6 +51,7 @@ import { TelaLoginDemo, TelaLoginSupabase } from './telas/Login';
 import { NovoChamado } from './telas/NovoChamado';
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
+const DESTAQUE_MS = 3000;
 
 type Tela = 'dashboard' | 'chamados' | 'novo' | 'conhecimento';
 
@@ -36,6 +61,8 @@ const ATALHOS: [string, string][] = [
   ['d', 'Dashboard'],
   ['c', 'Chamados'],
   ['k', 'Base de conhecimento'],
+  ['1', 'Chamados em lista'],
+  ['2', 'Chamados em quadro (kanban)'],
   ['Ctrl + K', 'Busca rápida (chamados e artigos)'],
   ['?', 'Abrir esta ajuda'],
   ['Esc', 'Fechar janela / voltar'],
@@ -84,7 +111,12 @@ function Aplicacao() {
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [atalhosAbertos, setAtalhosAbertos] = useState(false);
-  const [agora, setAgora] = useState(new Date());
+  const [agora, setAgora] = useState(() => new Date());
+  const [visao, setVisao] = useState<VisaoChamados>(carregarVisao);
+  /** Chamado recém-criado/atualizado nesta aba, destacado por alguns segundos na fila. */
+  const [destacadoId, setDestacadoId] = useState<string | null>(null);
+  const timerDestaque = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rolou = useRolouAlem(600);
   /** Chamados que esta aba acabou de alterar (evita toast do eco do Realtime). */
   const meusIds = useRef(new Map<string, number>());
 
@@ -128,6 +160,8 @@ function Aplicacao() {
 
   // Carga inicial de dados
   const idUsuario = usuario ? (usuario.id ?? usuario.nome) : null;
+  // Skeleton breve ao entrar no app (por usuário) e a cada troca de tela principal.
+  const esqueletoTela = useEsqueletoBreve(`${idUsuario ?? ''}:${tela}`);
   useEffect(() => {
     if (!idUsuario) return;
     let ativo = true;
@@ -177,8 +211,21 @@ function Aplicacao() {
 
   const focarBuscaFila = useCallback(() => {
     irPara('chamados');
-    setTimeout(() => document.getElementById('busca-fila')?.focus(), 60);
+    // A fila pode estar mostrando o skeleton: foca assim que o campo existir.
+    setTimeout(() => focarQuandoExistir('busca-fila'), 0);
   }, [irPara]);
+
+  const mudarVisao = useCallback((v: VisaoChamados) => {
+    setVisao(v);
+    salvarVisao(v);
+  }, []);
+
+  const notificacoes = useMemo(
+    () => (usuario ? gerarNotificacoes(chamados, usuario, agora) : []),
+    [chamados, usuario, agora],
+  );
+
+  useEffect(() => () => clearTimeout(timerDestaque.current), []);
 
   // Atalhos de teclado
   useEffect(() => {
@@ -217,6 +264,11 @@ function Aplicacao() {
         case 'k':
           irPara('conhecimento');
           break;
+        case '1':
+        case '2':
+          mudarVisao(e.key === '1' ? 'lista' : 'quadro');
+          irPara('chamados');
+          break;
         case '?':
           setAtalhosAbertos(true);
           break;
@@ -224,11 +276,22 @@ function Aplicacao() {
     }
     document.addEventListener('keydown', aoTeclar);
     return () => document.removeEventListener('keydown', aoTeclar);
-  }, [usuario, selecionadoId, tela, irPara, focarBuscaFila]);
+  }, [usuario, selecionadoId, tela, irPara, focarBuscaFila, mudarVisao]);
 
   // ---- ações ---------------------------------------------------------------
 
   const marcarMeu = (id: string) => meusIds.current.set(id, Date.now());
+
+  function destacar(id: string) {
+    setDestacadoId(id);
+    clearTimeout(timerDestaque.current);
+    timerDestaque.current = setTimeout(() => setDestacadoId(null), DESTAQUE_MS);
+  }
+
+  function abrirChamado(id: string) {
+    setTela('chamados');
+    setSelecionadoId(id);
+  }
 
   function entrarDemo(u: Usuario) {
     setUsuario(u);
@@ -251,6 +314,7 @@ function Aplicacao() {
     try {
       const salvo = await repositorio.atualizarChamado(novo, anterior);
       setChamados((l) => inserirOuSubstituir(l, salvo));
+      destacar(salvo.id);
       notificar(mensagem);
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
@@ -263,6 +327,7 @@ function Aplicacao() {
       const novo = await repositorio.criarChamado(dados, usuario);
       marcarMeu(novo.id);
       setChamados((l) => inserirOuSubstituir(l, novo));
+      destacar(novo.id);
       setSelecionadoId(novo.id);
       setTela('chamados');
       notificar(`Chamado ${novo.codigo} criado com sucesso.`);
@@ -320,15 +385,28 @@ function Aplicacao() {
 
   // ---- render --------------------------------------------------------------
 
-  if (verificandoSessao) return <div className="carregando-tela">Carregando…</div>;
+  if (verificandoSessao)
+    return (
+      <div className="carregando-tela" role="status">
+        <MarcaIcone />
+        Carregando…
+      </div>
+    );
   if (!usuario) return modoSupabase ? <TelaLoginSupabase /> : <TelaLoginDemo onEntrar={entrarDemo} />;
 
-  const itensNav: { tela: Tela; rotulo: string; curto: string; icone: 'dashboard' | 'chamados' | 'novo' | 'livro' }[] = [
-    { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: 'dashboard' },
-    { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: 'chamados' },
-    { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: 'novo' },
-    { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: 'livro' },
+  const itensNav: { tela: Tela; rotulo: string; curto: string; icone: LucideIcon; atalho: string }[] = [
+    { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
+    { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
+    { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
+    { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
   ];
+
+  const tipoEsqueleto =
+    tela === 'dashboard' ? 'dashboard' : tela === 'conhecimento' ? 'artigos' : visao === 'quadro' ? 'quadro' : 'lista';
+  const mostrarEsqueleto = carregando || (!selecionado && tela !== 'novo' && esqueletoTela);
+  const tituloTela = selecionado
+    ? `Chamados / ${selecionado.codigo}`
+    : agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <div className="layout">
@@ -337,28 +415,32 @@ function Aplicacao() {
       </a>
       <aside className="sidebar">
         <div className="marca">
-          <div className="marca-icone">H</div>
+          <MarcaIcone />
           <div>
             <strong>HelpDesk Pro</strong>
             <span>Suporte de TI</span>
           </div>
         </div>
         <nav aria-label="Navegação principal">
-          {itensNav.map((item) => (
-            <button
-              key={item.tela}
-              className={tela === item.tela && !selecionado ? 'ativo' : ''}
-              aria-current={tela === item.tela && !selecionado ? 'page' : undefined}
-              onClick={() => irPara(item.tela)}
-            >
-              <Icone nome={item.icone} />
-              <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
-              <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
-              {item.tela === 'chamados' && <span className="contador">{metricas.ativos}</span>}
-            </button>
-          ))}
+          {itensNav.map((item) => {
+            const Ic = item.icone;
+            return (
+              <button
+                key={item.tela}
+                className={tela === item.tela && !selecionado ? 'ativo' : ''}
+                aria-current={tela === item.tela && !selecionado ? 'page' : undefined}
+                onClick={() => irPara(item.tela)}
+                title={`${item.rotulo} (atalho: ${item.atalho})`}
+              >
+                <Ic size={18} className="icone" />
+                <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
+                <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
+                {item.tela === 'chamados' && <span className="contador">{metricas.ativos}</span>}
+              </button>
+            );
+          })}
           <button className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
-            <Icone nome="busca" />
+            <Search size={18} className="icone" />
             <span className="nav-rotulo nav-rotulo-longo">Busca rápida</span>
             <span className="nav-rotulo nav-rotulo-curto">Buscar</span>
             <kbd>Ctrl K</kbd>
@@ -370,7 +452,7 @@ function Aplicacao() {
             {modoSupabase ? 'Conectado ao Supabase' : 'Modo demonstração'}
           </span>
           <div className="usuario">
-            <span className="avatar">{iniciais(usuario.nome)}</span>
+            <Avatar nome={usuario.nome} />
             <div>
               <strong>{usuario.nome}</strong>
               <span>{usuario.papel === 'tecnico' ? 'Técnico de suporte' : 'Solicitante'}</span>
@@ -383,17 +465,18 @@ function Aplicacao() {
               aria-label={tema === 'escuro' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
               title={tema === 'escuro' ? 'Tema claro' : 'Tema escuro'}
             >
-              <Icone nome={tema === 'escuro' ? 'sol' : 'lua'} />
+              {tema === 'escuro' ? <Sun size={18} /> : <Moon size={18} />}
             </button>
             <button className="botao-icone" onClick={() => setAtalhosAbertos(true)} aria-label="Atalhos de teclado" title="Atalhos de teclado (?)">
-              ?
+              <Keyboard size={18} />
             </button>
             <button className="botao-icone" onClick={() => void sair()} aria-label="Sair" title="Sair">
-              <Icone nome="sair" />
+              <LogOut size={18} />
             </button>
           </div>
           {!modoSupabase && (
             <button className="link-sair" onClick={() => void restaurarDemo()}>
+              <RotateCcw size={13} className="icone" />
               Restaurar dados de exemplo
             </button>
           )}
@@ -401,52 +484,83 @@ function Aplicacao() {
       </aside>
 
       <main className="conteudo" id="conteudo" tabIndex={-1}>
-        {carregando ? (
-          <p className="texto-suave" role="status">
-            Carregando chamados…
-          </p>
-        ) : selecionado ? (
-          <DetalheChamado
-            chamado={selecionado}
+        <div className="barra-topo">
+          <span className="barra-topo-titulo">{tituloTela}</span>
+          <CentralNotificacoes
+            key={usuario.id ?? usuario.nome}
             usuario={usuario}
+            notificacoes={notificacoes}
             agora={agora}
-            tecnicos={tecnicos}
-            podeGerenciar={podeGerenciar}
-            onVoltar={() => setSelecionadoId(null)}
-            onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
-            onComentar={(texto, anexos) => comentar(selecionado, texto, anexos)}
-            onAvaliar={(nota) => void avaliar(selecionado, nota)}
-            onEnviarAnexo={enviarAnexo}
+            onAbrir={abrirChamado}
           />
-        ) : tela === 'dashboard' ? (
-          <Dashboard
-            chamados={chamados}
-            agora={agora}
-            onAbrir={(id) => setSelecionadoId(id)}
-            onVerChamados={() => setTela('chamados')}
-          />
-        ) : tela === 'chamados' ? (
-          <ListaChamados
-            chamados={chamados}
-            agora={agora}
-            nomeUsuario={usuario.nome}
-            onAbrir={(id) => setSelecionadoId(id)}
-            onNovo={() => setTela('novo')}
-          />
-        ) : tela === 'conhecimento' ? (
-          <BaseConhecimento artigos={artigos} onAbrirArtigo={setArtigoAbertoId} />
+        </div>
+        {mostrarEsqueleto ? (
+          <Esqueleto tipo={tipoEsqueleto} />
+        ) : selecionado ? (
+          <div key={`detalhe-${selecionado.id}`} className="tela-entrada">
+            <DetalheChamado
+              chamado={selecionado}
+              usuario={usuario}
+              agora={agora}
+              tecnicos={tecnicos}
+              podeGerenciar={podeGerenciar}
+              onVoltar={() => setSelecionadoId(null)}
+              onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
+              onComentar={(texto, anexos) => comentar(selecionado, texto, anexos)}
+              onAvaliar={(nota) => void avaliar(selecionado, nota)}
+              onEnviarAnexo={enviarAnexo}
+            />
+          </div>
         ) : (
-          <NovoChamado
-            artigos={artigos}
-            departamentoInicial={usuario.departamento}
-            onCriar={criarChamado}
-            onCancelar={() => setTela('chamados')}
-            onAbrirArtigo={setArtigoAbertoId}
-            onEnviarAnexo={enviarAnexo}
-            onVoltarInicio={() => setTela('dashboard')}
-          />
+          <div key={tela} className="tela-entrada">
+            {tela === 'dashboard' ? (
+              <Dashboard
+                chamados={chamados}
+                agora={agora}
+                onAbrir={(id) => setSelecionadoId(id)}
+                onVerChamados={() => setTela('chamados')}
+              />
+            ) : tela === 'chamados' ? (
+              <ListaChamados
+                chamados={chamados}
+                agora={agora}
+                usuario={usuario}
+                podeGerenciar={podeGerenciar}
+                visao={visao}
+                destacadoId={destacadoId}
+                onMudarVisao={mudarVisao}
+                onAbrir={(id) => setSelecionadoId(id)}
+                onNovo={() => setTela('novo')}
+                onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
+              />
+            ) : tela === 'conhecimento' ? (
+              <BaseConhecimento artigos={artigos} onAbrirArtigo={setArtigoAbertoId} onNovoChamado={() => irPara('novo')} />
+            ) : (
+              <NovoChamado
+                artigos={artigos}
+                departamentoInicial={usuario.departamento}
+                onCriar={criarChamado}
+                onCancelar={() => setTela('chamados')}
+                onAbrirArtigo={setArtigoAbertoId}
+                onEnviarAnexo={enviarAnexo}
+                onVoltarInicio={() => setTela('dashboard')}
+              />
+            )}
+          </div>
         )}
       </main>
+
+      {rolou && (
+        <button
+          type="button"
+          className="voltar-topo"
+          onClick={() => window.scrollTo({ top: 0, behavior: prefereMenosMovimento() ? 'auto' : 'smooth' })}
+          aria-label="Voltar ao topo"
+          title="Voltar ao topo"
+        >
+          <ArrowUp size={18} />
+        </button>
+      )}
 
       {artigoAberto && (
         <ArtigoModal

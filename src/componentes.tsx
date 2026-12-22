@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Headset, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
   ROTULO_NOTA,
   ROTULO_PRIORIDADE,
@@ -10,44 +11,41 @@ import {
   validarImagem,
   type Anexo,
   type Artigo,
+  type Categoria,
   type Chamado,
   type Prioridade,
   type Status,
 } from './lib/domain';
+import { iniciaisDoNome, indiceCorAvatar } from './lib/avatar';
 import { pilhaEsc } from './lib/util';
+import { ICONE_CATEGORIA, ICONE_STATUS } from './icones';
 
 // ---------------------------------------------------------------------------
-// Ícones (SVG simples, decorativos)
+// Ícones por categoria / status / prioridade (Lucide, decorativos)
 // ---------------------------------------------------------------------------
 
-const CAMINHOS: Record<string, string> = {
-  dashboard: 'M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z',
-  chamados: 'M4 6h16M4 12h16M4 18h10',
-  novo: 'M12 5v14M5 12h14',
-  livro: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11',
-  busca: 'm20 20-4.2-4.2M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13Z',
-  sol: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-14v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4',
-  lua: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z',
-  sair: 'M10 5H5v14h5M15 8l4 4-4 4M9 12h10',
+const ICONE_PRIORIDADE: Record<Prioridade, LucideIcon> = {
+  baixa: ArrowDown,
+  media: Minus,
+  alta: ArrowUp,
+  critica: TriangleAlert,
 };
 
-export function Icone({ nome }: { nome: keyof typeof CAMINHOS }) {
+export function RotuloCategoria({ categoria }: { categoria: Categoria }) {
+  const Ic = ICONE_CATEGORIA[categoria];
   return (
-    <svg
-      className="icone"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={CAMINHOS[nome]} />
-    </svg>
+    <span className="categoria">
+      <Ic size={15} className="icone" />
+      {categoria}
+    </span>
+  );
+}
+
+export function MarcaIcone() {
+  return (
+    <div className="marca-icone" aria-hidden="true">
+      <Headset size={21} strokeWidth={2} />
+    </div>
   );
 }
 
@@ -56,11 +54,23 @@ export function Icone({ nome }: { nome: keyof typeof CAMINHOS }) {
 // ---------------------------------------------------------------------------
 
 export function BadgePrioridade({ prioridade }: { prioridade: Prioridade }) {
-  return <span className={`badge prioridade-${prioridade}`}>{ROTULO_PRIORIDADE[prioridade]}</span>;
+  const Ic = ICONE_PRIORIDADE[prioridade];
+  return (
+    <span className={`badge prioridade-${prioridade}`}>
+      <Ic size={12} strokeWidth={2.5} className="icone" />
+      {ROTULO_PRIORIDADE[prioridade]}
+    </span>
+  );
 }
 
 export function BadgeStatus({ status }: { status: Status }) {
-  return <span className={`badge status-${status}`}>{ROTULO_STATUS[status]}</span>;
+  const Ic = ICONE_STATUS[status];
+  return (
+    <span className={`badge status-${status}`}>
+      <Ic size={12} strokeWidth={2.5} className="icone" />
+      {ROTULO_STATUS[status]}
+    </span>
+  );
 }
 
 export function BadgeSla({ chamado, agora }: { chamado: Chamado; agora: Date }) {
@@ -69,6 +79,195 @@ export function BadgeSla({ chamado, agora }: { chamado: Chamado; agora: Date }) 
     <span className={`badge sla-${estado}`} title={tempoRestanteSla(chamado, agora)}>
       {ROTULO_SLA[estado]}
     </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Avatar com iniciais e cor determinística
+// ---------------------------------------------------------------------------
+
+export function Avatar({
+  nome,
+  tamanho = 'm',
+  rotulo = false,
+}: {
+  nome: string;
+  tamanho?: 'p' | 'm' | 'g';
+  /** true quando o avatar é a única indicação do nome (aí ele ganha role=img + aria-label). */
+  rotulo?: boolean;
+}) {
+  return (
+    <span
+      className={`avatar avatar-${tamanho} avatar-cor-${indiceCorAvatar(nome)}`}
+      title={nome}
+      {...(rotulo ? { role: 'img', 'aria-label': nome } : { 'aria-hidden': true })}
+    >
+      {iniciaisDoNome(nome)}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Estado vazio
+// ---------------------------------------------------------------------------
+
+export function EstadoVazio({
+  icone: Ic,
+  titulo,
+  texto,
+  acao,
+  compacto = false,
+}: {
+  icone: LucideIcon;
+  titulo: string;
+  texto?: ReactNode;
+  acao?: { rotulo: string; onClick: () => void; icone?: LucideIcon };
+  compacto?: boolean;
+}) {
+  const IcAcao = acao?.icone;
+  return (
+    <div className={`estado-vazio ${compacto ? 'estado-vazio-compacto' : ''}`}>
+      <span className="estado-vazio-icone">
+        <Ic size={compacto ? 22 : 30} strokeWidth={1.6} />
+      </span>
+      <p className="estado-vazio-titulo">{titulo}</p>
+      {texto && <p className="estado-vazio-texto">{texto}</p>}
+      {acao && (
+        <button type="button" className="botao-secundario botao-pequeno" onClick={acao.onClick}>
+          {IcAcao && <IcAcao size={15} className="icone" />}
+          {acao.rotulo}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton (carregamento breve ao trocar de tela)
+// ---------------------------------------------------------------------------
+
+function Osso({ largura, altura = 12, style }: { largura?: string | number; altura?: number; style?: CSSProperties }) {
+  return <span className="osso" style={{ width: largura, height: altura, ...style }} />;
+}
+
+export function Esqueleto({ tipo }: { tipo: 'dashboard' | 'lista' | 'quadro' | 'artigos' }) {
+  return (
+    <div className="esqueleto" aria-busy="true">
+      <span className="visualmente-oculto" role="status">
+        Carregando…
+      </span>
+      <div className="esqueleto-cabecalho" aria-hidden="true">
+        <Osso largura={220} altura={26} />
+        <Osso largura={340} altura={13} />
+      </div>
+      <div aria-hidden="true">
+        {tipo === 'dashboard' && (
+          <>
+            <div className="cartoes">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="cartao-metrica esqueleto-cartao">
+                  <Osso largura="60%" altura={11} />
+                  <Osso largura="40%" altura={30} />
+                  <Osso largura="75%" altura={11} />
+                </div>
+              ))}
+            </div>
+            <div className="grade-2">
+              <div className="painel esqueleto-painel">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <Osso key={i} largura={`${90 - i * 8}%`} altura={14} />
+                ))}
+              </div>
+              <div className="painel esqueleto-painel">
+                {Array.from({ length: 4 }, (_, i) => (
+                  <Osso key={i} largura="100%" altura={12} />
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+        {tipo === 'lista' && (
+          <div className="painel sem-padding">
+            {Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className="esqueleto-linha">
+                <Osso largura={34} altura={34} style={{ borderRadius: '50%' }} />
+                <span className="esqueleto-coluna">
+                  <Osso largura="30%" altura={11} />
+                  <Osso largura={`${70 - (i % 3) * 12}%`} altura={14} />
+                </span>
+                <Osso largura={70} altura={20} style={{ borderRadius: 999 }} />
+                <Osso largura={90} altura={20} style={{ borderRadius: 999 }} />
+              </div>
+            ))}
+          </div>
+        )}
+        {tipo === 'quadro' && (
+          <div className="kanban">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="kanban-coluna">
+                <Osso largura="50%" altura={14} />
+                {Array.from({ length: 3 - (i % 2) }, (_, j) => (
+                  <div key={j} className="kanban-cartao esqueleto-cartao">
+                    <Osso largura="35%" altura={11} />
+                    <Osso largura="90%" altura={14} />
+                    <Osso largura="60%" altura={11} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {tipo === 'artigos' && (
+          <div className="grade-artigos">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="cartao-artigo esqueleto-cartao">
+                <Osso largura={90} altura={18} style={{ borderRadius: 999 }} />
+                <Osso largura="85%" altura={15} />
+                <Osso largura="30%" altura={11} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Confirmação
+// ---------------------------------------------------------------------------
+
+export function ConfirmarModal({
+  titulo,
+  mensagem,
+  rotuloConfirmar,
+  onConfirmar,
+  onCancelar,
+}: {
+  titulo: string;
+  mensagem: ReactNode;
+  rotuloConfirmar: string;
+  onConfirmar: () => void;
+  onCancelar: () => void;
+}) {
+  const confirmar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Depois do foco inicial do Modal (efeitos do filho rodam antes dos do pai).
+    const t = setTimeout(() => confirmar.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <Modal titulo={titulo} onFechar={onCancelar}>
+      <div className="confirmar-corpo">{mensagem}</div>
+      <footer className="acoes-form confirmar-acoes">
+        <button type="button" className="botao-secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+        <button ref={confirmar} type="button" className="botao-primario" onClick={onConfirmar}>
+          {rotuloConfirmar}
+        </button>
+      </footer>
+    </Modal>
   );
 }
 
@@ -145,8 +344,8 @@ export function Modal({
       >
         <header className="modal-topo">
           <h2 id={idTitulo}>{titulo}</h2>
-          <button type="button" className="modal-fechar" aria-label="Fechar" onClick={onFechar}>
-            ×
+          <button type="button" className="modal-fechar" aria-label="Fechar" title="Fechar (Esc)" onClick={onFechar}>
+            <X size={20} />
           </button>
         </header>
         <div className="modal-corpo">{children}</div>
@@ -242,11 +441,11 @@ export function Estrelas({
             onBlur={() => setPassando(0)}
             onClick={() => onAvaliar?.(n)}
           >
-            ★
+            <Star size={26} fill={n <= valor ? 'currentColor' : 'none'} strokeWidth={1.6} />
           </button>
         ) : (
           <span key={n} className={`estrela ${n <= valor ? 'cheia' : ''}`} aria-hidden="true">
-            ★
+            <Star size={18} fill={n <= valor ? 'currentColor' : 'none'} strokeWidth={1.6} />
           </span>
         ),
       )}
@@ -336,7 +535,7 @@ export function SeletorImagens({
                 aria-label={`Remover ${a.nome}`}
                 onClick={() => onChange(anexos.filter((x) => x.id !== a.id))}
               >
-                ×
+                <X size={14} strokeWidth={2.5} />
               </button>
             </li>
           ))}

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { ArrowRight, Award, CircleCheck, Download, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
   DIAS_SEMANA,
@@ -20,9 +21,44 @@ import {
   type Chamado,
   type Periodo,
 } from '../lib/domain';
-import { BadgePrioridade, BadgeSla, Estrelas } from '../componentes';
-import { baixarCsv, dataParaNomeArquivo, iniciais } from '../lib/util';
+import { Avatar, BadgePrioridade, BadgeSla, EstadoVazio, Estrelas } from '../componentes';
+import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { useToast } from '../toast';
+import { useContagem } from '../hooks';
+
+/** Número que "conta" até o valor (respeita prefers-reduced-motion via useContagem). */
+function Contagem({ valor, formatar = (n) => String(Math.round(n)) }: { valor: number; formatar?: (n: number) => string }) {
+  const v = useContagem(valor);
+  return <>{formatar(v)}</>;
+}
+
+const virgula = (n: number, casas = 1) => n.toFixed(casas).replace('.', ',');
+
+function CartaoMetrica({
+  i,
+  rotulo,
+  children,
+  rodape,
+  testId,
+}: {
+  i: number;
+  rotulo: string;
+  children: React.ReactNode;
+  rodape: React.ReactNode;
+  testId?: string;
+}) {
+  return (
+    <div className="cartao-metrica entrada-escalonada" style={{ '--i': i } as CSSProperties} data-testid={testId}>
+      <span>{rotulo}</span>
+      {children}
+      {rodape}
+    </div>
+  );
+}
+
+function SemDados({ icone, texto }: { icone: LucideIcon; texto: string }) {
+  return <EstadoVazio compacto icone={icone} titulo={texto} />;
+}
 
 export function Dashboard({
   chamados,
@@ -81,11 +117,13 @@ export function Dashboard({
               </button>
             ))}
           </div>
-          <button className="botao-secundario" onClick={exportar}>
+          <button className="botao-secundario" onClick={exportar} title="Baixa o resumo do período em CSV">
+            <Download size={16} className="icone" />
             Exportar CSV
           </button>
           <button className="botao-primario" onClick={onVerChamados}>
             Ver chamados
+            <ArrowRight size={16} className="icone" />
           </button>
         </div>
       </header>
@@ -93,7 +131,7 @@ export function Dashboard({
       {vencidos.length > 0 && (
         <section className="alerta-sla" role="alert">
           <span className="alerta-icone" aria-hidden="true">
-            !
+            <TriangleAlert size={17} />
           </span>
           <div className="alerta-conteudo">
             <strong>
@@ -122,52 +160,81 @@ export function Dashboard({
       )}
 
       <section className="cartoes">
-        <div className="cartao-metrica">
-          <span>Chamados ativos</span>
-          <strong>{m.ativos}</strong>
-          <small>
-            {m.abertos} abertos · {m.emAtendimento} em atendimento
-          </small>
-        </div>
-        <div className="cartao-metrica">
-          <span>SLA vencido</span>
-          <strong className={m.slaVencidos > 0 ? 'texto-perigo' : ''}>{m.slaVencidos}</strong>
-          <small>{m.slaEmRisco} em risco de vencer</small>
-        </div>
-        <div className="cartao-metrica">
-          <span>Tempo médio de resolução</span>
+        <CartaoMetrica
+          i={0}
+          rotulo="Chamados ativos"
+          rodape={
+            <small>
+              {m.abertos} abertos · {m.emAtendimento} em atendimento
+            </small>
+          }
+        >
+          <strong>
+            <Contagem valor={m.ativos} />
+          </strong>
+        </CartaoMetrica>
+        <CartaoMetrica i={1} rotulo="SLA vencido" rodape={<small>{m.slaEmRisco} em risco de vencer</small>}>
+          <strong className={m.slaVencidos > 0 ? 'texto-perigo' : ''}>
+            <Contagem valor={m.slaVencidos} />
+          </strong>
+        </CartaoMetrica>
+        <CartaoMetrica
+          i={2}
+          rotulo="Tempo médio de resolução"
+          rodape={<small>{m.resolvidos + m.fechados} chamados encerrados</small>}
+        >
           <strong>
             {m.tempoMedioResolucaoHoras !== null ? formatarDuracao(m.tempoMedioResolucaoHoras) : '—'}
           </strong>
-          <small>{m.resolvidos + m.fechados} chamados encerrados</small>
-        </div>
-        <div className="cartao-metrica">
-          <span>SLA cumprido</span>
+        </CartaoMetrica>
+        <CartaoMetrica i={3} rotulo="SLA cumprido" rodape={<small>dos chamados encerrados no prazo</small>}>
           <strong>
-            {m.percentualSlaCumprido !== null ? `${Math.round(m.percentualSlaCumprido)}%` : '—'}
+            {m.percentualSlaCumprido !== null ? (
+              <Contagem valor={m.percentualSlaCumprido} formatar={(n) => `${Math.round(n)}%`} />
+            ) : (
+              '—'
+            )}
           </strong>
-          <small>dos chamados encerrados no prazo</small>
-        </div>
-        <div className="cartao-metrica">
-          <span>Taxa de reabertura</span>
+        </CartaoMetrica>
+        <CartaoMetrica
+          i={4}
+          rotulo="Taxa de reabertura"
+          rodape={
+            <small>
+              {m.reaberturas} {m.reaberturas === 1 ? 'reabertura' : 'reaberturas'} em {m.resolucoes}{' '}
+              {m.resolucoes === 1 ? 'resolução' : 'resoluções'}
+            </small>
+          }
+        >
           <strong>
-            {m.taxaReaberturaPercentual !== null ? `${Math.round(m.taxaReaberturaPercentual)}%` : '—'}
+            {m.taxaReaberturaPercentual !== null ? (
+              <Contagem valor={m.taxaReaberturaPercentual} formatar={(n) => `${Math.round(n)}%`} />
+            ) : (
+              '—'
+            )}
           </strong>
-          <small>
-            {m.reaberturas} {m.reaberturas === 1 ? 'reabertura' : 'reaberturas'} em {m.resolucoes}{' '}
-            {m.resolucoes === 1 ? 'resolução' : 'resoluções'}
-          </small>
-        </div>
-        <div className="cartao-metrica" data-testid="cartao-satisfacao">
-          <span>Satisfação média</span>
+        </CartaoMetrica>
+        <CartaoMetrica
+          i={5}
+          rotulo="Satisfação média"
+          testId="cartao-satisfacao"
+          rodape={
+            <>
+              {m.satisfacaoMedia !== null && <Estrelas nota={Math.round(m.satisfacaoMedia)} />}
+              <small>
+                {m.avaliacoes} {m.avaliacoes === 1 ? 'avaliação' : 'avaliações'}
+              </small>
+            </>
+          }
+        >
           <strong>
-            {m.satisfacaoMedia !== null ? `${m.satisfacaoMedia.toFixed(1).replace('.', ',')} / 5` : '—'}
+            {m.satisfacaoMedia !== null ? (
+              <Contagem valor={m.satisfacaoMedia} formatar={(n) => `${virgula(n)} / 5`} />
+            ) : (
+              '—'
+            )}
           </strong>
-          {m.satisfacaoMedia !== null && <Estrelas nota={Math.round(m.satisfacaoMedia)} />}
-          <small>
-            {m.avaliacoes} {m.avaliacoes === 1 ? 'avaliação' : 'avaliações'}
-          </small>
-        </div>
+        </CartaoMetrica>
       </section>
 
       <div className="grade-2">
@@ -175,7 +242,12 @@ export function Dashboard({
           <section className="painel">
             <h2>Prioridade na fila</h2>
             {urgentes.length === 0 ? (
-              <p className="texto-suave">Nenhum chamado ativo no período. Fila limpa!</p>
+              <EstadoVazio
+                compacto
+                icone={CircleCheck}
+                titulo="Fila limpa"
+                texto="Nenhum chamado ativo no período."
+              />
             ) : (
               <ul className="lista-urgentes">
                 {urgentes.map((c) => (
@@ -185,7 +257,8 @@ export function Dashboard({
                         <strong>
                           {c.codigo} · {c.titulo}
                         </strong>
-                        <small>
+                        <small className="pessoa">
+                          {c.tecnico && <Avatar nome={c.tecnico} tamanho="p" />}
                           {c.solicitante} · {c.departamento} · {c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}
                         </small>
                       </span>
@@ -240,7 +313,7 @@ export function Dashboard({
           <section className="painel">
             <h2>Chamados por categoria</h2>
             {categoriasOrdenadas.length === 0 ? (
-              <p className="texto-suave">Nenhum chamado no período.</p>
+              <SemDados icone={CircleCheck} texto="Nenhum chamado no período." />
             ) : (
               categoriasOrdenadas.map(([categoria, qtd]) => (
                 <div key={categoria} className="barra-linha">
@@ -263,7 +336,7 @@ export function Dashboard({
         <section className="painel">
           <h2>Tempo médio de resolução por categoria</h2>
           {m.tempoMedioPorCategoria.length === 0 ? (
-            <p className="texto-suave">Nenhum chamado encerrado no período.</p>
+            <SemDados icone={CircleCheck} texto="Nenhum chamado encerrado no período." />
           ) : (
             m.tempoMedioPorCategoria.map((t) => (
               <div key={t.categoria} className="barra-linha barra-linha-larga">
@@ -291,13 +364,13 @@ export function Dashboard({
             Chamados resolvidos {periodo === 'tudo' ? 'no total' : 'no período'}.
           </p>
           {ranking.length === 0 ? (
-            <p className="texto-suave">Nenhuma resolução no período.</p>
+            <SemDados icone={Award} texto="Nenhuma resolução no período." />
           ) : (
             <ol className="ranking">
               {ranking.map((r, i) => (
                 <li key={r.tecnico}>
                   <span className="ranking-posicao">{i + 1}º</span>
-                  <span className="avatar avatar-pequeno">{iniciais(r.tecnico)}</span>
+                  <Avatar nome={r.tecnico} />
                   <span className="ranking-info">
                     <strong>{r.tecnico}</strong>
                     <small>tempo médio de {formatarDuracao(r.tempoMedioHoras)}</small>

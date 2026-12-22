@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
+import { BookOpen, SearchX, Ticket } from 'lucide-react';
 import { buscaGlobal, type Artigo, type Chamado, type ResultadoBusca } from '../lib/domain';
-import { Modal } from '../componentes';
+import { EstadoVazio, Modal } from '../componentes';
 
 export function BuscaGlobal({
   chamados,
@@ -62,6 +63,7 @@ export function BuscaGlobal({
             onClick={() => onEscolher(r)}
           >
             <span className={`badge ${r.tipo === 'chamado' ? 'status-aberto' : 'status-resolvido'}`}>
+              {r.tipo === 'chamado' ? <Ticket size={12} className="icone" /> : <BookOpen size={12} className="icone" />}
               {r.tipo === 'chamado' ? 'Chamado' : 'Artigo'}
             </span>
             <span>
@@ -71,7 +73,14 @@ export function BuscaGlobal({
           </li>
         ))}
       </ul>
-      {termo.trim() && resultados.length === 0 && <p className="vazio">Nada encontrado para “{termo.trim()}”.</p>}
+      {termo.trim() && resultados.length === 0 && (
+        <EstadoVazio
+          compacto
+          icone={SearchX}
+          titulo={`Nada encontrado para “${termo.trim()}”`}
+          texto="Busque pelo código (CH-1048), parte do título ou o nome de um artigo."
+        />
+      )}
       {!termo.trim() && (
         <p className="texto-suave dica-busca">Digite para buscar. Use ↑ ↓ para navegar e Enter para abrir.</p>
       )}

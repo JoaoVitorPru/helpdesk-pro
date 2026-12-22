@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { ArrowLeft, MessageSquare, Send, UserPlus } from 'lucide-react';
 import {
   ROTULO_NOTA,
+  ROTULO_STATUS,
   SLA_HORAS,
   TRANSICOES,
   aplicarTransicao,
@@ -15,8 +17,21 @@ import {
   type Usuario,
 } from '../lib/domain';
 import type { Tecnico } from '../lib/repositorio';
-import { BadgePrioridade, BadgeSla, BadgeStatus, Estrelas, GaleriaAnexos, SeletorImagens } from '../componentes';
-import { formatarData, iniciais } from '../lib/util';
+import { assumirChamado, atribuirChamado, exigeConfirmacao, podeAssumir, rotuloTransicao } from '../lib/fluxo';
+import {
+  Avatar,
+  BadgePrioridade,
+  BadgeSla,
+  BadgeStatus,
+  ConfirmarModal,
+  EstadoVazio,
+  Estrelas,
+  GaleriaAnexos,
+  RotuloCategoria,
+  SeletorImagens,
+} from '../componentes';
+import { ICONE_STATUS } from '../icones';
+import { formatarData } from '../lib/util';
 
 export function DetalheChamado({
   chamado,
@@ -44,32 +59,25 @@ export function DetalheChamado({
   const [comentario, setComentario] = useState('');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [enviando, setEnviando] = useState(false);
+  const [confirmarFechar, setConfirmarFechar] = useState(false);
 
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
   const estado = estadoSla(chamado, agora);
   const progresso = progressoSla(chamado, agora);
   const pct = Math.min(100, Math.round(progresso * 100));
 
+  function aplicarStatus(para: Status) {
+    onAtualizar(aplicarTransicao(chamado, para), `Status alterado para ${ROTULO_STATUS[para]}.`);
+  }
+
   function mudarStatus(para: Status) {
-    onAtualizar(aplicarTransicao(chamado, para), `Status alterado para ${para.replace('_', ' ')}.`);
+    if (exigeConfirmacao(para)) setConfirmarFechar(true);
+    else aplicarStatus(para);
   }
 
   function atribuir(nome: string) {
-    const iso = new Date().toISOString();
     onAtualizar(
-      {
-        ...chamado,
-        tecnico: nome || null,
-        atualizadoEm: iso,
-        historico: [
-          ...chamado.historico,
-          {
-            id: `ev-${Date.now()}`,
-            descricao: nome ? `Atribuído para ${nome}` : 'Atribuição removida',
-            criadoEm: iso,
-          },
-        ],
-      },
+      atribuirChamado(chamado, nome || null),
       nome ? `Chamado atribuído para ${nome}.` : 'Atribuição removida.',
     );
   }
@@ -87,43 +95,45 @@ export function DetalheChamado({
     }
   }
 
-  const rotuloAcao = (para: Status) =>
-    para === 'em_atendimento' && chamado.status === 'aberto'
-      ? 'Iniciar atendimento'
-      : para === 'resolvido'
-        ? 'Marcar como resolvido'
-        : para === 'fechado'
-          ? 'Fechar chamado'
-          : para === 'aberto'
-            ? chamado.status === 'fechado'
-              ? 'Reabrir chamado'
-              : 'Voltar para a fila'
-            : 'Voltar para atendimento';
-
   return (
     <>
-      <button className="link-voltar" onClick={onVoltar}>
-        ← Voltar para chamados
+      <button className="link-voltar" onClick={onVoltar} title="Voltar (Esc)">
+        <ArrowLeft size={16} className="icone" />
+        Voltar para chamados
       </button>
       <header className="cabecalho">
         <div>
           <p className="codigo-grande">{chamado.codigo}</p>
           <h1>{chamado.titulo}</h1>
-          <p className="texto-suave">
+          <p className="texto-suave autor-chamado">
+            <Avatar nome={chamado.solicitante} tamanho="p" />
             Aberto por {chamado.solicitante} · {chamado.departamento} · {formatarData(chamado.criadoEm)}
           </p>
         </div>
         {podeGerenciar && (
           <div className="acoes-status">
-            {TRANSICOES[chamado.status].map((para) => (
+            {podeAssumir(chamado, usuario) && (
               <button
-                key={para}
-                className={para === 'resolvido' ? 'botao-primario' : 'botao-secundario'}
-                onClick={() => mudarStatus(para)}
+                className="botao-secundario"
+                onClick={() => onAtualizar(assumirChamado(chamado, usuario), 'Chamado atribuído a você.')}
               >
-                {rotuloAcao(para)}
+                <UserPlus size={16} className="icone" />
+                Assumir
               </button>
-            ))}
+            )}
+            {TRANSICOES[chamado.status].map((para) => {
+              const Ic = ICONE_STATUS[para];
+              return (
+                <button
+                  key={para}
+                  className={para === 'resolvido' ? 'botao-primario' : 'botao-secundario'}
+                  onClick={() => mudarStatus(para)}
+                >
+                  <Ic size={16} className="icone" />
+                  {rotuloTransicao(chamado.status, para)}
+                </button>
+              );
+            })}
           </div>
         )}
       </header>
@@ -144,12 +154,17 @@ export function DetalheChamado({
           <section className="painel">
             <h2>Comentários</h2>
             {chamado.comentarios.length === 0 ? (
-              <p className="texto-suave">Nenhum comentário ainda.</p>
+              <EstadoVazio
+                compacto
+                icone={MessageSquare}
+                titulo="Nenhum comentário ainda"
+                texto="Use o campo abaixo para registrar o andamento ou tirar uma dúvida."
+              />
             ) : (
               <ul className="comentarios">
                 {chamado.comentarios.map((cm) => (
                   <li key={cm.id} className={cm.papel === 'tecnico' ? 'de-tecnico' : ''}>
-                    <span className="avatar avatar-pequeno">{iniciais(cm.autor)}</span>
+                    <Avatar nome={cm.autor} />
                     <div>
                       <strong>{cm.autor}</strong>
                       <small className="texto-suave">
@@ -173,6 +188,7 @@ export function DetalheChamado({
               />
               <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} />
               <button type="submit" className="botao-primario" disabled={!comentario.trim() || enviando}>
+                <Send size={16} className="icone" />
                 {enviando ? 'Enviando…' : 'Enviar comentário'}
               </button>
             </form>
@@ -197,7 +213,9 @@ export function DetalheChamado({
               </div>
               <div>
                 <dt>Categoria</dt>
-                <dd>{chamado.categoria}</dd>
+                <dd>
+                  <RotuloCategoria categoria={chamado.categoria} />
+                </dd>
               </div>
               <div>
                 <dt>SLA</dt>
@@ -243,8 +261,13 @@ export function DetalheChamado({
                         </option>
                       ))}
                     </select>
+                  ) : chamado.tecnico ? (
+                    <span className="pessoa">
+                      <Avatar nome={chamado.tecnico} tamanho="p" />
+                      {chamado.tecnico}
+                    </span>
                   ) : (
-                    (chamado.tecnico ?? <span className="texto-suave">Não atribuído</span>)
+                    <span className="texto-suave">Não atribuído</span>
                   )}
                 </dd>
               </div>
@@ -292,6 +315,26 @@ export function DetalheChamado({
           </section>
         </div>
       </div>
+
+      {confirmarFechar && (
+        <ConfirmarModal
+          titulo="Fechar chamado?"
+          mensagem={
+            <p>
+              <strong>
+                {chamado.codigo} · {chamado.titulo}
+              </strong>{' '}
+              será fechado e sai da fila ativa. Ele só volta se alguém reabrir.
+            </p>
+          }
+          rotuloConfirmar="Fechar chamado"
+          onCancelar={() => setConfirmarFechar(false)}
+          onConfirmar={() => {
+            setConfirmarFechar(false);
+            aplicarStatus('fechado');
+          }}
+        />
+      )}
     </>
   );
 }

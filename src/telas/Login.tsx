@@ -1,17 +1,86 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowRight, BookOpen, ChevronRight, Kanban, LogIn, Timer } from 'lucide-react';
 import { criarConta, entrar as entrarSupabase } from '../lib/auth';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
-import { iniciais } from '../lib/util';
+import { repositorio } from '../lib/repositorio';
+import { numerosVitrine, type NumerosVitrine } from '../lib/vitrine';
+import { chamadosSeed } from '../lib/seed';
+import { Avatar, MarcaIcone } from '../componentes';
+import { useContagem } from '../hooks';
 
-function Marca() {
+function Numero({ valor, formatar }: { valor: number; formatar: (n: number) => string }) {
+  return <>{formatar(useContagem(valor, 900))}</>;
+}
+
+const RECURSOS = [
+  { icone: Timer, titulo: 'SLA ao vivo', texto: 'Prazos por prioridade, alertas de risco e vencimento.' },
+  { icone: Kanban, titulo: 'Fila e quadro', texto: 'Assuma, avance e arraste chamados entre status.' },
+  { icone: BookOpen, titulo: 'Base de conhecimento', texto: 'Sugestões de solução antes de abrir o chamado.' },
+];
+
+/** Layout em duas colunas: proposta de valor + números à esquerda, formulário à direita. */
+function LayoutLogin({ numeros, children }: { numeros: NumerosVitrine | null; children: ReactNode }) {
   return (
-    <div className="marca marca-login">
-      <div className="marca-icone">H</div>
-      <div>
-        <strong>HelpDesk Pro</strong>
-        <span>Central de suporte de TI</span>
-      </div>
+    <div className="login-fundo">
+      <aside className="login-vitrine">
+        <div className="marca marca-vitrine">
+          <MarcaIcone />
+          <div>
+            <strong>HelpDesk Pro</strong>
+            <span>Central de suporte de TI</span>
+          </div>
+        </div>
+        <div className="vitrine-texto">
+          <h2>Suporte de TI com prazo, contexto e histórico em um só lugar.</h2>
+          <p>
+            Abra, acompanhe e resolva chamados com SLA visível para todo mundo — do pedido ao fechamento,
+            sem planilha paralela.
+          </p>
+        </div>
+        <ul className="vitrine-recursos">
+          {RECURSOS.map(({ icone: Ic, titulo, texto }) => (
+            <li key={titulo}>
+              <span className="vitrine-recurso-icone">
+                <Ic size={18} />
+              </span>
+              <span>
+                <strong>{titulo}</strong>
+                <small>{texto}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {numeros && (
+          <dl className="vitrine-numeros" aria-label="Números da demonstração">
+            <div>
+              <dt>Chamados resolvidos</dt>
+              <dd>
+                <Numero valor={numeros.resolvidos} formatar={(n) => String(Math.round(n))} />
+              </dd>
+            </div>
+            <div>
+              <dt>SLA cumprido</dt>
+              <dd>
+                {numeros.slaCumprido === null ? '—' : <Numero valor={numeros.slaCumprido} formatar={(n) => `${Math.round(n)}%`} />}
+              </dd>
+            </div>
+            <div>
+              <dt>Satisfação média</dt>
+              <dd>
+                {numeros.satisfacao === null ? (
+                  '—'
+                ) : (
+                  <Numero valor={numeros.satisfacao} formatar={(n) => `${n.toFixed(1).replace('.', ',')}/5`} />
+                )}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </aside>
+      <main className="login-lado-form">
+        <div className="login-caixa">{children}</div>
+      </main>
     </div>
   );
 }
@@ -19,6 +88,18 @@ function Marca() {
 export function TelaLoginDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
   const [email, setEmail] = useState('');
   const [erro, setErro] = useState('');
+  // Números do que está salvo neste navegador (ou do seed, na primeira visita).
+  const [numeros, setNumeros] = useState<NumerosVitrine>(() => numerosVitrine(chamadosSeed()));
+  useEffect(() => {
+    let ativo = true;
+    repositorio
+      .listarChamados()
+      .then((lista) => ativo && setNumeros(numerosVitrine(lista)))
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -36,9 +117,7 @@ export function TelaLoginDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) 
   }
 
   return (
-    <div className="login-fundo">
-      <div className="login-caixa">
-        <Marca />
+    <LayoutLogin numeros={numeros}>
         <h1>Acesse a central de chamados</h1>
         <p className="texto-suave">
           Ambiente de demonstração: entre com um perfil de exemplo ou qualquer e-mail para testar
@@ -47,11 +126,12 @@ export function TelaLoginDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) 
         <div className="perfis-demo">
           {PERFIS_DEMO.map((p) => (
             <button key={p.nome} className="perfil-demo" onClick={() => onEntrar(p)}>
-              <span className="avatar">{iniciais(p.nome)}</span>
-              <span>
+              <Avatar nome={p.nome} tamanho="g" />
+              <span className="perfil-demo-texto">
                 <strong>{p.nome}</strong>
-                <small>{p.papel === 'tecnico' ? 'Técnico de suporte' : 'Solicitante · Financeiro'}</small>
+                <small>{p.papel === 'tecnico' ? 'Técnico de suporte · vê a fila toda' : 'Solicitante · Financeiro'}</small>
               </span>
+              <ChevronRight size={18} className="icone perfil-demo-seta" />
             </button>
           ))}
         </div>
@@ -68,11 +148,11 @@ export function TelaLoginDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) 
           {erro && <p className="erro">{erro}</p>}
           <button type="submit" className="botao-primario">
             Entrar
+            <ArrowRight size={16} className="icone" />
           </button>
         </form>
         <p className="selo-modo-login">Modo demonstração · dados salvos apenas neste navegador</p>
-      </div>
-    </div>
+    </LayoutLogin>
   );
 }
 
@@ -120,9 +200,7 @@ export function TelaLoginSupabase() {
   }
 
   return (
-    <div className="login-fundo">
-      <div className="login-caixa">
-        <Marca />
+    <LayoutLogin numeros={null}>
         <h1>{modo === 'entrar' ? 'Acesse a central de chamados' : 'Crie sua conta'}</h1>
         <div className="abas-login" role="tablist" aria-label="Entrar ou criar conta">
           <button role="tab" aria-selected={modo === 'entrar'} className={modo === 'entrar' ? 'ativo' : ''} onClick={() => setModo('entrar')}>
@@ -178,11 +256,11 @@ export function TelaLoginSupabase() {
           )}
           {aviso && <p className="aviso-ok">{aviso}</p>}
           <button type="submit" className="botao-primario" disabled={carregando}>
+            <LogIn size={16} className="icone" />
             {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar' : 'Criar conta'}
           </button>
         </form>
         <p className="selo-modo-login">Conectado ao Supabase</p>
-      </div>
-    </div>
+    </LayoutLogin>
   );
 }
