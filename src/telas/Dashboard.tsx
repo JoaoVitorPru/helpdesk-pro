@@ -117,9 +117,14 @@ export function Dashboard({
               </button>
             ))}
           </div>
-          <button className="botao-secundario" onClick={exportar} title="Baixa o resumo do período em CSV">
+          <button
+            className="botao-secundario botao-exportar"
+            onClick={exportar}
+            title="Baixa o resumo do período em CSV"
+            aria-label="Exportar CSV"
+          >
             <Download size={16} className="icone" />
-            Exportar CSV
+            <span className="rotulo-opcional">Exportar CSV</span>
           </button>
           <button className="botao-primario" onClick={onVerChamados}>
             Ver chamados

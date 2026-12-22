@@ -427,7 +427,10 @@ function Aplicacao() {
             return (
               <button
                 key={item.tela}
-                className={tela === item.tela && !selecionado ? 'ativo' : ''}
+                className={[
+                  tela === item.tela && !selecionado ? 'ativo' : '',
+                  item.tela === 'novo' ? 'nav-novo' : '',
+                ].join(' ')}
                 aria-current={tela === item.tela && !selecionado ? 'page' : undefined}
                 onClick={() => irPara(item.tela)}
                 title={`${item.rotulo} (atalho: ${item.atalho})`}

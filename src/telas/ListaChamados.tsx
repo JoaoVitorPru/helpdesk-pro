@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from 'react';
-import { Download, FilterX, Kanban, List, Plus, SearchX, UserPlus, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Download, FilterX, Kanban, List, Plus, SearchX, SlidersHorizontal, UserPlus, X } from 'lucide-react';
 import {
   CATEGORIAS,
   FILTROS_VAZIOS,
@@ -31,7 +31,7 @@ import {
   RotuloCategoria,
 } from '../componentes';
 import { ICONE_STATUS } from '../icones';
-import { baixarCsv, dataParaNomeArquivo, formatarData } from '../lib/util';
+import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc } from '../lib/util';
 import { useToast } from '../toast';
 import { QuadroKanban } from './QuadroKanban';
 
@@ -68,6 +68,30 @@ export function ListaChamados({
   const prontos = filtrosProntos(nomeUsuario);
   const atalhos = [...prontos, ...salvos];
   const semFiltro = filtrosIguais(filtros, FILTROS_VAZIOS);
+  /** Gaveta de filtros (bottom sheet): só tem efeito visual no mobile; no desktop os filtros ficam sempre à vista. */
+  const [gavetaAberta, setGavetaAberta] = useState(false);
+  const botaoFiltrar = useRef<HTMLButtonElement>(null);
+  const gaveta = useRef<HTMLDivElement>(null);
+  const filtrosAtivos = contarFiltrosAtivos(filtros);
+
+  useEffect(() => {
+    if (!gavetaAberta) return;
+    const fechar = () => {
+      setGavetaAberta(false);
+      botaoFiltrar.current?.focus();
+    };
+    pilhaEsc.push(fechar);
+    gaveta.current?.querySelector<HTMLElement>('select')?.focus();
+    return () => {
+      const i = pilhaEsc.lastIndexOf(fechar);
+      if (i >= 0) pilhaEsc.splice(i, 1);
+    };
+  }, [gavetaAberta]);
+
+  function fecharGaveta() {
+    setGavetaAberta(false);
+    botaoFiltrar.current?.focus();
+  }
 
   function salvarFiltroAtual(e: React.FormEvent) {
     e.preventDefault();
@@ -144,19 +168,26 @@ export function ListaChamados({
               Quadro
             </button>
           </div>
-          <button className="botao-secundario" onClick={exportar} disabled={lista.length === 0} title="Exporta os chamados filtrados">
+          <button
+            className="botao-secundario botao-exportar"
+            onClick={exportar}
+            disabled={lista.length === 0}
+            title="Exporta os chamados filtrados"
+            aria-label="Exportar CSV"
+          >
             <Download size={16} className="icone" />
-            Exportar CSV
+            <span className="rotulo-opcional">Exportar CSV</span>
           </button>
-          <button className="botao-primario" onClick={onNovo} title="Novo chamado (atalho: n)">
+          <button className="botao-primario cabecalho-novo" onClick={onNovo} title="Novo chamado (atalho: n)">
             <Plus size={16} className="icone" />
             Novo chamado
           </button>
         </div>
       </header>
 
-      <section className="filtros-salvos" aria-label="Filtros salvos">
-        <span className="texto-suave">Filtros rápidos:</span>
+      <div className="fila-controles">
+      <section className={`filtros-salvos ${nomeNovo !== null ? 'editando' : ''}`} aria-label="Filtros salvos">
+        <span className="texto-suave filtros-salvos-rotulo">Filtros rápidos:</span>
         {atalhos.map((f) => {
           const ativo = filtrosIguais(filtros, f.filtros);
           const qtd = filtrarChamados(chamados, { ...FILTROS_VAZIOS, ...f.filtros }).length;
@@ -235,75 +266,126 @@ export function ListaChamados({
           value={filtros.busca}
           onChange={(e) => setFiltros({ ...filtros, busca: e.target.value })}
         />
-        <select
-          aria-label="Filtrar por status"
-          value={filtros.status}
-          onChange={(e) => setFiltros({ ...filtros, status: e.target.value as Filtros['status'] })}
+        <button
+          ref={botaoFiltrar}
+          type="button"
+          className={`botao-secundario botao-filtrar ${filtrosAtivos > 0 ? 'com-filtros' : ''}`}
+          aria-expanded={gavetaAberta}
+          aria-controls="gaveta-filtros"
+          onClick={() => setGavetaAberta(true)}
         >
-          <option value="todos">Todos os status</option>
-          {STATUS_LIST.map((s) => (
-            <option key={s} value={s}>
-              {ROTULO_STATUS[s]}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filtrar por prioridade"
-          value={filtros.prioridade}
-          onChange={(e) => setFiltros({ ...filtros, prioridade: e.target.value as Filtros['prioridade'] })}
+          <SlidersHorizontal size={18} className="icone" />
+          Filtrar
+          {filtrosAtivos > 0 && (
+            <span className="filtrar-contador" aria-label={`${filtrosAtivos} ${filtrosAtivos === 1 ? 'ativo' : 'ativos'}`}>
+              {filtrosAtivos}
+            </span>
+          )}
+        </button>
+        {gavetaAberta && <div className="gaveta-fundo" onClick={fecharGaveta} aria-hidden="true" />}
+        <div
+          ref={gaveta}
+          id="gaveta-filtros"
+          className={`filtros-gaveta ${gavetaAberta ? 'aberta' : ''}`}
+          role={gavetaAberta ? 'dialog' : undefined}
+          aria-modal={gavetaAberta ? true : undefined}
+          aria-labelledby={gavetaAberta ? 'gaveta-filtros-titulo' : undefined}
         >
-          <option value="todas">Todas as prioridades</option>
-          {PRIORIDADES.map((p) => (
-            <option key={p} value={p}>
-              {ROTULO_PRIORIDADE[p]}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filtrar por categoria"
-          value={filtros.categoria}
-          onChange={(e) => setFiltros({ ...filtros, categoria: e.target.value as Filtros['categoria'] })}
-        >
-          <option value="todas">Todas as categorias</option>
-          {CATEGORIAS.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={filtros.apenasAtivos}
-            onChange={(e) => setFiltros({ ...filtros, apenasAtivos: e.target.checked })}
-          />
-          Só ativos
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={Boolean(filtros.semTecnico)}
-            onChange={(e) => setFiltros({ ...filtros, semTecnico: e.target.checked })}
-          />
-          Sem técnico
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={Boolean(filtros.urgentes)}
-            onChange={(e) => setFiltros({ ...filtros, urgentes: e.target.checked })}
-          />
-          Alta/crítica
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={filtros.responsavel === nomeUsuario}
-            onChange={(e) => setFiltros({ ...filtros, responsavel: e.target.checked ? nomeUsuario : '' })}
-          />
-          Só meus
-        </label>
+          <header className="gaveta-topo">
+            <span className="gaveta-alca" aria-hidden="true" />
+            <h2 id="gaveta-filtros-titulo">
+              Filtros
+              {filtrosAtivos > 0 && <span className="chip-contador">{filtrosAtivos}</span>}
+            </h2>
+            <button type="button" className="modal-fechar" aria-label="Fechar filtros" onClick={fecharGaveta}>
+              <X size={20} />
+            </button>
+          </header>
+          <select
+            aria-label="Filtrar por status"
+            value={filtros.status}
+            onChange={(e) => setFiltros({ ...filtros, status: e.target.value as Filtros['status'] })}
+          >
+            <option value="todos">Todos os status</option>
+            {STATUS_LIST.map((s) => (
+              <option key={s} value={s}>
+                {ROTULO_STATUS[s]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filtrar por prioridade"
+            value={filtros.prioridade}
+            onChange={(e) => setFiltros({ ...filtros, prioridade: e.target.value as Filtros['prioridade'] })}
+          >
+            <option value="todas">Todas as prioridades</option>
+            {PRIORIDADES.map((p) => (
+              <option key={p} value={p}>
+                {ROTULO_PRIORIDADE[p]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filtrar por categoria"
+            value={filtros.categoria}
+            onChange={(e) => setFiltros({ ...filtros, categoria: e.target.value as Filtros['categoria'] })}
+          >
+            <option value="todas">Todas as categorias</option>
+            {CATEGORIAS.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={filtros.apenasAtivos}
+              onChange={(e) => setFiltros({ ...filtros, apenasAtivos: e.target.checked })}
+            />
+            Só ativos
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(filtros.semTecnico)}
+              onChange={(e) => setFiltros({ ...filtros, semTecnico: e.target.checked })}
+            />
+            Sem técnico
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(filtros.urgentes)}
+              onChange={(e) => setFiltros({ ...filtros, urgentes: e.target.checked })}
+            />
+            Alta/crítica
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={filtros.responsavel === nomeUsuario}
+              onChange={(e) => setFiltros({ ...filtros, responsavel: e.target.checked ? nomeUsuario : '' })}
+            />
+            Só meus
+          </label>
+          <footer className="gaveta-rodape">
+            <button
+              type="button"
+              className="botao-secundario"
+              onClick={() => setFiltros({ ...FILTROS_VAZIOS, busca: filtros.busca })}
+              disabled={filtrosAtivos === 0}
+            >
+              <FilterX size={16} className="icone" />
+              Limpar
+            </button>
+            <button type="button" className="botao-primario" onClick={fecharGaveta}>
+              Ver {lista.length} {lista.length === 1 ? 'chamado' : 'chamados'}
+            </button>
+          </footer>
+        </div>
       </section>
+      </div>
 
       {lista.length === 0 ? (
         <section className="painel">
@@ -467,4 +549,17 @@ export function ListaChamados({
       )}
     </>
   );
+}
+
+/** Quantos filtros da gaveta (status, prioridade, categoria e caixas) estão ligados — a busca fica de fora. */
+function contarFiltrosAtivos(f: Filtros): number {
+  return [
+    f.status !== 'todos',
+    f.prioridade !== 'todas',
+    f.categoria !== 'todas',
+    f.apenasAtivos,
+    Boolean(f.semTecnico),
+    Boolean(f.urgentes),
+    Boolean(f.responsavel),
+  ].filter(Boolean).length;
 }

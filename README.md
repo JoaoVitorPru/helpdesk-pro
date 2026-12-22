@@ -40,6 +40,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Modo escuro** persistido, respeitando a preferência do sistema
 - **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
 - **Exportação CSV** da fila filtrada e do resumo do dashboard
+- **Mobile pensado para o polegar** (celular, ~390px): barra superior fina, navegação inferior com botão **Novo** central elevado, alvos de toque de 44px ou mais, letra nunca abaixo de 12px e campos com 16px (sem zoom automático do iPhone); na fila, busca em destaque e filtros numa **gaveta inferior** — o primeiro chamado aparece sem rolar; no quadro, **chips de status** guiam as colunas sem depender de arrastar; no detalhe, ações de status fixas acima da navegação; login compacto com os perfis visíveis sem rolar
 - **Dois modos de operação**: demonstração local (localStorage, sem cadastro) ou **Supabase de verdade** — Postgres, Auth com e-mail/senha, Row Level Security por papel, Realtime e Storage para anexos (veja abaixo)
 - Persistência local no navegador no modo demo, com botão para restaurar os dados de exemplo; sincronização entre abas com aviso em tempo real
 
@@ -51,13 +52,21 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ![Detalhe do chamado](docs/screenshots/detalhe.png)
 
+### No celular
+
+![Dashboard no celular](docs/screenshots/mobile.png)
+
+![Fila de chamados no celular](docs/screenshots/mobile-fila.png)
+
+![Quadro no celular](docs/screenshots/mobile-quadro.png)
+
 ## Stack
 
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** (opcional) — Postgres, Auth, Realtime, Storage e RLS
 - **Vitest** — 88 testes das regras de negócio e da lógica de UX
-- **Playwright** — 13 testes E2E (fluxo principal + quadro, ações rápidas, notificações e confirmações)
+- **Playwright** — 17 testes E2E (fluxo principal + quadro, ações rápidas, notificações, confirmações e fluxo mobile em 390px com toque)
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
 

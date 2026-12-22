@@ -1,9 +1,10 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, ArrowRight, Ban, Inbox, UserPlus } from 'lucide-react';
 import { ROTULO_STATUS, STATUS_LIST, tempoRestanteSla, type Chamado, type Status, type Usuario } from '../lib/domain';
 import { acoesDisponiveis, agruparPorStatus, podeAssumir, proximaAcao, validarDrop } from '../lib/fluxo';
 import { Avatar, BadgePrioridade, BadgeSla, EstadoVazio, RotuloCategoria } from '../componentes';
 import { ICONE_STATUS } from '../icones';
+import { prefereMenosMovimento } from '../lib/util';
 import { useToast } from '../toast';
 
 export function QuadroKanban({
@@ -30,6 +31,40 @@ export function QuadroKanban({
   const [arrastando, setArrastando] = useState<Chamado | null>(null);
   const [sobre, setSobre] = useState<Status | null>(null);
   const grupos = agruparPorStatus(chamados);
+  /** Coluna em foco no mobile (o quadro rola na horizontal, uma coluna por vez). */
+  const [colunaAtual, setColunaAtual] = useState<Status>(STATUS_LIST[0]);
+  const quadro = useRef<HTMLDivElement>(null);
+  const seletor = useRef<HTMLDivElement>(null);
+
+  // Mantém o chip da coluna atual à vista na faixa de chips (só rola a faixa, nunca a página).
+  useEffect(() => {
+    const faixa = seletor.current;
+    const chip = faixa?.querySelector<HTMLElement>(`.kanban-seletor-${colunaAtual}`);
+    if (!faixa || !chip || faixa.scrollWidth <= faixa.clientWidth) return;
+    faixa.scrollTo({ left: Math.max(0, chip.offsetLeft - 16), behavior: prefereMenosMovimento() ? 'auto' : 'smooth' });
+  }, [colunaAtual]);
+
+  function irParaColuna(status: Status) {
+    setColunaAtual(status);
+    const el = quadro.current?.querySelector<HTMLElement>(`.kanban-coluna-${status}`);
+    if (!el || !quadro.current) return;
+    quadro.current.scrollTo({
+      // .kanban é position: relative, então offsetLeft já é relativo ao quadro.
+      left: el.offsetLeft - parseFloat(getComputedStyle(quadro.current).paddingLeft || '0'),
+      behavior: prefereMenosMovimento() ? 'auto' : 'smooth',
+    });
+  }
+
+  function aoRolar() {
+    const q = quadro.current;
+    if (!q) return;
+    const colunas = [...q.querySelectorAll<HTMLElement>('.kanban-coluna')];
+    if (colunas.length < 2) return;
+    const passo = colunas[1].offsetLeft - colunas[0].offsetLeft;
+    if (passo <= 0) return;
+    const i = Math.max(0, Math.min(STATUS_LIST.length - 1, Math.round(q.scrollLeft / passo)));
+    if (STATUS_LIST[i] !== colunaAtual) setColunaAtual(STATUS_LIST[i]);
+  }
 
   function soltar(e: React.DragEvent, para: Status) {
     e.preventDefault();
@@ -44,7 +79,27 @@ export function QuadroKanban({
   }
 
   return (
-    <div className="kanban" aria-label="Quadro de chamados por status" role="group">
+    <>
+    <div className="kanban-seletor" role="group" ref={seletor} aria-label="Ir para a coluna do quadro">
+      {STATUS_LIST.map((status) => {
+        const IcStatus = ICONE_STATUS[status];
+        const qtd = grupos[status].length;
+        return (
+          <button
+            key={status}
+            type="button"
+            className={`kanban-seletor-chip kanban-seletor-${status} ${colunaAtual === status ? 'ativo' : ''}`}
+            aria-pressed={colunaAtual === status}
+            onClick={() => irParaColuna(status)}
+          >
+            <IcStatus size={15} className="icone" />
+            {ROTULO_STATUS[status]}
+            <span className="chip-contador">{qtd}</span>
+          </button>
+        );
+      })}
+    </div>
+    <div className="kanban" aria-label="Quadro de chamados por status" role="group" ref={quadro} onScroll={aoRolar}>
       {STATUS_LIST.map((status) => {
         const lista = grupos[status];
         const IcStatus = ICONE_STATUS[status];
@@ -128,6 +183,7 @@ export function QuadroKanban({
         );
       })}
     </div>
+    </>
   );
 }
 
