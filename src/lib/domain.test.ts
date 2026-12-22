@@ -1,16 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FILTROS_VAZIOS,
   aplicarTransicao,
+  avaliarChamado,
+  buscaGlobal,
+  buscarArtigos,
   calcularMetricas,
+  chamadosParaCsv,
   estadoSla,
   filtrarChamados,
   filtrarPorPeriodo,
+  filtrosIguais,
+  filtrosProntos,
+  gerarCsv,
   inicioPeriodo,
+  mediaSatisfacao,
+  normalizarChamado,
+  normalizarTexto,
+  parsearConteudo,
+  podeAvaliar,
   prazoSla,
+  progressoSla,
   rankingTecnicos,
+  resumoParaCsv,
+  sugerirArtigos,
   transicaoValida,
+  validarImagem,
   type Chamado,
 } from './domain';
+import { ARTIGOS } from './artigos';
+import { chamadosSeed } from './seed';
 
 const base: Chamado = {
   id: '1',
@@ -280,5 +299,303 @@ describe('ranking de técnicos', () => {
     expect(tudo[0]).toEqual({ tecnico: 'Marina Costa', resolvidos: 2, tempoMedioHoras: 2.5 });
     expect(tudo[1]).toEqual({ tecnico: 'João Prudencio', resolvidos: 2, tempoMedioHoras: 3 });
     expect(tudo).toHaveLength(2); // sem técnico e ativo ficam fora
+  });
+});
+
+const resolvido: Chamado = {
+  ...base,
+  status: 'resolvido',
+  resolvidoEm: '2026-12-22T10:00:00.000Z',
+  resolucoes: 1,
+};
+
+describe('sugerirArtigos', () => {
+  const sugerir = (titulo: string, descricao = '', categoria?: Chamado['categoria']) =>
+    sugerirArtigos(ARTIGOS, { titulo, descricao, categoria });
+
+  it('sugere o artigo do Outlook para "Outlook pede senha"', () => {
+    const r = sugerir('Outlook pedindo senha toda hora', 'não sincroniza', 'Microsoft 365');
+    expect(r[0].id).toBe('kb-outlook-senha');
+  });
+
+  it('ignora acentos e maiúsculas', () => {
+    expect(sugerir('IMPRESSORA OFFLINE', 'nao imprime nada')[0].id).toBe('kb-impressora-offline');
+    expect(sugerir('Wi-Fi caindo toda hora')[0].id).toBe('kb-wifi-caindo');
+  });
+
+  it('cobre os temas principais da base', () => {
+    expect(sugerir('Conta bloqueada', 'minha senha expirou')[0].id).toBe('kb-senha-ad');
+    expect(sugerir('Teams sem áudio', 'ninguém me ouve na reunião')[0].id).toBe('kb-teams-audio');
+    expect(sugerir('VPN não conecta')[0].id).toBe('kb-vpn');
+    expect(sugerir('OneDrive não sincroniza')[0].id).toBe('kb-onedrive-sync');
+    expect(sugerir('Monitor com tela preta')[0].id).toBe('kb-monitor-sem-imagem');
+    expect(sugerir('E-mail importante foi para o spam')[0].id).toBe('kb-email-spam');
+    expect(sugerir('Computador muito lento e travando')[0].id).toBe('kb-windows-lento');
+  });
+
+  it('limita a 3 sugestões e respeita o máximo informado', () => {
+    const texto = 'Outlook e Teams e OneDrive e Excel com e-mail lento travando sem sincronizar';
+    expect(sugerir(texto).length).toBeLessThanOrEqual(3);
+    expect(sugerirArtigos(ARTIGOS, { titulo: texto }, 1)).toHaveLength(1);
+  });
+
+  it('não sugere nada para texto sem relação ou vazio', () => {
+    expect(sugerir('Preciso de acesso ao sistema de ponto')).toEqual([]);
+    expect(sugerir('')).toEqual([]);
+    expect(sugerir('   ', '  ')).toEqual([]);
+  });
+
+  it('categoria sozinha não gera sugestão', () => {
+    expect(sugerir('Preciso de ajuda urgente', '', 'Impressora')).toEqual([]);
+  });
+
+  it('não casa "ad" dentro de outras palavras', () => {
+    expect(sugerir('Cadastro de adesivos')).toEqual([]);
+  });
+});
+
+describe('base de conhecimento', () => {
+  it('tem ao menos 10 artigos, todos com passos numerados', () => {
+    expect(ARTIGOS.length).toBeGreaterThanOrEqual(10);
+    for (const a of ARTIGOS) {
+      expect(a.palavrasChave.length).toBeGreaterThan(0);
+      expect(parsearConteudo(a.conteudo).filter((b) => b.tipo === 'passo').length).toBeGreaterThanOrEqual(5);
+    }
+    expect(new Set(ARTIGOS.map((a) => a.id)).size).toBe(ARTIGOS.length);
+  });
+
+  it('busca por texto e filtra por categoria', () => {
+    expect(buscarArtigos(ARTIGOS, 'vpn').map((a) => a.id)).toContain('kb-vpn');
+    expect(buscarArtigos(ARTIGOS, 'IMPRESSÃO')[0].categoria).toBe('Impressora');
+    const rede = buscarArtigos(ARTIGOS, '', 'Rede');
+    expect(rede.length).toBeGreaterThanOrEqual(2);
+    expect(rede.every((a) => a.categoria === 'Rede')).toBe(true);
+    expect(buscarArtigos(ARTIGOS, 'zzzz inexistente')).toEqual([]);
+  });
+
+  it('parsearConteudo separa parágrafos de passos', () => {
+    expect(parsearConteudo('Intro\n1. Primeiro\n2) Segundo\n\n')).toEqual([
+      { tipo: 'texto', texto: 'Intro' },
+      { tipo: 'passo', texto: 'Primeiro' },
+      { tipo: 'passo', texto: 'Segundo' },
+    ]);
+  });
+
+  it('normalizarTexto remove acentos', () => {
+    expect(normalizarTexto('Impressão Ação')).toBe('impressao acao');
+  });
+});
+
+describe('satisfação', () => {
+  it('calcula média e quantidade ignorando chamados sem nota', () => {
+    const lista = [
+      { ...resolvido, satisfacao: 5 },
+      { ...resolvido, id: '2', satisfacao: 4 },
+      { ...resolvido, id: '3', satisfacao: null },
+      { ...base, id: '4' },
+    ];
+    expect(mediaSatisfacao(lista)).toEqual({ media: 4.5, avaliacoes: 2 });
+    expect(calcularMetricas(lista).satisfacaoMedia).toBe(4.5);
+    expect(calcularMetricas(lista).avaliacoes).toBe(2);
+  });
+
+  it('sem avaliações a média é null', () => {
+    expect(mediaSatisfacao([base, resolvido])).toEqual({ media: null, avaliacoes: 0 });
+    expect(calcularMetricas([]).satisfacaoMedia).toBeNull();
+  });
+
+  it('ignora notas fora de 1–5 vindas de dados corrompidos', () => {
+    expect(mediaSatisfacao([{ ...resolvido, satisfacao: 9 }, { ...resolvido, id: '2', satisfacao: 0 }]).avaliacoes).toBe(0);
+  });
+
+  it('avaliarChamado grava nota e histórico sem mutar o original', () => {
+    const r = avaliarChamado(resolvido, 4, new Date('2026-12-22T11:00:00Z'));
+    expect(r.satisfacao).toBe(4);
+    expect(r.historico.at(-1)?.descricao).toContain('4 de 5');
+    expect(resolvido.satisfacao).toBeUndefined();
+  });
+
+  it('rejeita nota inválida e chamado ainda ativo', () => {
+    expect(() => avaliarChamado(resolvido, 0)).toThrow();
+    expect(() => avaliarChamado(resolvido, 6)).toThrow();
+    expect(() => avaliarChamado(resolvido, 3.5)).toThrow();
+    expect(() => avaliarChamado(base, 5)).toThrow(/resolvidos ou fechados/);
+  });
+
+  it('só o solicitante avalia, e só depois de encerrado', () => {
+    expect(podeAvaliar(resolvido, 'Fernanda Rocha')).toBe(true);
+    expect(podeAvaliar(resolvido, 'João Prudencio')).toBe(false);
+    expect(podeAvaliar(base, 'Fernanda Rocha')).toBe(false);
+  });
+
+  it('o seed traz avaliações variadas apenas nos encerrados', () => {
+    const seed = chamadosSeed();
+    const notas = seed.filter((c) => c.satisfacao).map((c) => c.satisfacao);
+    expect(new Set(notas).size).toBeGreaterThan(2);
+    const ativosAvaliados = seed.filter(
+      (c) => (c.status === 'aberto' || c.status === 'em_atendimento') && c.satisfacao,
+    );
+    expect(ativosAvaliados).toEqual([]);
+  });
+});
+
+describe('filtros: semTecnico, urgentes e responsável', () => {
+  const lista: Chamado[] = [
+    { ...base, id: 'a', tecnico: null },
+    { ...base, id: 'b', tecnico: 'João Prudencio', prioridade: 'critica' },
+    { ...base, id: 'c', tecnico: 'João Prudencio', prioridade: 'baixa' },
+    { ...base, id: 'd', tecnico: null, status: 'fechado', resolvidoEm: '2026-12-22T09:00:00Z' },
+  ];
+  const ids = (f: Partial<typeof FILTROS_VAZIOS>) =>
+    filtrarChamados(lista, { ...FILTROS_VAZIOS, ...f })
+      .map((c) => c.id)
+      .sort();
+
+  it('semTecnico mantém só chamados sem técnico', () => {
+    expect(ids({ semTecnico: true })).toEqual(['a', 'd']);
+    expect(ids({ semTecnico: true, apenasAtivos: true })).toEqual(['a']);
+  });
+
+  it('semTecnico ausente (objeto antigo de Filtros) não filtra', () => {
+    const { semTecnico: _s, ...antigo } = FILTROS_VAZIOS;
+    expect(filtrarChamados(lista, antigo)).toHaveLength(4);
+  });
+
+  it('"Meus urgentes" = ativos, alta/crítica, do responsável', () => {
+    const [meusUrgentes, semTecnico] = filtrosProntos('João Prudencio');
+    expect(meusUrgentes.nome).toBe('Meus urgentes');
+    expect(filtrarChamados(lista, meusUrgentes.filtros).map((c) => c.id)).toEqual(['b']);
+    expect(semTecnico.nome).toBe('Sem técnico');
+    expect(filtrarChamados(lista, semTecnico.filtros).map((c) => c.id)).toEqual(['a']);
+  });
+
+  it('responsável casa técnico ou solicitante', () => {
+    expect(ids({ responsavel: 'Fernanda Rocha' })).toHaveLength(4);
+    expect(ids({ responsavel: 'Outra Pessoa' })).toEqual([]);
+  });
+
+  it('filtrosIguais trata campos ausentes como padrão', () => {
+    const { semTecnico: _s, urgentes: _u, responsavel: _r, ...antigo } = FILTROS_VAZIOS;
+    expect(filtrosIguais(antigo, FILTROS_VAZIOS)).toBe(true);
+    expect(filtrosIguais({ ...FILTROS_VAZIOS, semTecnico: true }, FILTROS_VAZIOS)).toBe(false);
+  });
+});
+
+describe('gerarCsv', () => {
+  it('separa por ponto e vírgula e termina linhas com CRLF', () => {
+    expect(gerarCsv([['a', 'b'], [1, 2]])).toBe('a;b\r\n1;2');
+  });
+
+  it('escapa separador, aspas e quebras de linha', () => {
+    expect(gerarCsv([['x;y', 'diz "oi"', 'linha1\nlinha2']])).toBe('"x;y";"diz ""oi""";"linha1\nlinha2"');
+  });
+
+  it('trata null/undefined como vazio e preserva zero', () => {
+    expect(gerarCsv([[null, undefined, 0, '']])).toBe(';;0;');
+  });
+
+  it('neutraliza injeção de fórmula em textos, mas não em números', () => {
+    expect(gerarCsv([['=1+1', '+cmd', '-x', '@soma', -5]])).toBe("'=1+1;'+cmd;'-x;'@soma;-5");
+  });
+
+  it('aceita outro separador', () => {
+    expect(gerarCsv([['a;b', 'c,d']], ',')).toBe('a;b,"c,d"');
+  });
+
+  it('chamadosParaCsv gera cabeçalho e uma linha por chamado', () => {
+    const csv = chamadosParaCsv(
+      [{ ...resolvido, titulo: 'Erro; "grave"', tecnico: 'Marina Costa', satisfacao: 5 }],
+      new Date('2026-12-22T12:00:00Z'),
+    );
+    const [cab, linha, resto] = csv.split('\r\n');
+    expect(cab.startsWith('Código;Título;Categoria')).toBe(true);
+    expect(linha).toContain('CH-1001');
+    expect(linha).toContain('"Erro; ""grave"""');
+    expect(linha).toContain('Resolvido');
+    expect(linha).toContain('SLA cumprido');
+    expect(linha.endsWith(';0;5')).toBe(true);
+    expect(resto).toBeUndefined();
+    expect(chamadosParaCsv([]).split('\r\n')).toHaveLength(1);
+  });
+
+  it('resumoParaCsv traz os indicadores do dashboard', () => {
+    const m = calcularMetricas([{ ...resolvido, satisfacao: 4 }, base], new Date('2026-12-22T12:00:00Z'));
+    const linhas = resumoParaCsv(m).split('\r\n');
+    expect(linhas[0]).toBe('Indicador;Valor');
+    expect(linhas).toContain('Total de chamados;2');
+    expect(linhas).toContain('Satisfação média (1-5);4');
+    expect(linhas).toContain('Avaliações;1');
+    expect(linhas).toContain('Prioridade Alta;2');
+    expect(linhas).toContain('Categoria Microsoft 365;2');
+  });
+});
+
+describe('progressoSla', () => {
+  it('mede a fração do prazo consumida (alta = 8h)', () => {
+    expect(progressoSla(base, new Date('2026-12-22T08:00:00Z'))).toBe(0);
+    expect(progressoSla(base, new Date('2026-12-22T12:00:00Z'))).toBe(0.5);
+    expect(progressoSla(base, new Date('2026-12-22T20:00:00Z'))).toBe(1.5);
+  });
+
+  it('nunca é negativo e congela na resolução', () => {
+    expect(progressoSla(base, new Date('2026-12-22T07:00:00Z'))).toBe(0);
+    expect(progressoSla(resolvido, new Date('2026-12-30T00:00:00Z'))).toBe(0.25);
+  });
+});
+
+describe('validarImagem', () => {
+  it('aceita imagens até 5 MB', () => {
+    expect(validarImagem({ type: 'image/png', size: 1024, name: 'a.png' })).toBeNull();
+    expect(validarImagem({ type: 'image/jpeg', size: 5 * 1024 * 1024 })).toBeNull();
+  });
+
+  it('rejeita arquivos que não são imagem', () => {
+    expect(validarImagem({ type: 'application/pdf', size: 10, name: 'x.pdf' })).toMatch(/não é uma imagem/);
+    expect(validarImagem({ type: '', size: 10 })).not.toBeNull();
+  });
+
+  it('rejeita imagens acima de 5 MB', () => {
+    expect(validarImagem({ type: 'image/png', size: 5 * 1024 * 1024 + 1, name: 'grande.png' })).toMatch(/5 MB/);
+  });
+});
+
+describe('buscaGlobal', () => {
+  const chamados = [base, { ...base, id: '2', codigo: 'CH-2002', titulo: 'Teclado quebrado' }];
+
+  it('acha chamados por código ou título e artigos por título/palavra-chave', () => {
+    expect(buscaGlobal(chamados, ARTIGOS, 'ch-2002')[0]).toMatchObject({ tipo: 'chamado', id: '2' });
+    expect(buscaGlobal(chamados, ARTIGOS, 'outlook').map((r) => r.tipo).sort()).toEqual(['artigo', 'chamado']);
+    expect(buscaGlobal(chamados, ARTIGOS, 'spam')[0]).toMatchObject({ tipo: 'artigo' });
+  });
+
+  it('termo vazio não retorna nada e o máximo é respeitado', () => {
+    expect(buscaGlobal(chamados, ARTIGOS, '  ')).toEqual([]);
+    expect(buscaGlobal(chamados, ARTIGOS, 'e', 3).length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('compatibilidade com dados antigos', () => {
+  it('normalizarChamado completa campos novos sem perder os existentes', () => {
+    const {
+      reaberturas: _r,
+      resolucoes: _s,
+      ...antigo
+    } = { ...resolvido, anexos: undefined, satisfacao: undefined } as Chamado;
+    const n = normalizarChamado(antigo as Chamado);
+    expect(n.reaberturas).toBe(0);
+    expect(n.resolucoes).toBe(1);
+    expect(n.anexos).toEqual([]);
+    expect(n.satisfacao).toBeNull();
+    expect(n.titulo).toBe(resolvido.titulo);
+  });
+
+  it('descarta nota inválida e completa anexos de comentários', () => {
+    const n = normalizarChamado({
+      ...base,
+      satisfacao: 17,
+      comentarios: [{ id: 'c', autor: 'X', papel: 'tecnico', texto: 't', criadoEm: base.criadoEm }],
+    });
+    expect(n.satisfacao).toBeNull();
+    expect(n.comentarios[0].anexos).toEqual([]);
   });
 });

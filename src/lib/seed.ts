@@ -12,6 +12,22 @@ const id = () => `seed-${++seq}`;
 /** Chamados de exemplo realistas de suporte de TI (dados fictícios). */
 export function chamadosSeed(): Chamado[] {
   seq = 0;
+  return comAvaliacoes(listaSeed());
+}
+
+/** Notas variadas (5, 4, 3, 5, 2, 4, …) nos encerrados; alguns ficam sem avaliação. */
+const NOTAS_SEED: (number | null)[] = [5, 4, 5, 3, 4, null, 5, 2, 4, 5, null];
+
+function comAvaliacoes(lista: Chamado[]): Chamado[] {
+  let i = 0;
+  return lista.map((c) =>
+    c.status === 'resolvido' || c.status === 'fechado'
+      ? { ...c, satisfacao: NOTAS_SEED[i++ % NOTAS_SEED.length] }
+      : { ...c, satisfacao: null },
+  );
+}
+
+function listaSeed(): Chamado[] {
   return [
     {
       id: id(),
