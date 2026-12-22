@@ -29,7 +29,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
   - **Tempo médio de resolução por categoria** — mostra onde a fila trava
   - **Ranking de técnicos** por chamados resolvidos no período, com tempo médio de cada um
 - **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware): 20 chamados espalhados por ~25 dias, 4 técnicos com resoluções registradas e casos de reabertura, gerados com datas relativas para a demo nascer viva a qualquer momento
-- **Base de conhecimento** com 12 artigos de solução pesquisáveis (Outlook pedindo senha, impressora offline, Wi-Fi caindo, conta do AD bloqueada…); ao abrir um chamado, o sistema **sugere artigos pelo título/descrição/categoria** e permite encerrar ali mesmo se o artigo resolver — menos chamado repetido na fila
+- **Base de conhecimento** com 45 artigos de suporte nível 1/2 em 10 categorias (Microsoft 365, Windows, Rede, Hardware, Impressora, Active Directory, Segurança, Telefonia, Sistemas/ERP e Backup), cada um com sintomas, causa provável, passo a passo e quando escalar; tela agrupada por categoria com contagem, mais consultados e busca; ao abrir um chamado, o sistema **sugere artigos pelo título/descrição/categoria** e permite encerrar ali mesmo se o artigo resolver — menos chamado repetido na fila
 - **Anexo de imagem** no chamado e nos comentários (print do erro), com preview e ampliação
 - **Avaliação de satisfação** de 1 a 5 estrelas pelo solicitante, com média no dashboard
 - **Quadro kanban arrastar-e-soltar** por status (Aberto / Em atendimento / Resolvido / Fechado), respeitando a máquina de estados: coluna inválida sinaliza em vermelho e explica o que é permitido; alternativa por botões/teclado em cada cartão
@@ -56,7 +56,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** (opcional) — Postgres, Auth, Realtime, Storage e RLS
-- **Vitest** — 86 testes das regras de negócio e da lógica de UX
+- **Vitest** — 88 testes das regras de negócio e da lógica de UX
 - **Playwright** — 13 testes E2E (fluxo principal + quadro, ações rápidas, notificações e confirmações)
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
@@ -66,7 +66,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (86)
+npm test         # testes das regras de negócio (88)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -95,11 +95,11 @@ Sem o `.env`, o app continua em **modo demonstração** local — é assim que a
 
 ## Testes
 
-86 testes cobrindo as regras principais e a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
+88 testes cobrindo as regras principais e a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
 
 ```bash
 npm test
-# ✓ 86 testes (domain.test.ts + ux.test.ts)
+# ✓ 88 testes (domain.test.ts + ux.test.ts)
 npm run test:e2e
 # ✓ 13 testes no navegador (fluxo principal + quadro, ações rápidas, notificações, confirmação ao fechar)
 ```
@@ -126,7 +126,7 @@ src/
     repositorio.ts     abstração de dados + implementação local (demo)
     repositorioSupabase.ts  implementação Supabase (Auth, Realtime, Storage)
     supabase.ts        cliente Supabase (só com variáveis de ambiente)
-    artigos.ts         base de conhecimento (12 artigos)
+    artigos.ts         base de conhecimento (45 artigos)
     seed.ts            chamados de exemplo realistas
 supabase/
   schema.sql           tabelas, RLS, Realtime, bucket e trigger de perfil

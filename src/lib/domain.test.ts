@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CATEGORIAS,
   FILTROS_VAZIOS,
   aplicarTransicao,
   avaliarChamado,
@@ -340,7 +341,7 @@ describe('sugerirArtigos', () => {
   });
 
   it('não sugere nada para texto sem relação ou vazio', () => {
-    expect(sugerir('Preciso de acesso ao sistema de ponto')).toEqual([]);
+    expect(sugerir('Preciso trocar a lâmpada queimada do corredor')).toEqual([]);
     expect(sugerir('')).toEqual([]);
     expect(sugerir('   ', '  ')).toEqual([]);
   });
@@ -355,13 +356,42 @@ describe('sugerirArtigos', () => {
 });
 
 describe('base de conhecimento', () => {
-  it('tem ao menos 10 artigos, todos com passos numerados', () => {
-    expect(ARTIGOS.length).toBeGreaterThanOrEqual(10);
+  it('base completa: 40+ artigos com estrutura profissional em todos', () => {
+    expect(ARTIGOS.length).toBeGreaterThanOrEqual(40);
     for (const a of ARTIGOS) {
-      expect(a.palavrasChave.length).toBeGreaterThan(0);
-      expect(parsearConteudo(a.conteudo).filter((b) => b.tipo === 'passo').length).toBeGreaterThanOrEqual(5);
+      expect(a.palavrasChave.length).toBeGreaterThanOrEqual(5);
+      const blocos = parsearConteudo(a.conteudo);
+      expect(blocos.filter((b) => b.tipo === 'passo').length).toBeGreaterThanOrEqual(5);
+      const secoes = blocos.filter((b) => b.tipo === 'secao').map((b) => b.rotulo);
+      expect(secoes).toEqual(['Sintomas', 'Causa provável', 'Quando escalar']);
     }
     expect(new Set(ARTIGOS.map((a) => a.id)).size).toBe(ARTIGOS.length);
+    expect(new Set(ARTIGOS.map((a) => a.titulo)).size).toBe(ARTIGOS.length);
+  });
+
+  it('cobre todas as categorias de suporte com pelo menos 2 artigos', () => {
+    for (const c of CATEGORIAS.filter((c) => c !== 'Outro')) {
+      expect(ARTIGOS.filter((a) => a.categoria === c).length, c).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('sugestão acerta títulos típicos das categorias novas', () => {
+    const casos: [string, string][] = [
+      ['Recebi um e-mail suspeito pedindo senha', 'kb-email-phishing'],
+      ['Cliquei num link estranho e digitei minha senha', 'kb-clicou-link-suspeito'],
+      ['Ramal está mudo, sem tom de discagem', 'kb-ramal-sem-tom'],
+      ['ERP muito lento para lançar pedido', 'kb-erp-lento'],
+      ['Apaguei um arquivo importante, preciso recuperar', 'kb-recuperar-arquivo'],
+      ['Papel atolado na impressora do financeiro', 'kb-papel-atolado'],
+      ['Notebook não liga de jeito nenhum', 'kb-notebook-nao-liga'],
+      ['Tela azul e o computador reiniciou sozinho', 'kb-tela-azul'],
+      ['Caixa de e-mail cheia, não recebo mensagens', 'kb-caixa-email-cheia'],
+      ['Troquei de celular e perdi o autenticador', 'kb-mfa-celular-novo'],
+    ];
+    for (const [titulo, id] of casos) {
+      const r = sugerirArtigos(ARTIGOS, { titulo });
+      expect(r.map((a) => a.id), titulo).toContain(id);
+    }
   });
 
   it('busca por texto e filtra por categoria', () => {
@@ -564,7 +594,9 @@ describe('buscaGlobal', () => {
 
   it('acha chamados por código ou título e artigos por título/palavra-chave', () => {
     expect(buscaGlobal(chamados, ARTIGOS, 'ch-2002')[0]).toMatchObject({ tipo: 'chamado', id: '2' });
-    expect(buscaGlobal(chamados, ARTIGOS, 'outlook').map((r) => r.tipo).sort()).toEqual(['artigo', 'chamado']);
+    const outlook = buscaGlobal(chamados, ARTIGOS, 'outlook');
+    expect(outlook.some((r) => r.tipo === 'chamado')).toBe(true);
+    expect(outlook.filter((r) => r.tipo === 'artigo').length).toBeGreaterThanOrEqual(2);
     expect(buscaGlobal(chamados, ARTIGOS, 'spam')[0]).toMatchObject({ tipo: 'artigo' });
   });
 
