@@ -28,6 +28,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(3),
       atualizadoEm: ha(1),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [
         {
           id: id(),
@@ -70,6 +72,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(5),
       atualizadoEm: ha(5),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [],
       historico: [{ id: id(), descricao: 'Chamado aberto por Carlos Mendes', criadoEm: ha(5) }],
     },
@@ -88,6 +92,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(9),
       atualizadoEm: ha(4),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [
         {
           id: id(),
@@ -123,6 +129,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(2),
       atualizadoEm: ha(0.5),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [
         {
           id: id(),
@@ -158,6 +166,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(30),
       atualizadoEm: ha(30),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [],
       historico: [{ id: id(), descricao: 'Chamado aberto por Lucas Ferreira', criadoEm: ha(30) }],
     },
@@ -176,6 +186,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(26),
       atualizadoEm: ha(25),
       resolvidoEm: ha(25),
+      reaberturas: 0,
+      resolucoes: 1,
       comentarios: [
         {
           id: id(),
@@ -221,8 +233,10 @@ export function chamadosSeed(): Chamado[] {
       departamento: 'Comercial',
       tecnico: 'Beatriz Santos',
       criadoEm: ha(50),
-      atualizadoEm: ha(44),
-      resolvidoEm: ha(44),
+      atualizadoEm: ha(38),
+      resolvidoEm: ha(38),
+      reaberturas: 1,
+      resolucoes: 2,
       comentarios: [
         {
           id: id(),
@@ -231,6 +245,21 @@ export function chamadosSeed(): Chamado[] {
           texto:
             'O Teams estava usando o microfone da webcam como padrão. Alterei para o headset nas configurações de dispositivos e fizemos um teste — áudio normalizado.',
           criadoEm: ha(44),
+        },
+        {
+          id: id(),
+          autor: 'Thiago Barros',
+          papel: 'solicitante',
+          texto: 'Voltou a falhar na reunião de hoje, o microfone sumiu de novo.',
+          criadoEm: ha(40),
+        },
+        {
+          id: id(),
+          autor: 'Beatriz Santos',
+          papel: 'tecnico',
+          texto:
+            'Era o driver do headset desatualizado sobrescrevendo a configuração. Atualizei o driver, fixei o dispositivo padrão e testamos em duas chamadas seguidas.',
+          criadoEm: ha(38),
         },
       ],
       historico: [
@@ -245,6 +274,16 @@ export function chamadosSeed(): Chamado[] {
           id: id(),
           descricao: 'Status alterado de Em atendimento para Resolvido',
           criadoEm: ha(44),
+        },
+        {
+          id: id(),
+          descricao: 'Status alterado de Resolvido para Em atendimento',
+          criadoEm: ha(40),
+        },
+        {
+          id: id(),
+          descricao: 'Status alterado de Em atendimento para Resolvido',
+          criadoEm: ha(38),
         },
       ],
     },
@@ -263,6 +302,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(80),
       atualizadoEm: ha(20),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [
         {
           id: id(),
@@ -298,6 +339,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(28),
       atualizadoEm: ha(28),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [],
       historico: [{ id: id(), descricao: 'Chamado aberto por Felipe Costa', criadoEm: ha(28) }],
     },
@@ -316,6 +359,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(12),
       atualizadoEm: ha(12),
       resolvidoEm: null,
+      reaberturas: 0,
+      resolucoes: 0,
       comentarios: [],
       historico: [{ id: id(), descricao: 'Chamado aberto por Camila Ribeiro', criadoEm: ha(12) }],
     },
@@ -334,6 +379,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(74),
       atualizadoEm: ha(71),
       resolvidoEm: ha(71),
+      reaberturas: 0,
+      resolucoes: 1,
       comentarios: [
         {
           id: id(),
@@ -374,6 +421,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(150),
       atualizadoEm: ha(120),
       resolvidoEm: ha(126),
+      reaberturas: 0,
+      resolucoes: 1,
       comentarios: [
         {
           id: id(),
@@ -419,6 +468,8 @@ export function chamadosSeed(): Chamado[] {
       criadoEm: ha(200),
       atualizadoEm: ha(190),
       resolvidoEm: ha(192),
+      reaberturas: 0,
+      resolucoes: 1,
       comentarios: [
         {
           id: id(),
@@ -447,6 +498,251 @@ export function chamadosSeed(): Chamado[] {
           descricao: 'Status alterado de Resolvido para Fechado',
           criadoEm: ha(190),
         },
+      ],
+    },
+  
+    {
+      id: id(),
+      codigo: 'CH-1035',
+      titulo: 'Ponto eletrônico sem comunicação com o servidor',
+      descricao:
+        'O relógio de ponto da portaria parou de enviar as marcações. Já foi resolvido uma vez trocando o cabo de rede, mas voltou a falhar nesta semana.',
+      categoria: 'Rede',
+      prioridade: 'alta',
+      status: 'em_atendimento',
+      solicitante: 'Patrícia Lima',
+      departamento: 'Recursos Humanos',
+      tecnico: 'Marina Costa',
+      criadoEm: ha(147),
+      atualizadoEm: ha(100),
+      resolvidoEm: null,
+      reaberturas: 1,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'Marina Costa',
+          papel: 'tecnico',
+          texto:
+            'Reabri o chamado: o problema não era o cabo, é a porta do switch que cai de forma intermitente. Vou migrar o ponto para outra porta e monitorar.',
+          criadoEm: ha(100),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Patrícia Lima', criadoEm: ha(147) },
+        { id: id(), descricao: 'Atribuído para Marina Costa', criadoEm: ha(146) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(146) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(140) },
+        { id: id(), descricao: 'Status alterado de Resolvido para Em atendimento', criadoEm: ha(100) },
+      ],
+    },
+    {
+      id: id(),
+      codigo: 'CH-1034',
+      titulo: 'Impressora fiscal não emite cupom',
+      descricao:
+        'A impressora fiscal da loja parou de emitir cupom no meio do movimento. O sistema mostra erro de comunicação com a porta serial.',
+      categoria: 'Impressora',
+      prioridade: 'alta',
+      status: 'fechado',
+      solicitante: 'Carlos Mendes',
+      departamento: 'Comercial',
+      tecnico: 'Rafael Almeida',
+      criadoEm: ha(219),
+      atualizadoEm: ha(210),
+      resolvidoEm: ha(213),
+      reaberturas: 0,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'Rafael Almeida',
+          papel: 'tecnico',
+          texto:
+            'Cabo serial com mau contato. Substituí o cabo, reinstalei o driver e emitimos cupons de teste sem erro.',
+          criadoEm: ha(213),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Carlos Mendes', criadoEm: ha(219) },
+        { id: id(), descricao: 'Atribuído para Rafael Almeida', criadoEm: ha(218) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(218) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(213) },
+        { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(210) },
+      ],
+    },
+    {
+      id: id(),
+      codigo: 'CH-1033',
+      titulo: 'Computador reinicia sozinho durante o uso',
+      descricao:
+        'O desktop do setor reinicia sem aviso algumas vezes por dia, principalmente com várias planilhas abertas. Perdi trabalho duas vezes.',
+      categoria: 'Windows',
+      prioridade: 'media',
+      status: 'fechado',
+      solicitante: 'Renata Alves',
+      departamento: 'Financeiro',
+      tecnico: 'João Prudencio',
+      criadoEm: ha(291),
+      atualizadoEm: ha(268),
+      resolvidoEm: ha(271),
+      reaberturas: 0,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'João Prudencio',
+          papel: 'tecnico',
+          texto:
+            'Teste de memória apontou um módulo com defeito. Substituí o pente, rodei o diagnóstico completo e a máquina ficou estável.',
+          criadoEm: ha(271),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Renata Alves', criadoEm: ha(291) },
+        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(290) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(290) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(271) },
+        { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(268) },
+      ],
+    },
+    {
+      id: id(),
+      codigo: 'CH-1032',
+      titulo: 'Caixa de e-mail compartilhada não aparece no Outlook',
+      descricao:
+        'A caixa compartilhada do setor não aparece mais no meu Outlook depois da troca de computador. Preciso dela para responder os clientes.',
+      categoria: 'Microsoft 365',
+      prioridade: 'baixa',
+      status: 'fechado',
+      solicitante: 'Juliana Prado',
+      departamento: 'Comercial',
+      tecnico: 'Marina Costa',
+      criadoEm: ha(363),
+      atualizadoEm: ha(310),
+      resolvidoEm: ha(313),
+      reaberturas: 0,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'Marina Costa',
+          papel: 'tecnico',
+          texto:
+            'Permissão da caixa compartilhada reaplicada no Microsoft 365 e perfil do Outlook recriado. Caixa visível e enviando normalmente.',
+          criadoEm: ha(313),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Juliana Prado', criadoEm: ha(363) },
+        { id: id(), descricao: 'Atribuído para Marina Costa', criadoEm: ha(360) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(360) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(313) },
+        { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(310) },
+      ],
+    },
+    {
+      id: id(),
+      codigo: 'CH-1031',
+      titulo: 'Monitor com faixa vertical na tela',
+      descricao:
+        'Apareceu uma faixa colorida no meio do monitor que não some. Testei em outro computador e a faixa acompanha o monitor.',
+      categoria: 'Hardware',
+      prioridade: 'alta',
+      status: 'resolvido',
+      solicitante: 'Lucas Ferreira',
+      departamento: 'Marketing',
+      tecnico: 'Beatriz Santos',
+      criadoEm: ha(435),
+      atualizadoEm: ha(428),
+      resolvidoEm: ha(428),
+      reaberturas: 0,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'Beatriz Santos',
+          papel: 'tecnico',
+          texto:
+            'Defeito no painel confirmado. Monitor substituído por um do estoque e o defeituoso encaminhado para garantia.',
+          criadoEm: ha(428),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Lucas Ferreira', criadoEm: ha(435) },
+        { id: id(), descricao: 'Atribuído para Beatriz Santos', criadoEm: ha(434) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(434) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(428) },
+      ],
+    },
+    {
+      id: id(),
+      codigo: 'CH-1030',
+      titulo: 'Acesso negado à pasta do setor no servidor',
+      descricao:
+        'Depois da reorganização dos setores, perdi o acesso à pasta compartilhada da minha equipe. Aparece mensagem de permissão negada.',
+      categoria: 'Active Directory',
+      prioridade: 'media',
+      status: 'fechado',
+      solicitante: 'Bruno Teixeira',
+      departamento: 'Administrativo',
+      tecnico: 'Marina Costa',
+      criadoEm: ha(507),
+      atualizadoEm: ha(494),
+      resolvidoEm: ha(497),
+      reaberturas: 0,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'Marina Costa',
+          papel: 'tecnico',
+          texto:
+            'Usuário incluído no grupo de acesso correto no Active Directory. Acesso à pasta restabelecido e testado com o solicitante.',
+          criadoEm: ha(497),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Bruno Teixeira', criadoEm: ha(507) },
+        { id: id(), descricao: 'Atribuído para Marina Costa', criadoEm: ha(506) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(506) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(497) },
+        { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(494) },
+      ],
+    },
+    {
+      id: id(),
+      codigo: 'CH-1029',
+      titulo: 'Ramal telefônico sem tom de discagem',
+      descricao:
+        'O ramal da recepção ficou mudo. O aparelho liga, mas não dá tom nem recebe ligações internas.',
+      categoria: 'Rede',
+      prioridade: 'baixa',
+      status: 'fechado',
+      solicitante: 'Fernanda Rocha',
+      departamento: 'Administrativo',
+      tecnico: 'João Prudencio',
+      criadoEm: ha(603),
+      atualizadoEm: ha(540),
+      resolvidoEm: ha(543),
+      reaberturas: 0,
+      resolucoes: 1,
+      comentarios: [
+        {
+          id: id(),
+          autor: 'João Prudencio',
+          papel: 'tecnico',
+          texto:
+            'Porta do switch de voz desativada após manutenção. Reativei a porta, testei ligações internas e externas e o ramal voltou.',
+          criadoEm: ha(543),
+        },
+      ],
+      historico: [
+        { id: id(), descricao: 'Chamado aberto por Fernanda Rocha', criadoEm: ha(603) },
+        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(600) },
+        { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(600) },
+        { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(543) },
+        { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(540) },
       ],
     },
   ];
