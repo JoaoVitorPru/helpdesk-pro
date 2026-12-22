@@ -2,7 +2,7 @@
 
 Sistema de chamados de suporte técnico com controle de SLA, fluxo de atendimento e dashboard de métricas. Construído para demonstrar, na prática, como funciona a operação de um help desk: abertura de chamado pelo solicitante, triagem por prioridade, atribuição de técnico, atendimento com comentários e encerramento dentro do prazo.
 
-**Demo:** _link publicado no topo deste repositório (About)_ — entre com o perfil de exemplo **João Prudencio (técnico)** ou **Fernanda Rocha (solicitante)**, sem cadastro.
+**Demo:** **https://joaovitorpru.github.io/helpdesk-pro/** — entre com o perfil de exemplo **João Prudencio (técnico)** ou **Fernanda Rocha (solicitante)**, sem cadastro.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
