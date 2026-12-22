@@ -6,7 +6,9 @@ Sistema de chamados de suporte técnico com controle de SLA, fluxo de atendiment
 
 ![Tela de login](docs/screenshots/login.png)
 
-![Dashboard](docs/screenshots/dashboard.png)
+![Dashboard do técnico](docs/screenshots/dashboard.png)
+
+![Tela da solicitante — Meus chamados](docs/screenshots/solicitante.png)
 
 ## O problema
 
@@ -15,6 +17,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ## Funcionalidades
 
 - **Login com dois caminhos claros**: demonstração local sem cadastro (perfis de técnico/solicitante) e conta real no Supabase, lado a lado na mesma tela; marca, proposta de valor e números do sistema completam a primeira impressão
+- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (dashboard, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação, botão grande de abrir chamado, resumo simples (em andamento / aguardando avaliação / concluídos), **Meus chamados** com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem dashboard, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco. Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -58,9 +61,15 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ![Detalhe do chamado](docs/screenshots/detalhe.png)
 
+![Detalhe do chamado na visão da solicitante](docs/screenshots/solicitante-detalhe.png)
+
+![Tela da solicitante no modo escuro](docs/screenshots/solicitante-escuro.png)
+
 ### No celular
 
-![Dashboard no celular](docs/screenshots/mobile.png)
+![Dashboard do técnico no celular](docs/screenshots/mobile.png)
+
+![Meus chamados da solicitante no celular](docs/screenshots/mobile-solicitante.png)
 
 ![Fila de chamados no celular](docs/screenshots/mobile-fila.png)
 
@@ -71,8 +80,8 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 99 testes das regras de negócio e da lógica de UX
-- **Playwright** — 22 testes E2E (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações, fluxo mobile em 390px com toque, PWA, relatório, escalonamento e sugestão de resposta)
+- **Vitest** — 113 testes das regras de negócio, da lógica de UX e das regras de papel
+- **Playwright** — 27 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, fluxo mobile em 390px com toque, PWA, relatório, escalonamento e sugestão de resposta)
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
 
@@ -81,7 +90,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (99)
+npm test         # testes das regras de negócio (113)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -121,6 +130,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 - **Transições de status como máquina de estados**: o mapa `TRANSICOES` define o que é permitido a partir de cada status; transição inválida lança erro em vez de corromper o chamado. Resolver registra `resolvidoEm`; reabrir limpa — o tempo médio e o SLA são calculados a partir disso.
 - **SLA em horas corridas por prioridade**, com alerta de risco aos 75% do prazo: é o momento em que o técnico ainda consegue agir antes de vencer.
 - **Camada de dados plugável e modos coexistindo**: a interface fala só com uma abstração de repositório (`src/lib/repositorio.ts`). Na publicação pública, demonstração local (localStorage + seed) e Supabase (`src/lib/repositorioSupabase.ts`) ficam disponíveis ao mesmo tempo; a escolha vem do login/sessão, não só da presença das variáveis. No modo real há login, dados no Postgres, **Realtime** e anexos no Storage. As regras de domínio não mudam entre os modos.
+- **Papel manda na experiência inteira**: `src/lib/papeis.ts` concentra quem pode gerenciar, quais telas cada papel acessa e quais chamados cada um enxerga; a navegação, a tela inicial, a busca, as notificações e os atalhos seguem o papel — na demo e na conta real.
 - **Segurança no banco, não só na tela**: `supabase/schema.sql` ativa Row Level Security em todas as tabelas — solicitante cria chamado e comenta, técnico muda status e atribui responsável, avaliação de satisfação passa por função controlada (`avaliar_chamado`).
 - **Ordenação da fila pensada para triagem**: chamados ativos antes dos encerrados, depois por prioridade (crítica primeiro) e recência.
 - **Período do dashboard com semântica explícita**: métricas e gráficos consideram os chamados *abertos* no período; o ranking de técnicos conta as *resoluções* cuja data caiu no período — é assim que um gestor lê "quem resolveu esta semana". Semana começa na segunda-feira.
@@ -128,13 +138,13 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-99 testes cobrindo as regras principais e a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
+113 testes cobrindo as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
 
 ```bash
 npm test
-# ✓ 99 testes (domain.test.ts + ux.test.ts)
+# ✓ 113 testes (domain.test.ts + ux.test.ts + completude.test.ts + papeis.test.ts)
 npm run test:e2e
-# ✓ 22 testes no navegador (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações, mobile, PWA, relatório, escalonamento e sugestão de resposta)
+# ✓ 27 testes no navegador (fluxo principal, login demo + conta real, papéis técnico/solicitante, quadro, ações rápidas, notificações, confirmações, mobile, PWA, relatório, escalonamento e sugestão de resposta)
 ```
 
 ## Estrutura
@@ -143,8 +153,8 @@ npm run test:e2e
 src/
   App.tsx              navegação, atalhos, tema e estado global
   telas/               Login, Dashboard, ListaChamados, QuadroKanban,
-                       DetalheChamado, NovoChamado, BaseConhecimento,
-                       BuscaGlobal, Notificacoes
+                       InicioSolicitante, DetalheChamado, NovoChamado,
+                       BaseConhecimento, BuscaGlobal, Notificacoes, Relatorio
   componentes.tsx      badges, modais e peças compartilhadas
   toast.tsx            notificações de confirmação
   index.css            identidade visual (claro/escuro) e responsivo
@@ -157,6 +167,7 @@ src/
     avatar.ts          iniciais e cor determinística por nome
     ux.test.ts         testes da lógica de UX
     repositorio.ts     abstração de dados + implementação local (demo)
+    papeis.ts          regras de papel: visibilidade, telas e linguagem simples do solicitante
     repositorioSupabase.ts  implementação Supabase (Auth, Realtime, Storage)
     supabase.ts        cliente Supabase (só com variáveis de ambiente)
     artigos.ts         base de conhecimento (45 artigos)
