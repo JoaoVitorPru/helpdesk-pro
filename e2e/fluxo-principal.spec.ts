@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+});
+
+test('login demo abre o dashboard com métricas e satisfação', async ({ page }) => {
+  await page.getByRole('button', { name: /João Prudencio/ }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByText('Chamados ativos')).toBeVisible();
+  await expect(page.getByText('Satisfação média')).toBeVisible();
+  await expect(page.getByText('Modo demonstração')).toBeVisible();
+});
+
+test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ page }) => {
+  await page.getByRole('button', { name: /João Prudencio/ }).click();
+  await page.getByRole('button', { name: 'Novo chamado', exact: true }).first().click();
+  await page.getByLabel(/Título do problema/).fill('Monitor do financeiro sem imagem');
+  await page
+    .getByLabel(/Descrição/)
+    .fill('O monitor apagou de repente, o cabo de energia está ligado e já troquei a tomada.');
+  await page.getByRole('button', { name: 'Abrir chamado' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Monitor do financeiro sem imagem' })).toBeVisible();
+  await page.getByPlaceholder(/Responder como/).fill('Vou verificar o cabo HDMI agora.');
+  await page.getByRole('button', { name: 'Enviar comentário' }).click();
+  await expect(page.getByText('Vou verificar o cabo HDMI agora.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Iniciar atendimento' }).click();
+  await expect(page.getByText('Em atendimento').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Marcar como resolvido' }).click();
+  await expect(page.getByText('Resolvido').first()).toBeVisible();
+});
+
+test('base de conhecimento é pesquisável e sugere artigo no novo chamado', async ({ page }) => {
+  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await page.getByRole('button', { name: 'Base de conhecimento' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
+  await page.getByPlaceholder(/Buscar/).fill('impressora');
+  await expect(page.getByText('Impressora aparece como offline')).toBeVisible();
+
+  await page.getByRole('heading', { name: 'Base de conhecimento' }).click();
+  await page.keyboard.press('n');
+  await page.getByLabel(/Título do problema/).fill('Impressora offline não imprime nada');
+  await expect(page.getByText('Estes artigos podem resolver agora')).toBeVisible();
+});
+
+test('modo escuro alterna e persiste', async ({ page }) => {
+  await page.getByRole('button', { name: /João Prudencio/ }).click();
+  const temaAntes = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
+  await page.getByRole('button', { name: /tema|escuro|claro/i }).first().click();
+  const temaDepois = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
+  expect(temaDepois).not.toBe(temaAntes);
+  await page.reload();
+  const temaAposReload = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
+  expect(temaAposReload).toBe(temaDepois);
+});
+
+test('busca global com Ctrl+K encontra chamado', async ({ page }) => {
+  await page.getByRole('button', { name: /João Prudencio/ }).click();
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Código, título/).fill('Outlook');
+  await expect(page.getByText(/Outlook/).first()).toBeVisible();
+});
