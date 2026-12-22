@@ -40,6 +40,10 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Modo escuro** persistido, respeitando a preferência do sistema
 - **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
 - **Exportação CSV** da fila filtrada e do resumo do dashboard
+- **Relatório do período imprimível** (mensal, semanal ou do dia): folha formatada com indicadores, distribuições, tempo médio por categoria, ranking de técnicos e chamados com SLA vencido — imprimir ou salvar em PDF direto do navegador
+- **Escalonamento automático de SLA**: chamado de prioridade alta/crítica parado em *Aberto* após 25% do prazo consumido sobe de prioridade (alta → crítica) e a gestão é avisada por notificação interna, com registro no histórico do chamado; regra pura testada, aplicada uma única vez por chamado
+- **Sugestão de resposta para o técnico**: no detalhe, o sistema reconhece o artigo da base relacionado ao chamado e monta um rascunho editável de resposta com os passos do artigo — sem API paga, o técnico revisa antes de enviar
+- **PWA instalável**: manifest, ícones (incl. maskable e Apple touch), service worker com cache do app shell (abre offline; dados do Supabase nunca são cacheados), botão **Instalar app** (prompt nativo no Android/Chrome e passo a passo no iPhone) e metadados Open Graph para compartilhar o link
 - **Mobile pensado para o polegar** (celular, ~390px): barra superior fina, navegação inferior com botão **Novo** central elevado, alvos de toque de 44px ou mais, letra nunca abaixo de 12px e campos com 16px (sem zoom automático do iPhone); na fila, busca em destaque e filtros numa **gaveta inferior** — o primeiro chamado aparece sem rolar; no quadro, **chips de status** guiam as colunas sem depender de arrastar; no detalhe, ações de status fixas acima da navegação; login compacto com os perfis visíveis sem rolar
 - **Dois modos de operação na mesma publicação**: demonstração local (localStorage, sem cadastro) e **Supabase de verdade** — Postgres, Auth com e-mail/senha, Row Level Security por papel, Realtime e Storage para anexos (veja abaixo)
 - Persistência local no navegador no modo demo, com botão para restaurar os dados de exemplo; sincronização entre abas com aviso em tempo real
@@ -49,6 +53,8 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ![Quadro kanban](docs/screenshots/quadro.png)
 
 ![Notificações](docs/screenshots/notificacoes.png)
+
+![Relatório do período](docs/screenshots/relatorio.png)
 
 ![Detalhe do chamado](docs/screenshots/detalhe.png)
 
@@ -65,8 +71,8 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 88 testes das regras de negócio e da lógica de UX
-- **Playwright** — 18 testes E2E (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações e fluxo mobile em 390px com toque)
+- **Vitest** — 99 testes das regras de negócio e da lógica de UX
+- **Playwright** — 22 testes E2E (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações, fluxo mobile em 390px com toque, PWA, relatório, escalonamento e sugestão de resposta)
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
 
@@ -75,7 +81,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (88)
+npm test         # testes das regras de negócio (99)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -122,13 +128,13 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-88 testes cobrindo as regras principais e a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
+99 testes cobrindo as regras principais e a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
 
 ```bash
 npm test
-# ✓ 88 testes (domain.test.ts + ux.test.ts)
+# ✓ 99 testes (domain.test.ts + ux.test.ts)
 npm run test:e2e
-# ✓ 18 testes no navegador (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações e mobile)
+# ✓ 22 testes no navegador (fluxo principal, login demo + conta real, quadro, ações rápidas, notificações, confirmações, mobile, PWA, relatório, escalonamento e sugestão de resposta)
 ```
 
 ## Estrutura
