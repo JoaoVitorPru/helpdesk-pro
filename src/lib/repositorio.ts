@@ -1,0 +1,213 @@
+// Camada de dados: uma interface única com duas implementações —
+// local (localStorage + seed, modo demonstração) e Supabase (ver repositorioSupabase.ts).
+import { ARTIGOS } from './artigos';
+import {
+  avaliarChamado,
+  normalizarChamado,
+  type Anexo,
+  type Artigo,
+  type Categoria,
+  type Chamado,
+  type Prioridade,
+  type Usuario,
+} from './domain';
+import { comprimirImagem } from './imagem';
+import { TECNICOS, chamadosSeed } from './seed';
+import { modoSupabase } from './supabase';
+import { criarRepositorioSupabase } from './repositorioSupabase';
+
+export interface NovoChamadoDados {
+  titulo: string;
+  descricao: string;
+  categoria: Categoria;
+  prioridade: Prioridade;
+  departamento: string;
+  anexos: Anexo[];
+}
+
+export interface NovoComentarioDados {
+  texto: string;
+  anexos: Anexo[];
+}
+
+export interface Tecnico {
+  id: string;
+  nome: string;
+}
+
+/** Mudança vinda de outra aba (modo demo) ou de outro usuário (Supabase Realtime). */
+export type EventoRepositorio =
+  | { tipo: 'criado' | 'atualizado'; chamado: Chamado }
+  | { tipo: 'recarregar' };
+
+export interface Repositorio {
+  modo: 'local' | 'supabase';
+  listarChamados(): Promise<Chamado[]>;
+  listarTecnicos(): Promise<Tecnico[]>;
+  listarArtigos(): Promise<Artigo[]>;
+  criarChamado(dados: NovoChamadoDados, usuario: Usuario): Promise<Chamado>;
+  /** Persiste status/técnico/histórico de `novo` (comparando com `anterior`). */
+  atualizarChamado(novo: Chamado, anterior: Chamado): Promise<Chamado>;
+  comentar(chamado: Chamado, dados: NovoComentarioDados, usuario: Usuario): Promise<Chamado>;
+  avaliar(chamado: Chamado, nota: number): Promise<Chamado>;
+  enviarAnexo(arquivo: File, usuario: Usuario): Promise<Anexo>;
+  /** Assina mudanças externas; retorna a função que cancela a assinatura. */
+  assinar(aoMudar: (evento: EventoRepositorio) => void): () => void;
+  /** Só no modo demo: volta aos dados de exemplo. */
+  restaurarDemo?(): Promise<Chamado[]>;
+}
+
+export const CHAVE_STORAGE = 'helpdesk-pro-chamados-v1';
+
+function lerLocal(): Chamado[] {
+  try {
+    const salvo = localStorage.getItem(CHAVE_STORAGE);
+    if (salvo) return (JSON.parse(salvo) as Chamado[]).map(normalizarChamado);
+  } catch {
+    /* dados corrompidos: usa o seed */
+  }
+  return chamadosSeed().map(normalizarChamado);
+}
+
+function criarRepositorioLocal(): Repositorio {
+  // id -> atualizadoEm conhecido, para detectar o que mudou em outra aba.
+  let conhecido = new Map<string, string>();
+  const lembrar = (lista: Chamado[]) => {
+    conhecido = new Map(lista.map((c) => [c.id, c.atualizadoEm]));
+  };
+
+  function gravar(lista: Chamado[]): void {
+    try {
+      localStorage.setItem(CHAVE_STORAGE, JSON.stringify(lista));
+    } catch {
+      throw new Error(
+        'Não foi possível salvar: o armazenamento do navegador está cheio. Use imagens menores ou restaure os dados de exemplo.',
+      );
+    }
+    lembrar(lista);
+  }
+
+  /** Aplica uma alteração sobre a lista mais recente do storage (evita sobrescrever outra aba). */
+  function alterar(id: string, fn: (c: Chamado) => Chamado): Chamado {
+    const lista = lerLocal();
+    const atual = lista.find((c) => c.id === id);
+    if (!atual) throw new Error('Chamado não encontrado.');
+    const novo = fn(atual);
+    gravar(lista.map((c) => (c.id === id ? novo : c)));
+    return novo;
+  }
+
+  lembrar(lerLocal());
+
+  return {
+    modo: 'local',
+    listarChamados: async () => {
+      const lista = lerLocal();
+      // Primeira visita: persiste o seed para que as outras abas partam do mesmo estado.
+      if (!localStorage.getItem(CHAVE_STORAGE)) gravar(lista);
+      lembrar(lista);
+      return lista;
+    },
+    listarTecnicos: async () => TECNICOS.map((nome) => ({ id: nome, nome })),
+    listarArtigos: async () => ARTIGOS,
+
+    criarChamado: async (dados, usuario) => {
+      const lista = lerLocal();
+      const maior = lista.reduce((m, c) => Math.max(m, Number(c.codigo.replace(/\D/g, '')) || 0), 1048);
+      const iso = new Date().toISOString();
+      const novo: Chamado = {
+        id: `ch-${Date.now()}`,
+        codigo: `CH-${maior + 1}`,
+        titulo: dados.titulo,
+        descricao: dados.descricao,
+        categoria: dados.categoria,
+        prioridade: dados.prioridade,
+        departamento: dados.departamento,
+        anexos: dados.anexos,
+        status: 'aberto',
+        solicitante: usuario.nome,
+        tecnico: null,
+        criadoEm: iso,
+        atualizadoEm: iso,
+        resolvidoEm: null,
+        reaberturas: 0,
+        resolucoes: 0,
+        satisfacao: null,
+        comentarios: [],
+        historico: [
+          { id: `ev-${Date.now()}`, descricao: `Chamado aberto por ${usuario.nome}`, criadoEm: iso },
+        ],
+      };
+      gravar([novo, ...lista]);
+      return novo;
+    },
+
+    atualizarChamado: async (novo) => alterar(novo.id, () => novo),
+
+    comentar: async (chamado, dados, usuario) =>
+      alterar(chamado.id, (atual) => {
+        const iso = new Date().toISOString();
+        return {
+          ...atual,
+          atualizadoEm: iso,
+          comentarios: [
+            ...atual.comentarios,
+            {
+              id: `cm-${Date.now()}`,
+              autor: usuario.nome,
+              papel: usuario.papel,
+              texto: dados.texto,
+              criadoEm: iso,
+              anexos: dados.anexos,
+            },
+          ],
+        };
+      }),
+
+    avaliar: async (chamado, nota) => alterar(chamado.id, (atual) => avaliarChamado(atual, nota)),
+
+    enviarAnexo: async (arquivo) => ({
+      id: `an-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      nome: arquivo.name,
+      url: await comprimirImagem(arquivo),
+    }),
+
+    assinar: (aoMudar) => {
+      const aoReceber = (e: StorageEvent) => {
+        if (e.key !== CHAVE_STORAGE && e.key !== null) return;
+        let lista: Chamado[];
+        try {
+          lista = (JSON.parse(e.newValue ?? '[]') as Chamado[]).map(normalizarChamado);
+        } catch {
+          return;
+        }
+        const ids = new Set(lista.map((c) => c.id));
+        const removido = [...conhecido.keys()].some((id) => !ids.has(id));
+        const anterior = conhecido;
+        lembrar(lista);
+        if (removido) {
+          aoMudar({ tipo: 'recarregar' });
+          return;
+        }
+        for (const c of lista) {
+          const visto = anterior.get(c.id);
+          if (visto === undefined) aoMudar({ tipo: 'criado', chamado: c });
+          else if (visto !== c.atualizadoEm) aoMudar({ tipo: 'atualizado', chamado: c });
+        }
+      };
+      window.addEventListener('storage', aoReceber);
+      return () => window.removeEventListener('storage', aoReceber);
+    },
+
+    restaurarDemo: async () => {
+      const lista = chamadosSeed().map(normalizarChamado);
+      gravar(lista);
+      return lista;
+    },
+  };
+}
+
+/** Repositório ativo: Supabase se as variáveis de ambiente existirem, senão local (demo). */
+export const repositorio: Repositorio = modoSupabase
+  ? criarRepositorioSupabase()
+  : criarRepositorioLocal();
