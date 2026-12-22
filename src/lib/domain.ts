@@ -39,6 +39,10 @@ export interface Chamado {
   criadoEm: string;
   atualizadoEm: string;
   resolvidoEm: string | null;
+  /** Quantas vezes o chamado saiu de Resolvido/Fechado de volta para um status ativo. */
+  reaberturas: number;
+  /** Quantas vezes o chamado foi marcado como Resolvido. */
+  resolucoes: number;
   comentarios: Comentario[];
   historico: EventoHistorico[];
 }
@@ -68,6 +72,47 @@ export const ROTULO_STATUS: Record<Status, string> = {
   resolvido: 'Resolvido',
   fechado: 'Fechado',
 };
+
+export type Periodo = 'hoje' | 'semana' | 'mes' | 'tudo';
+export const PERIODOS: Periodo[] = ['hoje', 'semana', 'mes', 'tudo'];
+
+export const ROTULO_PERIODO: Record<Periodo, string> = {
+  hoje: 'Hoje',
+  semana: 'Esta semana',
+  mes: 'Este mês',
+  tudo: 'Tudo',
+};
+
+/**
+ * Início do período no fuso local:
+ * - hoje: 00:00 de hoje
+ * - semana: segunda-feira 00:00 da semana atual
+ * - mes: dia 1 00:00 do mês atual
+ * - tudo: null (sem corte)
+ */
+export function inicioPeriodo(periodo: Periodo, agora: Date = new Date()): Date | null {
+  if (periodo === 'tudo') return null;
+  const inicio = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  if (periodo === 'semana') {
+    const diasDesdeSegunda = (inicio.getDay() + 6) % 7;
+    inicio.setDate(inicio.getDate() - diasDesdeSegunda);
+  } else if (periodo === 'mes') {
+    inicio.setDate(1);
+  }
+  return inicio;
+}
+
+/** Mantém só os chamados criados a partir do início do período ('tudo' retorna todos). */
+export function filtrarPorPeriodo(
+  chamados: Chamado[],
+  periodo: Periodo,
+  agora: Date = new Date(),
+): Chamado[] {
+  const inicio = inicioPeriodo(periodo, agora);
+  if (!inicio) return chamados;
+  const corte = inicio.getTime();
+  return chamados.filter((c) => new Date(c.criadoEm).getTime() >= corte);
+}
 
 /** Prazo de resolução (SLA) em horas corridas, por prioridade. */
 export const SLA_HORAS: Record<Prioridade, number> = {
@@ -136,9 +181,14 @@ export function aplicarTransicao(
     );
   }
   const iso = agora.toISOString();
+  const estavaEncerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
+  const vaiParaAtivo = para === 'aberto' || para === 'em_atendimento';
   return {
     ...chamado,
     status: para,
+    // `?? 0` tolera chamados antigos salvos no localStorage antes destes campos existirem.
+    resolucoes: (chamado.resolucoes ?? 0) + (para === 'resolvido' ? 1 : 0),
+    reaberturas: (chamado.reaberturas ?? 0) + (estavaEncerrado && vaiParaAtivo ? 1 : 0),
     atualizadoEm: iso,
     resolvidoEm:
       para === 'resolvido'
@@ -172,6 +222,30 @@ export interface Metricas {
   percentualSlaCumprido: number | null;
   porPrioridade: Record<Prioridade, number>;
   porCategoria: Record<Categoria, number>;
+  /** Soma de reaberturas registradas. */
+  reaberturas: number;
+  /** Soma de resoluções registradas (inclui novas resoluções após reabertura). */
+  resolucoes: number;
+  /** reaberturas / resolucoes * 100; null se não houve resoluções. */
+  taxaReaberturaPercentual: number | null;
+  /** Chamados criados por dia da semana (fuso local): índice 0 = segunda … 6 = domingo. */
+  porDiaSemana: number[];
+  /** Tempo médio de resolução por categoria, da maior média para a menor. */
+  tempoMedioPorCategoria: TempoCategoria[];
+}
+
+export interface TempoCategoria {
+  categoria: Categoria;
+  quantidade: number;
+  mediaHoras: number;
+}
+
+export const DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+/** Horas entre abertura e resolução; null se o chamado não está encerrado com resolvidoEm. */
+function horasResolucao(c: Chamado): number | null {
+  if ((c.status !== 'resolvido' && c.status !== 'fechado') || !c.resolvidoEm) return null;
+  return (new Date(c.resolvidoEm).getTime() - new Date(c.criadoEm).getTime()) / 3_600_000;
 }
 
 export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()): Metricas {
@@ -193,8 +267,15 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
   let qtdResolucao = 0;
   let slaCumpridos = 0;
   let slaEncerrados = 0;
+  let reaberturas = 0;
+  let resolucoes = 0;
+  const porDiaSemana = [0, 0, 0, 0, 0, 0, 0];
+  const tempoCategoria = new Map<Categoria, { soma: number; qtd: number }>();
 
   for (const c of chamados) {
+    reaberturas += c.reaberturas ?? 0;
+    resolucoes += c.resolucoes ?? 0;
+    porDiaSemana[(new Date(c.criadoEm).getDay() + 6) % 7] += 1;
     porPrioridade[c.prioridade] += 1;
     porCategoria[c.categoria] += 1;
     if (c.status === 'aberto') abertos += 1;
@@ -209,12 +290,20 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
       slaEncerrados += 1;
       if (sla === 'cumprido') slaCumpridos += 1;
     }
-    if ((c.status === 'resolvido' || c.status === 'fechado') && c.resolvidoEm) {
-      somaResolucao +=
-        (new Date(c.resolvidoEm).getTime() - new Date(c.criadoEm).getTime()) / 3_600_000;
+    const horas = horasResolucao(c);
+    if (horas !== null) {
+      somaResolucao += horas;
       qtdResolucao += 1;
+      const acc = tempoCategoria.get(c.categoria) ?? { soma: 0, qtd: 0 };
+      acc.soma += horas;
+      acc.qtd += 1;
+      tempoCategoria.set(c.categoria, acc);
     }
   }
+
+  const tempoMedioPorCategoria: TempoCategoria[] = [...tempoCategoria.entries()]
+    .map(([categoria, { soma, qtd }]) => ({ categoria, quantidade: qtd, mediaHoras: soma / qtd }))
+    .sort((a, b) => b.mediaHoras - a.mediaHoras);
 
   return {
     total: chamados.length,
@@ -229,7 +318,46 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
     percentualSlaCumprido: slaEncerrados ? (slaCumpridos / slaEncerrados) * 100 : null,
     porPrioridade,
     porCategoria,
+    reaberturas,
+    resolucoes,
+    taxaReaberturaPercentual: resolucoes ? (reaberturas / resolucoes) * 100 : null,
+    porDiaSemana,
+    tempoMedioPorCategoria,
   };
+}
+
+export interface RankingTecnico {
+  tecnico: string;
+  resolvidos: number;
+  tempoMedioHoras: number;
+}
+
+/**
+ * Ranking de técnicos pelos chamados resolvidos/fechados cuja resolução (resolvidoEm)
+ * caiu dentro do período ('tudo' = sem corte). Ordena por resolvidos (desc) e, no
+ * empate, pelo menor tempo médio de resolução. Técnicos sem resoluções não aparecem.
+ */
+export function rankingTecnicos(
+  chamados: Chamado[],
+  periodo: Periodo,
+  agora: Date = new Date(),
+): RankingTecnico[] {
+  const inicio = inicioPeriodo(periodo, agora);
+  const corte = inicio ? inicio.getTime() : null;
+  const porTecnico = new Map<string, { soma: number; qtd: number }>();
+  for (const c of chamados) {
+    if (!c.tecnico) continue;
+    const horas = horasResolucao(c);
+    if (horas === null) continue;
+    if (corte !== null && new Date(c.resolvidoEm!).getTime() < corte) continue;
+    const acc = porTecnico.get(c.tecnico) ?? { soma: 0, qtd: 0 };
+    acc.soma += horas;
+    acc.qtd += 1;
+    porTecnico.set(c.tecnico, acc);
+  }
+  return [...porTecnico.entries()]
+    .map(([tecnico, { soma, qtd }]) => ({ tecnico, resolvidos: qtd, tempoMedioHoras: soma / qtd }))
+    .sort((a, b) => b.resolvidos - a.resolvidos || a.tempoMedioHoras - b.tempoMedioHoras);
 }
 
 export interface Filtros {
