@@ -27,7 +27,15 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
   - **Tempo médio de resolução por categoria** — mostra onde a fila trava
   - **Ranking de técnicos** por chamados resolvidos no período, com tempo médio de cada um
 - **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware): 20 chamados espalhados por ~25 dias, 4 técnicos com resoluções registradas e casos de reabertura, gerados com datas relativas para a demo nascer viva a qualquer momento
-- Persistência local no navegador, com botão para restaurar os dados de exemplo
+- **Base de conhecimento** com 12 artigos de solução pesquisáveis (Outlook pedindo senha, impressora offline, Wi-Fi caindo, conta do AD bloqueada…); ao abrir um chamado, o sistema **sugere artigos pelo título/descrição/categoria** e permite encerrar ali mesmo se o artigo resolver — menos chamado repetido na fila
+- **Anexo de imagem** no chamado e nos comentários (print do erro), com preview e ampliação
+- **Avaliação de satisfação** de 1 a 5 estrelas pelo solicitante, com média no dashboard
+- **Filtros salvos** na fila (inclui "Meus urgentes" e "Sem técnico" prontos)
+- **Modo escuro** persistido, respeitando a preferência do sistema
+- **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
+- **Exportação CSV** da fila filtrada e do resumo do dashboard
+- **Dois modos de operação**: demonstração local (localStorage, sem cadastro) ou **Supabase de verdade** — Postgres, Auth com e-mail/senha, Row Level Security por papel, Realtime e Storage para anexos (veja abaixo)
+- Persistência local no navegador no modo demo, com botão para restaurar os dados de exemplo; sincronização entre abas com aviso em tempo real
 
 ![Fila de chamados](docs/screenshots/chamados.png)
 
@@ -37,7 +45,9 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
-- **Vitest** — testes automatizados das regras de negócio
+- **Supabase** (opcional) — Postgres, Auth, Realtime, Storage e RLS
+- **Vitest** — 60 testes das regras de negócio
+- **Playwright** — testes E2E do fluxo principal no navegador
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular
 
 ## Como rodar
@@ -45,16 +55,29 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio
+npm test         # testes das regras de negócio (60)
+npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
+
+## Rodando com Supabase (backend real)
+
+1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
+2. No SQL Editor do projeto, rode `supabase/schema.sql` (tabelas, RLS, Realtime, bucket de anexos e trigger de perfil) e depois `supabase/seed.sql` (artigos da base de conhecimento).
+3. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
+4. `npm run dev` — a tela de login passa a ser e-mail/senha de verdade, com criação de conta (nome, papel e departamento).
+
+Sem o `.env`, o app continua em **modo demonstração** local — é assim que a demo pública roda.
+
+![Base de conhecimento](docs/screenshots/base-conhecimento.png)
 
 ## Decisões técnicas
 
 - **Regras de negócio isoladas e puras** (`src/lib/domain.ts`): cálculo de SLA, transições de status, métricas e filtros não dependem de React nem de banco. Isso permite testar tudo com Vitest e trocar a camada de dados sem tocar nas regras.
 - **Transições de status como máquina de estados**: o mapa `TRANSICOES` define o que é permitido a partir de cada status; transição inválida lança erro em vez de corromper o chamado. Resolver registra `resolvidoEm`; reabrir limpa — o tempo médio e o SLA são calculados a partir disso.
 - **SLA em horas corridas por prioridade**, com alerta de risco aos 75% do prazo: é o momento em que o técnico ainda consegue agir antes de vencer.
-- **Demo sem backend, de propósito**: os dados vivem em `localStorage` com seed realista, para qualquer recrutador abrir o link e testar em segundos, sem criar conta. A arquitetura já separa domínio, seed e interface — a evolução natural é plugar **Supabase (Postgres + Auth)** mantendo as mesmas regras, trocando apenas a camada de persistência.
+- **Camada de dados plugável**: a interface fala só com uma abstração de repositório (`src/lib/repositorio.ts`). Sem variáveis de ambiente, roda a implementação local (localStorage + seed) — qualquer pessoa abre o link e testa em segundos, sem cadastro. Com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`, entra a implementação Supabase (`src/lib/repositorioSupabase.ts`): login real, dados no Postgres, **Realtime** (chamado/comentário novo aparece sem atualizar a página) e anexos no Storage. As regras de domínio não mudam entre os modos.
+- **Segurança no banco, não só na tela**: `supabase/schema.sql` ativa Row Level Security em todas as tabelas — solicitante cria chamado e comenta, técnico muda status e atribui responsável, avaliação de satisfação passa por função controlada (`avaliar_chamado`).
 - **Ordenação da fila pensada para triagem**: chamados ativos antes dos encerrados, depois por prioridade (crítica primeiro) e recência.
 - **Período do dashboard com semântica explícita**: métricas e gráficos consideram os chamados *abertos* no período; o ranking de técnicos conta as *resoluções* cuja data caiu no período — é assim que um gestor lê "quem resolveu esta semana". Semana começa na segunda-feira.
 - **Reabertura como contador de domínio**: cada chamado registra quantas vezes foi resolvido e quantas voltou para a fila; a taxa de reabertura sai desses contadores, não de adivinhação sobre o histórico.
@@ -65,28 +88,43 @@ npm run build    # build de produção
 
 ```bash
 npm test
-# ✓ src/lib/domain.test.ts (21 tests)
+# ✓ src/lib/domain.test.ts (60 tests)
+npm run test:e2e
+# ✓ 5 testes de fluxo no navegador (login, chamado completo, base de conhecimento, tema, busca global)
 ```
 
 ## Estrutura
 
 ```
 src/
-  App.tsx            telas: login, dashboard, fila, detalhe e novo chamado
-  index.css          identidade visual e layout responsivo
+  App.tsx              navegação, atalhos, tema e estado global
+  telas/               Login, Dashboard, ListaChamados, DetalheChamado,
+                       NovoChamado, BaseConhecimento, BuscaGlobal
+  componentes.tsx      badges, modais e peças compartilhadas
+  toast.tsx            notificações de confirmação
+  index.css            identidade visual (claro/escuro) e responsivo
   lib/
-    domain.ts        tipos e regras de negócio (SLA, status, métricas, filtros)
-    domain.test.ts   testes automatizados das regras
-    seed.ts          chamados de exemplo realistas
-docs/screenshots/    capturas das telas para este README
+    domain.ts          tipos e regras puras (SLA, status, métricas, filtros,
+                       sugestão de artigos, satisfação, CSV)
+    domain.test.ts     60 testes das regras
+    repositorio.ts     abstração de dados + implementação local (demo)
+    repositorioSupabase.ts  implementação Supabase (Auth, Realtime, Storage)
+    supabase.ts        cliente Supabase (só com variáveis de ambiente)
+    artigos.ts         base de conhecimento (12 artigos)
+    seed.ts            chamados de exemplo realistas
+supabase/
+  schema.sql           tabelas, RLS, Realtime, bucket e trigger de perfil
+  seed.sql             artigos da base de conhecimento
+e2e/                   testes Playwright do fluxo principal
+docs/screenshots/      capturas das telas para este README
 ```
 
 ## Próximos passos
 
-- Persistência e login reais com Supabase (Postgres + Auth + Row Level Security por papel)
+- Publicar a demo conectada a um projeto Supabase (hoje a demo pública roda em modo local; o backend está pronto no repositório)
 - Notificações por e-mail na abertura e na mudança de status
-- Base de conhecimento com artigos dos problemas mais recorrentes
-- Exportação de relatórios (CSV/PDF) a partir do dashboard
+- Papel de técnico definido só no servidor em produção (hoje a criação de conta permite escolher, para facilitar a demonstração)
+- Deploy automático com GitHub Actions (pendente de escopo `workflow` no token)
 
 ---
 
