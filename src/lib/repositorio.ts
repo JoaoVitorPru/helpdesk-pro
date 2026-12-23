@@ -36,6 +36,8 @@ export interface NovoChamadoDados {
   slaHoras?: number | null;
   ativoId?: string | null;
   triagem?: RegistroTriagem | null;
+  /** Empresa dona do chamado (multi-empresa). */
+  empresaId?: string | null;
 }
 
 export interface NovoComentarioDados {
@@ -159,6 +161,7 @@ function criarRepositorioLocal(): Repositorio {
         slaHoras: dados.slaHoras ?? null,
         ativoId: dados.ativoId ?? null,
         triagem: dados.triagem ?? null,
+        empresaId: dados.empresaId ?? usuario.empresaId ?? null,
         status: 'aberto',
         solicitante,
         tecnico: null,

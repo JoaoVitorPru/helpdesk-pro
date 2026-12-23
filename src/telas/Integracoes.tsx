@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Pencil, Plus, Send, Trash, Webhook as IconeWebhook } from 'lucide-react';
+import { Check, Copy, Pencil, Plug, Plus, Send, Trash, Unplug, Webhook as IconeWebhook } from 'lucide-react';
 import {
   EVENTOS_WEBHOOK,
   exemploPayloadSupabase,
@@ -14,6 +14,14 @@ import { chamadosSeed } from '../lib/seed';
 import type { Escopo } from '../lib/operacao';
 import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
 import { formatarData } from '../lib/util';
+import {
+  CATALOGO_INTEGRACOES,
+  ROTULO_ESTADO_INTEGRACAO,
+  alternarConexao,
+  estadoIntegracao,
+  resumoMarketplace,
+  type ConexaoIntegracao,
+} from '../lib/marketplace';
 
 const URL_PROJETO = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://SEU-PROJETO.supabase.co';
 
@@ -219,18 +227,25 @@ export function Integracoes({
   webhooks,
   disparos,
   modo,
+  usuarioNome = '',
+  conexoes = [],
   onSalvar,
   onLimparLog,
   onRegistrarDisparo,
+  onSalvarConexoes,
 }: {
   webhooks: Webhook[];
   disparos: DisparoWebhook[];
   modo: Escopo;
+  usuarioNome?: string;
+  conexoes?: ConexaoIntegracao[];
   onSalvar: (lista: Webhook[], detalhe: string) => void;
   onLimparLog: () => void;
   onRegistrarDisparo?: (d: DisparoWebhook) => void;
+  onSalvarConexoes?: (lista: ConexaoIntegracao[], detalhe: string) => void;
 }) {
-  const [aba, setAba] = useState<'api' | 'webhooks' | 'log'>('api');
+  const [aba, setAba] = useState<'marketplace' | 'api' | 'webhooks' | 'log'>('api');
+  const resumo = resumoMarketplace(conexoes);
   const [editando, setEditando] = useState<Webhook | null>(null);
   const [excluindo, setExcluindo] = useState<Webhook | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -257,7 +272,10 @@ export function Integracoes({
       <header className="cabecalho">
         <div>
           <h1>API e webhooks</h1>
-          <p className="texto-suave">Como integrar o HelpDesk Pro a outros sistemas — e avisar outros sistemas quando um chamado muda.</p>
+          <p className="texto-suave">
+            Marketplace de integrações, API e webhooks — o que já conecta de verdade, o que é
+            simulação e o que exige custo aprovado.
+          </p>
         </div>
         {aba === 'webhooks' && (
           <div className="cabecalho-acoes">
@@ -273,6 +291,9 @@ export function Integracoes({
       </header>
 
       <div className="abas" role="tablist" aria-label="Integrações">
+        <button type="button" role="tab" aria-selected={aba === 'marketplace'} className={aba === 'marketplace' ? 'ativo' : ''} onClick={() => setAba('marketplace')}>
+          Marketplace <span className="chip-contador">{resumo.conectadas + resumo.simuladasConectadas}/{resumo.total}</span>
+        </button>
         <button type="button" role="tab" aria-selected={aba === 'api'} className={aba === 'api' ? 'ativo' : ''} onClick={() => setAba('api')}>
           API REST
         </button>
@@ -284,9 +305,64 @@ export function Integracoes({
         </button>
       </div>
 
+      {aba === 'marketplace' && (
+        <>
+          <p className="aviso-simulacao">
+            <strong>Estado honesto de cada integração.</strong> “Conectada” já funciona neste
+            produto. “Conectada (simulação)” registra a conexão aqui, mas nenhuma chamada real sai
+            do navegador — o que falta está escrito no cartão. WhatsApp oficial exige custo
+            aprovado e nunca é ligado por conta própria.
+          </p>
+          <ul className="grade-marketplace">
+            {CATALOGO_INTEGRACOES.map((item) => {
+              const estado = estadoIntegracao(item, conexoes);
+              const conexao = conexoes.find((c) => c.integracaoId === item.id);
+              return (
+                <li key={item.id} className="painel cartao-integracao">
+                  <span className="categoria-integracao">{item.categoria}</span>
+                  <h2>{item.nome}</h2>
+                  <p>{item.descricao}</p>
+                  <p className="como-funciona">{item.comoFunciona}</p>
+                  <div className="acoes-integracao">
+                    <span className={`badge badge-integracao-${estado}`}>{ROTULO_ESTADO_INTEGRACAO[estado]}</span>
+                    {item.natureza === 'simulada' && onSalvarConexoes && (
+                      <button
+                        type="button"
+                        className={estado === 'conectada-simulada' ? 'botao-secundario botao-pequeno' : 'botao-primario botao-pequeno'}
+                        onClick={() =>
+                          onSalvarConexoes(
+                            alternarConexao(conexoes, item, usuarioNome),
+                            `${estado === 'conectada-simulada' ? 'desconectou' : 'conectou (simulação)'} a integração ${item.nome}`,
+                          )
+                        }
+                      >
+                        {estado === 'conectada-simulada' ? (
+                          <>
+                            <Unplug size={14} className="icone" /> Desconectar
+                          </>
+                        ) : (
+                          <>
+                            <Plug size={14} className="icone" /> Conectar
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {conexao && (
+                      <small className="texto-suave">
+                        por {conexao.porQuem} · {formatarData(conexao.conectadaEm)}
+                      </small>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
       {aba === 'api' && <DocApi />}
 
-      {aba !== 'api' && (
+      {(aba === 'webhooks' || aba === 'log') && (
         <p className="aviso-simulacao">
           <strong>Disparos simulados.</strong> {modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, nenhuma requisição
           sai daqui: cada evento gera o payload e um registro no log, para você ver exatamente o que seria enviado. Em

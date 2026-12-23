@@ -19,6 +19,8 @@ import { CONTRATOS_PADRAO, apontamentosExemplo, type Apontamento, type Contrato 
 import type { Aprovacao } from './aprovacoes';
 import { conversaSimulada, type Conversa } from './chat';
 import { VISOES_PADRAO, type VisaoRelatorio } from './relatorios';
+import { EMPRESA_CONTA_REAL, EMPRESAS_PADRAO, type Empresa } from './empresas';
+import type { ConexaoIntegracao } from './marketplace';
 
 export type Escopo = 'demo' | 'conta';
 
@@ -41,6 +43,9 @@ export interface DadosOperacao {
   aprovacoes: Aprovacao[];
   conversas: Conversa[];
   visoesRelatorio: VisaoRelatorio[];
+  // 6.0 — Onda 3
+  empresas: Empresa[];
+  integracoesConectadas: ConexaoIntegracao[];
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -79,6 +84,9 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
       return escopo === 'demo' ? [conversaSimulada(new Date(agora.getTime() - 4 * 60_000))] : [];
     case 'visoesRelatorio':
       return VISOES_PADRAO;
+    // Conta real: uma empresa só, sem clientes fictícios.
+    case 'empresas':
+      return escopo === 'demo' ? EMPRESAS_PADRAO : EMPRESA_CONTA_REAL;
     default:
       return [];
   }
@@ -102,6 +110,8 @@ const PARTES: ParteOperacao[] = [
   'aprovacoes',
   'conversas',
   'visoesRelatorio',
+  'empresas',
+  'integracoesConectadas',
 ];
 
 function ler<T>(chave: string): T | undefined {

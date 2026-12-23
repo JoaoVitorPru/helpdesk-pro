@@ -39,6 +39,8 @@ export interface Ativo {
   garantiaAte: string;
   situacao: SituacaoAtivo;
   observacao: string;
+  /** Empresa dona do equipamento (multi-empresa). Ausente nos dados antigos. */
+  empresaId?: string | null;
 }
 
 export type EstadoGarantia = 'vigente' | 'vencendo' | 'vencida' | 'sem_garantia';

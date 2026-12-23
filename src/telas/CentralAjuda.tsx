@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Eye, LogIn, MessageCircle, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { ARTIGOS } from '../lib/artigos';
 import { CATEGORIAS, buscarArtigos, type Categoria } from '../lib/domain';
+import { buscarArtigosAproximado } from '../lib/assistente';
 import { hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
 import { carregarEstatisticas, salvarEstatisticas } from '../lib/operacao';
 import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
@@ -61,7 +62,21 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
     window.scrollTo({ top: 0 });
   }, [artigo]);
 
-  const lista = useMemo(() => buscarArtigos(ARTIGOS, termo, categoria), [termo, categoria]);
+  // Busca aproximada com termo: sinônimos e erro de digitação de 1 letra.
+  const aproximados = useMemo(
+    () => (termo.trim() ? buscarArtigosAproximado(ARTIGOS, termo, 45) : []),
+    [termo],
+  );
+  const lista = useMemo(
+    () =>
+      termo.trim()
+        ? aproximados
+            .filter((r) => categoria === 'todas' || r.artigo.categoria === categoria)
+            .map((r) => r.artigo)
+        : buscarArtigos(ARTIGOS, termo, categoria),
+    [termo, categoria, aproximados],
+  );
+  const motivosBusca = [...new Set(aproximados.flatMap((r) => r.motivos))];
   const usadas = CATEGORIAS.filter((c) => ARTIGOS.some((a) => a.categoria === c));
 
   function votar(util: boolean) {
@@ -168,6 +183,11 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
                 <MessageCircle size={16} className="icone" /> Conversar com a TI
               </button>
             </section>
+            {motivosBusca.length > 0 && (
+              <p className="texto-suave" role="status">
+                Busca aproximada: {motivosBusca.join(' · ')}
+              </p>
+            )}
             <div className="filtros-salvos" role="group" aria-label="Filtrar por categoria">
               <span className={`chip ${categoria === 'todas' ? 'ativo' : ''}`}>
                 <button type="button" onClick={() => setCategoria('todas')} aria-pressed={categoria === 'todas'}>

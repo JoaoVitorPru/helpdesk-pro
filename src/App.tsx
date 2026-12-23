@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowUp,
   BookOpen,
+  Building2,
   ClipboardCheck,
   Clock3,
   FileBarChart,
@@ -90,6 +91,15 @@ import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
 import { LIMITE_LOG, chavesDaDemo, restaurarEstatisticas, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
+import {
+  cadastrosDaEmpresa,
+  chamadosDaEmpresa,
+  empresaDeChamado,
+  empresaDoSolicitante,
+  isolarPorEmpresa,
+  nomeEmpresa,
+  type FiltroEmpresa,
+} from './lib/empresas';
 import { transferirChamado } from './lib/equipes';
 import {
   aprovacaoDoChamado,
@@ -156,10 +166,13 @@ const PainelTempo = lazy(() => import('./telas/Contratos').then((m) => ({ defaul
 const TelaAprovacoes = lazy(() => import('./telas/Aprovacoes').then((m) => ({ default: m.TelaAprovacoes })));
 const PainelAprovacao = lazy(() => import('./telas/Aprovacoes').then((m) => ({ default: m.PainelAprovacao })));
 const TelaRelatorios = lazy(() => import('./telas/Relatorios').then((m) => ({ default: m.TelaRelatorios })));
+// 6.0 — Onda 3
+const TelaEmpresas = lazy(() => import('./telas/Empresas').then((m) => ({ default: m.TelaEmpresas })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
 const CHAVE_GRUPO_NAV = 'helpdesk-pro-nav-ferramentas';
+const CHAVE_EMPRESA_FILTRO = 'helpdesk-pro-empresa-filtro';
 const DESTAQUE_MS = 3000;
 
 /** Autor dos comentários de automação na demonstração (no Supabase, o técnico logado assina). */
@@ -192,7 +205,8 @@ const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
   ativos: { rotulo: 'Ativos', curto: 'Ativos', icone: Boxes, descricao: 'Equipamentos, patrimônio e garantia' },
   automacao: { rotulo: 'Automação e triagem', curto: 'Automação', icone: Workflow, descricao: 'Regras, log e acurácia da triagem' },
   expediente: { rotulo: 'Expediente e SLA', curto: 'SLA', icone: CalendarClock, descricao: 'Horário comercial e feriados' },
-  integracoes: { rotulo: 'API e webhooks', curto: 'API', icone: Webhook, descricao: 'Documentação e disparos' },
+  integracoes: { rotulo: 'API e webhooks', curto: 'API', icone: Webhook, descricao: 'Marketplace, API e disparos' },
+  empresas: { rotulo: 'Empresas', curto: 'Empresas', icone: Building2, descricao: 'Clientes separados, filtro e isolamento' },
   auditoria: { rotulo: 'Auditoria', curto: 'Auditoria', icone: ScrollText, descricao: 'Quem fez o quê, quando' },
   equipamentos: { rotulo: 'Meus equipamentos', curto: 'Equipamentos', icone: Laptop, descricao: 'O que está com você' },
   privacidade: { rotulo: 'Meus dados (LGPD)', curto: 'Meus dados', icone: ShieldCheck, descricao: 'Exportar ou apagar seus dados' },
@@ -330,6 +344,15 @@ function Aplicacao() {
   /** Serviço pré-escolhido ao entrar no catálogo por um atalho (ex.: tela inicial do solicitante). */
   const [servicoInicial, setServicoInicial] = useState<string | null>(null);
   const [grupoAberto, setGrupoAberto] = useState(() => localStorage.getItem(CHAVE_GRUPO_NAV) !== 'fechado');
+  /** Multi-empresa: empresa selecionada pelo técnico ('todas' = operação inteira). */
+  const [empresaFiltro, setEmpresaFiltro] = useState<FiltroEmpresa>(
+    () => localStorage.getItem(CHAVE_EMPRESA_FILTRO) || 'todas',
+  );
+  const filtrarEmpresa = useCallback((filtro: FiltroEmpresa) => {
+    setEmpresaFiltro(filtro);
+    localStorage.setItem(CHAVE_EMPRESA_FILTRO, filtro);
+    setSelecionadoId(null);
+  }, []);
   const [instalarIosAberto, setInstalarIosAberto] = useState(false);
   const instalacao = useInstalacaoPwa();
   const [agora, setAgora] = useState(() => new Date());
@@ -631,9 +654,17 @@ function Aplicacao() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chamados, agora, usuario, carregando, op.regras]);
 
-  const chamadosVisiveis = useMemo(
-    () => (usuario ? chamadosVisiveisPara(chamados, usuario) : []),
-    [chamados, usuario],
+  const chamadosVisiveis = useMemo(() => {
+    if (!usuario) return [];
+    // Isolamento multi-empresa primeiro (solicitante só a própria empresa),
+    // depois o filtro que o técnico escolheu no seletor.
+    const isolados = isolarPorEmpresa(chamadosVisiveisPara(chamados, usuario), usuario);
+    return usuario.papel === 'tecnico' ? chamadosDaEmpresa(isolados, empresaFiltro) : isolados;
+  }, [chamados, usuario, empresaFiltro]);
+  /** Chamados da empresa selecionada, para as telas de operação do técnico. */
+  const chamadosOperacao = useMemo(
+    () => (usuario?.papel === 'tecnico' ? chamadosDaEmpresa(chamados, empresaFiltro) : chamados),
+    [chamados, usuario, empresaFiltro],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
@@ -824,7 +855,13 @@ function Aplicacao() {
           categoria: dados.categoria,
           prioridade: dados.prioridade,
         });
-      let novo = await repositorio.criarChamado({ ...dados, triagem }, usuario);
+      const empresaId =
+        dados.empresaId ??
+        usuario.empresaId ??
+        (empresaFiltro !== 'todas'
+          ? empresaFiltro
+          : empresaDoSolicitante(dados.solicitante?.trim() || usuario.nome));
+      let novo = await repositorio.criarChamado({ ...dados, triagem, empresaId }, usuario);
       marcarMeu(novo.id);
       // Serviço do catálogo que exige aprovação: nasce aguardando (antes das regras rodarem).
       const servico = dados.servicoId ? opRef.current.servicos.find((x) => x.id === dados.servicoId) : undefined;
@@ -1182,7 +1219,7 @@ function Aplicacao() {
         ? 'Voltar para meus chamados'
         : `Voltar para ${META_TELA[telaEfetiva]?.rotulo.toLowerCase() ?? 'a tela anterior'}`;
   const ativosSelecionaveis = tecnico
-    ? op.ativos.filter((a) => a.situacao !== 'baixado')
+    ? cadastrosDaEmpresa(op.ativos, empresaFiltro).filter((a) => a.situacao !== 'baixado')
     : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
   const abrirDetalhe = (id: string) => setSelecionadoId(id);
   const aprovacaoSel = selecionado ? aprovacaoDoChamado(op.aprovacoes, selecionado.codigo) : null;
@@ -1285,7 +1322,7 @@ function Aplicacao() {
         return (
           <CaixaEmail
             itens={op.caixa}
-            chamados={chamados}
+            chamados={chamadosOperacao}
             modo={escopo}
             onAtualizarItens={(itens) => atualizarOp('caixa', itens)}
             onConverter={converterEmail}
@@ -1323,8 +1360,8 @@ function Aplicacao() {
       case 'ativos':
         return (
           <TelaAtivos
-            ativos={op.ativos}
-            chamados={chamados}
+            ativos={cadastrosDaEmpresa(op.ativos, empresaFiltro)}
+            chamados={chamadosOperacao}
             agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
@@ -1353,7 +1390,7 @@ function Aplicacao() {
             execucoes={op.execucoes}
             macros={op.macros}
             tecnicos={tecnicos}
-            chamados={chamados}
+            chamados={chamadosOperacao}
             agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
@@ -1368,7 +1405,7 @@ function Aplicacao() {
         return (
           <TelaExpediente
             politica={op.politica}
-            chamados={chamados}
+            chamados={chamadosOperacao}
             agora={agora}
             onSalvar={(p, detalhe) => {
               atualizarOp('politica', p);
@@ -1382,6 +1419,12 @@ function Aplicacao() {
             webhooks={op.webhooks}
             disparos={op.disparos}
             modo={escopo}
+            usuarioNome={u.nome}
+            conexoes={op.integracoesConectadas}
+            onSalvarConexoes={(lista, detalhe) => {
+              atualizarOp('integracoesConectadas', lista);
+              auditar('config.alterar', 'Marketplace de integrações', detalhe);
+            }}
             onSalvar={(lista, detalhe) => {
               atualizarOp('webhooks', lista);
               auditar('config.alterar', 'Webhooks', detalhe);
@@ -1411,7 +1454,7 @@ function Aplicacao() {
           <TelaEquipes
             equipes={op.equipes}
             atribuicoes={op.atribuicoes}
-            chamados={chamados}
+            chamados={chamadosOperacao}
             tecnicos={tecnicos}
             agora={agora}
             modo={escopo}
@@ -1427,7 +1470,7 @@ function Aplicacao() {
         return (
           <TelaAprovacoes
             aprovacoes={op.aprovacoes}
-            chamados={chamados}
+            chamados={chamadosOperacao}
             usuario={u}
             modo={escopo}
             onDecidir={decidirAprovacao}
@@ -1437,9 +1480,9 @@ function Aplicacao() {
       case 'contratos':
         return (
           <TelaContratos
-            contratos={op.contratos}
+            contratos={cadastrosDaEmpresa(op.contratos, empresaFiltro)}
             apontamentos={op.apontamentos}
-            chamados={chamados}
+            chamados={chamadosOperacao}
             agora={agora}
             modo={escopo}
             onSalvar={(lista, detalhe) => {
@@ -1453,10 +1496,10 @@ function Aplicacao() {
         return (
           <TelaRelatorios
             dados={{
-              chamados,
+              chamados: chamadosOperacao,
               equipes: op.equipes,
               atribuicoes: op.atribuicoes,
-              contratos: op.contratos,
+              contratos: cadastrosDaEmpresa(op.contratos, empresaFiltro),
               apontamentos: op.apontamentos,
               aprovacoes: op.aprovacoes,
               conversas: op.conversas,
@@ -1469,6 +1512,21 @@ function Aplicacao() {
               auditar('config.alterar', 'Relatórios personalizados', detalhe);
             }}
             onExportado={(formato, nome) => auditar('relatorio.exportar', nome, formato)}
+          />
+        );
+      case 'empresas':
+        return (
+          <TelaEmpresas
+            empresas={op.empresas}
+            chamados={chamados}
+            filtro={empresaFiltro}
+            modo={escopo}
+            agora={agora}
+            onFiltrar={filtrarEmpresa}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('empresas', lista);
+              auditar('config.alterar', 'Empresas', detalhe);
+            }}
           />
         );
       case 'privacidade':
@@ -1519,6 +1577,26 @@ function Aplicacao() {
             <span>Suporte de TI</span>
           </div>
         </div>
+        {tecnico && (
+          <div className="seletor-empresa">
+            <label htmlFor="seletor-empresa">
+              <Building2 size={14} aria-hidden="true" /> Empresa
+            </label>
+            <select
+              id="seletor-empresa"
+              aria-label="Filtrar por empresa"
+              value={empresaFiltro}
+              onChange={(e) => filtrarEmpresa(e.target.value)}
+            >
+              <option value="todas">Todas as empresas</option>
+              {op.empresas.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <nav aria-label="Navegação principal">
           {itensNav.map((item) => botaoNav(item))}
           <button className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
@@ -1572,6 +1650,9 @@ function Aplicacao() {
                 {tecnico
                   ? 'Técnico de suporte'
                   : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
+                {!tecnico && usuario.empresaId && (
+                  <span className="empresa-do-usuario">{nomeEmpresa(op.empresas, usuario.empresaId)}</span>
+                )}
               </span>
             </div>
           </div>
@@ -1616,6 +1697,21 @@ function Aplicacao() {
       <main className="conteudo" id="conteudo" tabIndex={-1}>
         <div className="barra-topo">
           <span className="barra-topo-titulo">{tituloTela}</span>
+          {tecnico && (
+            <select
+              className="seletor-empresa-topo"
+              aria-label="Filtrar por empresa"
+              value={empresaFiltro}
+              onChange={(e) => filtrarEmpresa(e.target.value)}
+            >
+              <option value="todas">Todas as empresas</option>
+              {op.empresas.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nome}
+                </option>
+              ))}
+            </select>
+          )}
           <CentralNotificacoes
             key={usuario.id ?? usuario.nome}
             usuario={usuario}
@@ -1637,6 +1733,9 @@ function Aplicacao() {
               artigos={artigos}
               macros={op.macros}
               ativos={op.ativos}
+              chamadosTodos={tecnico ? chamados : chamadosVisiveis}
+              empresaNome={nomeEmpresa(op.empresas, empresaDeChamado(selecionado))}
+              onAbrirChamado={abrirDetalhe}
               podeGerenciar={podeGerenciar}
               rotuloVoltar={rotuloVoltar}
               onVoltar={() => setSelecionadoId(null)}

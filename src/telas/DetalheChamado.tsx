@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Building2,
   Boxes,
   Clock3,
   LayoutGrid,
@@ -33,7 +34,6 @@ import {
   progressoSla,
   situacaoPrimeiraResposta,
   slaPausado,
-  sugerirArtigos,
   tempoRestanteSla,
   type Anexo,
   type Artigo,
@@ -59,7 +59,7 @@ import {
 } from '../componentes';
 import { ICONE_STATUS } from '../icones';
 import { formatarData } from '../lib/util';
-import { montarRascunhoResposta } from '../lib/completude';
+import { chamadosParecidos, resumirChamado, sugerirResposta } from '../lib/assistente';
 import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES } from '../lib/papeis';
 import { descreverAcoes, substituirVariaveis, type Macro } from '../lib/macros';
 import { montarEmailSaida } from '../lib/email';
@@ -95,6 +95,9 @@ export function DetalheChamado({
   artigos,
   macros = [],
   ativos = [],
+  chamadosTodos = [],
+  empresaNome,
+  onAbrirChamado,
   podeGerenciar,
   rotuloVoltar = 'Voltar para chamados',
   onVoltar,
@@ -116,6 +119,11 @@ export function DetalheChamado({
   artigos: Artigo[];
   macros?: Macro[];
   ativos?: Ativo[];
+  /** Todos os chamados visíveis, para o assistente achar casos parecidos. */
+  chamadosTodos?: Chamado[];
+  /** Nome da empresa dona do chamado (multi-empresa). */
+  empresaNome?: string;
+  onAbrirChamado?: (id: string) => void;
   podeGerenciar: boolean;
   rotuloVoltar?: string;
   onVoltar: () => void;
@@ -203,17 +211,19 @@ export function DetalheChamado({
     );
   }
 
-  const artigoSugerido = podeGerenciar
-    ? sugerirArtigos(artigos, { titulo: chamado.titulo, descricao: chamado.descricao, categoria: chamado.categoria }, 1)[0]
-    : undefined;
+  const sugestao = podeGerenciar
+    ? sugerirResposta(chamado, artigos, chamadosTodos.length ? chamadosTodos : [chamado], usuario.nome)
+    : null;
+  const resumo = podeGerenciar ? resumirChamado(chamado, agora) : null;
+  const parecidos = podeGerenciar ? chamadosParecidos(chamado, chamadosTodos, 3) : [];
 
   function usarRascunho() {
-    if (!artigoSugerido) return;
+    if (!sugestao) return;
     if (comentario.trim() && !confirmarRascunho) {
       setConfirmarRascunho(true);
       return;
     }
-    setComentario(montarRascunhoResposta(chamado, artigoSugerido, usuario.nome));
+    setComentario(sugestao.texto);
     setConfirmarRascunho(false);
   }
 
@@ -264,11 +274,16 @@ export function DetalheChamado({
             <Avatar nome={chamado.solicitante} tamanho="p" />
             Aberto por {chamado.solicitante} · {chamado.departamento} · {formatarData(chamado.criadoEm)}
           </p>
-          {(chamado.origem === 'email' || chamado.servicoNome) && (
+          {(chamado.origem === 'email' || chamado.servicoNome || empresaNome) && (
             <p className="origem-chamado">
               {chamado.origem === 'email' && (
                 <span className="selo-origem">
                   <Mail size={14} aria-hidden="true" /> Veio por e-mail{chamado.emailRemetente ? ` · ${chamado.emailRemetente}` : ''}
+                </span>
+              )}
+              {empresaNome && (
+                <span className="selo-origem selo-empresa">
+                  <Building2 size={14} aria-hidden="true" /> {empresaNome}
                 </span>
               )}
               {chamado.servicoNome && (
@@ -419,12 +434,20 @@ export function DetalheChamado({
                 </ul>
               </div>
             )}
-            {artigoSugerido && (
+            {sugestao && (
               <div className="sugestao-resposta">
                 <BookOpen size={16} className="icone" aria-hidden="true" />
-                <p>
-                  A base de conhecimento tem um artigo relacionado: <strong>{artigoSugerido.titulo}</strong>
-                </p>
+                <div>
+                  <p>
+                    Sugestão de resposta pronta para revisar (confiança {sugestao.confianca}).
+                    Fontes:
+                  </p>
+                  <ul className="fontes-sugestao">
+                    {sugestao.fontes.map((f) => (
+                      <li key={f.rotulo}>{f.rotulo}</li>
+                    ))}
+                  </ul>
+                </div>
                 <button type="button" className="botao-secundario" onClick={usarRascunho}>
                   <Sparkles size={15} className="icone" />
                   {confirmarRascunho ? 'Substituir o texto atual?' : 'Sugerir resposta'}
@@ -640,6 +663,63 @@ export function DetalheChamado({
               </div>
             </dl>
           </section>
+
+          {podeGerenciar && resumo && (
+            <section className="painel painel-assistente" aria-labelledby="titulo-assistente">
+              <h2 id="titulo-assistente">
+                <Sparkles size={16} className="icone" aria-hidden="true" /> Resumo automático
+              </h2>
+              <p className="texto-suave assistente-metodo">{resumo.metodo}</p>
+              {resumo.pontosChave.length > 0 && (
+                <div className="assistente-bloco">
+                  <h3>Pontos-chave</h3>
+                  <ul>
+                    {resumo.pontosChave.map((frase) => (
+                      <li key={frase}>{frase}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {resumo.tentativas.length > 0 && (
+                <div className="assistente-bloco">
+                  <h3>O que já foi tentado</h3>
+                  <ul>
+                    {resumo.tentativas.map((frase) => (
+                      <li key={frase}>{frase}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="assistente-proximo">
+                <strong>Próximo passo sugerido</strong>
+                {resumo.proximoPasso}
+              </p>
+              {parecidos.length > 0 && (
+                <div className="assistente-bloco">
+                  <h3>Casos parecidos já resolvidos</h3>
+                  <ul className="parecidos-lista">
+                    {parecidos.map(({ chamado: outro, similaridade, solucao }) => (
+                      <li key={outro.id}>
+                        <span>
+                          {onAbrirChamado ? (
+                            <button type="button" className="link-inline" onClick={() => onAbrirChamado(outro.id)}>
+                              {outro.codigo} · {outro.titulo}
+                            </button>
+                          ) : (
+                            <strong>
+                              {outro.codigo} · {outro.titulo}
+                            </strong>
+                          )}{' '}
+                          <span className="similaridade">{Math.round(similaridade * 100)}% parecido</span>
+                        </span>
+                        {solucao && <small className="texto-suave">Solução: {solucao}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
 
           {podeGerenciar && (
             <section className="painel painel-triagem" aria-labelledby="titulo-triagem">

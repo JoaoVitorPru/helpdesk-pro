@@ -38,7 +38,7 @@ test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ pag
   await expect(page.getByRole('heading', { name: 'Monitor do financeiro sem imagem' })).toBeVisible();
   await page.getByPlaceholder(/Responder como/).fill('Vou verificar o cabo HDMI agora.');
   await page.getByRole('button', { name: 'Enviar comentário' }).click();
-  await expect(page.getByText('Vou verificar o cabo HDMI agora.')).toBeVisible();
+  await expect(page.getByText('Vou verificar o cabo HDMI agora.').first()).toBeVisible();
 
   await page.getByRole('button', { name: 'Iniciar atendimento' }).click();
   await expect(page.getByText('Em atendimento').first()).toBeVisible();

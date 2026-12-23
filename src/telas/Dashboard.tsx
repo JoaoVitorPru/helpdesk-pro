@@ -30,6 +30,7 @@ import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { useToast } from '../toast';
 import { useContagem } from '../hooks';
 import { Relatorio } from './Relatorio';
+import { medirQualidadeParecidos, preverEstouroSla, preverVolume } from '../lib/assistente';
 
 /** Número que "conta" até o valor (respeita prefers-reduced-motion via useContagem). */
 function Contagem({ valor, formatar = (n) => String(Math.round(n)) }: { valor: number; formatar?: (n: number) => string }) {
@@ -99,6 +100,10 @@ export function Dashboard({
   const maxTempoCategoria = Math.max(1, ...m.tempoMedioPorCategoria.map((t) => t.mediaHoras));
   const maxRanking = Math.max(1, ...ranking.map((r) => r.resolvidos));
   const primeira = politica ? resumoPrimeiraResposta(doPeriodo, agora, politica.expediente) : null;
+  // Onda 3: previsões simples sobre todos os chamados visíveis (não só o período).
+  const riscos = preverEstouroSla(chamados, agora);
+  const volume = preverVolume(chamados, agora);
+  const qualidade = medirQualidadeParecidos(chamados);
   const noExpediente = politica ? ehHorarioUtil(agora, politica.expediente) : true;
   const feriadoHoje = politica ? feriadoDoDia(agora, politica.expediente) : null;
 
@@ -460,6 +465,62 @@ export function Dashboard({
           )}
         </section>
       </div>
+      <div className="grade-previsoes">
+        <section className="painel" aria-labelledby="titulo-risco-sla">
+          <h2 id="titulo-risco-sla">Quem tende a estourar o SLA</h2>
+          <p className="texto-suave painel-sub">
+            Estimativa pelo prazo já consumido, prioridade, responsável e primeira resposta.
+            Não é certeza — é onde olhar primeiro.
+          </p>
+          {riscos.length === 0 ? (
+            <SemDados icone={CircleCheck} texto="Nenhum chamado em risco alto agora." />
+          ) : (
+            <ul className="risco-lista">
+              {riscos.map(({ chamado: c, probabilidade, motivos }) => (
+                <li key={c.id}>
+                  <div className="risco-topo">
+                    <button type="button" onClick={() => onAbrir(c.id)}>
+                      {c.codigo} · {c.titulo}
+                    </button>
+                    <span className="risco-prob">{probabilidade}%</span>
+                  </div>
+                  <div className="risco-barra" role="progressbar" aria-label={`Risco estimado de ${c.codigo}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={probabilidade}>
+                    <div style={{ width: `${probabilidade}%` }} />
+                  </div>
+                  <span className="risco-motivos">{motivos.join(' · ')}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="painel" aria-labelledby="titulo-volume">
+          <h2 id="titulo-volume">Volume esperado</h2>
+          <p className="texto-suave painel-sub">
+            Média de {virgula(volume.mediaDiaria)} chamados por dia
+            {volume.tendenciaPct !== null &&
+              ` · ${volume.tendenciaPct >= 0 ? 'alta' : 'queda'} de ${Math.abs(volume.tendenciaPct)}% na última semana`}
+            . {volume.base}
+          </p>
+          <ul className="volume-dias">
+            {volume.porDia.map((d) => (
+              <li key={d.data}>
+                <span>
+                  {new Date(`${d.data}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })}
+                </span>
+                <strong>{virgula(d.esperado)} esperados</strong>
+              </li>
+            ))}
+          </ul>
+          {qualidade.percentual !== null && (
+            <p className="texto-suave volume-memoria">
+              Memória de casos: nos {qualidade.avaliados} chamados resolvidos, o caso parecido nº 1
+              era da mesma categoria em {qualidade.percentual}% das vezes (medido nestes dados).
+            </p>
+          )}
+        </section>
+      </div>
+
       {relatorioAberto && (
         <Relatorio
           chamados={chamados}

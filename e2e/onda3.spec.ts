@@ -1,0 +1,92 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Onda 3: assistente (resumo/sugestão/previsões), multi-empresa, SSO e marketplace.
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+});
+
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
+async function entrarComo(page: Page, nome: 'João Prudencio' | 'Fernanda Rocha') {
+  await page.getByRole('button', { name: new RegExp(nome) }).click();
+}
+async function irPara(page: Page, rotulo: string) {
+  const escapado = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await nav(page).getByRole('button', { name: new RegExp(`^${escapado}( \\d+)?$`) }).click();
+}
+
+test('SSO na demonstração é simulado e rotulado, sem chamar provedor', async ({ page }) => {
+  await expect(page.getByRole('button', { name: /Entrar com Google Workspace \(simulação\)/ })).toBeVisible();
+  await page.getByRole('button', { name: /Entrar com Microsoft 365 \(simulação\)/ }).click();
+  await expect(page.getByText(/nenhum provedor é chamado/)).toBeVisible();
+  await expect(page.getByText(/Supabase Auth/)).toBeVisible();
+});
+
+test('dashboard mostra previsões de estouro e volume', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await expect(page.getByRole('heading', { name: 'Quem tende a estourar o SLA' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Volume esperado' })).toBeVisible();
+  await expect(page.getByText(/Memória de casos/)).toBeVisible();
+});
+
+test('detalhe tem resumo automático, casos parecidos e sugestão com fontes', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'Chamados');
+  await page.getByText('CH-1048').first().click();
+  await expect(page.getByRole('heading', { name: 'Resumo automático' })).toBeVisible();
+  await expect(page.getByText('Próximo passo sugerido')).toBeVisible();
+  await expect(page.getByText(/extração de frases/)).toBeVisible();
+  await expect(page.locator('.selo-empresa')).toHaveText(/Vetor Contabilidade/);
+  const sugestao = page.getByRole('button', { name: /Sugerir resposta/ });
+  if (await sugestao.count()) {
+    await expect(page.getByText(/Fontes:/)).toBeVisible();
+    await sugestao.click();
+    await expect(page.getByLabel('Escrever comentário')).not.toHaveValue('');
+  }
+});
+
+test('multi-empresa: filtro recorta a fila e solicitante só vê a própria empresa', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'Empresas');
+  await expect(page.getByRole('heading', { name: 'Empresas', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Clínica Vitta Saúde/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Transportes Horizonte/ })).toBeVisible();
+
+  await page.getByLabel('Filtrar por empresa').first().selectOption({ label: 'Clínica Vitta Saúde' });
+  await irPara(page, 'Chamados');
+  await expect(page.getByText('CH-1046').first()).toBeVisible();
+  await expect(page.getByText('CH-1048')).toHaveCount(0);
+
+  // Solicitante da Vetor não enxerga chamado da Vitta nem da Horizonte.
+  await page.evaluate(() => localStorage.removeItem('helpdesk-pro-usuario'));
+  await page.reload();
+  await entrarComo(page, 'Fernanda Rocha');
+  await expect(page.getByText(/Vetor Contabilidade/).first()).toBeVisible();
+  await expect(page.getByText('CH-1048').first()).toBeVisible();
+  await expect(page.getByText('CH-1046')).toHaveCount(0);
+  await expect(page.getByText('CH-1045')).toHaveCount(0);
+});
+
+test('marketplace: conectar simulado, nativa conectada e WhatsApp exige custo', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'API e webhooks');
+  await page.getByRole('tab', { name: /Marketplace/ }).click();
+  await expect(page.getByText('Slack', { exact: true })).toBeVisible();
+  await expect(page.getByText('Exige custo aprovado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Conectada', { exact: true }).first()).toBeVisible();
+
+  const cartaoSlack = page.locator('.cartao-integracao', { hasText: 'Slack' }).first();
+  await cartaoSlack.getByRole('button', { name: /Conectar/ }).click();
+  await expect(cartaoSlack.getByText('Conectada (simulação)')).toBeVisible();
+  await cartaoSlack.getByRole('button', { name: /Desconectar/ }).click();
+  await expect(cartaoSlack.getByText('Disponível')).toBeVisible();
+});
+
+test('busca aproximada na base entende sinônimo e erro de digitação', async ({ page }) => {
+  await entrarComo(page, 'Fernanda Rocha');
+  await irPara(page, 'Base de conhecimento');
+  await page.getByLabel('Buscar artigos').fill('impresora atolando');
+  await expect(page.getByText(/Busca aproximada/)).toBeVisible();
+  await expect(page.locator('.cartao-artigo').first()).toBeVisible();
+});

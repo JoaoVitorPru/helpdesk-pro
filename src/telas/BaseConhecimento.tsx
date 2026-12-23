@@ -3,6 +3,7 @@ import { BookX, ExternalLink, Flame, ListOrdered } from 'lucide-react';
 import { GovernancaBase } from './Governanca';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 import { CATEGORIAS, buscarArtigos, parsearConteudo, type Artigo, type Categoria } from '../lib/domain';
+import { buscarArtigosAproximado } from '../lib/assistente';
 import { EstadoVazio } from '../componentes';
 import { ICONE_CATEGORIA } from '../icones';
 
@@ -62,7 +63,15 @@ export function BaseConhecimento({
   const [aba, setAba] = useState<'artigos' | 'governanca'>('artigos');
   const [termo, setTermo] = useState('');
   const [categoria, setCategoria] = useState<Categoria | 'todas'>('todas');
-  const lista = buscarArtigos(artigos, termo, categoria);
+  // Com termo, busca aproximada: entende sinônimos (internet ≈ rede) e erro de
+  // digitação de 1 letra. Sem termo, lista completa por categoria.
+  const aproximados = termo.trim() ? buscarArtigosAproximado(artigos, termo, 45) : [];
+  const lista = termo.trim()
+    ? aproximados
+        .filter((r) => categoria === 'todas' || r.artigo.categoria === categoria)
+        .map((r) => r.artigo)
+    : buscarArtigos(artigos, termo, categoria);
+  const motivosBusca = [...new Set(aproximados.flatMap((r) => r.motivos))];
   const usadas = CATEGORIAS.filter((c) => artigos.some((a) => a.categoria === c));
   const semFiltro = !termo.trim() && categoria === 'todas';
   const maisConsultados = MAIS_CONSULTADOS.map((id) => artigos.find((a) => a.id === id)).filter(
@@ -108,11 +117,17 @@ export function BaseConhecimento({
           id="busca-artigos"
           type="search"
           aria-label="Buscar artigos"
-          placeholder="Buscar por problema, programa ou palavra-chave…"
+          placeholder="Buscar por problema, programa ou palavra-chave… (entende sinônimos)"
           value={termo}
           onChange={(e) => setTermo(e.target.value)}
         />
       </section>
+
+      {motivosBusca.length > 0 && (
+        <p className="texto-suave" role="status">
+          Busca aproximada: {motivosBusca.join(' · ')}
+        </p>
+      )}
 
       <div className="filtros-salvos" role="group" aria-label="Filtrar por categoria">
         <span className={`chip ${categoria === 'todas' ? 'ativo' : ''}`}>

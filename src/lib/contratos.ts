@@ -10,6 +10,8 @@ export interface Contrato {
   /** Horas contratadas por mês. */
   horasMes: number;
   observacao?: string;
+  /** Empresa do contrato (multi-empresa). Ausente nos dados antigos. */
+  empresaId?: string | null;
 }
 
 export interface Apontamento {
@@ -37,12 +39,12 @@ export const ROTULO_NIVEL: Record<NivelConsumo, string> = {
 };
 
 export const CONTRATOS_PADRAO: Contrato[] = [
-  { id: 'ct-financeiro', cliente: 'Financeiro', horasMes: 10 },
-  { id: 'ct-comercial', cliente: 'Comercial', horasMes: 8 },
-  { id: 'ct-administrativo', cliente: 'Administrativo', horasMes: 6 },
-  { id: 'ct-rh', cliente: 'Recursos Humanos', horasMes: 4 },
-  { id: 'ct-marketing', cliente: 'Marketing', horasMes: 6 },
-  { id: 'ct-expedicao', cliente: 'Expedição', horasMes: 4 },
+  { id: 'ct-financeiro', cliente: 'Financeiro', horasMes: 10, empresaId: 'emp-vetor' },
+  { id: 'ct-comercial', cliente: 'Comercial', horasMes: 8, empresaId: 'emp-horizonte' },
+  { id: 'ct-administrativo', cliente: 'Administrativo', horasMes: 6, empresaId: 'emp-vetor' },
+  { id: 'ct-rh', cliente: 'Recursos Humanos', horasMes: 4, empresaId: 'emp-vitta' },
+  { id: 'ct-marketing', cliente: 'Marketing', horasMes: 6, empresaId: 'emp-vitta' },
+  { id: 'ct-expedicao', cliente: 'Expedição', horasMes: 4, empresaId: 'emp-horizonte' },
 ];
 
 /** "AAAA-MM" no fuso local. */

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, BookOpen, ChevronRight, Kanban, LifeBuoy, LogIn, Timer } from 'lucide-react';
-import { criarConta, entrar as entrarSupabase } from '../lib/auth';
+import { criarConta, entrar as entrarSupabase, entrarComProvedor } from '../lib/auth';
+import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
 import { repositorioLocal } from '../lib/repositorio';
@@ -96,8 +97,8 @@ function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
             <strong>{p.nome}</strong>
             <small>
               {p.papel === 'tecnico'
-                ? 'Técnico de suporte · dashboard, fila e quadro'
-                : 'Solicitante · Financeiro · só os seus chamados'}
+                ? 'Técnico de suporte · atende 3 empresas · dashboard, fila e quadro'
+                : 'Solicitante · Financeiro · Vetor Contabilidade · só os seus chamados'}
             </small>
           </span>
           <ChevronRight size={18} className="icone perfil-demo-seta" />
@@ -254,6 +255,58 @@ export function TelaLogin({
   supabaseDisponivel: boolean;
 }) {
   const [emailDemo, setEmailDemo] = useState('');
+  const [avisoSso, setAvisoSso] = useState('');
+  const [erroSso, setErroSso] = useState('');
+
+  async function entrarSso(provedor: ProvedorSso, simulado: boolean) {
+    setErroSso('');
+    if (simulado) {
+      const nome = provedor === 'google' ? 'Google Workspace' : 'Microsoft 365';
+      setAvisoSso(
+        `Login com ${nome} simulado: na demonstração nenhum provedor é chamado. ` +
+          'Na conta real, este botão redireciona para o provedor via Supabase Auth ' +
+          '(precisa habilitar o provedor no painel — passo a passo no README). ' +
+          'Para testar agora, entre com um perfil acima.',
+      );
+      return;
+    }
+    try {
+      await entrarComProvedor(provedor);
+    } catch (err) {
+      setErroSso(err instanceof Error ? err.message : 'Não foi possível iniciar o login corporativo.');
+    }
+  }
+
+  function botoesSso(simulado: boolean) {
+    return (
+      <div className="login-sso">
+        <div className="login-sso-botoes">
+          {PROVEDORES_SSO.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="botao-secundario botao-sso"
+              onClick={() => void entrarSso(p.id, simulado)}
+              aria-label={`Entrar com ${p.nome}${simulado ? ' (simulação)' : ''}`}
+            >
+              {p.nome}
+              {simulado && <span className="selo-simulado">simulado</span>}
+            </button>
+          ))}
+        </div>
+        {simulado && avisoSso && (
+          <p className="aviso-ok sso-aviso" role="status">
+            {avisoSso}
+          </p>
+        )}
+        {!simulado && erroSso && (
+          <p className="erro" role="alert">
+            {erroSso}
+          </p>
+        )}
+      </div>
+    );
+  }
   const [erroDemo, setErroDemo] = useState('');
   // Números do que está salvo neste navegador (ou do seed, na primeira visita).
   const [numeros, setNumeros] = useState<NumerosVitrine>(() => numerosVitrine(chamadosSeed()));
@@ -280,7 +333,7 @@ export function TelaLogin({
       .filter(Boolean)
       .map((parte) => parte[0].toUpperCase() + parte.slice(1))
       .join(' ');
-    onEntrarDemo({ nome: nome || 'Usuário', papel: 'solicitante' });
+    onEntrarDemo({ nome: nome || 'Usuário', papel: 'solicitante', empresaId: 'emp-vetor' });
   }
 
   return (
@@ -310,6 +363,8 @@ export function TelaLogin({
             <ArrowRight size={16} className="icone" />
           </button>
         </form>
+        <p className="texto-suave sso-aviso">Login corporativo (SSO) da empresa:</p>
+        {botoesSso(true)}
       </section>
 
       {supabaseDisponivel && (
@@ -321,6 +376,8 @@ export function TelaLogin({
             primeiro acesso.
           </p>
           <FormularioContaReal />
+          <p className="texto-suave sso-aviso">Ou entre com a conta corporativa (SSO):</p>
+          {botoesSso(false)}
           <p className="selo-modo-login">Backend conectado · dados reais ficam no Supabase</p>
         </section>
       )}

@@ -49,6 +49,8 @@ interface LinhaChamado {
   sla_horas?: number | null;
   ativo_id?: string | null;
   triagem?: RegistroTriagem | null;
+  // Coluna opcional de supabase/v6.sql (multi-empresa).
+  empresa_id?: string | null;
   comentarios: {
     id: string;
     texto: string;
@@ -109,6 +111,7 @@ function mapear(l: LinhaChamado): Chamado {
     slaHoras: l.sla_horas ?? null,
     ativoId: l.ativo_id ?? null,
     triagem: l.triagem ?? null,
+    empresaId: l.empresa_id ?? null,
     anexos: (l.anexos ?? []).filter((a) => !a.comentario_id).map(paraAnexo),
     comentarios: [...(l.comentarios ?? [])]
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
@@ -137,6 +140,22 @@ export function criarRepositorioSupabase(): Repositorio {
   if (!cliente) throw new Error('Supabase não configurado.');
   let tecnicos: Tecnico[] = [];
   let estendido: Promise<boolean> | null = null;
+  let multiEmpresa: Promise<boolean> | null = null;
+
+  /** Detecta supabase/v6.sql (coluna empresa_id). Sem ela, nada quebra. */
+  function temMultiEmpresa(): Promise<boolean> {
+    if (!multiEmpresa) {
+      multiEmpresa = (async () => {
+        try {
+          const { error } = await cliente!.from('chamados').select('empresa_id').limit(1);
+          return !error;
+        } catch {
+          return false;
+        }
+      })();
+    }
+    return multiEmpresa;
+  }
 
   /**
    * Detecta se o projeto rodou supabase/v4.sql (colunas de serviço, ativo,
@@ -204,6 +223,7 @@ export function criarRepositorioSupabase(): Repositorio {
     criarChamado: async (dados, usuario) => {
       if (!usuario.id) throw new Error('Sessão inválida. Entre novamente.');
       const v4 = await temRecursosEstendidos();
+      const v6 = await temMultiEmpresa();
       // RLS: quem cria é sempre o próprio usuário. Pedido em nome de outra pessoa (e-mail)
       // fica registrado no texto e no histórico.
       const quem = dados.solicitante?.trim() || usuario.nome;
@@ -216,6 +236,7 @@ export function criarRepositorioSupabase(): Repositorio {
           prioridade: dados.prioridade,
           departamento: dados.departamento,
           solicitante_id: usuario.id,
+          ...(v6 ? { empresa_id: dados.empresaId ?? usuario.empresaId ?? null } : {}),
           ...(v4
             ? {
                 origem: dados.origem ?? 'portal',

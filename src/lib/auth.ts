@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import type { Usuario } from './domain';
 import { supabase } from './supabase';
+import { montarOpcoesOAuth, traduzirErroSso, type ProvedorSso } from './sso';
 
 function cliente() {
   if (!supabase) throw new Error('Supabase não configurado.');
@@ -74,4 +75,15 @@ export async function criarConta(dados: {
 
 export async function sair(): Promise<void> {
   await cliente().auth.signOut();
+}
+
+/**
+ * Login corporativo (SSO) na conta real: redireciona para Google/Microsoft
+ * via Supabase Auth. Exige o provedor habilitado no painel do Supabase
+ * (passo a passo no README); se não estiver, o erro explica o que falta.
+ */
+export async function entrarComProvedor(provedor: ProvedorSso): Promise<void> {
+  const redirectTo = window.location.href.split('#')[0];
+  const { error } = await cliente().auth.signInWithOAuth(montarOpcoesOAuth(provedor, redirectTo));
+  if (error) throw new Error(traduzirErroSso(error.message, provedor));
 }

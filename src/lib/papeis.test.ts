@@ -80,7 +80,7 @@ describe('telas por papel', () => {
   it('telas permitidas', () => {
     expect(telasPermitidas('tecnico')).toEqual([
       'dashboard', 'chamados', 'novo', 'conhecimento',
-      'chat', 'caixa', 'equipes', 'aprovacoes', 'contratos', 'relatorios',
+      'chat', 'caixa', 'empresas', 'equipes', 'aprovacoes', 'contratos', 'relatorios',
       'macros', 'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria', 'privacidade',
     ]);
     expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'conversa', 'equipamentos', 'privacidade']);

@@ -29,6 +29,8 @@ export interface Usuario {
   nome: string;
   papel: 'tecnico' | 'solicitante';
   departamento?: string;
+  /** Empresa do solicitante (multi-empresa). Técnico atende todas: null/ausente. */
+  empresaId?: string | null;
 }
 
 /** Imagem anexada. `url` é um dataURL (modo demo) ou a URL pública do Storage (Supabase). */
@@ -95,9 +97,36 @@ export interface Chamado {
   ativoId?: string | null;
   /** O que a triagem automática sugeriu na abertura e se alguém corrigiu. */
   triagem?: RegistroTriagem | null;
+  /** Empresa dona do chamado (multi-empresa). Ausente nos dados antigos. */
+  empresaId?: string | null;
 }
 
 export type OrigemChamado = 'portal' | 'email' | 'catalogo';
+
+/**
+ * Empresa de cada pessoa dos dados de exemplo (multi-empresa, onda 3).
+ * Fica aqui para `normalizarChamado` carimbar chamados antigos salvos sem
+ * empresa; as regras completas estão em lib/empresas.ts.
+ */
+export const EMPRESA_POR_SOLICITANTE_SEED: Record<string, string> = {
+  'Fernanda Rocha': 'emp-vetor',
+  'Carlos Mendes': 'emp-vetor',
+  'Bruno Teixeira': 'emp-vetor',
+  'Renata Alves': 'emp-vetor',
+  'Mariana Duarte': 'emp-vetor',
+  'Patrícia Lima': 'emp-vitta',
+  'Camila Ribeiro': 'emp-vitta',
+  'Lucas Ferreira': 'emp-vitta',
+  'Felipe Costa': 'emp-vitta',
+  'Anderson Silva': 'emp-horizonte',
+  'Thiago Barros': 'emp-horizonte',
+  'Juliana Prado': 'emp-horizonte',
+};
+
+/** Empresa do chamado, com o critério dos dados antigos (empresa do solicitante). */
+export function empresaIdDoChamado(c: Pick<Chamado, 'empresaId' | 'solicitante'>): string {
+  return c.empresaId || EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] || 'emp-vetor';
+}
 
 export interface CampoPreenchido {
   rotulo: string;
@@ -527,6 +556,8 @@ export interface Filtros {
   urgentes?: boolean;
   /** Só chamados em que a pessoa é o técnico responsável ou o solicitante. */
   responsavel?: string;
+  /** Só chamados desta empresa (multi-empresa). Vazio = todas. */
+  empresaId?: string;
 }
 
 export const FILTROS_VAZIOS: Filtros = {
@@ -538,6 +569,7 @@ export const FILTROS_VAZIOS: Filtros = {
   semTecnico: false,
   urgentes: false,
   responsavel: '',
+  empresaId: '',
 };
 
 export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[] {
@@ -553,6 +585,7 @@ export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[
       if (filtros.status !== 'todos' && c.status !== filtros.status) return false;
       if (filtros.prioridade !== 'todas' && c.prioridade !== filtros.prioridade) return false;
       if (filtros.categoria !== 'todas' && c.categoria !== filtros.categoria) return false;
+      if (filtros.empresaId && empresaIdDoChamado(c) !== filtros.empresaId) return false;
       if (termo) {
         const alvo =
           `${c.codigo} ${c.titulo} ${c.descricao} ${c.solicitante} ${c.tecnico ?? ''}`.toLowerCase();
@@ -739,6 +772,7 @@ export function normalizarChamado(c: Chamado): Chamado {
     ativoId: c.ativoId ?? null,
     servicoId: c.servicoId ?? null,
     triagem: c.triagem ?? null,
+    empresaId: c.empresaId ?? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] ?? null,
   };
 }
 
@@ -1008,6 +1042,7 @@ export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date()): 
     'Status',
     'SLA',
     'Solicitante',
+    'Empresa',
     'Departamento',
     'Técnico',
     'Aberto em',
@@ -1023,6 +1058,7 @@ export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date()): 
     ROTULO_STATUS[c.status],
     ROTULO_SLA[estadoSla(c, agora)],
     c.solicitante,
+    empresaIdDoChamado(c),
     c.departamento,
     c.tecnico ?? '',
     c.criadoEm,

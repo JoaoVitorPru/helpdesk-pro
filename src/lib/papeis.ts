@@ -24,6 +24,8 @@ export type TelaApp =
   | 'aprovacoes'
   | 'contratos'
   | 'relatorios'
+  // v6 — Onda 3 (técnico)
+  | 'empresas'
   // v4 — solicitante
   | 'equipamentos'
   // v5 — solicitante
@@ -35,6 +37,7 @@ export type TelaApp =
 export const FERRAMENTAS_TECNICO: TelaApp[] = [
   'chat',
   'caixa',
+  'empresas',
   'equipes',
   'aprovacoes',
   'contratos',
