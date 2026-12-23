@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
-async function entrarComo(page: Page, nome: 'João Prudencio' | 'Fernanda Rocha') {
+async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
 }
 async function irPara(page: Page, rotulo: string) {
@@ -24,14 +24,14 @@ test('SSO na demonstração é simulado e rotulado, sem chamar provedor', async 
 });
 
 test('dashboard mostra previsões de estouro e volume', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Quem tende a estourar o SLA' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volume esperado' })).toBeVisible();
   await expect(page.getByText(/Memória de casos/)).toBeVisible();
 });
 
 test('detalhe tem resumo automático, casos parecidos e sugestão com fontes', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Chamados');
   await page.getByText('CH-1048').first().click();
   await expect(page.getByRole('heading', { name: 'Resumo automático' })).toBeVisible();
@@ -47,7 +47,7 @@ test('detalhe tem resumo automático, casos parecidos e sugestão com fontes', a
 });
 
 test('multi-empresa: filtro recorta a fila e solicitante só vê a própria empresa', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Empresas');
   await expect(page.getByRole('heading', { name: 'Empresas', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Clínica Vitta Saúde/ })).toBeVisible();
@@ -69,7 +69,7 @@ test('multi-empresa: filtro recorta a fila e solicitante só vê a própria empr
 });
 
 test('marketplace: conectar simulado, nativa conectada e WhatsApp exige custo', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'API e webhooks');
   await page.getByRole('button', { name: /Marketplace/ }).click();
   await expect(page.getByText('Slack', { exact: true })).toBeVisible();

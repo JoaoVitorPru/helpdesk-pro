@@ -17,7 +17,7 @@ async function irPara(page: Page, rotulo: string) {
 }
 
 test('ITIL: problema com causa raiz e mudança aguardando aprovação', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Problemas e mudanças');
   await expect(page.getByRole('heading', { name: 'Problemas e mudanças (ITIL)' })).toBeVisible();
   await expect(page.getByText('PB-101')).toBeVisible();
@@ -32,11 +32,11 @@ test('ITIL: problema com causa raiz e mudança aguardando aprovação', async ({
   const cartao = page.locator('.cartao-itil', { hasText: 'GM-201' });
   await cartao.getByRole('button', { name: 'Aprovar mudança' }).click();
   await expect(cartao.getByText(/Aprovada por/)).toBeVisible();
-  await expect(cartao.getByText(/João Prudencio/)).toBeVisible();
+  await expect(cartao.getByText(/Alex Ribeiro/)).toBeVisible();
 });
 
 test('ITIL: fechar problema resolve os chamados ligados', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Problemas e mudanças');
   const cartao = page.locator('.cartao-itil', { hasText: 'PB-102' });
   await cartao.getByLabel('Causa raiz').fill('Roletes gastos e papel fora do padrão');
@@ -48,7 +48,7 @@ test('ITIL: fechar problema resolve os chamados ligados', async ({ page }) => {
 });
 
 test('plantão: escala visível com próximo turno e carga semanal', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Escala de plantão');
   await expect(page.getByRole('heading', { name: 'Escala de plantão' })).toBeVisible();
   await expect(page.getByText('De plantão agora')).toBeVisible();
@@ -83,7 +83,7 @@ test('cargos: atendente atende, mas não vê automação nem backup', async ({ p
 });
 
 test('backup: exportar gera arquivo e entra no histórico; restaurar exige confirmação', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Backup e restauração');
   await expect(page.getByRole('heading', { name: 'Backup e restauração' })).toBeVisible();
   const download = page.waitForEvent('download');
@@ -112,6 +112,6 @@ test('aplicativo: checklist honesto de loja e atalhos do ícone', async ({ page 
 
 test('atalho do PWA cai na tela de novo chamado', async ({ page }) => {
   await page.goto('/#/atalho/novo');
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await expect(page.getByLabel(/Título do problema/)).toBeVisible();
 });

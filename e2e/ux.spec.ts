@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComoTecnico(page: Page) {
-  await page.getByRole('button', { name: /João Prudencio/ }).click();
+  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
 
@@ -75,7 +75,7 @@ test('fila: ação rápida assumir e avançar sem abrir o detalhe', async ({ pag
   await linha.getByRole('button', { name: 'Assumir chamado CH-1047' }).click();
   await expect(page.getByText('CH-1047 atribuído a você.')).toBeVisible();
   await expect(linha.getByRole('button', { name: 'Assumir chamado CH-1047' })).toHaveCount(0);
-  await expect(linha).toContainText('João Prudencio');
+  await expect(linha).toContainText('Alex Ribeiro');
 
   await linha.getByRole('button', { name: 'Iniciar atendimento: CH-1047' }).click();
   await expect(linha).toContainText('Em atendimento');

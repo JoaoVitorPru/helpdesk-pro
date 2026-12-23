@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
-async function entrarComo(page: Page, nome: 'João Prudencio' | 'Fernanda Rocha') {
+async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
 }
 async function irPara(page: Page, rotulo: string) {
@@ -17,7 +17,7 @@ async function irPara(page: Page, rotulo: string) {
 }
 
 test('chat: visitante simulado na fila, técnico responde e conversa vira chamado', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Chat ao vivo');
   await expect(page.getByText(/visitante simulado/i).first()).toBeVisible();
   await page.getByTestId('chat-fila-item').first().click();
@@ -32,7 +32,7 @@ test('solicitante abre chat com a TI', async ({ page }) => {
 });
 
 test('equipes: carga por equipe visível', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Equipes e filas');
   await expect(page.getByRole('heading', { name: 'Equipes e filas' })).toBeVisible();
   await expect(page.getByText('Suporte N1').first()).toBeVisible();
@@ -40,7 +40,7 @@ test('equipes: carga por equipe visível', async ({ page }) => {
 });
 
 test('contratos: saldo e alerta de consumo', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Contratos e horas');
   await expect(page.getByRole('heading', { name: 'Contratos e horas' })).toBeVisible();
   await expect(page.getByText(/Saldo de/).first()).toBeVisible();
@@ -48,14 +48,14 @@ test('contratos: saldo e alerta de consumo', async ({ page }) => {
 });
 
 test('aprovações: fila de pendentes com estado vazio didático', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Aprovações');
   await expect(page.getByRole('heading', { name: 'Aprovações' })).toBeVisible();
   await expect(page.getByText(/Pendentes/)).toBeVisible();
 });
 
 test('relatórios personalizados: blocos e visões salvas', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Relatórios personalizados');
   await expect(page.getByRole('heading', { name: 'Relatórios personalizados' })).toBeVisible();
   await expect(page.getByText('Blocos', { exact: true })).toBeVisible();

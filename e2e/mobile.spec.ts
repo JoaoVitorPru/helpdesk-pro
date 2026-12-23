@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('mobile: login, dashboard e navegação inferior com Novo central', async ({ page }) => {
-  await page.getByRole('button', { name: /João Prudencio/ }).tap();
+  await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(page.getByText(/chamados com SLA vencido/)).toBeVisible();
 
@@ -26,7 +26,7 @@ test('mobile: login, dashboard e navegação inferior com Novo central', async (
 });
 
 test('mobile: fila com gaveta de filtros e ações rápidas', async ({ page }) => {
-  await page.getByRole('button', { name: /João Prudencio/ }).tap();
+  await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
   await page.getByRole('button', { name: /Chamados/ }).last().tap();
   await expect(page.getByRole('heading', { name: 'Chamados' })).toBeVisible();
 
@@ -40,7 +40,7 @@ test('mobile: fila com gaveta de filtros e ações rápidas', async ({ page }) =
 });
 
 test('mobile: quadro com chips de status', async ({ page }) => {
-  await page.getByRole('button', { name: /João Prudencio/ }).tap();
+  await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
   await page.getByRole('button', { name: /Chamados/ }).last().tap();
   await page.getByRole('button', { name: /Quadro/ }).tap();
   const chip = page.getByRole('button', { name: /Em atendimento \d+/ }).first();

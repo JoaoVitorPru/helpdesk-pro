@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
 
-async function entrarComo(page: Page, nome: 'João Prudencio' | 'Fernanda Rocha') {
+async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
 }
 
@@ -30,7 +30,7 @@ const EML = [
 ].join('\r\n');
 
 test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado)', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Caixa de e-mail');
   await expect(page.getByText(/Na demonstração, os e-mails são exemplos fictícios/)).toBeVisible();
 
@@ -53,8 +53,8 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
   // Macro em 1 clique: atribui a mim, inicia o atendimento e publica o texto com as variáveis.
   await page.getByRole('button', { name: 'Recebido, já estou vendo', exact: true }).click();
   await expect(page.getByText(/Olá, Carlos! Recebi o chamado CH-\d+ e já comecei a olhar/)).toBeVisible();
-  await expect(page.getByText(/Macro “Recebido, já estou vendo” aplicada por João Prudencio/)).toBeVisible();
-  await expect(page.getByLabel('Técnico responsável')).toHaveValue(/João Prudencio/);
+  await expect(page.getByText(/Macro “Recebido, já estou vendo” aplicada por Alex Ribeiro/)).toBeVisible();
+  await expect(page.getByLabel('Técnico responsável')).toHaveValue(/Alex Ribeiro/);
 
   // Resposta como e-mail: prévia com o código no assunto e registro honesto de simulação.
   await page.getByPlaceholder(/Responder como/).fill('Ajustei o SMTP da multifuncional. Pode testar?');
@@ -68,7 +68,7 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
 });
 
 test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml importa', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Caixa de e-mail');
 
   await page
@@ -90,7 +90,7 @@ test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml
 });
 
 test('triagem sugere categoria no novo chamado e a automação registra no log', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await page.getByRole('button', { name: 'Novo chamado', exact: true }).first().click();
   await page.getByLabel(/Título do problema/).fill('Impressora do RH atolando papel');
   await page.getByLabel(/Descrição/).fill('A impressora do RH atola papel em toda impressão desde hoje cedo.');
@@ -129,7 +129,7 @@ test('solicitante pede pelo catálogo e o chamado nasce com o formulário do ser
 });
 
 test('ativos: histórico por equipamento e “meus equipamentos” do solicitante', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Ativos');
   const notebook = page.getByTestId('ativo').filter({ hasText: 'PAT-00112' });
   await notebook.getByRole('button', { expanded: false }).click();
@@ -144,7 +144,7 @@ test('ativos: histórico por equipamento e “meus equipamentos” do solicitant
 });
 
 test('expediente: SLA em horário comercial aparece no dashboard', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await expect(page.getByText('24×7 corrido')).toBeVisible();
   await irPara(page, 'Expediente e SLA');
   await page.getByRole('radio', { name: /Só horário comercial/ }).check();
@@ -158,7 +158,7 @@ test('expediente: SLA em horário comercial aparece no dashboard', async ({ page
 });
 
 test('webhooks: teste gera disparo simulado e visível no log', async ({ page }) => {
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'API e webhooks');
   await expect(page.getByText(/API REST que o Supabase gera do esquema/)).toBeVisible();
 
@@ -216,7 +216,7 @@ test('LGPD: solicitante exporta os dados em JSON e apaga os dados da demo', asyn
   await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
 
   // Técnico vê o efeito: chamados da Fernanda sumiram e a auditoria registrou sem o nome dela.
-  await entrarComo(page, 'João Prudencio');
+  await entrarComo(page, 'Alex Ribeiro');
   await page.getByRole('button', { name: /^Chamados/ }).first().click();
   await expect(page.getByText('Outlook não sincroniza e pede senha toda hora')).toHaveCount(0);
   await irPara(page, 'Auditoria');
@@ -227,7 +227,7 @@ test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('ferramentas ficam na folha “Mais”, sem poluir a barra inferior', async ({ page }) => {
-    await page.getByRole('button', { name: /João Prudencio/ }).tap();
+    await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Ativos', exact: true })).toBeHidden();
 
