@@ -38,7 +38,13 @@ export function TelaBackup({
       setErro('Arquivo de backup grande demais (máx. 10 MB). Nada foi alterado.');
       return;
     }
-    const texto = await arquivo.text();
+    let texto: string;
+    try {
+      texto = await arquivo.text();
+    } catch {
+      setErro('Não consegui ler o arquivo escolhido. Nada foi alterado.');
+      return;
+    }
     const resultado = analisarTextoBackup(texto);
     if (!resultado.ok) {
       setErro(resultado.erro);
@@ -51,8 +57,14 @@ export function TelaBackup({
   async function restaurar() {
     if (!pendente) return;
     setRestaurando(true);
-    const problema = await onRestaurar(pendente.pacote, pendente.arquivo, pendente.tamanho);
-    setRestaurando(false);
+    let problema: string | null;
+    try {
+      problema = await onRestaurar(pendente.pacote, pendente.arquivo, pendente.tamanho);
+    } catch {
+      problema = 'A restauração falhou no meio do caminho. Confira os dados antes de tentar de novo.';
+    } finally {
+      setRestaurando(false);
+    }
     if (problema) {
       setErro(problema);
       return;
@@ -197,6 +209,34 @@ export function TelaBackup({
             <div>
               <dt>Turnos de plantão</dt>
               <dd>{resumo.turnosPlantao}</dd>
+            </div>
+            <div>
+              <dt>Cargos</dt>
+              <dd>{resumo.cargos}</dd>
+            </div>
+            <div>
+              <dt>Atribuições de cargo</dt>
+              <dd>{resumo.atribuicoesCargo}</dd>
+            </div>
+            <div>
+              <dt>Regras de automação</dt>
+              <dd>{resumo.regras}</dd>
+            </div>
+            <div>
+              <dt>Caixa de e-mail</dt>
+              <dd>{resumo.caixa}</dd>
+            </div>
+            <div>
+              <dt>Conversas de chat</dt>
+              <dd>{resumo.conversas}</dd>
+            </div>
+            <div>
+              <dt>Aprovações</dt>
+              <dd>{resumo.aprovacoes}</dd>
+            </div>
+            <div>
+              <dt>Contratos</dt>
+              <dd>{resumo.contratos}</dd>
             </div>
           </dl>
           <p className="erro" role="alert">

@@ -15,6 +15,7 @@ import {
   type Usuario,
 } from './domain';
 import { comprimirImagem } from './imagem';
+import { limparChamados } from './validacao';
 import { TECNICOS, chamadosSeed } from './seed';
 import { supabase } from './supabase';
 import { criarRepositorioSupabase } from './repositorioSupabase';
@@ -90,11 +91,31 @@ export const CHAVE_STORAGE = 'helpdesk-pro-chamados-v1';
 function lerLocal(): Chamado[] {
   try {
     const salvo = localStorage.getItem(CHAVE_STORAGE);
-    if (salvo) return (JSON.parse(salvo) as Chamado[]).map(normalizarChamado);
+    if (salvo) {
+      const limpo = limparChamados(JSON.parse(salvo) as unknown);
+      if (limpo.ok) return (limpo.valor as unknown as Chamado[]).map(normalizarChamado);
+    }
   } catch {
     /* dados corrompidos: usa o seed */
   }
   return chamadosSeed().map(normalizarChamado);
+}
+
+/**
+ * Snapshot local: gravar uma versão antiga não apaga comentários/histórico
+ * que outra aba acrescentou no meio (mescla por id, mais recente vence no resto).
+ */
+export function mesclarChamadoConcorrente(atual: Chamado, novo: Chamado): Chamado {
+  const unir = <T extends { id: string }>(a: T[], b: T[]): T[] => {
+    const ids = new Set(b.map((x) => x.id));
+    return [...b, ...a.filter((x) => !ids.has(x.id))];
+  };
+  return {
+    ...novo,
+    comentarios: unir(atual.comentarios, novo.comentarios),
+    historico: unir(atual.historico, novo.historico),
+    anexos: unir(atual.anexos ?? [], novo.anexos ?? []),
+  };
 }
 
 function criarRepositorioLocal(): Repositorio {
@@ -164,7 +185,9 @@ function criarRepositorioLocal(): Repositorio {
         empresaId: dados.empresaId ?? usuario.empresaId ?? null,
         status: 'aberto',
         solicitante,
+        solicitanteId: solicitante === usuario.nome ? (usuario.id ?? null) : null,
         tecnico: null,
+        tecnicoId: null,
         criadoEm: iso,
         atualizadoEm: iso,
         resolvidoEm: null,
@@ -183,7 +206,7 @@ function criarRepositorioLocal(): Repositorio {
       return novo;
     },
 
-    atualizarChamado: async (novo) => alterar(novo.id, () => novo),
+    atualizarChamado: async (novo) => alterar(novo.id, (atual) => mesclarChamadoConcorrente(atual, novo)),
 
     comentar: async (chamado, dados, usuario) =>
       alterar(chamado.id, (atual) => {
@@ -220,7 +243,9 @@ function criarRepositorioLocal(): Repositorio {
         if (e.key !== CHAVE_STORAGE && e.key !== null) return;
         let lista: Chamado[];
         try {
-          lista = (JSON.parse(e.newValue ?? '[]') as Chamado[]).map(normalizarChamado);
+          const limpo = limparChamados(JSON.parse(e.newValue ?? '[]') as unknown);
+          if (!limpo.ok) return;
+          lista = (limpo.valor as unknown as Chamado[]).map(normalizarChamado);
         } catch {
           return;
         }

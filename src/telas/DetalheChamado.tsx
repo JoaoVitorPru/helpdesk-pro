@@ -243,8 +243,12 @@ export function DetalheChamado({
   async function macroParaEditar(macro: Macro) {
     if (!onAplicarMacro) return;
     // Ações valem na hora; o texto vai para o campo para revisar antes de enviar.
-    const texto = await onAplicarMacro(macro, false);
-    setComentario(texto || substituirVariaveis(macro.texto, chamado, usuario.nome));
+    try {
+      const texto = await onAplicarMacro(macro, false);
+      setComentario(texto || substituirVariaveis(macro.texto, chamado, usuario.nome));
+    } catch {
+      setComentario(substituirVariaveis(macro.texto, chamado, usuario.nome));
+    }
   }
 
   async function enviarComentario(e: React.FormEvent) {
@@ -252,8 +256,14 @@ export function DetalheChamado({
     const texto = comentario.trim();
     if (!texto || enviando) return;
     setEnviando(true);
-    const ok = await onComentar(texto, anexos, podeGerenciar && comoEmail ? 'email' : 'portal');
-    setEnviando(false);
+    let ok = false;
+    try {
+      ok = await onComentar(texto, anexos, podeGerenciar && comoEmail ? 'email' : 'portal');
+    } catch {
+      ok = false;
+    } finally {
+      setEnviando(false);
+    }
     if (ok) {
       setComentario('');
       setAnexos([]);

@@ -73,8 +73,12 @@ export interface Chamado {
   prioridade: Prioridade;
   status: Status;
   solicitante: string;
+  /** Id do solicitante na conta real (nome sozinho não identifica). */
+  solicitanteId?: string | null;
   departamento: string;
   tecnico: string | null;
+  /** Id do técnico na conta real; atribuição é por id, nome é exibição. */
+  tecnicoId?: string | null;
   criadoEm: string;
   atualizadoEm: string;
   resolvidoEm: string | null;
@@ -221,15 +225,49 @@ export function inicioPeriodo(periodo: Periodo, agora: Date = new Date()): Date 
 }
 
 /** Mantém só os chamados criados a partir do início do período ('tudo' retorna todos). */
+/** Fim (exclusivo) do período: criado no futuro não entra em hoje/semana/mês. */
+export function fimPeriodo(periodo: Periodo, agora: Date = new Date()): Date | null {
+  const inicio = inicioPeriodo(periodo, agora);
+  if (!inicio) return null;
+  const fim = new Date(inicio);
+  if (periodo === 'hoje') fim.setDate(fim.getDate() + 1);
+  else if (periodo === 'semana') fim.setDate(fim.getDate() + 7);
+  else fim.setMonth(fim.getMonth() + 1);
+  return fim;
+}
+
 export function filtrarPorPeriodo(
   chamados: Chamado[],
   periodo: Periodo,
   agora: Date = new Date(),
 ): Chamado[] {
   const inicio = inicioPeriodo(periodo, agora);
-  if (!inicio) return chamados;
-  const corte = inicio.getTime();
-  return chamados.filter((c) => new Date(c.criadoEm).getTime() >= corte);
+  const fim = fimPeriodo(periodo, agora);
+  if (!inicio || !fim) return chamados;
+  return chamados.filter((c) => {
+    const t = new Date(c.criadoEm).getTime();
+    return Number.isFinite(t) && t >= inicio.getTime() && t < fim.getTime();
+  });
+}
+
+/** Data ISO válida de verdade (rejeita NaN e datas impossíveis já normalizadas). */
+export function dataIsoValida(valor: unknown): valor is string {
+  if (typeof valor !== 'string' || !valor) return false;
+  // Date.parse normaliza 2026-02-31 para março; conferir o calendário na mão.
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?$/.exec(valor);
+  if (!m) return false;
+  if (!dataCalendarioValida(`${m[1]}-${m[2]}-${m[3]}`)) return false;
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] ?? 0) > 60)) return false;
+  return Number.isFinite(Date.parse(valor));
+}
+
+/** AAAA-MM-DD que existe no calendário (2026-02-31 não existe). */
+export function dataCalendarioValida(valor: unknown): valor is string {
+  if (typeof valor !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (!m) return false;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]);
 }
 
 /** Prazo de resolução (SLA) em horas, por prioridade. */
@@ -288,7 +326,7 @@ export function prazoSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAt
   return new Date(inicio.getTime() + horas * 60 * 60 * 1000);
 }
 
-export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado';
+export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado' | 'sem_resolucao';
 
 /**
  * Estado do SLA:
@@ -304,7 +342,11 @@ export function estadoSla(
 ): EstadoSla {
   const prazo = prazoSla(chamado, politica).getTime();
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
-    const fim = chamado.resolvidoEm ? new Date(chamado.resolvidoEm).getTime() : prazo;
+    // Fechado sem nunca resolver NÃO é SLA cumprido (nem estourado): é
+    // encerramento sem resolução e fica fora do denominador da métrica.
+    if (!chamado.resolvidoEm || !Number.isFinite(new Date(chamado.resolvidoEm).getTime()))
+      return 'sem_resolucao';
+    const fim = new Date(chamado.resolvidoEm).getTime();
     return fim <= prazo ? 'cumprido' : 'estourado';
   }
   const total = horasSla(chamado) * 3_600_000;
@@ -337,6 +379,7 @@ export const ROTULO_SLA: Record<EstadoSla, string> = {
   vencido: 'SLA vencido',
   cumprido: 'SLA cumprido',
   estourado: 'SLA estourado',
+  sem_resolucao: 'Fechado sem resolução',
 };
 
 /** Transições de status permitidas no fluxo de atendimento. */
@@ -431,7 +474,8 @@ export const DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 /** Horas entre abertura e resolução; null se o chamado não está encerrado com resolvidoEm. */
 function horasResolucao(c: Chamado): number | null {
   if ((c.status !== 'resolvido' && c.status !== 'fechado') || !c.resolvidoEm) return null;
-  return (new Date(c.resolvidoEm).getTime() - new Date(c.criadoEm).getTime()) / 3_600_000;
+  const h = (new Date(c.resolvidoEm).getTime() - new Date(c.criadoEm).getTime()) / 3_600_000;
+  return Number.isFinite(h) && h >= 0 ? h : null;
 }
 
 export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()): Metricas {
@@ -460,9 +504,9 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
   const satisfacao = mediaSatisfacao(chamados);
 
   for (const c of chamados) {
-    reaberturas += c.reaberturas ?? 0;
-    resolucoes += c.resolucoes ?? 0;
-    porDiaSemana[(new Date(c.criadoEm).getDay() + 6) % 7] += 1;
+    reaberturas += Math.max(0, Math.floor(c.reaberturas ?? 0) || 0);
+    resolucoes += Math.max(0, Math.floor(c.resolucoes ?? 0) || 0);
+    { const d = new Date(c.criadoEm); if (Number.isFinite(d.getTime())) porDiaSemana[(d.getDay() + 6) % 7] += 1; }
     porPrioridade[c.prioridade] += 1;
     porCategoria[c.categoria] += 1;
     if (c.status === 'aberto') abertos += 1;
@@ -507,7 +551,9 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
     porCategoria,
     reaberturas,
     resolucoes,
-    taxaReaberturaPercentual: resolucoes ? (reaberturas / resolucoes) * 100 : null,
+    // Denominador nunca menor que o numerador (fechado sem resolver e
+    // reaberto não tem resolução registrada): taxa fica em 0–100%.
+    taxaReaberturaPercentual: resolucoes || reaberturas ? Math.min(100, (reaberturas / Math.max(resolucoes, reaberturas)) * 100) : null,
     porDiaSemana,
     tempoMedioPorCategoria,
     satisfacaoMedia: satisfacao.media,
@@ -621,7 +667,8 @@ export function tempoRestanteSla(
   politica: PoliticaSla = politicaAtual,
 ): string {
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
-    return estadoSla(chamado, agora, politica) === 'cumprido' ? 'Resolvido no prazo' : 'Resolvido fora do prazo';
+    const e = estadoSla(chamado, agora, politica);
+    return e === 'cumprido' ? 'Resolvido no prazo' : e === 'sem_resolucao' ? 'Fechado sem resolução registrada' : 'Resolvido fora do prazo';
   }
   if (politica.modo === 'comercial') {
     const total = horasSla(chamado);
@@ -701,9 +748,9 @@ export function situacaoPrimeiraResposta(
   }
   const horas = minutosUteisEntre(inicio, agora, expediente) / 60;
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
-  // Resolvido sem comentário de técnico: não há o que medir como "atrasado agora".
+  // Encerrado sem resposta humana NÃO é primeira resposta cumprida.
   if (encerrado) {
-    return { estado: 'cumprida', metaHoras, horasUteis: horas, prazo, respondidoEm: null, pausado: false, retomaEm: null };
+    return { estado: 'violada', metaHoras, horasUteis: horas, prazo, respondidoEm: null, pausado: false, retomaEm: null };
   }
   const pausado = !ehHorarioUtil(agora, expediente);
   const estado: EstadoPrimeiraResposta = horas >= metaHoras ? 'vencida' : horas / metaHoras >= 0.75 ? 'risco' : 'aguardando';
@@ -744,7 +791,7 @@ export function resumoPrimeiraResposta(
       respondidos += 1;
       soma += s.horasUteis;
       if (s.estado === 'cumprida') noPrazo += 1;
-    } else if (s.estado === 'vencida') {
+    } else if (s.estado === 'vencida' || s.estado === 'violada') {
       atrasados += 1;
     } else if (s.estado === 'aguardando' || s.estado === 'risco') {
       aguardando += 1;
@@ -766,12 +813,12 @@ export function normalizarChamado(c: Chamado): Chamado {
   const nota = c.satisfacao;
   return {
     ...c,
-    reaberturas: c.reaberturas ?? 0,
-    resolucoes: c.resolucoes ?? (encerrado ? 1 : 0),
+    reaberturas: Math.max(0, Math.floor(c.reaberturas ?? 0) || 0),
+    resolucoes: Math.max(0, Math.floor(c.resolucoes ?? (encerrado && c.resolvidoEm ? 1 : 0)) || 0),
     comentarios: (c.comentarios ?? []).map((cm) => ({ ...cm, anexos: cm.anexos ?? [] })),
     historico: c.historico ?? [],
     anexos: c.anexos ?? [],
-    satisfacao: typeof nota === 'number' && nota >= 1 && nota <= 5 ? Math.round(nota) : null,
+    satisfacao: typeof nota === 'number' && Number.isInteger(nota) && nota >= 1 && nota <= 5 ? nota : null,
     origem: c.origem ?? 'portal',
     camposServico: c.camposServico ?? [],
     ativoId: c.ativoId ?? null,
@@ -792,7 +839,7 @@ export function mediaSatisfacao(chamados: Chamado[]): { media: number | null; av
   let qtd = 0;
   for (const c of chamados) {
     const nota = c.satisfacao;
-    if (typeof nota === 'number' && nota >= 1 && nota <= 5) {
+    if (typeof nota === 'number' && Number.isInteger(nota) && nota >= 1 && nota <= 5) {
       soma += nota;
       qtd += 1;
     }
@@ -1022,11 +1069,20 @@ export function validarImagem(arquivo: { type: string; size: number; name?: stri
 
 /** URL de anexo: blob/data:image (demo) ou https do Storage do Supabase
  *  (URL assinada). https arbitrário viraria pixel de rastreio no chamado. */
-export function urlImagemSegura(url: string): string {
+let hostStorageProjeto: string | null = null;
+/** Host exato do projeto Supabase (ex.: abc.supabase.co); sem ele, https é recusado. */
+export function definirHostStorage(host: string | null): void {
+  hostStorageProjeto = host?.trim().toLowerCase() || null;
+}
+export function urlImagemSegura(url: string, hostProjeto: string | null = hostStorageProjeto): string {
+  if (!url) return '';
   if (/^(blob:|data:image\/(png|jpeg|gif|webp);)/i.test(url)) return url;
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && u.hostname.endsWith('.supabase.co') ? url : '';
+    if (u.protocol !== 'https:' || !hostProjeto) return '';
+    if (u.hostname.toLowerCase() !== hostProjeto.toLowerCase()) return '';
+    if (!u.pathname.startsWith('/storage/v1/object/sign/anexos/')) return '';
+    return url;
   } catch {
     return '';
   }

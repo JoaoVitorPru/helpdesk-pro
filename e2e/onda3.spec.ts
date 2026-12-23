@@ -71,7 +71,7 @@ test('multi-empresa: filtro recorta a fila e solicitante só vê a própria empr
 test('marketplace: conectar simulado, nativa conectada e WhatsApp exige custo', async ({ page }) => {
   await entrarComo(page, 'João Prudencio');
   await irPara(page, 'API e webhooks');
-  await page.getByRole('tab', { name: /Marketplace/ }).click();
+  await page.getByRole('button', { name: /Marketplace/ }).click();
   await expect(page.getByText('Slack', { exact: true })).toBeVisible();
   await expect(page.getByText('Exige custo aprovado', { exact: true })).toBeVisible();
   await expect(page.getByText('Conectada', { exact: true }).first()).toBeVisible();

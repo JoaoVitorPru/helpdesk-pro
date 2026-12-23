@@ -643,7 +643,10 @@ describe('segurança de anexos (auditoria 23/12/2026)', () => {
 
   it('urlImagemSegura só aceita https do Storage, blob e data:image da lista', () => {
     expect(urlImagemSegura('https://exemplo.com/a.png')).toBe('');
-    expect(urlImagemSegura('https://x.supabase.co/a.png')).toBe('https://x.supabase.co/a.png');
+    expect(urlImagemSegura('https://x.supabase.co/storage/v1/object/sign/anexos/a.png', 'x.supabase.co')).toContain('x.supabase.co');
+    expect(urlImagemSegura('https://x.supabase.co/storage/v1/object/sign/anexos/a.png', 'outro.supabase.co')).toBe('');
+    expect(urlImagemSegura('https://x.supabase.co/a.png', 'x.supabase.co')).toBe('');
+    expect(urlImagemSegura('https://x.supabase.co/storage/v1/object/sign/anexos/a.png')).toBe('');
     expect(urlImagemSegura('data:image/png;base64,AAA')).toContain('data:image/png');
     expect(urlImagemSegura('javascript:alert(1)')).toBe('');
     expect(urlImagemSegura('data:text/html;base64,PHNjcmlwdD4=')).toBe('');

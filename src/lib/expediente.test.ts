@@ -44,10 +44,12 @@ describe('datas e Páscoa', () => {
     expect(feriadosNacionais(2027).find((f) => f.nome === 'Sexta-feira Santa')?.data).toBe('2027-03-26');
   });
 
-  it('o expediente padrão cobre 2026 e 2027 em ordem', () => {
+  it('o expediente padrão cobre do ano anterior a dois anos à frente, em ordem', () => {
+    const ano = new Date().getFullYear();
     const datas = EXPEDIENTE_PADRAO.feriados.map((f) => f.data);
-    expect(datas[0]).toBe('2026-01-01');
-    expect(datas.at(-1)).toBe('2027-12-25');
+    expect(datas[0]).toBe(`${ano - 1}-01-01`);
+    expect(datas.at(-1)).toBe(`${ano + 2}-12-25`);
+    expect([...datas].sort()).toEqual(datas);
   });
 });
 

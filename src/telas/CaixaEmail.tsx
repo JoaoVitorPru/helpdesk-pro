@@ -56,6 +56,7 @@ function ItemEmail({
   const [prioridade, setPrioridade] = useState<Prioridade>(sugestao.prioridade);
   const [aberto, setAberto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const [erroAcao, setErroAcao] = useState('');
   const codigo = codigoNoAssunto(item.assunto);
   const existente = codigo ? chamados.find((c) => c.codigo === codigo) : undefined;
   const processado = item.estado !== 'novo';
@@ -63,8 +64,11 @@ function ItemEmail({
 
   async function executar(fn: () => Promise<void>) {
     setOcupado(true);
+    setErroAcao('');
     try {
       await fn();
+    } catch {
+      setErroAcao('Não consegui concluir agora. O item continua na caixa; tente de novo.');
     } finally {
       setOcupado(false);
     }
@@ -72,6 +76,11 @@ function ItemEmail({
 
   return (
     <li className={`email-item${processado ? ' email-processado' : ''}`} data-testid="email-item">
+      {erroAcao && (
+        <p className="erro" role="alert">
+          {erroAcao}
+        </p>
+      )}
       <div className="email-cabeca">
         <Avatar nome={item.nome} />
         <div className="email-de">
@@ -250,11 +259,11 @@ export function CaixaEmail({
         verdade (webhook de e-mail de entrada → Edge Function), veja o README.
       </p>
 
-      <div className="abas" role="tablist" aria-label="Caixa de e-mail">
-        <button type="button" role="tab" aria-selected={aba === 'novos'} className={aba === 'novos' ? 'ativo' : ''} onClick={() => setAba('novos')}>
+      <div className="abas" role="group" aria-label="Caixa de e-mail">
+        <button type="button" aria-pressed={aba === 'novos'} className={aba === 'novos' ? 'ativo' : ''} onClick={() => setAba('novos')}>
           Novos <span className="chip-contador">{novos.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'processados'} className={aba === 'processados' ? 'ativo' : ''} onClick={() => setAba('processados')}>
+        <button type="button" aria-pressed={aba === 'processados'} className={aba === 'processados' ? 'ativo' : ''} onClick={() => setAba('processados')}>
           Processados <span className="chip-contador">{processados.length}</span>
         </button>
       </div>

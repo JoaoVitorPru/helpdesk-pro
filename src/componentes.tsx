@@ -543,7 +543,11 @@ export function SeletorImagens({
         <ul className="miniaturas">
           {anexos.map((a) => (
             <li key={a.id}>
-              <img src={urlImagemSegura(a.url)} alt={`Pré-visualização de ${a.nome}`} />
+              {urlImagemSegura(a.url) ? (
+                <img src={urlImagemSegura(a.url)} alt={`Pré-visualização de ${a.nome}`} />
+              ) : (
+                <span className="texto-suave">{a.nome} (imagem indisponível)</span>
+              )}
               <button
                 type="button"
                 aria-label={`Remover ${a.nome}`}
@@ -567,15 +571,19 @@ export function GaleriaAnexos({ anexos }: { anexos: Anexo[] | undefined }) {
       <ul className="miniaturas miniaturas-leitura">
         {anexos.map((a) => (
           <li key={a.id}>
-            <button type="button" className="miniatura-botao" onClick={() => setAberto(a)} aria-label={`Ampliar imagem ${a.nome}`}>
-              <img src={urlImagemSegura(a.url)} alt={a.nome} loading="lazy" />
-            </button>
+            {urlImagemSegura(a.url) ? (
+              <button type="button" className="miniatura-botao" onClick={() => setAberto(a)} aria-label={`Ampliar imagem ${a.nome}`}>
+                <img src={urlImagemSegura(a.url)} alt={a.nome} loading="lazy" />
+              </button>
+            ) : (
+              <span className="texto-suave">{a.nome} (imagem indisponível)</span>
+            )}
           </li>
         ))}
       </ul>
       {aberto && (
         <Modal titulo={aberto.nome} onFechar={() => setAberto(null)} largo>
-          <img className="imagem-ampliada" src={urlImagemSegura(aberto.url)} alt={aberto.nome} />
+          {urlImagemSegura(aberto.url) && <img className="imagem-ampliada" src={urlImagemSegura(aberto.url)} alt={aberto.nome} />}
         </Modal>
       )}
     </>

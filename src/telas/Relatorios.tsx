@@ -70,7 +70,7 @@ export function TelaRelatorios({
           <p className="texto-suave">Escolha os blocos e o período, salve a visão com um nome e exporte em CSV ou imprima/salve em PDF.</p>
         </div>
       </header>
-      {modo === 'conta' && (
+      {modo !== 'demo' && (
         <p className="aviso-simulacao">
           <strong>Neste navegador.</strong> As visões salvas ficam aqui; os números vêm dos chamados da conta e dos cadastros deste navegador
           (equipes, horas, aprovações, chat).

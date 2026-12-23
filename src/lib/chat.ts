@@ -94,6 +94,11 @@ export function enviarMensagem(
   const t = texto.trim();
   if (!t) return { ok: false, erro: 'Escreva uma mensagem.' };
   if (t.length > 2000) return { ok: false, erro: 'Mensagem longa demais (máx. 2000 caracteres).' };
+  // Segundo técnico não responde por cima: precisa assumir explicitamente.
+  if (autor === 'tecnico' && c.tecnico && c.tecnico !== nome && !simulada)
+    return { ok: false, erro: `Esta conversa está com ${c.tecnico}. Assuma a conversa antes de responder.` };
+  if (autor === 'visitante' && c.visitante.trim().toLowerCase() !== nome.trim().toLowerCase() && !simulada)
+    return { ok: false, erro: 'Esta conversa pertence a outra pessoa.' };
   const mensagens = [...c.mensagens];
   let { estado, tecnico } = c;
   if (autor === 'tecnico' && !tecnico) {
@@ -135,6 +140,7 @@ export function encerrarConversa(c: Conversa, por: string, agora: Date = new Dat
 
 /** Visitante pede que a conversa vire chamado (o técnico vê o pedido na fila). */
 export function pedirChamado(c: Conversa, agora: Date = new Date()): ResultadoChat {
+  if (c.estado === 'encerrada') return { ok: false, erro: 'Esta conversa já foi encerrada; abra uma nova para pedir um chamado.' };
   if (c.chamadoCodigo) return { ok: false, erro: `Esta conversa já virou o chamado ${c.chamadoCodigo}.` };
   if (c.pedidoChamado) return { ok: true, conversa: c };
   return {
@@ -149,6 +155,8 @@ export function pedirChamado(c: Conversa, agora: Date = new Date()): ResultadoCh
 }
 
 export function vincularChamado(c: Conversa, codigo: string, agora: Date = new Date()): Conversa {
+  // Trava de conversão: já convertida não vira outro chamado.
+  if (c.chamadoCodigo) return c;
   return {
     ...c,
     chamadoCodigo: codigo,
@@ -252,4 +260,10 @@ export function respostaSimuladaTecnico(c: Conversa, agora: Date = new Date()): 
       ? `Olá, ${c.visitante.split(' ')[0]}! Recebi sua mensagem. Pode me contar desde quando acontece e se aparece alguma mensagem de erro?`
       : 'Obrigado pelos detalhes. Vou registrar um chamado com esta conversa para acompanharmos por lá.';
   return enviarMensagem(c, 'tecnico', NOME_TECNICO_SIMULADO, texto, agora, true);
+}
+
+/** Conversa pertence a este dono? (nome ou e-mail, quando informado) */
+export function conversaDoDono(c: Conversa, dono: { nome: string; email?: string }): boolean {
+  if (dono.email && c.email) return c.email.trim().toLowerCase() === dono.email.trim().toLowerCase();
+  return c.visitante.trim().toLowerCase() === dono.nome.trim().toLowerCase();
 }

@@ -97,11 +97,11 @@ export function BaseConhecimento({
       </header>
 
       {podeGerenciar && (
-        <div className="abas" role="tablist" aria-label="Base de conhecimento">
-          <button type="button" role="tab" aria-selected={aba === 'artigos'} className={aba === 'artigos' ? 'ativo' : ''} onClick={() => setAba('artigos')}>
+        <div className="abas" role="group" aria-label="Base de conhecimento">
+          <button type="button" aria-pressed={aba === 'artigos'} className={aba === 'artigos' ? 'ativo' : ''} onClick={() => setAba('artigos')}>
             Artigos
           </button>
-          <button type="button" role="tab" aria-selected={aba === 'governanca'} className={aba === 'governanca' ? 'ativo' : ''} onClick={() => setAba('governanca')}>
+          <button type="button" aria-pressed={aba === 'governanca'} className={aba === 'governanca' ? 'ativo' : ''} onClick={() => setAba('governanca')}>
             Governança
           </button>
         </div>

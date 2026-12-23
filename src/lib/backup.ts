@@ -11,6 +11,7 @@
 
 import { normalizarChamado, type Chamado } from './domain';
 import type { DadosOperacao } from './operacao';
+import { SPEC_OPERACAO, limparChamados, limparParteOperacao } from './validacao';
 
 export const FORMATO_BACKUP = 'helpdesk-pro-backup';
 export const VERSAO_BACKUP = 1;
@@ -82,6 +83,12 @@ export interface ResumoBackup {
   servicos: number;
   regras: number;
   turnosPlantao: number;
+  cargos: number;
+  atribuicoesCargo: number;
+  caixa: number;
+  conversas: number;
+  aprovacoes: number;
+  contratos: number;
 }
 
 export function resumirBackup(p: PacoteBackup): ResumoBackup {
@@ -102,6 +109,12 @@ export function resumirBackup(p: PacoteBackup): ResumoBackup {
     servicos: conta(op.servicos),
     regras: conta(op.regras),
     turnosPlantao: conta(op.plantoes),
+    cargos: conta(op.cargos),
+    atribuicoesCargo: conta(op.atribuicoesCargo),
+    caixa: conta(op.caixa),
+    conversas: conta(op.conversas),
+    aprovacoes: conta(op.aprovacoes),
+    contratos: conta(op.contratos),
   };
 }
 
@@ -121,7 +134,7 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
   const p = bruto as Partial<PacoteBackup>;
   if (p.formato !== FORMATO_BACKUP)
     return { ok: false, erro: 'Formato não reconhecido. Escolha um arquivo gerado em “Backup e restauração”.' };
-  if (typeof p.versao !== 'number' || p.versao < 1)
+  if (typeof p.versao !== 'number' || !Number.isInteger(p.versao) || p.versao < 1)
     return { ok: false, erro: 'Backup sem versão de formato. Gere um backup novo e tente de novo.' };
   if (p.versao > VERSAO_BACKUP)
     return {
@@ -132,51 +145,37 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
     return { ok: false, erro: 'Backup sem a lista de chamados.' };
   if (p.chamados.length > LIMITE_CHAMADOS_BACKUP)
     return { ok: false, erro: `Backup com chamados demais (${p.chamados.length}). Nada foi alterado.` };
-  const STATUS = ['aberto', 'em_atendimento', 'resolvido', 'fechado'];
-  const PRIORIDADES = ['baixa', 'media', 'alta', 'critica'];
-  const codigos = new Set<string>();
-  for (const brutoC of p.chamados) {
-    const c = brutoC as Chamado;
-    if (
-      !c || typeof c !== 'object' || typeof c.codigo !== 'string' || typeof c.titulo !== 'string' ||
-      c.titulo.length > 500 || !STATUS.includes(c.status) || !PRIORIDADES.includes(c.prioridade) ||
-      (c.comentarios !== undefined && !Array.isArray(c.comentarios)) ||
-      (c.anexos !== undefined && !Array.isArray(c.anexos)) ||
-      (Array.isArray(c.comentarios) && c.comentarios.length > 1000) ||
-      (Array.isArray(c.anexos) && c.anexos.length > 50)
-    )
-      return { ok: false, erro: 'Backup com chamado inválido. Nada foi alterado.' };
-    if (codigos.has(c.codigo))
-      return { ok: false, erro: 'Backup com código de chamado duplicado. Nada foi alterado.' };
-    codigos.add(c.codigo);
-  }
+  const chamadosLimpos = limparChamados(p.chamados);
+  if (!chamadosLimpos.ok)
+    return { ok: false, erro: `Backup com chamado inválido (${chamadosLimpos.erro}). Nada foi alterado.` };
   if (!p.operacao || typeof p.operacao !== 'object' || Array.isArray(p.operacao))
     return { ok: false, erro: 'Backup sem os cadastros de operação.' };
-  // Cada cadastro é lista de objetos (ou a política, objeto): item null/
-  // primitivo derrubaria a tela a cada abertura depois de restaurado.
-  for (const [parte, valor] of Object.entries(p.operacao as unknown as Record<string, unknown>)) {
-    if (parte === 'politica') {
-      const pol = valor as { expediente?: { feriados?: unknown } } | null;
-      if (!pol || typeof pol !== 'object' || !Array.isArray(pol.expediente?.feriados))
-        return { ok: false, erro: 'Backup com política de SLA inválida. Nada foi alterado.' };
-    } else if (
-      !Array.isArray(valor) || valor.length > 5000 ||
-      valor.some((i) => i === null || typeof i !== 'object' || Array.isArray(i))
-    ) {
-      return { ok: false, erro: `Backup com cadastro inválido (${parte}). Nada foi alterado.` };
-    }
+  const opBruta = p.operacao as unknown as Record<string, unknown>;
+  // Parcial é recusado explicitamente: restaurar metade apagaria o resto.
+  const faltando = Object.keys(SPEC_OPERACAO).filter((parte) => !(parte in opBruta));
+  if (faltando.length)
+    return {
+      ok: false,
+      erro: `Backup parcial: faltam os cadastros ${faltando.join(', ')}. Nada foi alterado; gere um backup completo.`,
+    };
+  const operacao = {} as Record<string, unknown>;
+  for (const parte of Object.keys(SPEC_OPERACAO)) {
+    const r = limparParteOperacao(parte, opBruta[parte]);
+    if (!r.ok)
+      return { ok: false, erro: `Backup com cadastro inválido (${r.erro}). Nada foi alterado.` };
+    operacao[parte] = r.valor;
   }
   return {
     ok: true,
     pacote: {
       formato: FORMATO_BACKUP,
       versao: p.versao,
-      app: typeof p.app === 'string' ? p.app : 'desconhecida',
+      app: typeof p.app === 'string' ? p.app.slice(0, 32) : 'desconhecida',
       geradoEm: typeof p.geradoEm === 'string' ? p.geradoEm : new Date().toISOString(),
-      geradoPor: typeof p.geradoPor === 'string' ? p.geradoPor : 'desconhecido',
+      geradoPor: typeof p.geradoPor === 'string' ? p.geradoPor.slice(0, 200) : 'desconhecido',
       escopo: p.escopo === 'conta' ? 'conta' : 'demo',
-      chamados: (p.chamados as Chamado[]).map(normalizarChamado),
-      operacao: p.operacao as DadosOperacao,
+      chamados: (chamadosLimpos.valor as unknown as Chamado[]).map(normalizarChamado),
+      operacao: operacao as unknown as DadosOperacao,
     },
   };
 }
@@ -184,10 +183,11 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
 export function analisarTextoBackup(texto: string): ResultadoValidacao {
   if (texto.length > LIMITE_BACKUP_BYTES)
     return { ok: false, erro: 'Arquivo de backup grande demais (máx. 10 MB). Nada foi alterado.' };
+  const semBom = texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
   try {
-    return validarBackup(JSON.parse(texto) as unknown);
+    return validarBackup(JSON.parse(semBom) as unknown);
   } catch {
-    return { ok: false, erro: 'Não consegui ler este arquivo como JSON. Confira se é o backup certo.' };
+    return { ok: false, erro: 'Não consegui ler este arquivo como JSON do HelpDesk Pro. Confira se é o backup certo (arquivo .json gerado em “Backup e restauração”).' };
   }
 }
 

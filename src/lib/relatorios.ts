@@ -10,6 +10,7 @@ import {
   estadoSla,
   formatarDuracao,
   gerarCsv,
+  fimPeriodo,
   inicioPeriodo,
   type CelulaCsv,
   type Chamado,
@@ -92,6 +93,8 @@ function dataLocal(ymd: string, fimDoDia: boolean): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
   if (!m) return null;
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // 2026-02-31 não existe: o Date normalizaria para março em silêncio.
+  if (d.getFullYear() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) return null;
   if (fimDoDia) d.setHours(23, 59, 59, 999);
   return d;
 }
@@ -101,11 +104,13 @@ export function intervaloDoPeriodo(v: Pick<VisaoRelatorio, 'periodo' | 'de' | 'a
   if (v.periodo === 'personalizado') {
     return { inicio: v.de ? dataLocal(v.de, false) : null, fim: v.ate ? dataLocal(v.ate, true) : null };
   }
-  return { inicio: inicioPeriodo(v.periodo, agora), fim: null };
+  const fim = fimPeriodo(v.periodo, agora);
+  return { inicio: inicioPeriodo(v.periodo, agora), fim: fim ? new Date(fim.getTime() - 1) : null };
 }
 
 export function dentroDoIntervalo(iso: string, intervalo: { inicio: Date | null; fim: Date | null }): boolean {
   const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return false;
   if (intervalo.inicio && t < intervalo.inicio.getTime()) return false;
   if (intervalo.fim && t > intervalo.fim.getTime()) return false;
   return true;
@@ -152,7 +157,7 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
         ],
       };
     case 'sla': {
-      const cont = { dentro: 0, risco: 0, vencido: 0, cumprido: 0, estourado: 0 };
+      const cont = { dentro: 0, risco: 0, vencido: 0, cumprido: 0, estourado: 0, sem_resolucao: 0 };
       for (const c of doPeriodo) cont[estadoSla(c, agora)]++;
       return {
         id,
@@ -164,6 +169,7 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
           ['Vencidos (ativos)', cont.vencido],
           ['Encerrados no prazo', cont.cumprido],
           ['Encerrados fora do prazo', cont.estourado],
+          ['Fechados sem resolução', cont.sem_resolucao],
           ['SLA cumprido', m.percentualSlaCumprido === null ? '—' : `${Math.round(m.percentualSlaCumprido)}%`],
         ],
       };
@@ -205,13 +211,19 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
     }
     case 'horas': {
       const aps = d.apontamentos.filter((a) => dentroDoIntervalo(a.em, intervalo));
-      const clientes = new Set([...d.contratos.map((c) => c.cliente), ...aps.map((a) => a.departamento)]);
-      const linhas = [...clientes]
+      const linhasContrato = d.contratos.map((contrato): CelulaCsv[] => {
+        // Casa por id do contrato (renomear não zera); nome só p/ apontamento antigo.
+        const min = aps
+          .filter((a) => (a.contratoId ? a.contratoId === contrato.id : a.departamento === contrato.cliente && (!contrato.empresaId || !a.empresaId || a.empresaId === contrato.empresaId)))
+          .reduce((s, a) => s + (Number.isFinite(a.minutos) ? Math.max(0, a.minutos) : 0), 0);
+        return [contrato.cliente, formatarMinutos(min), `${contrato.horasMes} h/mês`, pct(min, contrato.horasMes * 60)];
+      });
+      const semContrato = [...new Set(aps.filter((a) => !a.contratoId && !contratoDoCliente(d.contratos, a.departamento, a.empresaId)).map((a) => a.departamento))]
         .map((cliente): CelulaCsv[] => {
-          const min = aps.filter((a) => a.departamento === cliente).reduce((s, a) => s + a.minutos, 0);
-          const contrato = contratoDoCliente(d.contratos, cliente);
-          return [cliente, formatarMinutos(min), contrato ? `${contrato.horasMes} h/mês` : 'sem contrato', contrato ? pct(min, contrato.horasMes * 60) : '—'];
-        })
+          const min = aps.filter((a) => !a.contratoId && a.departamento === cliente).reduce((s, a) => s + Math.max(0, a.minutos || 0), 0);
+          return [cliente, formatarMinutos(min), 'sem contrato', '—'];
+        });
+      const linhas = [...linhasContrato, ...semContrato]
         .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
       return {
         id,
@@ -222,7 +234,7 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
       };
     }
     case 'satisfacao': {
-      const notas = doPeriodo.map((c) => c.satisfacao).filter((n): n is number => typeof n === 'number');
+      const notas = doPeriodo.map((c) => c.satisfacao).filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5);
       const linhas: CelulaCsv[][] = [
         ['Média', m.satisfacaoMedia === null ? '—' : m.satisfacaoMedia.toFixed(1).replace('.', ',')],
         ['Avaliações', notas.length],

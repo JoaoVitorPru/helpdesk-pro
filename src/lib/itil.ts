@@ -6,7 +6,8 @@
 // vai ser alterado no ambiente, com risco/impacto, janela planejada,
 // aprovação e resultado — ligada aos chamados/problemas que a motivaram.
 
-import { aplicarTransicao, type Chamado, type Prioridade } from './domain';
+import { aplicarTransicao, dataIsoValida, type Chamado, type Prioridade } from './domain';
+import { bloqueioPorAprovacao, type Aprovacao } from './aprovacoes';
 
 // ---- Problema ---------------------------------------------------------------
 
@@ -100,6 +101,8 @@ export function novoProblema(
 }
 
 export function vincularChamadoAoProblema(p: Problema, codigoChamado: string, agora: Date = new Date()): Problema {
+  if (p.status === 'fechado' || p.status === 'resolvido')
+    throw new Error(`Problema ${p.codigo} já está ${p.status}; reabra antes de vincular chamados.`);
   if (p.chamados.includes(codigoChamado)) return p;
   return { ...p, chamados: [...p.chamados, codigoChamado], atualizadoEm: agora.toISOString() };
 }
@@ -118,16 +121,27 @@ export function problemasDoChamado(problemas: Problema[], codigoChamado: string)
  * eles são resolvidos com a solução registrada no histórico. Chamado já
  * resolvido/fechado não é tocado. Retorna só os chamados alterados.
  */
-export function refletirFechamentoNosChamados(problema: Problema, chamados: Chamado[], agora: Date = new Date()): Chamado[] {
+export function refletirFechamentoNosChamados(
+  problema: Problema,
+  chamados: Chamado[],
+  agora: Date = new Date(),
+  aprovacoes: Aprovacao[] = [],
+): Chamado[] {
+  // Fechar sem solução registrada não resolve chamado nenhum.
+  const solucao = problema.solucaoDefinitiva.trim() || problema.solucaoContorno.trim();
+  if (!solucao) return [];
+  if (problema.status !== 'resolvido' && problema.status !== 'fechado') return [];
   const alterados: Chamado[] = [];
   for (const c of chamados) {
     if (!problema.chamados.includes(c.codigo)) continue;
     if (c.status !== 'aberto' && c.status !== 'em_atendimento') continue;
+    // Aprovação pendente/recusada bloqueia também o reflexo do problema.
+    const aprov = aprovacoes.find((a) => a.chamadoCodigo === c.codigo) ?? null;
+    if (bloqueioPorAprovacao(aprov, c.status, 'resolvido')) continue;
     // A máquina de estados não pula etapa: aberto passa por em_atendimento.
     let atual = c;
     if (atual.status === 'aberto') atual = aplicarTransicao(atual, 'em_atendimento', agora);
     atual = aplicarTransicao(atual, 'resolvido', agora);
-    const solucao = problema.solucaoDefinitiva.trim() || problema.solucaoContorno.trim();
     alterados.push({
       ...atual,
       historico: [
@@ -238,9 +252,14 @@ export function pontuacaoRisco(m: Pick<Mudanca, 'risco' | 'impacto'>): { pontos:
 export function bloqueioMudanca(m: Mudanca, para: StatusMudanca): string | null {
   if (!transicoesMudanca(m.status).includes(para))
     return `De “${ROTULO_STATUS_MUDANCA[m.status]}” não dá para ir direto para “${ROTULO_STATUS_MUDANCA[para]}”.`;
+  if (para === 'aguardando_aprovacao' || para === 'aprovada' || para === 'em_execucao') {
+    if (!dataIsoValida(m.janelaInicio) || !dataIsoValida(m.janelaFim))
+      return 'Informe a janela planejada (início e fim válidos).';
+    if (new Date(m.janelaFim) <= new Date(m.janelaInicio)) return 'A janela planejada precisa terminar depois de começar.';
+  }
   if (para === 'aguardando_aprovacao') {
     if (!m.planoRetorno.trim()) return 'Descreva o plano de retorno (como desfazer) antes de pedir aprovação.';
-    if (new Date(m.janelaFim) <= new Date(m.janelaInicio)) return 'A janela planejada precisa terminar depois de começar.';
+    if (new Date(m.janelaFim).getTime() < Date.now()) return 'A janela planejada já passou; escolha uma janela futura.';
   }
   if ((para === 'concluida' || para === 'falhou') && !m.resultado.trim())
     return 'Registre o resultado (o que aconteceu) antes de encerrar a mudança.';
@@ -261,9 +280,11 @@ export function avancarMudanca(
     ...m,
     status: para,
     atualizadoEm: iso,
-    aprovadaPor: para === 'aprovada' || para === 'recusada' ? quem : m.aprovadaPor,
-    aprovadaEm: para === 'aprovada' || para === 'recusada' ? iso : m.aprovadaEm,
-    comentarioAprovacao: para === 'aprovada' || para === 'recusada' ? comentario : m.comentarioAprovacao,
+    // Voltar a rascunho apaga aprovação/recusa e resultado anteriores.
+    aprovadaPor: para === 'rascunho' ? null : para === 'aprovada' || para === 'recusada' ? quem : m.aprovadaPor,
+    aprovadaEm: para === 'rascunho' ? null : para === 'aprovada' || para === 'recusada' ? iso : m.aprovadaEm,
+    comentarioAprovacao: para === 'rascunho' ? '' : para === 'aprovada' || para === 'recusada' ? comentario : m.comentarioAprovacao,
+    resultado: para === 'rascunho' ? '' : m.resultado,
   };
 }
 
@@ -308,11 +329,13 @@ export function novaMudanca(
 
 /** Mudanças cuja janela se sobrepõe à desta (conflito de janela). */
 export function conflitosDeJanela(m: Mudanca, todas: Mudanca[]): Mudanca[] {
+  if (!dataIsoValida(m.janelaInicio) || !dataIsoValida(m.janelaFim)) return [];
   const inicio = new Date(m.janelaInicio).getTime();
   const fim = new Date(m.janelaFim).getTime();
   return todas.filter((outra) => {
     if (outra.id === m.id) return false;
     if (outra.status === 'cancelada' || outra.status === 'recusada' || outra.status === 'concluida') return false;
+    if (!dataIsoValida(outra.janelaInicio) || !dataIsoValida(outra.janelaFim)) return false;
     const oi = new Date(outra.janelaInicio).getTime();
     const of = new Date(outra.janelaFim).getTime();
     return inicio < of && oi < fim;

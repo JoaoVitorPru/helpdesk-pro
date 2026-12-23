@@ -24,6 +24,9 @@ export interface Aprovacao {
   criadaEm: string;
   /** "catálogo" (automática) ou o nome de quem marcou. */
   origem: string;
+  /** Quem pediu (segregação: não aprova o próprio pedido). */
+  solicitante?: string;
+  solicitanteId?: string | null;
 }
 
 export const ROTULO_TIPO_APROVACAO: Record<TipoAprovacao, string> = {
@@ -48,17 +51,19 @@ export function tipoAprovacaoDoServico(servico: Pick<Servico, 'id'> & { aprovaca
   return APROVACAO_SERVICO_PADRAO[servico.id] ?? null;
 }
 
-export function criarAprovacao(chamadoCodigo: string, tipo: TipoAprovacao, origem: string, agora: Date = new Date()): Aprovacao {
+export function criarAprovacao(chamadoCodigo: string, tipo: TipoAprovacao, origem: string, agora: Date = new Date(), solicitante?: { nome: string; id?: string | null }): Aprovacao {
   return {
     chamadoCodigo,
     tipo,
     etapas: ETAPAS_POR_TIPO[tipo].map((nome) => ({ nome, estado: 'pendente' })),
     criadaEm: agora.toISOString(),
     origem,
+    ...(solicitante ? { solicitante: solicitante.nome, solicitanteId: solicitante.id ?? null } : {}),
   };
 }
 
 export function estadoAprovacao(a: Pick<Aprovacao, 'etapas'>): EstadoAprovacao {
+  if (!Array.isArray(a.etapas) || a.etapas.length === 0) return 'pendente';
   if (a.etapas.some((e) => e.estado === 'recusada')) return 'recusada';
   if (a.etapas.every((e) => e.estado === 'aprovada')) return 'aprovada';
   return 'pendente';
@@ -79,7 +84,11 @@ export function decidirEtapa(
   por: string,
   comentario: string,
   agora: Date = new Date(),
+  porId?: string | null,
 ): ResultadoDecisao {
+  // Segregação de funções: quem pediu não aprova o próprio pedido.
+  const ehSolicitante = porId && a.solicitanteId ? porId === a.solicitanteId : a.solicitante === por;
+  if (ehSolicitante) return { ok: false, erro: 'Quem pediu não pode aprovar o próprio pedido (segregação de funções). Outra pessoa precisa decidir.' };
   const i = etapaAtual(a);
   if (i < 0) return { ok: false, erro: 'Esta aprovação já foi concluída.' };
   const texto = comentario.trim();

@@ -25,8 +25,13 @@ import { mudancasExemplo, problemasExemplo, type Mudanca, type Problema } from '
 import { plantaoExemplo, type TurnoPlantao } from './plantao';
 import { ATRIBUICOES_CARGO_PADRAO, CARGOS_PADRAO, type AtribuicaoCargo, type Cargo } from './permissoes';
 import type { RegistroBackup } from './backup';
+import { limparParteOperacao } from './validacao';
+import { completarFeriados } from './expediente';
 
-export type Escopo = 'demo' | 'conta';
+/** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
+export type Escopo = 'demo' | `conta:${string}`;
+export const escopoDaConta = (usuarioId: string): Escopo => `conta:${usuarioId}`;
+export const ehContaReal = (escopo: Escopo): boolean => escopo !== 'demo';
 
 export interface DadosOperacao {
   macros: Macro[];
@@ -152,32 +157,33 @@ function ler<T>(chave: string): T | undefined {
 }
 
 export function valido(parte: ParteOperacao, valor: unknown): boolean {
-  if (parte === 'politica') {
-    const p = valor as PoliticaSla | undefined;
-    return Boolean(
-      p &&
-        (p.modo === 'corrido' || p.modo === 'comercial') &&
-        p.expediente &&
-        Array.isArray(p.expediente.dias) &&
-        Array.isArray(p.expediente.feriados),
-    );
-  }
-  // Lista com null/primitivo (backup adulterado, storage corrompido) derruba
-  // a renderização e persiste: exige itens-objeto.
-  return Array.isArray(valor) && valor.every((i) => i !== null && typeof i === 'object');
+  // Mesma validação profunda do backup: tipo/enum/data/contador/teto errados
+  // no storage caem no padrão em vez de derrubar a tela a cada abertura.
+  return limparParteOperacao(parte, valor).ok;
+}
+
+/** Valor limpo (sem campos desconhecidos) ou undefined se inválido. */
+export function limparParte<K extends ParteOperacao>(parte: K, valor: unknown): DadosOperacao[K] | undefined {
+  const r = limparParteOperacao<DadosOperacao[K]>(parte, valor);
+  return r.ok ? r.valor : undefined;
 }
 
 /** Lê uma parte só (ex.: conversas, na central de ajuda pública, que não tem o estado do app). */
 export function carregarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, agora: Date = new Date()): DadosOperacao[K] {
   const salvo = ler<unknown>(chaveOperacao(escopo, parte));
-  return (valido(parte, salvo) ? salvo : padrao(escopo, parte, agora)) as DadosOperacao[K];
+  const limpo = salvo === undefined ? undefined : limparParte(parte, salvo);
+  const valor = (limpo ?? padrao(escopo, parte, agora)) as DadosOperacao[K];
+  if (parte === 'politica') {
+    const p = valor as PoliticaSla;
+    return { ...p, expediente: completarFeriados(p.expediente, agora) } as DadosOperacao[K];
+  }
+  return valor;
 }
 
 export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): DadosOperacao {
   const dados = {} as Record<ParteOperacao, unknown>;
   for (const parte of PARTES) {
-    const salvo = ler<unknown>(chaveOperacao(escopo, parte));
-    dados[parte] = valido(parte, salvo) ? salvo : padrao(escopo, parte, agora);
+    dados[parte] = carregarParte(escopo, parte, agora);
   }
   // Regra de sistema sempre presente (pode ser desligada, não excluída).
   const regras = dados.regras as Regra[];
@@ -192,20 +198,39 @@ export function lerParteDaChave(escopo: Escopo, chave: string | null, bruto: str
   const parte = PARTES.find((p) => chaveOperacao(escopo, p) === chave);
   if (!parte || bruto === null) return null;
   try {
-    const valor = JSON.parse(bruto) as unknown;
-    return valido(parte, valor) ? { parte, valor } : null;
+    const valor = limparParte(parte, JSON.parse(bruto) as unknown);
+    return valor !== undefined ? { parte, valor } : null;
   } catch {
     return null;
   }
 }
 
-export function salvarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, valor: DadosOperacao[K]): void {
+let aoFalharSalvar: ((parte: string) => void) | null = null;
+/** App registra aqui o aviso ao usuário quando o storage está cheio. */
+export function definirAvisoQuota(fn: ((parte: string) => void) | null): void {
+  aoFalharSalvar = fn;
+}
+
+export function salvarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, valor: DadosOperacao[K]): boolean {
   let v: unknown = valor;
   if (parte === 'execucoes' || parte === 'disparos') v = (valor as unknown[]).slice(0, LIMITE_LOG);
   try {
     localStorage.setItem(chaveOperacao(escopo, parte), JSON.stringify(v));
+    return true;
   } catch {
-    /* sem espaço: mantém só em memória nesta sessão */
+    aoFalharSalvar?.(parte);
+    return false;
+  }
+}
+
+/** Apaga TODOS os cadastros locais de um escopo (logout da conta real). */
+export function limparEscopo(escopo: Escopo): void {
+  for (const parte of PARTES) {
+    try { localStorage.removeItem(chaveOperacao(escopo, parte)); } catch { /* ignora */ }
+  }
+  // Legado genérico 'conta' (antes de ser por usuário): nunca reaproveitar.
+  for (const parte of PARTES) {
+    try { localStorage.removeItem(`${PREFIXO}:conta:${parte}`); } catch { /* ignora */ }
   }
 }
 
@@ -232,8 +257,23 @@ export function auditarNoStorage(escopo: Escopo, registros: RegistroAuditoria[])
 // ---- Central de ajuda (pública, sem escopo de login) ----------------------
 
 export function carregarEstatisticas(agora: Date = new Date()): EstatisticasArtigos {
-  const salvo = ler<EstatisticasArtigos>(CHAVE_ESTAT);
-  if (salvo && typeof salvo === 'object' && !Array.isArray(salvo)) return salvo;
+  const salvo = ler<Record<string, unknown>>(CHAVE_ESTAT);
+  if (salvo && typeof salvo === 'object' && !Array.isArray(salvo)) {
+    const limpo: EstatisticasArtigos = {};
+    for (const [id, v] of Object.entries(salvo).slice(0, 500)) {
+      if (!v || typeof v !== 'object') continue;
+      const e = v as Record<string, unknown>;
+      const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
+      limpo[id] = {
+        visualizacoes: num(e.visualizacoes),
+        util: num(e.util),
+        naoUtil: num(e.naoUtil),
+        ultimaVisualizacao: typeof e.ultimaVisualizacao === 'string' ? e.ultimaVisualizacao : null,
+        revisadoEm: typeof e.revisadoEm === 'string' ? e.revisadoEm : agora.toISOString().slice(0, 10),
+      };
+    }
+    if (Object.keys(limpo).length) return { ...estatisticasIniciais(ARTIGOS, agora), ...limpo };
+  }
   return estatisticasIniciais(ARTIGOS, agora);
 }
 

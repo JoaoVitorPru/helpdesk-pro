@@ -60,8 +60,22 @@ function casa(texto: string, termo: string): boolean {
   return false;
 }
 
+const NEGACOES = ['nao e ', 'nao esta ', 'nao ficou ', 'nao parece ', 'sem ser ', 'nada de ', 'nao '];
+/** Termo negado logo antes ("não é urgente") não conta como sinal. */
+function negado(texto: string, termo: string): boolean {
+  let i = texto.indexOf(termo);
+  while (i !== -1) {
+    const antes = texto.slice(Math.max(0, i - 16), i);
+    if (NEGACOES.some((n) => antes.endsWith(n) || antes.includes(` ${n}`))) return true;
+    i = texto.indexOf(termo, i + 1);
+  }
+  return false;
+}
 function achados(texto: string, termos: readonly string[]): string[] {
-  return termos.filter((t) => casa(texto, normalizarTexto(t)));
+  return termos.filter((t) => {
+    const termo = normalizarTexto(t);
+    return casa(texto, termo) && !negado(texto, termo);
+  });
 }
 
 const aspas = (lista: string[]) => lista.slice(0, 3).map((t) => `“${t.trim()}”`).join(', ');

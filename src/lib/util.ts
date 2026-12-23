@@ -1,7 +1,9 @@
 // Utilitários de interface sem JSX.
 
 export function formatarData(iso: string): string {
-  return new Date(iso).toLocaleString('pt-BR', {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return 'data inválida';
+  return d.toLocaleString('pt-BR', {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
@@ -56,3 +58,19 @@ export function dataParaNomeArquivo(d: Date = new Date()): string {
 
 /** Funções de fechamento dos modais abertos; o último é o do modal no topo. */
 export const pilhaEsc: (() => void)[] = [];
+
+const FOCAVEIS_TRAP =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Prende o Tab dentro de um diálogo/gaveta (handler de onKeyDown). */
+export function prenderFocoTab(e: { key: string; shiftKey: boolean; preventDefault: () => void; currentTarget: HTMLElement }): void {
+  if (e.key !== 'Tab') return;
+  const itens = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCAVEIS_TRAP)].filter(
+    (el) => el.offsetParent !== null || el === document.activeElement,
+  );
+  if (!itens.length) { e.preventDefault(); return; }
+  const primeiro = itens[0];
+  const ultimo = itens[itens.length - 1];
+  if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+}

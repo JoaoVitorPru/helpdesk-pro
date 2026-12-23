@@ -223,7 +223,7 @@ export function TelaContratos({
           </button>
         </div>
       </header>
-      {modo === 'conta' && (
+      {modo !== 'demo' && (
         <p className="aviso-simulacao">
           <strong>Neste navegador.</strong> Contratos e apontamentos ficam salvos aqui, como os cadastros da 4.0; cada apontamento também entra no
           histórico do chamado no banco.

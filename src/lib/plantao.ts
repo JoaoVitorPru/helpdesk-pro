@@ -43,21 +43,29 @@ export function proximosTurnos(turnos: TurnoPlantao[], agora: Date = new Date(),
 }
 
 /** Turnos que se sobrepõem ao informado na mesma equipe (conflito de escala). */
-export function conflitosPlantao(turno: Pick<TurnoPlantao, 'id' | 'equipeId' | 'inicio' | 'fim'>, turnos: TurnoPlantao[]): TurnoPlantao[] {
+export function conflitosPlantao(turno: Pick<TurnoPlantao, 'id' | 'equipeId' | 'inicio' | 'fim'> & { tecnico?: string }, turnos: TurnoPlantao[]): TurnoPlantao[] {
   const inicio = new Date(turno.inicio).getTime();
   const fim = new Date(turno.fim).getTime();
+  if (!Number.isFinite(inicio) || !Number.isFinite(fim)) return [];
   return turnos.filter((t) => {
-    if (t.id === turno.id || t.equipeId !== turno.equipeId) return false;
+    if (t.id === turno.id) return false;
+    // Conflito na mesma equipe OU a mesma pessoa em duas equipes ao mesmo tempo.
+    if (t.equipeId !== turno.equipeId && !(turno.tecnico && t.tecnico === turno.tecnico)) return false;
     return inicio < new Date(t.fim).getTime() && new Date(t.inicio).getTime() < fim;
   });
 }
 
 export function validarTurno(turno: Pick<TurnoPlantao, 'id' | 'equipeId' | 'inicio' | 'fim' | 'tecnico'>, turnos: TurnoPlantao[]): string | null {
   if (!turno.tecnico.trim()) return 'Escolha o técnico do plantão.';
-  if (new Date(turno.fim) <= new Date(turno.inicio)) return 'O plantão precisa terminar depois de começar.';
+  const ini = new Date(turno.inicio).getTime();
+  const fim = new Date(turno.fim).getTime();
+  if (!Number.isFinite(ini) || !Number.isFinite(fim)) return 'Informe início e fim válidos do plantão.';
+  if (fim <= ini) return 'O plantão precisa terminar depois de começar.';
   const conflito = conflitosPlantao(turno, turnos)[0];
   if (conflito)
-    return `Conflito: ${conflito.tecnico} já está de plantão nesta equipe nesse horário. Troque o plantão ou ajuste o horário.`;
+    return conflito.tecnico === turno.tecnico
+      ? `Conflito: ${turno.tecnico} já está de plantão em outra equipe nesse horário.`
+      : `Conflito: ${conflito.tecnico} já está de plantão nesta equipe nesse horário. Troque o plantão ou ajuste o horário.`;
   return null;
 }
 
@@ -77,12 +85,20 @@ export function novoTurno(
 }
 
 /** Troca de plantão: outra pessoa assume o turno; fica registrado com quem trocou. */
+export type ResultadoTroca = { ok: true; turnos: TurnoPlantao[] } | { ok: false; erro: string };
 export function trocarPlantao(turnos: TurnoPlantao[], turnoId: string, novoTecnico: string): TurnoPlantao[] {
-  return turnos.map((t) =>
-    t.id === turnoId && t.tecnico !== novoTecnico
-      ? { ...t, trocadoCom: t.tecnico, tecnico: novoTecnico }
-      : t,
-  );
+  const r = trocarPlantaoValidado(turnos, turnoId, novoTecnico);
+  return r.ok ? r.turnos : turnos;
+}
+export function trocarPlantaoValidado(turnos: TurnoPlantao[], turnoId: string, novoTecnico: string): ResultadoTroca {
+  const nome = novoTecnico.trim();
+  if (!nome) return { ok: false, erro: 'Escolha quem assume o plantão.' };
+  const turno = turnos.find((t) => t.id === turnoId);
+  if (!turno) return { ok: false, erro: 'Turno não encontrado.' };
+  if (turno.tecnico === nome) return { ok: true, turnos };
+  const conflito = conflitosPlantao({ ...turno, tecnico: nome }, turnos)[0];
+  if (conflito) return { ok: false, erro: `Conflito: ${nome} já está de plantão nesse horário (${conflito.equipeId}).` };
+  return { ok: true, turnos: turnos.map((t) => (t.id === turnoId ? { ...t, trocadoCom: t.tecnico, tecnico: nome } : t)) };
 }
 
 /**
@@ -114,15 +130,26 @@ export function tecnicoDoPlantaoPara(
 /** Carga de plantão por técnico nos próximos 7 dias (horas escaladas). */
 export function horasPlantaoPorTecnico(turnos: TurnoPlantao[], agora: Date = new Date()): { tecnico: string; horas: number; turnos: number }[] {
   const limite = agora.getTime() + 7 * 24 * 60 * 60 * 1000;
-  const mapa = new Map<string, { horas: number; turnos: number }>();
+  const intervalos = new Map<string, [number, number][]>();
+  const contagem = new Map<string, number>();
   for (const t of turnos) {
     const inicio = Math.max(new Date(t.inicio).getTime(), agora.getTime());
     const fim = Math.min(new Date(t.fim).getTime(), limite);
-    if (fim <= inicio) continue;
-    const atual = mapa.get(t.tecnico) ?? { horas: 0, turnos: 0 };
-    atual.horas += (fim - inicio) / 3_600_000;
-    atual.turnos += 1;
-    mapa.set(t.tecnico, atual);
+    if (!Number.isFinite(inicio) || !Number.isFinite(fim) || fim <= inicio) continue;
+    intervalos.set(t.tecnico, [...(intervalos.get(t.tecnico) ?? []), [inicio, fim]]);
+    contagem.set(t.tecnico, (contagem.get(t.tecnico) ?? 0) + 1);
+  }
+  const mapa = new Map<string, { horas: number; turnos: number }>();
+  for (const [tecnico, lista] of intervalos) {
+    // Turnos sobrepostos da mesma pessoa contam uma vez só.
+    lista.sort((a, b) => a[0] - b[0]);
+    let total = 0; let [ci, cf] = lista[0];
+    for (const [i, f] of lista.slice(1)) {
+      if (i <= cf) cf = Math.max(cf, f);
+      else { total += cf - ci; ci = i; cf = f; }
+    }
+    total += cf - ci;
+    mapa.set(tecnico, { horas: total / 3_600_000, turnos: contagem.get(tecnico) ?? 0 });
   }
   return [...mapa.entries()]
     .map(([tecnico, v]) => ({ tecnico, horas: Math.round(v.horas * 10) / 10, turnos: v.turnos }))

@@ -31,3 +31,6 @@ playwright-report/
 !.env.example
 !.env.production
 coverage/
+*.pem
+*.key
+.envrc

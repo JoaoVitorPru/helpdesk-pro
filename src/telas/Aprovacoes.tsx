@@ -198,11 +198,11 @@ export function TelaAprovacoes({
         <strong>{modo === 'demo' ? 'Demonstração.' : 'Neste navegador.'}</strong> Não há um papel separado de gestor: o técnico logado registra a
         decisão de cada etapa em nome do aprovador ({usuario.nome} fica como responsável pelo registro). Nenhum e-mail de aprovação é enviado.
       </p>
-      <div className="abas" role="tablist" aria-label="Aprovações">
-        <button type="button" role="tab" aria-selected={aba === 'pendentes'} className={aba === 'pendentes' ? 'ativo' : ''} onClick={() => setAba('pendentes')}>
+      <div className="abas" role="group" aria-label="Aprovações">
+        <button type="button" aria-pressed={aba === 'pendentes'} className={aba === 'pendentes' ? 'ativo' : ''} onClick={() => setAba('pendentes')}>
           Pendentes <span className="contador">{pendentes.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'decididas'} className={aba === 'decididas' ? 'ativo' : ''} onClick={() => setAba('decididas')}>
+        <button type="button" aria-pressed={aba === 'decididas'} className={aba === 'decididas' ? 'ativo' : ''} onClick={() => setAba('decididas')}>
           Decididas
         </button>
       </div>

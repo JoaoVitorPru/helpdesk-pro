@@ -74,9 +74,9 @@ describe('escala de plantão', () => {
   it('troca de plantão registra com quem trocou', () => {
     const turnos = plantaoExemplo(NOITE);
     const ativo = plantonistasAgora(turnos, NOITE)[0];
-    const trocados = trocarPlantao(turnos, ativo.id, 'Marina Costa');
+    const trocados = trocarPlantao(turnos, ativo.id, 'Pessoa Sem Turno');
     const depois = trocados.find((t) => t.id === ativo.id)!;
-    expect(depois.tecnico).toBe('Marina Costa');
+    expect(depois.tecnico).toBe('Pessoa Sem Turno');
     expect(depois.trocadoCom).toBe(ativo.tecnico);
   });
 

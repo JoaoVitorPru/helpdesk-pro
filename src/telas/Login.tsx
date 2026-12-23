@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, BookOpen, ChevronRight, Kanban, LifeBuoy, LogIn, Timer } from 'lucide-react';
-import { criarConta, entrar as entrarSupabase, entrarComProvedor } from '../lib/auth';
+import { criarConta, entrar as entrarSupabase, entrarComProvedor, recuperarSenha } from '../lib/auth';
 import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
@@ -113,7 +113,7 @@ function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
 }
 
 function FormularioContaReal() {
-  const [modo, setModo] = useState<'entrar' | 'criar'>('entrar');
+  const [modo, setModo] = useState<'entrar' | 'criar' | 'recuperar'>('entrar');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [nome, setNome] = useState('');
@@ -131,7 +131,12 @@ function FormularioContaReal() {
     if (modo === 'criar' && nome.trim().length < 3) return setErro('Informe seu nome completo.');
     setCarregando(true);
     try {
-      if (modo === 'entrar') {
+      if (modo === 'recuperar') {
+        await recuperarSenha(email.trim());
+        // Sem enumerar: mesma resposta exista ou não a conta.
+        setAviso('Se este e-mail tiver conta, enviamos um link para redefinir a senha. Confira a caixa de entrada e o spam.');
+        setModo('entrar');
+      } else if (modo === 'entrar') {
         await entrarSupabase(email.trim(), senha);
       } else {
         const logado = await criarConta({
@@ -157,10 +162,9 @@ function FormularioContaReal() {
 
   return (
     <>
-      <div className="abas-login" role="tablist" aria-label="Entrar ou criar conta real">
+      <div className="abas-login" role="group" aria-label="Entrar ou criar conta real">
         <button
-          role="tab"
-          aria-selected={modo === 'entrar'}
+          aria-pressed={modo === 'entrar'}
           className={modo === 'entrar' ? 'ativo' : ''}
           onClick={() => setModo('entrar')}
           type="button"
@@ -168,8 +172,7 @@ function FormularioContaReal() {
           Entrar
         </button>
         <button
-          role="tab"
-          aria-selected={modo === 'criar'}
+          aria-pressed={modo === 'criar'}
           className={modo === 'criar' ? 'ativo' : ''}
           onClick={() => setModo('criar')}
           type="button"
@@ -194,15 +197,25 @@ function FormularioContaReal() {
             autoComplete="email"
           />
         </label>
-        <label>
-          Senha
-          <input
-            type="password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
-          />
-        </label>
+        {modo !== 'recuperar' && (
+          <label>
+            Senha
+            <input
+              type="password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
+            />
+          </label>
+        )}
+        {modo === 'entrar' && (
+          <button type="button" className="link-sair" onClick={() => { setModo('recuperar'); setErro(''); setAviso(''); }}>
+            Esqueci minha senha
+          </button>
+        )}
+        {modo === 'recuperar' && (
+          <p className="texto-suave">Informe o e-mail da conta e enviamos um link para criar uma nova senha.</p>
+        )}
         {modo === 'criar' && (
           <>
             <label>
@@ -231,7 +244,7 @@ function FormularioContaReal() {
         )}
         <button type="submit" className="botao-primario" disabled={carregando}>
           <LogIn size={16} className="icone" />
-          {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar com conta real' : 'Criar conta real'}
+          {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar com conta real' : modo === 'criar' ? 'Criar conta real' : 'Enviar link de recuperação'}
         </button>
       </form>
     </>

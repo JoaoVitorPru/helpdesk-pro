@@ -63,7 +63,7 @@ export function TelaPlantao({
           </div>
         )}
       </header>
-      {modo === 'conta' && (
+      {modo !== 'demo' && (
         <p className="aviso-simulacao">
           Na conta real, a escala fica neste navegador por enquanto — a migração{' '}
           <code>supabase/v7.sql</code> leva para o banco quando for executada.

@@ -16,6 +16,10 @@ export interface Contrato {
 
 export interface Apontamento {
   id: string;
+  /** Contrato consumido (por id: renomear o cliente não zera o consumo). */
+  contratoId?: string | null;
+  /** Empresa do chamado no apontamento. */
+  empresaId?: string | null;
   chamadoCodigo: string;
   /** Departamento do chamado no momento do apontamento (é por ele que o contrato é consumido). */
   departamento: string;
@@ -76,14 +80,17 @@ export function validarApontamento(minutos: number, descricao: string): string |
 }
 
 export function novoApontamento(
-  chamado: Pick<Chamado, 'codigo' | 'departamento'>,
+  chamado: Pick<Chamado, 'codigo' | 'departamento'> & { empresaId?: string | null },
   minutos: number,
   descricao: string,
   tecnico: string,
   agora: Date = new Date(),
+  contratoId?: string | null,
 ): Apontamento {
   return {
     id: `ap-${agora.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    contratoId: contratoId ?? null,
+    empresaId: chamado.empresaId ?? null,
     chamadoCodigo: chamado.codigo,
     departamento: chamado.departamento,
     minutos,
@@ -93,14 +100,22 @@ export function novoApontamento(
   };
 }
 
-export function contratoDoCliente(contratos: Contrato[], cliente: string): Contrato | null {
+export function contratoDoCliente(contratos: Contrato[], cliente: string, empresaId?: string | null): Contrato | null {
   const alvo = cliente.trim().toLowerCase();
-  return contratos.find((c) => c.cliente.trim().toLowerCase() === alvo) ?? null;
+  const candidatos = contratos.filter((c) => c.cliente.trim().toLowerCase() === alvo);
+  if (empresaId) return candidatos.find((c) => c.empresaId === empresaId) ?? candidatos.find((c) => !c.empresaId) ?? null;
+  return candidatos[0] ?? null;
 }
 
-export function apontamentosDoMes(apontamentos: Apontamento[], cliente: string, mes: string): Apontamento[] {
+export function apontamentosDoMes(apontamentos: Apontamento[], cliente: string, mes: string, contrato?: Contrato): Apontamento[] {
   const alvo = cliente.trim().toLowerCase();
-  return apontamentos.filter((a) => a.departamento.trim().toLowerCase() === alvo && chaveMes(new Date(a.em)) === mes);
+  return apontamentos.filter((a) => {
+    if (chaveMes(new Date(a.em)) !== mes) return false;
+    // Por id quando o apontamento tem contrato; nome só para dados antigos.
+    if (contrato && a.contratoId) return a.contratoId === contrato.id;
+    if (contrato?.empresaId && a.empresaId && a.empresaId !== contrato.empresaId) return false;
+    return a.departamento.trim().toLowerCase() === alvo;
+  });
 }
 
 export function minutosDoChamado(apontamentos: Apontamento[], codigo: string): number {
@@ -129,7 +144,7 @@ export interface SituacaoContrato {
 
 export function situacaoContrato(contrato: Contrato, apontamentos: Apontamento[], agora: Date = new Date()): SituacaoContrato {
   const mes = chaveMes(agora);
-  const usadoMin = apontamentosDoMes(apontamentos, contrato.cliente, mes).reduce((s, a) => s + a.minutos, 0);
+  const usadoMin = apontamentosDoMes(apontamentos, contrato.cliente, mes, contrato).reduce((s, a) => s + (Number.isFinite(a.minutos) ? Math.max(0, a.minutos) : 0), 0);
   const contratadoMin = Math.round(contrato.horasMes * 60);
   return {
     contrato,
@@ -180,8 +195,9 @@ export function formatarMinutos(min: number): string {
 
 export function validarContrato(c: Pick<Contrato, 'id' | 'cliente' | 'horasMes'>, existentes: Contrato[]): string | null {
   if (c.cliente.trim().length < 2) return 'Informe o cliente ou departamento.';
-  if (!Number.isFinite(c.horasMes) || c.horasMes <= 0 || c.horasMes > 744) return 'Horas por mês entre 0,5 e 744.';
-  if (existentes.some((x) => x.id !== c.id && x.cliente.trim().toLowerCase() === c.cliente.trim().toLowerCase()))
-    return 'Já existe contrato para esse cliente.';
+  if (!Number.isFinite(c.horasMes) || c.horasMes < 0.5 || c.horasMes > 744) return 'Horas por mês entre 0,5 e 744.';
+  const empresa = (c as Contrato).empresaId ?? null;
+  if (existentes.some((x) => x.id !== c.id && (x.empresaId ?? null) === empresa && x.cliente.trim().toLowerCase() === c.cliente.trim().toLowerCase()))
+    return 'Já existe contrato para esse cliente nesta empresa.';
   return null;
 }

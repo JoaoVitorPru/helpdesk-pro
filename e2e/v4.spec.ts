@@ -39,7 +39,7 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
   await scanner.getByRole('button', { name: 'Converter em chamado' }).click();
   await expect(page.getByText(/E-mail convertido no chamado CH-\d+/)).toBeVisible();
 
-  await page.getByRole('tab', { name: /Processados/ }).click();
+  await page.getByRole('button', { name: /Processados/ }).click();
   await page
     .getByTestId('email-item')
     .filter({ hasText: 'Scanner da multifuncional' })
@@ -103,10 +103,10 @@ test('triagem sugere categoria no novo chamado e a automação registra no log',
   await expect(page.getByRole('heading', { name: /Triagem automática/ })).toBeVisible();
 
   await irPara(page, 'Automação e triagem');
-  await page.getByRole('tab', { name: /Log de execuções/ }).click();
+  await page.getByRole('button', { name: /Log de execuções/ }).click();
   await expect(page.getByRole('cell', { name: 'Impressoras com a Beatriz' }).first()).toBeVisible();
 
-  await page.getByRole('tab', { name: /Triagem/ }).click();
+  await page.getByRole('button', { name: /Triagem/ }).click();
   await expect(page.getByTestId('acuracia-categoria')).toHaveText(/\d+%/);
 });
 
@@ -162,9 +162,9 @@ test('webhooks: teste gera disparo simulado e visível no log', async ({ page })
   await irPara(page, 'API e webhooks');
   await expect(page.getByText(/API REST que o Supabase gera do esquema/)).toBeVisible();
 
-  await page.getByRole('tab', { name: /Webhooks/ }).click();
+  await page.getByRole('button', { name: /Webhooks/ }).click();
   await page.getByRole('button', { name: 'Testar' }).first().click();
-  await page.getByRole('tab', { name: /Disparos/ }).click();
+  await page.getByRole('button', { name: /Disparos/ }).click();
   await expect(page.getByText('simulado').first()).toBeVisible();
   await expect(page.getByText(/hooks\.exemplo\.com\.br/).first()).toBeVisible();
 });

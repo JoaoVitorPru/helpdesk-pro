@@ -340,14 +340,14 @@ export function Automacao({
         Regras não disparam outras regras — sem laço.
       </p>
 
-      <div className="abas" role="tablist" aria-label="Automação">
-        <button type="button" role="tab" aria-selected={aba === 'regras'} className={aba === 'regras' ? 'ativo' : ''} onClick={() => setAba('regras')}>
+      <div className="abas" role="group" aria-label="Automação">
+        <button type="button" aria-pressed={aba === 'regras'} className={aba === 'regras' ? 'ativo' : ''} onClick={() => setAba('regras')}>
           Regras <span className="chip-contador">{regras.filter((r) => r.ativa).length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
+        <button type="button" aria-pressed={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
           Log de execuções <span className="chip-contador">{execucoes.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'triagem'} className={aba === 'triagem' ? 'ativo' : ''} onClick={() => setAba('triagem')}>
+        <button type="button" aria-pressed={aba === 'triagem'} className={aba === 'triagem' ? 'ativo' : ''} onClick={() => setAba('triagem')}>
           <Sparkles size={14} className="icone" /> Triagem
         </button>
       </div>

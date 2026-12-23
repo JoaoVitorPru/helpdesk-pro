@@ -213,9 +213,9 @@ export function alternarPermissao(cargos: Cargo[], cargoId: CargoId, permissao: 
   });
 }
 
-export function atribuirCargo(atribuicoes: AtribuicaoCargo[], nome: string, cargoId: CargoId): AtribuicaoCargo[] {
-  const sem = atribuicoes.filter((a) => a.nome !== nome);
-  return [...sem, { nome, cargoId }];
+export function atribuirCargo(atribuicoes: AtribuicaoCargo[], nome: string, cargoId: CargoId, usuarioId?: string | null): AtribuicaoCargo[] {
+  const sem = atribuicoes.filter((a) => (usuarioId ? a.usuarioId !== usuarioId : a.nome !== nome || a.usuarioId));
+  return [...sem, { nome, cargoId, ...(usuarioId ? { usuarioId } : {}) }];
 }
 
 /**

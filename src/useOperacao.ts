@@ -16,7 +16,7 @@ import {
 export type AtualizarOperacao = <K extends ParteOperacao>(
   parte: K,
   valor: DadosOperacao[K] | ((atual: DadosOperacao[K]) => DadosOperacao[K]),
-) => void;
+) => boolean;
 
 export type Auditar = (acao: AcaoAuditoria, alvo: string, detalhe?: string, ator?: Pick<Usuario, 'nome' | 'papel'> | 'sistema') => void;
 
@@ -52,14 +52,15 @@ export function useOperacao(escopo: Escopo, usuario: Pick<Usuario, 'nome' | 'pap
 
   const atualizar: AtualizarOperacao = useCallback(
     (parte, valor) => {
-      setOp((atual) => {
-        const novo =
-          typeof valor === 'function'
-            ? (valor as (a: DadosOperacao[typeof parte]) => DadosOperacao[typeof parte])(atual[parte])
-            : valor;
-        salvarParte(escopo, parte, novo);
-        return { ...atual, [parte]: novo };
-      });
+      const atual = opRef.current;
+      const novo =
+        typeof valor === 'function'
+          ? (valor as (a: DadosOperacao[typeof parte]) => DadosOperacao[typeof parte])(atual[parte])
+          : valor;
+      const gravou = salvarParte(escopo, parte, novo);
+      opRef.current = { ...atual, [parte]: novo };
+      setOp(opRef.current);
+      return gravou;
     },
     [escopo],
   );

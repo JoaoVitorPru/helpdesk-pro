@@ -51,7 +51,7 @@ import {
   type ResultadoBusca,
   type Usuario,
 } from './lib/domain';
-import { aoMudarSessao, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
+import { aoMudarSessao, definirNovaSenha, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
 import {
   carregarVisao,
   salvarTema,
@@ -90,10 +90,10 @@ import {
   type ResultadoRegras,
 } from './lib/regras';
 import { simularDisparos } from './lib/webhooks';
-import { emailParaChamado, montarEmailSaida, type ItemCaixa } from './lib/email';
+import { divergenciaRemetente, emailParaChamado, montarEmailSaida, type ItemCaixa } from './lib/email';
 import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
-import { LIMITE_LOG, chavesDaDemo, restaurarEstatisticas, type Escopo } from './lib/operacao';
+import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, restaurarEstatisticas, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
 import {
   cadastrosDaEmpresa,
@@ -147,6 +147,7 @@ import {
   type PacoteBackup,
 } from './lib/backup';
 import { deveNotificarLocal, notificarLocal, permissaoNotificacaoAtual, telaDoAtalho } from './lib/aplicativo';
+import { ehHorarioUtil } from './lib/expediente';
 import { VERSAO_APP } from './lib/constantes';
 
 // Telas fora do bundle inicial (code-splitting): a primeira pintura é o login.
@@ -358,6 +359,8 @@ function Aplicacao() {
   // Mesmo com demo salva, espera a leitura da sessão real: evita mostrar a
   // demo por um instante e trocar para a conta real logo em seguida.
   const [verificandoSessao, setVerificandoSessao] = useState(supabaseConfigurado);
+  const [recuperandoSenha, setRecuperandoSenha] = useState(false);
+  const [novaSenha, setNovaSenha] = useState('');
   const repositorio: Repositorio =
     modoAcesso === 'supabase' && repositorioSupabase ? repositorioSupabase : repositorioLocal;
   const modoAcessoRef = useRef(modoAcesso);
@@ -406,8 +409,22 @@ function Aplicacao() {
   /** Chamados que esta aba acabou de alterar (evita toast do eco do Realtime). */
   const meusIds = useRef(new Map<string, number>());
 
-  const escopo: Escopo = modoAcesso === 'supabase' ? 'conta' : 'demo';
+  const escopo: Escopo = modoAcesso === 'supabase' ? escopoDaConta(usuario?.id ?? 'anon') : 'demo';
   const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp } = useOperacao(escopo, usuario);
+
+  // Storage cheio avisa (não falha em silêncio).
+  useEffect(() => {
+    definirAvisoQuota(() =>
+      notificar('Armazenamento do navegador cheio: a última alteração ficou só nesta sessão. Exporte um backup e libere espaço.', 'erro'),
+    );
+    return () => definirAvisoQuota(null);
+  }, [notificar]);
+
+  useEffect(() => {
+    const avisar = () => notificar('Nova versão do HelpDesk Pro disponível. Recarregue a página para atualizar.', 'info');
+    window.addEventListener('helpdesk-nova-versao', avisar);
+    return () => window.removeEventListener('helpdesk-nova-versao', avisar);
+  }, [notificar]);
 
   // Tema
   useEffect(() => {
@@ -462,6 +479,7 @@ function Aplicacao() {
       }
       localStorage.removeItem(CHAVE_USUARIO);
       sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
+      limparEscopo(escopoDaConta('legado')); // apaga chaves genéricas antigas
       limparDados();
       setTela(telaInicial(u.papel));
       setModoAcesso('supabase');
@@ -471,7 +489,8 @@ function Aplicacao() {
       .then(aplicar)
       .catch(() => undefined)
       .finally(() => ativo && setVerificandoSessao(false));
-    const cancelar = aoMudarSessao((s) => {
+    const cancelar = aoMudarSessao((s, evento) => {
+      if (evento === 'PASSWORD_RECOVERY') setRecuperandoSenha(true);
       // Fora do callback do Supabase para evitar deadlock com chamadas ao cliente.
       setTimeout(() => void aplicar(s).catch(() => undefined), 0);
     });
@@ -575,10 +594,12 @@ function Aplicacao() {
   /** Grava o resultado de regras (alterações + comentários automáticos) e registra tudo. */
   async function persistirRegras(base: Chamado, r: ResultadoRegras): Promise<Chamado> {
     marcarMeu(base.id);
-    // Automação também respeita a aprovação: mantém o status anterior se ele estiver bloqueado.
+    // Automação × aprovação: bloqueado = NADA é gravado (nem resolvidoEm,
+    // contadores, histórico ou comentário) — tudo ou nada.
     const aprov = aprovacaoDoChamado(opRef.current.aprovacoes, base.codigo);
-    const alvo = bloqueioPorAprovacao(aprov, base.status, r.chamado.status) ? { ...r.chamado, status: base.status } : r.chamado;
-    let atual = await repositorio.atualizarChamado(alvo, base);
+    const bloqueio = bloqueioPorAprovacao(aprov, base.status, r.chamado.status);
+    if (bloqueio) throw new Error(bloqueio);
+    let atual = await repositorio.atualizarChamado(r.chamado, base);
     for (const texto of r.comentarios) {
       atual = await repositorio.comentar(atual, { texto, anexos: [], automatico: true }, autorAutomacao());
     }
@@ -602,8 +623,9 @@ function Aplicacao() {
       agora: new Date(),
       executor: autorAutomacao().nome,
       textoComentario,
-      tecnicosValidos: tecnicos.length ? tecnicos.map((t) => t.nome) : undefined,
+      tecnicosValidos: tecnicos.length ? tecnicos : undefined,
     });
+    for (const conflito of r.conflitos ?? []) notificar(`Automação: ${conflito}`, 'info');
     if (r.execucoes.length === 0) return salvo;
     try {
       const atual = await enfileirar(() => persistirRegras(salvo, r));
@@ -646,27 +668,30 @@ function Aplicacao() {
       macros,
       agora,
       executor: autorAutomacao().nome,
-      tecnicosValidos: tecnicos.length ? tecnicos.map((t) => t.nome) : undefined,
+      tecnicosValidos: tecnicos.length ? tecnicos : undefined,
     };
-    const devidos = chamados.filter((c) => {
-      const esc = escalonar && !tentativasTempo.current.has(`${c.id}|esc`) && avaliarEscalonamento(c, agora);
-      const tempo = avaliarRegrasPorTempo(regras, [c], ctx).some((r) =>
-        r.execucoes.some((ex) => !tentativasTempo.current.has(`${c.id}|${ex.regraId}`)),
-      );
-      return esc || tempo;
-    });
-    if (devidos.length === 0) return;
-    for (const c of devidos) {
-      tentativasTempo.current.add(`${c.id}|esc`);
-      for (const r of regras) tentativasTempo.current.add(`${c.id}|${r.id}`);
+    // Tentativa é POR REGRA: só marca a regra que está devida agora.
+    const devidos: { chamado: Chamado; esc: boolean; regraIds: string[] }[] = [];
+    for (const c of chamados) {
+      const esc = Boolean(escalonar && !tentativasTempo.current.has(`${c.id}|esc`) && avaliarEscalonamento(c, agora));
+      const regraIds = avaliarRegrasPorTempo(regras, [c], ctx)
+        .flatMap((r) => r.execucoes.map((ex) => ex.regraId))
+        .filter((id) => !tentativasTempo.current.has(`${c.id}|${id}`));
+      if (esc || regraIds.length) devidos.push({ chamado: c, esc, regraIds });
     }
-    for (const c0 of devidos) {
+    if (devidos.length === 0) return;
+    for (const d of devidos) {
+      if (d.esc) tentativasTempo.current.add(`${d.chamado.id}|esc`);
+      for (const id of d.regraIds) tentativasTempo.current.add(`${d.chamado.id}|${id}`);
+    }
+    for (const devido of devidos) {
+      const c0 = devido.chamado;
       void enfileirar(async () => {
         const base = chamadosRef.current.find((x) => x.id === c0.id) ?? c0;
         const agoraExec = new Date();
         let novo = base;
         const execucoes: ExecucaoRegra[] = [];
-        const escalonado = escalonar && avaliarEscalonamento(base, agoraExec);
+        const escalonado = devido.esc && escalonar && avaliarEscalonamento(base, agoraExec);
         if (escalonado) {
           novo = aplicarEscalonamento(base, agoraExec);
           execucoes.push({
@@ -686,7 +711,8 @@ function Aplicacao() {
             ignoradas: [],
           });
         }
-        const [porTempo] = avaliarRegrasPorTempo(regras, [novo], { ...ctx, agora: agoraExec });
+        const regrasDevidas = regras.filter((r) => devido.regraIds.includes(r.id));
+        const [porTempo] = avaliarRegrasPorTempo(regrasDevidas, [novo], { ...ctx, agora: agoraExec });
         const resultado: ResultadoRegras = {
           chamado: porTempo?.chamado ?? novo,
           comentarios: porTempo?.comentarios ?? [],
@@ -697,8 +723,8 @@ function Aplicacao() {
           const salvo = await persistirRegras(base, resultado);
           if (escalonado) avisarEscalonamento(salvo.codigo);
         } catch {
-          tentativasTempo.current.delete(`${c0.id}|esc`);
-          for (const r of regras) tentativasTempo.current.delete(`${c0.id}|${r.id}`);
+          if (devido.esc) tentativasTempo.current.delete(`${c0.id}|esc`);
+          for (const id of devido.regraIds) tentativasTempo.current.delete(`${c0.id}|${id}`);
         }
       });
     }
@@ -760,6 +786,15 @@ function Aplicacao() {
       : tela;
 
   useEffect(() => () => clearTimeout(timerDestaque.current), []);
+
+  // Título da aba e foco acompanham a troca de tela (leitor de tela/teclado).
+  const primeiraTela = useRef(true);
+  useEffect(() => {
+    const rotulo = selecionadoId ? 'Detalhe do chamado' : (META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro');
+    document.title = `${rotulo} · HelpDesk Pro`;
+    if (primeiraTela.current) { primeiraTela.current = false; return; }
+    document.getElementById('conteudo')?.focus({ preventScroll: true });
+  }, [telaEfetiva, selecionadoId]);
 
   // Atalhos de teclado
   useEffect(() => {
@@ -857,6 +892,8 @@ function Aplicacao() {
   async function sair() {
     geracaoSessao.current += 1;
     const eraSupabase = modoAcesso === 'supabase';
+    // Cadastros locais da conta real não ficam para o próximo usuário.
+    if (eraSupabase && usuario?.id) limparEscopo(escopoDaConta(usuario.id));
     sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
     if (eraSupabase) await sairSupabase().catch(() => undefined);
     localStorage.removeItem(CHAVE_USUARIO);
@@ -892,6 +929,14 @@ function Aplicacao() {
     }
     const anterior = chamados.find((c) => c.id === novo.id);
     if (!anterior) return null;
+    if (usuario?.papel === 'solicitante') {
+      const dono = anterior.solicitanteId && usuario.id ? anterior.solicitanteId === usuario.id : anterior.solicitante === usuario.nome;
+      if (!dono) { notificar('Você só altera os seus próprios chamados.', 'erro'); return null; }
+      if (novo.tecnico !== anterior.tecnico || novo.prioridade !== anterior.prioridade || novo.categoria !== anterior.categoria) {
+        notificar('Solicitante não muda técnico, prioridade nem categoria.', 'erro');
+        return null;
+      }
+    }
     // Aprovação pendente/recusada: o chamado não avança (vale para detalhe, lista, quadro e macros).
     const bloqueio = bloqueioPorAprovacao(aprovacaoDoChamado(opRef.current.aprovacoes, novo.codigo), anterior.status, novo.status);
     if (bloqueio) {
@@ -939,7 +984,7 @@ function Aplicacao() {
       const servico = dados.servicoId ? opRef.current.servicos.find((x) => x.id === dados.servicoId) : undefined;
       const tipoAprov = servico ? tipoAprovacaoDoServico(servico) : null;
       if (tipoAprov) {
-        gravarAprovacoes((l) => [...l.filter((a) => a.chamadoCodigo !== novo.codigo), criarAprovacao(novo.codigo, tipoAprov, 'catálogo')]);
+        gravarAprovacoes((l) => [...l.filter((a) => a.chamadoCodigo !== novo.codigo), criarAprovacao(novo.codigo, tipoAprov, 'catálogo', new Date(), { nome: novo.solicitante, id: novo.solicitanteId ?? null })]);
         const comEv = comEvento(novo, `Aguardando aprovação de ${ROTULO_TIPO_APROVACAO[tipoAprov].toLowerCase()} (exigida pelo serviço do catálogo)`);
         const base = novo;
         novo = await enfileirar(() => repositorio.atualizarChamado(comEv, base));
@@ -954,11 +999,15 @@ function Aplicacao() {
       novo = await aposMudanca(null, novo, 'chamado_criado');
       // Plantão (onda 4): urgente sem técnico vai para o plantonista da equipe.
       const destino = tecnicoDoPlantaoPara(novo, opRef.current.plantoes, opRef.current.equipes, opRef.current.atribuicoes);
-      if (destino) {
+      const plantonista = destino ? tecnicos.find((x) => x.nome === destino.tecnico) : undefined;
+      if (destino && modoAcessoRef.current === 'supabase' && !plantonista) {
+        notificar(`Plantonista ${destino.tecnico} não está cadastrado como técnico na conta real; o chamado ficou sem responsável.`, 'erro');
+      } else if (destino) {
         const base = novo;
+        const foraExpediente = !ehHorarioUtil(new Date(), opRef.current.politica.expediente);
         const comPlantao = comEvento(
-          { ...novo, tecnico: destino.tecnico },
-          `Atribuído automaticamente ao plantonista ${destino.tecnico} (${destino.equipeNome}) por ser ${novo.prioridade === 'critica' ? 'crítico' : 'urgente'} fora do expediente`,
+          { ...novo, tecnico: destino.tecnico, tecnicoId: plantonista?.id ?? null },
+          `Atribuído automaticamente ao plantonista ${destino.tecnico} (${destino.equipeNome}) por ser ${novo.prioridade === 'critica' ? 'crítico' : 'urgente'}${foraExpediente ? ' fora do expediente' : ''}`,
         );
         novo = await enfileirar(() => repositorio.atualizarChamado(comPlantao, base));
         setChamados((l) => inserirOuSubstituir(l, novo));
@@ -991,6 +1040,15 @@ function Aplicacao() {
     if (!usuario) return false;
     if (!pode('chamados.comentar')) {
       notificar('Seu cargo é somente leitura: não comenta em chamados.', 'erro');
+      return false;
+    }
+    if (usuario.papel === 'solicitante') {
+      const dono = chamado.solicitanteId && usuario.id ? chamado.solicitanteId === usuario.id : chamado.solicitante === usuario.nome;
+      if (!dono) { notificar('Você só comenta nos seus próprios chamados.', 'erro'); return false; }
+      if (canal === 'email') { notificar('Resposta por e-mail é só da equipe.', 'erro'); return false; }
+    }
+    if (canal === 'email' && !pode('email.gerenciar')) {
+      notificar('Seu cargo não responde por e-mail.', 'erro');
       return false;
     }
     marcarMeu(chamado.id);
@@ -1030,9 +1088,14 @@ function Aplicacao() {
 
   async function aplicarMacroNoChamado(chamado: Chamado, macro: Macro, enviarTexto: boolean): Promise<string> {
     if (!usuario) return '';
+    if (!pode('chamados.gerenciar') || !pode('chamados.comentar')) {
+      notificar('Seu cargo não aplica macros.', 'erro');
+      return '';
+    }
     const r = aplicarMacro(chamado, macro, usuario);
     if (r.aplicadas.length) {
-      await atualizarChamado(r.chamado, `Macro “${macro.nome}” aplicada: ${r.aplicadas.join(', ')}.`);
+      const salvo = await atualizarChamado(r.chamado, `Macro “${macro.nome}” aplicada: ${r.aplicadas.join(', ')}.`);
+      if (!salvo) return ''; // bloqueado (ex.: aprovação): não comenta nem audita como aplicada
     }
     auditar('macro.aplicar', chamado.codigo, `${macro.nome}${r.aplicadas.length ? ` (${r.aplicadas.join(', ')})` : ''}`);
     if (r.ignoradas.length) notificar(`Não aplicado: ${r.ignoradas.join('; ')}.`, 'info');
@@ -1046,6 +1109,10 @@ function Aplicacao() {
   }
 
   async function avaliar(chamado: Chamado, nota: number) {
+    if (!usuario || chamado.solicitante !== usuario.nome) {
+      notificar('Só quem abriu o chamado avalia o atendimento.', 'erro');
+      return;
+    }
     marcarMeu(chamado.id);
     try {
       const salvo = await repositorio.avaliar(chamado, nota);
@@ -1087,6 +1154,7 @@ function Aplicacao() {
 
   async function converterEmail(item: ItemCaixa, classificacao: { categoria: Categoria; prioridade: Prioridade }, pessoa: string) {
     if (!usuario) return;
+    if (!pode('email.gerenciar')) { notificar('Seu cargo não gerencia a caixa de e-mail.', 'erro'); return; }
     const base = emailParaChamado(item, [pessoa]);
     const sugestao = triar({ titulo: base.titulo, descricao: base.descricao });
     const novo = await criarChamado({
@@ -1106,8 +1174,17 @@ function Aplicacao() {
     notificar(`E-mail convertido no chamado ${novo.codigo}.`);
   }
 
+  const divergenciasConfirmadas = useRef(new Set<string>());
   async function anexarEmail(item: ItemCaixa, chamado: Chamado) {
     if (!usuario) return;
+    if (!pode('email.gerenciar')) { notificar('Seu cargo não gerencia a caixa de e-mail.', 'erro'); return; }
+    const divergencia = divergenciaRemetente(item, chamado);
+    const chaveDiv = `${item.id}|${chamado.id}`;
+    if (divergencia && !divergenciasConfirmadas.current.has(chaveDiv)) {
+      divergenciasConfirmadas.current.add(chaveDiv);
+      notificar(`${divergencia} Se estiver certo, anexe de novo para confirmar.`, 'erro');
+      return;
+    }
     // Na demo, a resposta entra como comentário de quem escreveu; no Supabase, o técnico registra.
     const autor: Usuario =
       modoAcesso === 'demo' ? { nome: chamado.solicitante, papel: 'solicitante' } : usuario;
@@ -1185,6 +1262,7 @@ function Aplicacao() {
 
   function transferirEquipe(chamado: Chamado, paraId: string, motivo: string): string | null {
     if (!usuario) return 'Sessão inválida.';
+    if (!pode('chamados.gerenciar')) return 'Seu cargo não transfere chamados.';
     const r = transferirChamado(chamado, paraId, usuario.nome, motivo, opRef.current.equipes, opRef.current.atribuicoes);
     if (!r.ok) return r.erro;
     atualizarOp('atribuicoes', r.atribuicoes);
@@ -1196,7 +1274,8 @@ function Aplicacao() {
 
   function exigirAprovacao(chamado: Chamado, tipo: TipoAprovacao) {
     if (!usuario) return;
-    gravarAprovacoes((l) => [...l.filter((a) => a.chamadoCodigo !== chamado.codigo), criarAprovacao(chamado.codigo, tipo, usuario.nome)]);
+    if (!pode('aprovacoes.decidir')) { notificar('Seu cargo não exige aprovação.', 'erro'); return; }
+    gravarAprovacoes((l) => [...l.filter((a) => a.chamadoCodigo !== chamado.codigo), criarAprovacao(chamado.codigo, tipo, usuario.nome, new Date(), { nome: chamado.solicitante, id: chamado.solicitanteId ?? null })]);
     void registrarNoHistorico(chamado, `${usuario.nome} marcou que o chamado exige aprovação de ${ROTULO_TIPO_APROVACAO[tipo].toLowerCase()}`);
     auditar('aprovacao.decidir', chamado.codigo, `exigiu aprovação de ${ROTULO_TIPO_APROVACAO[tipo].toLowerCase()}`);
     notificar(`${chamado.codigo} aguarda aprovação antes de avançar.`, 'info');
@@ -1204,9 +1283,10 @@ function Aplicacao() {
 
   function decidirAprovacao(codigo: string, decisao: 'aprovada' | 'recusada', comentario: string): string | null {
     if (!usuario) return 'Sessão inválida.';
+    if (!pode('aprovacoes.decidir')) return 'Seu cargo não decide aprovações.';
     const a = aprovacaoDoChamado(opRef.current.aprovacoes, codigo);
     if (!a) return 'Aprovação não encontrada.';
-    const r = decidirEtapa(a, decisao, usuario.nome, comentario);
+    const r = decidirEtapa(a, decisao, usuario.nome, comentario, new Date(), usuario.id ?? null);
     if (!r.ok) return r.erro;
     gravarAprovacoes((l) => l.map((x) => (x.chamadoCodigo === codigo ? r.aprovacao : x)));
     const chamado = chamadosRef.current.find((c) => c.codigo === codigo);
@@ -1226,9 +1306,10 @@ function Aplicacao() {
 
   function apontarTempo(chamado: Chamado, minutos: number, descricao: string) {
     if (!usuario) return;
-    const novo = novoApontamento(chamado, minutos, descricao, usuario.nome);
+    if (!pode('chamados.gerenciar')) { notificar('Seu cargo não aponta tempo.', 'erro'); return; }
+    const contrato = contratoDoCliente(opRef.current.contratos, chamado.departamento, chamado.empresaId);
+    const novo = novoApontamento(chamado, minutos, descricao, usuario.nome, new Date(), contrato?.id ?? null);
     const antes = opRef.current.apontamentos;
-    const contrato = contratoDoCliente(opRef.current.contratos, chamado.departamento);
     const alerta = contrato ? alertaAoApontar(contrato, antes, novo) : null;
     atualizarOp('apontamentos', [...antes, novo]);
     void registrarNoHistorico(chamado, `Tempo apontado: ${formatarMinutos(minutos)} por ${usuario.nome} — ${novo.descricao}`);
@@ -1262,7 +1343,8 @@ function Aplicacao() {
 
   /** Resolver/fechar problema reflete nos chamados ligados ainda ativos. */
   async function refletirProblema(problema: Problema) {
-    const alterados = refletirFechamentoNosChamados(problema, chamadosRef.current);
+    if (!pode('itil.gerenciar')) { notificar('Seu cargo não gerencia problemas.', 'erro'); return; }
+    const alterados = refletirFechamentoNosChamados(problema, chamadosRef.current, new Date(), opRef.current.aprovacoes);
     for (const alterado of alterados) {
       const anterior = chamadosRef.current.find((c) => c.id === alterado.id);
       if (!anterior) continue;
@@ -1270,6 +1352,7 @@ function Aplicacao() {
       try {
         const salvo = await enfileirar(() => repositorio.atualizarChamado(alterado, anterior));
         setChamados((l) => inserirOuSubstituir(l, salvo));
+        registrarDisparos(anterior, salvo);
         auditar('itil.alterar', salvo.codigo, `resolvido pelo problema ${problema.codigo}`);
       } catch (e) {
         notificar(mensagemErro(e), 'erro');
@@ -1283,7 +1366,8 @@ function Aplicacao() {
 
   function exportarBackup() {
     if (!usuario) return;
-    const pacote = montarBackup(chamados, opRef.current, usuario.nome, escopo, VERSAO_APP);
+    if (!pode('backup.gerenciar')) { notificar('Seu cargo não exporta backup.', 'erro'); return; }
+    const pacote = montarBackup(chamados, opRef.current, usuario.nome, escopo === 'demo' ? 'demo' : 'conta', VERSAO_APP);
     const nome = nomeArquivoBackup();
     baixarJson(nome, pacote);
     const tamanho = new Blob([JSON.stringify(pacote)]).size;
@@ -1294,19 +1378,23 @@ function Aplicacao() {
 
   async function restaurarBackup(pacote: PacoteBackup, arquivo: string, tamanho: number): Promise<string | null> {
     if (!usuario) return 'Sessão inválida.';
+    if (!pode('backup.gerenciar')) return 'Seu cargo não restaura backup.';
     if (modoAcesso !== 'demo' || !repositorio.substituirTodos)
       return 'Na conta real, restaurar não escreve no Supabase: use o backup do próprio Supabase (painel do projeto). Aqui, o arquivo cobre a demonstração e os cadastros deste navegador.';
     try {
       const lista = await repositorio.substituirTodos(pacote.chamados);
       setChamados(lista);
       const opPacote = pacote.operacao as unknown as Record<string, unknown>;
+      const falhas: string[] = [];
       for (const parte of Object.keys(opRef.current) as (keyof typeof opRef.current)[]) {
         if (parte === 'backups') continue;
         const valor = opPacote[parte];
         if (Array.isArray(valor) || (parte === 'politica' && valor && typeof valor === 'object')) {
-          atualizarOp(parte, valor as never);
+          if (!atualizarOp(parte, valor as never)) falhas.push(parte);
         }
       }
+      if (falhas.length)
+        return `Backup restaurado em memória, mas não coube no armazenamento do navegador (${falhas.join(', ')}). Libere espaço e restaure de novo para persistir.`;
       atualizarOp('backups', (l) =>
         anexarRegistroBackup(l, novoRegistroBackup('restaurado', usuario.nome, arquivo, lista.length, tamanho)),
       );
@@ -1333,6 +1421,37 @@ function Aplicacao() {
         <MarcaIcone />
         Carregando…
       </div>
+    );
+  if (recuperandoSenha)
+    return (
+      <main className="login-fundo">
+        <div className="login-caixa">
+          <h1>Definir nova senha</h1>
+          <p className="texto-suave">Você chegou pelo link de recuperação. Escolha a nova senha da conta real.</p>
+          <form
+            className="login-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void definirNovaSenha(novaSenha)
+                .then(() => {
+                  setRecuperandoSenha(false);
+                  setNovaSenha('');
+                  notificar('Senha redefinida. Você já está dentro da conta.');
+                })
+                .catch((err) => notificar(err instanceof Error ? err.message : 'Não foi possível redefinir.', 'erro'));
+            }}
+          >
+            <label>
+              Nova senha (mínimo 8 caracteres)
+              <input type="password" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} autoComplete="new-password" />
+            </label>
+            <button type="submit" className="botao-primario">Salvar nova senha</button>
+            <button type="button" className="link-sair" onClick={() => { setRecuperandoSenha(false); void sair(); }}>
+              Cancelar e sair
+            </button>
+          </form>
+        </div>
+      </main>
     );
   if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
 
@@ -1413,6 +1532,23 @@ function Aplicacao() {
     );
   }
 
+  /** onSalvar* das telas: permissão conferida no handler, não só escondendo botão. */
+  function salvarGuardado<K extends keyof typeof op>(
+    permissao: Permissao,
+    parte: K,
+    valor: (typeof op)[K],
+    acao: Parameters<typeof auditar>[0],
+    alvo: string,
+    detalhe: string,
+  ) {
+    if (!pode(permissao)) {
+      notificar('Seu cargo não altera este cadastro.', 'erro');
+      return;
+    }
+    atualizarOp(parte, valor as never);
+    auditar(acao, alvo, detalhe);
+  }
+
   function renderTela() {
     if (!usuario) return null;
     const u = usuario;
@@ -1444,6 +1580,8 @@ function Aplicacao() {
             onAbrir={abrirDetalhe}
             onVerChamados={() => setTela('chamados')}
             onVerExpediente={() => irPara('expediente')}
+            podeExportarCsv={pode('relatorios.ver')}
+            onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV do dashboard')}
           />
         );
       case 'chamados':
@@ -1459,6 +1597,8 @@ function Aplicacao() {
             onAbrir={abrirDetalhe}
             onNovo={() => setTela('novo')}
             onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
+            podeExportarCsv={pode('relatorios.ver')}
+            onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV da fila')}
           />
         );
       case 'conhecimento':
@@ -1478,7 +1618,7 @@ function Aplicacao() {
             itens={op.caixa}
             chamados={chamadosOperacao}
             modo={escopo}
-            onAtualizarItens={(itens) => atualizarOp('caixa', itens)}
+            onAtualizarItens={(itens) => { if (pode('email.gerenciar')) atualizarOp('caixa', itens); else notificar('Seu cargo não gerencia a caixa de e-mail.', 'erro'); }}
             onConverter={converterEmail}
             onAnexar={anexarEmail}
             onAbrirChamado={abrirDetalhe}
@@ -1489,10 +1629,7 @@ function Aplicacao() {
           <TelaMacros
             macros={op.macros}
             usuario={u}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('macros', lista);
-              auditar('config.alterar', 'Macros', detalhe);
-            }}
+            onSalvar={(lista, detalhe) => salvarGuardado('config.gerenciar', 'macros', lista, 'config.alterar', 'Macros', detalhe)}
           />
         );
       case 'catalogo':
@@ -1505,10 +1642,7 @@ function Aplicacao() {
             usuario={u}
             ativos={ativosSelecionaveis}
             onPedir={criarEAbrir}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('servicos', lista);
-              auditar('config.alterar', 'Catálogo de serviços', detalhe);
-            }}
+            onSalvar={(lista, detalhe) => salvarGuardado('catalogo.gerenciar', 'servicos', lista, 'config.alterar', 'Catálogo de serviços', detalhe)}
           />
         );
       case 'ativos':
@@ -1519,10 +1653,7 @@ function Aplicacao() {
             agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('ativos', mesclarFiltrados(op.ativos, cadastrosDaEmpresa(op.ativos, empresaFiltro), lista));
-              auditar('config.alterar', 'Ativos', detalhe);
-            }}
+            onSalvar={(lista, detalhe) => salvarGuardado('ativos.gerenciar', 'ativos', mesclarFiltrados(op.ativos, cadastrosDaEmpresa(op.ativos, empresaFiltro), lista), 'config.alterar', 'Ativos', detalhe)}
           />
         );
       case 'equipamentos':
@@ -1548,11 +1679,8 @@ function Aplicacao() {
             agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('regras', lista);
-              auditar('config.alterar', 'Regras de automação', detalhe);
-            }}
-            onLimparLog={() => atualizarOp('execucoes', [])}
+            onSalvar={(lista, detalhe) => salvarGuardado('automacao.gerenciar', 'regras', lista, 'config.alterar', 'Regras de automação', detalhe)}
+            onLimparLog={() => { if (pode('automacao.gerenciar')) atualizarOp('execucoes', []); }}
           />
         );
       case 'expediente':
@@ -1561,10 +1689,7 @@ function Aplicacao() {
             politica={op.politica}
             chamados={chamadosOperacao}
             agora={agora}
-            onSalvar={(p, detalhe) => {
-              atualizarOp('politica', p);
-              auditar('config.alterar', 'Expediente e SLA', detalhe);
-            }}
+            onSalvar={(p, detalhe) => salvarGuardado('config.gerenciar', 'politica', p, 'config.alterar', 'Expediente e SLA', detalhe)}
           />
         );
       case 'integracoes':
@@ -1575,16 +1700,10 @@ function Aplicacao() {
             modo={escopo}
             usuarioNome={u.nome}
             conexoes={op.integracoesConectadas}
-            onSalvarConexoes={(lista, detalhe) => {
-              atualizarOp('integracoesConectadas', lista);
-              auditar('config.alterar', 'Marketplace de integrações', detalhe);
-            }}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('webhooks', lista);
-              auditar('config.alterar', 'Webhooks', detalhe);
-            }}
-            onLimparLog={() => atualizarOp('disparos', [])}
-            onRegistrarDisparo={(d) => atualizarOp('disparos', (l) => [d, ...l].slice(0, LIMITE_LOG))}
+            onSalvarConexoes={(lista, detalhe) => salvarGuardado('integracoes.gerenciar', 'integracoesConectadas', lista, 'config.alterar', 'Marketplace de integrações', detalhe)}
+            onSalvar={(lista, detalhe) => salvarGuardado('integracoes.gerenciar', 'webhooks', lista, 'config.alterar', 'Webhooks', detalhe)}
+            onLimparLog={() => { if (pode('integracoes.gerenciar')) atualizarOp('disparos', []); }}
+            onRegistrarDisparo={(d) => { if (pode('integracoes.gerenciar')) atualizarOp('disparos', (l) => [d, ...l].slice(0, LIMITE_LOG)); }}
           />
         );
       case 'auditoria':
@@ -1596,7 +1715,7 @@ function Aplicacao() {
             usuario={u}
             modo={escopo}
             agora={agora}
-            onAtualizar={(fn) => atualizarOp('conversas', fn)}
+            onAtualizar={(fn) => { if (pode('chat.atender')) atualizarOp('conversas', fn); else notificar('Seu cargo não atende o chat.', 'erro'); }}
             onCriarChamado={criarChamadoDoChat}
             onAbrirChamado={abrirPorCodigo}
           />
@@ -1613,10 +1732,7 @@ function Aplicacao() {
             agora={agora}
             modo={escopo}
             onTransferir={transferirEquipe}
-            onSalvarEquipes={(lista, detalhe) => {
-              atualizarOp('equipes', lista);
-              auditar('config.alterar', 'Equipes', detalhe);
-            }}
+            onSalvarEquipes={(lista, detalhe) => salvarGuardado('config.gerenciar', 'equipes', lista, 'config.alterar', 'Equipes', detalhe)}
             onAbrirChamado={abrirDetalhe}
           />
         );
@@ -1639,10 +1755,7 @@ function Aplicacao() {
             chamados={chamadosOperacao}
             agora={agora}
             modo={escopo}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('contratos', mesclarFiltrados(op.contratos, cadastrosDaEmpresa(op.contratos, empresaFiltro), lista));
-              auditar('config.alterar', 'Contratos e horas', detalhe);
-            }}
+            onSalvar={(lista, detalhe) => salvarGuardado('contratos.gerenciar', 'contratos', mesclarFiltrados(op.contratos, cadastrosDaEmpresa(op.contratos, empresaFiltro), lista), 'config.alterar', 'Contratos e horas', detalhe)}
             onAbrirChamado={abrirPorCodigo}
           />
         );
@@ -1661,10 +1774,7 @@ function Aplicacao() {
             visoes={op.visoesRelatorio}
             agora={agora}
             modo={escopo}
-            onSalvarVisoes={(lista, detalhe) => {
-              atualizarOp('visoesRelatorio', lista);
-              auditar('config.alterar', 'Relatórios personalizados', detalhe);
-            }}
+            onSalvarVisoes={(lista, detalhe) => salvarGuardado('relatorios.ver', 'visoesRelatorio', lista, 'config.alterar', 'Relatórios personalizados', detalhe)}
             onExportado={(formato, nome) => auditar('relatorio.exportar', nome, formato)}
           />
         );
@@ -1677,10 +1787,7 @@ function Aplicacao() {
             modo={escopo}
             agora={agora}
             onFiltrar={filtrarEmpresa}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('empresas', lista);
-              auditar('config.alterar', 'Empresas', detalhe);
-            }}
+            onSalvar={(lista, detalhe) => salvarGuardado('empresas.gerenciar', 'empresas', lista, 'config.alterar', 'Empresas', detalhe)}
           />
         );
       case 'itil':
@@ -1693,14 +1800,8 @@ function Aplicacao() {
             usuarioNome={u.nome}
             podeGerenciar={pode('itil.gerenciar')}
             modo={escopo}
-            onSalvarProblemas={(lista, detalhe) => {
-              atualizarOp('problemas', lista);
-              auditar('itil.alterar', 'Problemas', detalhe);
-            }}
-            onSalvarMudancas={(lista, detalhe) => {
-              atualizarOp('mudancas', lista);
-              auditar('itil.alterar', 'Mudanças', detalhe);
-            }}
+            onSalvarProblemas={(lista, detalhe) => salvarGuardado('itil.gerenciar', 'problemas', lista, 'itil.alterar', 'Problemas', detalhe)}
+            onSalvarMudancas={(lista, detalhe) => salvarGuardado('itil.gerenciar', 'mudancas', lista, 'itil.alterar', 'Mudanças', detalhe)}
             onRefletirProblema={(problema) => void refletirProblema(problema)}
             onAbrirChamado={abrirPorCodigo}
           />
@@ -1714,10 +1815,7 @@ function Aplicacao() {
             agora={agora}
             podeGerenciar={pode('plantao.gerenciar')}
             modo={escopo}
-            onSalvar={(lista, detalhe) => {
-              atualizarOp('plantoes', lista);
-              auditar('plantao.alterar', 'Escala de plantão', detalhe);
-            }}
+            onSalvar={(lista, detalhe) => salvarGuardado('plantao.gerenciar', 'plantoes', lista, 'plantao.alterar', 'Escala de plantão', detalhe)}
           />
         );
       case 'permissoes':
@@ -1736,14 +1834,8 @@ function Aplicacao() {
             meuCargo={cargoAtual}
             podeEditar={pode('cargos.editar')}
             modo={escopo}
-            onSalvarCargos={(lista, detalhe) => {
-              atualizarOp('cargos', lista);
-              auditar('cargos.alterar', 'Matriz de permissões', detalhe);
-            }}
-            onSalvarAtribuicoes={(lista, detalhe) => {
-              atualizarOp('atribuicoesCargo', lista);
-              auditar('cargos.alterar', 'Cargo de pessoa', detalhe);
-            }}
+            onSalvarCargos={(lista, detalhe) => salvarGuardado('cargos.editar', 'cargos', lista, 'cargos.alterar', 'Matriz de permissões', detalhe)}
+            onSalvarAtribuicoes={(lista, detalhe) => salvarGuardado('cargos.editar', 'atribuicoesCargo', lista, 'cargos.alterar', 'Cargo de pessoa', detalhe)}
           />
         );
       case 'backup':

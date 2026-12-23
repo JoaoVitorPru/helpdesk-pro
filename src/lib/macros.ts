@@ -161,7 +161,7 @@ export interface ResultadoMacro {
 export function aplicarMacro(
   chamado: Chamado,
   macro: Macro,
-  usuario: Pick<Usuario, 'nome'>,
+  usuario: Pick<Usuario, 'nome' | 'id'>,
   agora: Date = new Date(),
 ): ResultadoMacro {
   let c = chamado;
@@ -170,7 +170,7 @@ export function aplicarMacro(
   const { acoes } = macro;
 
   if (acoes.atribuirAMim && c.tecnico !== usuario.nome) {
-    c = atribuirChamado(c, usuario.nome, agora);
+    c = atribuirChamado(c, usuario.nome, agora, usuario.id ?? null);
     aplicadas.push(`atribuído a ${usuario.nome}`);
   }
   if (acoes.prioridade && acoes.prioridade !== c.prioridade) {

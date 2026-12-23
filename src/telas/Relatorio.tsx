@@ -15,8 +15,8 @@ import {
   type Periodo,
 } from '../lib/domain';
 import { MarcaIcone } from '../componentes';
-import { pilhaEsc } from '../lib/util';
-import { useEffect } from 'react';
+import { pilhaEsc, prenderFocoTab } from '../lib/util';
+import { useEffect, useRef } from 'react';
 
 const virgula = (n: number, casas = 1) => n.toFixed(casas).replace('.', ',');
 
@@ -35,12 +35,16 @@ export function Relatorio({
   agora: Date;
   onFechar: () => void;
 }) {
+  const caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const anterior = document.activeElement as HTMLElement | null;
     const fechar = () => onFechar();
     pilhaEsc.push(fechar);
+    caixa.current?.querySelector<HTMLElement>('button')?.focus();
     return () => {
       const i = pilhaEsc.indexOf(fechar);
       if (i >= 0) pilhaEsc.splice(i, 1);
+      anterior?.focus?.();
     };
   }, [onFechar]);
 
@@ -78,7 +82,7 @@ export function Relatorio({
   ];
 
   return (
-    <div className="relatorio-fundo" role="dialog" aria-modal="true" aria-label={tituloPeriodo}>
+    <div ref={caixa} className="relatorio-fundo" role="dialog" aria-modal="true" aria-label={tituloPeriodo} onKeyDown={prenderFocoTab}>
       <div className="relatorio-barra">
         <span>Prévia do relatório</span>
         <div>

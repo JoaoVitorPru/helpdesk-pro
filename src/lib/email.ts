@@ -25,6 +25,19 @@ export interface ItemCaixa extends EmailRecebido {
 
 export const LIMITE_EML_BYTES = 2 * 1024 * 1024;
 
+/** Remove controles C0/C1, bidi (U+202A–202E, U+2066–2069), zero-width e BOM. */
+export function limparTextoExterno(texto: string): string {
+  let saida = '';
+  for (const ch of texto) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (c === 0xfeff || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) continue;
+    if ((c < 0x20 && ch !== '\n' && ch !== '\t') || (c >= 0x7f && c <= 0x9f)) continue;
+    if (c >= 0x200b && c <= 0x200f) continue;
+    saida += ch;
+  }
+  return saida;
+}
+
 // ---------------------------------------------------------------------------
 // Decodificação
 // ---------------------------------------------------------------------------
@@ -48,17 +61,24 @@ function base64ParaBytes(b64: string): number[] {
 }
 
 /** Quoted-printable → texto (respeita quebras "soft" `=\n`). */
+const HEX = (c: string) => {
+  const n = c.charCodeAt(0);
+  return n >= 48 && n <= 57 ? n - 48 : n >= 65 && n <= 70 ? n - 55 : n >= 97 && n <= 102 ? n - 87 : -1;
+};
 export function decodificarQuotedPrintable(texto: string, charset = 'utf-8'): string {
-  const semSoft = texto.replace(/=\r?\n/g, '');
   const bytes: number[] = [];
-  for (let i = 0; i < semSoft.length; i++) {
-    const ch = semSoft[i];
-    if (ch === '=' && /^[0-9A-Fa-f]{2}$/.test(semSoft.slice(i + 1, i + 3))) {
-      bytes.push(parseInt(semSoft.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else {
-      bytes.push(...new TextEncoder().encode(ch));
+  const codificador = new TextEncoder();
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+    if (ch === '=') {
+      if (texto[i + 1] === '\n') { i += 1; continue; }
+      if (texto[i + 1] === '\r' && texto[i + 2] === '\n') { i += 2; continue; }
+      const a = HEX(texto[i + 1] ?? ''), b = HEX(texto[i + 2] ?? '');
+      if (a >= 0 && b >= 0) { bytes.push(a * 16 + b); i += 2; continue; }
     }
+    const code = texto.charCodeAt(i);
+    if (code < 128) bytes.push(code);
+    else for (const byte of codificador.encode(ch)) bytes.push(byte);
   }
   return bytesParaTexto(bytes, charset);
 }
@@ -73,23 +93,42 @@ export function decodificarCabecalho(valor: string): string {
     });
 }
 
+const MAX_CABECALHO_BYTES = 64 * 1024;
+const MAX_LINHAS_CABECALHO = 200;
+const MAX_VALOR_CABECALHO = 8192;
 function separarCabecalhos(bruto: string): { cabecalhos: Map<string, string>; corpo: string } {
   const texto = bruto.replace(/\r\n/g, '\n');
-  const fim = texto.search(/\n\s*\n/);
-  const parteCab = fim === -1 ? texto : texto.slice(0, fim);
-  const corpo = fim === -1 ? '' : texto.slice(fim).replace(/^\n\s*\n/, '');
+  // Acha a linha em branco em tempo linear (sem regex sobre espaços).
+  let fim = -1;
+  let corpoInicio = texto.length;
+  let pos = 0;
+  while (pos < texto.length && pos < MAX_CABECALHO_BYTES) {
+    const quebra = texto.indexOf('\n', pos);
+    const linhaFim = quebra === -1 ? texto.length : quebra;
+    if (texto.slice(pos, linhaFim).trim() === '') { fim = pos; corpoInicio = quebra === -1 ? texto.length : quebra + 1; break; }
+    if (quebra === -1) break;
+    pos = quebra + 1;
+  }
+  const parteCab = (fim === -1 ? texto.slice(0, MAX_CABECALHO_BYTES) : texto.slice(0, fim));
+  const corpo = fim === -1 ? '' : texto.slice(corpoInicio);
   const cabecalhos = new Map<string, string>();
   let atual = '';
+  let linhas = 0;
   for (const linha of parteCab.split('\n')) {
-    if (/^[ \t]/.test(linha) && atual) {
-      // Cabeçalho dobrado (continua na linha seguinte).
-      cabecalhos.set(atual, `${cabecalhos.get(atual)} ${linha.trim()}`);
+    if (++linhas > MAX_LINHAS_CABECALHO) break;
+    if ((linha[0] === ' ' || linha[0] === '\t') && atual) {
+      const anterior = cabecalhos.get(atual) ?? '';
+      if (anterior.length < MAX_VALOR_CABECALHO)
+        cabecalhos.set(atual, `${anterior} ${linha.trim()}`.slice(0, MAX_VALOR_CABECALHO));
       continue;
     }
-    const m = /^([\w-]+):\s*(.*)$/.exec(linha);
-    if (m) {
-      atual = m[1].toLowerCase();
-      if (!cabecalhos.has(atual)) cabecalhos.set(atual, m[2]);
+    const doisPontos = linha.indexOf(':');
+    if (doisPontos > 0 && doisPontos <= 78) {
+      const nome = linha.slice(0, doisPontos).trim().toLowerCase();
+      if (/^[a-z0-9-]+$/.test(nome)) {
+        atual = nome;
+        if (!cabecalhos.has(atual)) cabecalhos.set(atual, linha.slice(doisPontos + 1).trim().slice(0, MAX_VALOR_CABECALHO));
+      }
     }
   }
   return { cabecalhos, corpo };
@@ -113,32 +152,48 @@ function decodificarCorpo(corpo: string, cabecalhos: Map<string, string>): strin
  *  tinha backtracking quadrático: .eml malicioso travava a aba). */
 function removerBlocosPerigosos(html: string): string {
   const minusculo = html.toLowerCase();
-  let saida = '';
+  const partes: string[] = [];
+  let i = 0;
+  let inicioTrecho = 0;
+  while (i < html.length) {
+    const abre = minusculo.indexOf('<', i);
+    if (abre === -1) break;
+    const tag = minusculo.startsWith('<script', abre) ? 'script' : minusculo.startsWith('<style', abre) ? 'style' : null;
+    if (!tag) { i = abre + 1; continue; }
+    partes.push(html.slice(inicioTrecho, abre));
+    const fecha = minusculo.indexOf(`</${tag}>`, abre + tag.length + 1);
+    if (fecha === -1) { inicioTrecho = html.length; break; }
+    i = fecha + tag.length + 3;
+    inicioTrecho = i;
+  }
+  partes.push(html.slice(inicioTrecho));
+  return partes.join('');
+}
+
+/** Remove tags em tempo linear: '<' sem '>' próximo é texto, não trava. */
+function removerTags(html: string): string {
+  const partes: string[] = [];
   let i = 0;
   while (i < html.length) {
-    const abreScript = minusculo.indexOf('<script', i);
-    const abreStyle = minusculo.indexOf('<style', i);
-    const abre =
-      abreScript === -1 ? abreStyle : abreStyle === -1 ? abreScript : Math.min(abreScript, abreStyle);
-    if (abre === -1) {
-      saida += html.slice(i);
-      break;
-    }
-    const tag = minusculo.startsWith('<script', abre) ? 'script' : 'style';
-    saida += html.slice(i, abre);
-    const fecha = minusculo.indexOf(`</${tag}>`, abre);
-    if (fecha === -1) break; // bloco sem fechamento: descarta o resto
-    i = fecha + tag.length + 3;
+    const abre = html.indexOf('<', i);
+    if (abre === -1) { partes.push(html.slice(i)); break; }
+    partes.push(html.slice(i, abre));
+    // Tag válida: letra, '/' ou '!' logo depois do '<' e '>' em até 2048 chars.
+    const prox = html[abre + 1] ?? '';
+    if (!/[a-zA-Z/!]/.test(prox)) { partes.push('<'); i = abre + 1; continue; }
+    const fecha = html.indexOf('>', abre + 1);
+    if (fecha === -1 || fecha - abre > 2048) { partes.push('<'); i = abre + 1; continue; }
+    i = fecha + 1;
   }
-  return saida;
+  return partes.join('');
 }
 
 /** HTML simples → texto legível (sem executar nada). */
 export function htmlParaTexto(html: string): string {
-  return removerBlocosPerigosos(html)
+  const comQuebras = removerBlocosPerigosos(html)
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|tr|h\d)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<\/(p|div|li|tr|h\d)>/gi, '\n');
+  return removerTags(comQuebras)
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -174,14 +229,25 @@ function extrairTexto(corpo: string, cabecalhos: Map<string, string>, profundida
 
 /** "Fernanda Rocha <fernanda@empresa.com>" → nome e e-mail. */
 export function parsearRemetente(valor: string): { nome: string; email: string } {
-  const v = decodificarCabecalho(valor).trim();
-  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(v);
-  if (m) {
-    const email = m[2].trim().toLowerCase();
-    return { nome: m[1].trim() || nomeDoEmail(email), email };
+  const v = limparTextoExterno(decodificarCabecalho(valor.slice(0, MAX_VALOR_CABECALHO))).trim();
+  const abre = v.indexOf('<');
+  const fecha = abre >= 0 ? v.indexOf('>', abre + 1) : -1;
+  if (abre >= 0 && fecha > abre) {
+    const email = v.slice(abre + 1, fecha).trim().toLowerCase().slice(0, 254);
+    let nome = v.slice(0, abre).trim();
+    if (nome.startsWith('"') && nome.endsWith('"') && nome.length >= 2) nome = nome.slice(1, -1).trim();
+    return { nome: limparTextoExterno(nome) || nomeDoEmail(email), email };
   }
-  const email = (/[\w.+-]+@[\w.-]+/.exec(v)?.[0] ?? v).toLowerCase();
-  return { nome: nomeDoEmail(email), email };
+  const arroba = v.indexOf('@');
+  let email = v.toLowerCase();
+  if (arroba > 0) {
+    let ini = arroba;
+    while (ini > 0 && /[\w.+-]/.test(v[ini - 1])) ini--;
+    let fimE = arroba + 1;
+    while (fimE < v.length && /[\w.-]/.test(v[fimE])) fimE++;
+    email = v.slice(ini, fimE).toLowerCase();
+  }
+  return { nome: nomeDoEmail(email), email: email.slice(0, 254) };
 }
 
 /** "fernanda.rocha@empresa.com" → "Fernanda Rocha". */
@@ -212,13 +278,14 @@ let seqEmail = 0;
 
 /** Lê um .eml simples. Lança Error com mensagem amigável se não parecer um e-mail. */
 export function parsearEml(bruto: string, agora: Date = new Date()): EmailRecebido {
-  const { cabecalhos, corpo } = separarCabecalhos(bruto);
+  const semBom = bruto.charCodeAt(0) === 0xfeff ? bruto.slice(1) : bruto;
+  const { cabecalhos, corpo } = separarCabecalhos(semBom);
   const de = cabecalhos.get('from');
   if (!de) throw new Error('Arquivo sem remetente (cabeçalho From). Confira se é um .eml exportado do cliente de e-mail.');
   const brutoRemetente = parsearRemetente(de);
   // CRLF fora de nome/e-mail/assunto (header injection se um dia enviar de
   // verdade) e tetos: corpo/assunto gigantes não vão para o localStorage.
-  const semCrlf = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
+  const semCrlf = (s: string) => limparTextoExterno(s).replace(/[\r\n]+/g, ' ').trim();
   const nome = semCrlf(brutoRemetente.nome).slice(0, 120);
   const email = semCrlf(brutoRemetente.email).slice(0, 254);
   const assunto = (semCrlf(decodificarCabecalho(cabecalhos.get('subject') ?? '')) || '(sem assunto)').slice(0, 300);
@@ -229,7 +296,7 @@ export function parsearEml(bruto: string, agora: Date = new Date()): EmailRecebi
     nome,
     email,
     assunto,
-    corpo: texto.slice(0, 50000),
+    corpo: limparTextoExterno(texto).slice(0, 50000),
     recebidoEm: Number.isNaN(data.getTime()) ? agora.toISOString() : data.toISOString(),
   };
 }
@@ -394,3 +461,14 @@ export const EML_EXEMPLO = [
 
 /** Categoria/prioridade não vêm do e-mail: quem decide é a triagem (e o técnico). */
 export type ClassificacaoEmail = { categoria: Categoria; prioridade: Prioridade };
+
+/** Alerta quando quem escreveu difere do solicitante do chamado citado. */
+export function divergenciaRemetente(
+  item: Pick<EmailRecebido, 'nome' | 'email'>,
+  chamado: { solicitante: string; emailRemetente?: string | null },
+): string | null {
+  const email = item.email.trim().toLowerCase();
+  if (chamado.emailRemetente && email && chamado.emailRemetente.trim().toLowerCase() === email) return null;
+  if (normalizarTexto(item.nome) === normalizarTexto(chamado.solicitante)) return null;
+  return `Atenção: o e-mail é de ${item.nome} <${item.email}>, mas o chamado é de ${chamado.solicitante}. Confira antes de anexar.`;
+}

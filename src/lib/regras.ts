@@ -113,10 +113,12 @@ const PREFIXO = 'Automação “';
 const PREFIXO_AVISO = 'Aviso da automação “';
 
 /** A regra já atuou neste chamado? (marca no histórico, persiste também no Supabase) */
-export function jaAplicada(chamado: Chamado, regra: Pick<Regra, 'nome'>): boolean {
-  return chamado.historico.some(
-    (h) => h.descricao.startsWith(`${PREFIXO}${regra.nome}”`) || h.descricao.startsWith(`${PREFIXO_AVISO}${regra.nome}”`),
-  );
+export function jaAplicada(chamado: Chamado, regra: Pick<Regra, 'nome'> & { id?: string }): boolean {
+  return chamado.historico.some((h) => {
+    // Idempotência por ID da regra (renomear não reaplica); nome é legado.
+    if (regra.id && h.descricao.includes(`[regra:${regra.id}]`)) return true;
+    return h.descricao.startsWith(`${PREFIXO}${regra.nome}”`) || h.descricao.startsWith(`${PREFIXO_AVISO}${regra.nome}”`);
+  });
 }
 
 /** Evento de histórico gerado por uma ação "notificar" (vira notificação para a equipe). */
@@ -132,7 +134,7 @@ export interface ContextoRegra {
   /** Texto do comentário que disparou o gatilho 'comentario_adicionado'. */
   textoComentario?: string;
   /** Técnicos que existem no backend; "atribuir" a alguém fora da lista é ignorado. */
-  tecnicosValidos?: string[];
+  tecnicosValidos?: (string | { id: string; nome: string })[];
 }
 
 /** Verifica as condições. Condição ausente = qualquer valor. */
@@ -160,6 +162,8 @@ export interface ResultadoRegras {
   /** Textos de macros a publicar como comentário automático. */
   comentarios: string[];
   execucoes: ExecucaoRegra[];
+  /** Regras que deixaram de valer por mudança de uma regra anterior (conflito). */
+  conflitos?: string[];
 }
 
 function evento(chamado: Chamado, descricao: string, agora: Date, sufixo: string) {
@@ -185,11 +189,12 @@ function executar(regra: Regra, chamado: Chamado, ctx: ContextoRegra, n: number)
         ignoradas.push(acao.tecnico ? `já atribuído a ${acao.tecnico}` : 'técnico não informado');
         continue;
       }
-      if (ctx.tecnicosValidos && !ctx.tecnicosValidos.includes(acao.tecnico)) {
+      const tecnicoValido = ctx.tecnicosValidos?.find((t) => (typeof t === 'string' ? t : t.nome) === acao.tecnico);
+      if (ctx.tecnicosValidos && !tecnicoValido) {
         ignoradas.push(`${acao.tecnico} não está cadastrado como técnico`);
         continue;
       }
-      c = atribuirChamado(c, acao.tecnico, ctx.agora);
+      c = atribuirChamado(c, acao.tecnico, ctx.agora, typeof tecnicoValido === 'object' ? tecnicoValido.id : null);
       efeitos.push(`atribuído a ${acao.tecnico}`);
     } else if (acao.tipo === 'macro') {
       const macro = ctx.macros.find((m) => m.id === acao.macroId);
@@ -202,7 +207,8 @@ function executar(regra: Regra, chamado: Chamado, ctx: ContextoRegra, n: number)
       if (macro.acoes.atribuirAMim) ignoradas.push('“atribuir a mim” da macro não vale em automação');
       c = r.chamado;
       if (r.comentario) comentario = r.comentario;
-      efeitos.push(`macro “${macro.nome}”${r.aplicadas.length ? ` (${r.aplicadas.join(', ')})` : ''}`);
+      if (r.aplicadas.length || r.comentario)
+        efeitos.push(`macro “${macro.nome}”${r.aplicadas.length ? ` (${r.aplicadas.join(', ')})` : ''}`);
       ignoradas.push(...r.ignoradas);
     } else if (acao.tipo === 'notificar') {
       avisos.push(acao.mensagem.trim() || 'verificar chamado');
@@ -216,8 +222,8 @@ function executar(regra: Regra, chamado: Chamado, ctx: ContextoRegra, n: number)
     atualizadoEm: iso,
     historico: [
       ...c.historico,
-      evento(c, `${PREFIXO}${regra.nome}”: ${efeitos.join('; ')}`, ctx.agora, `rg${n}`),
-      ...avisos.map((a, i) => evento(c, `${PREFIXO_AVISO}${regra.nome}”: ${a}`, ctx.agora, `av${n}-${i}`)),
+      evento(c, `${PREFIXO}${regra.nome}” [regra:${regra.id}]: ${efeitos.join('; ')}`, ctx.agora, `rg${n}`),
+      ...avisos.map((a, i) => evento(c, `${PREFIXO_AVISO}${regra.nome}” [regra:${regra.id}]: ${a}`, ctx.agora, `av${n}-${i}`)),
     ],
   };
   return {
@@ -242,18 +248,25 @@ export function avaliarRegras(regras: Regra[], gatilho: Exclude<GatilhoRegra, 's
   let c = chamado;
   const comentarios: string[] = [];
   const execucoes: ExecucaoRegra[] = [];
+  const conflitos: string[] = [];
   regras
     .filter((r) => r.ativa && !r.sistema && r.gatilho === gatilho)
     .forEach((regra, n) => {
-      // Condições olham o chamado como estava no evento (antes das outras regras): ordem não muda o resultado.
+      // Condições valem pelo chamado do EVENTO (regra não dispara regra),
+      // mas são REVALIDADAS no estado atual: se uma regra anterior mudou o
+      // chamado e esta deixou de valer, não aplica e registra o conflito.
       if (!condicoesAtendidas(regra, chamado, ctx.textoComentario)) return;
+      if (!condicoesAtendidas(regra, c, ctx.textoComentario)) {
+        conflitos.push(`“${regra.nome}” não rodou: uma regra anterior mudou o chamado e as condições deixaram de valer.`);
+        return;
+      }
       const r = executar(regra, c, ctx, n);
       if (!r) return;
       c = r.chamado;
       if (r.comentario) comentarios.push(r.comentario);
       execucoes.push(r.execucao);
     });
-  return { chamado: c, comentarios, execucoes };
+  return { chamado: c, comentarios, execucoes, conflitos };
 }
 
 /** Varredura por tempo: regras 'sem_resposta' que ainda não atuaram em cada chamado. */
@@ -267,7 +280,7 @@ export function avaliarRegrasPorTempo(regras: Regra[], chamados: Chamado[], ctx:
     doTempo.forEach((regra, n) => {
       if (jaAplicada(chamado, regra)) return;
       if (!semRespostaHa(chamado, regra.horas!, ctx.agora)) return;
-      if (!condicoesAtendidas(regra, chamado)) return;
+      if (!condicoesAtendidas(regra, c)) return;
       const r = executar(regra, c, ctx, n);
       if (!r) return;
       c = r.chamado;
@@ -282,7 +295,7 @@ export function avaliarRegrasPorTempo(regras: Regra[], chamados: Chamado[], ctx:
 /** Quais chamados a regra pegaria agora (pré-visualização na tela de automação). */
 export function previaRegra(regra: Regra, chamados: Chamado[], agora: Date): Chamado[] {
   return chamados.filter((c) => {
-    if (regra.gatilho === 'sem_resposta') return semRespostaHa(c, regra.horas ?? 0, agora) && condicoesAtendidas(regra, c);
+    if (regra.gatilho === 'sem_resposta') return !jaAplicada(c, regra) && semRespostaHa(c, regra.horas ?? 0, agora) && condicoesAtendidas(regra, c);
     if (regra.gatilho === 'chamado_criado') return condicoesAtendidas(regra, c);
     return !estaEncerrado(c.status) && condicoesAtendidas(regra, c);
   });

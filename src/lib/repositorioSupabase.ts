@@ -15,6 +15,7 @@ import {
 } from './domain';
 import { eventoAbertura, type NovoChamadoDados, type Repositorio, type Tecnico } from './repositorio';
 import { supabase } from './supabase';
+import { inspecionarImagem } from './imagem';
 
 interface LinhaAnexo {
   id: string;
@@ -38,6 +39,8 @@ interface LinhaChamado {
   reaberturas: number;
   resolucoes: number;
   satisfacao: number | null;
+  solicitante_id?: string | null;
+  tecnico_id?: string | null;
   solicitante: { nome: string } | null;
   tecnico: { nome: string } | null;
   // Colunas opcionais de supabase/v4.sql (ausentes em projetos que não rodaram o script).
@@ -114,8 +117,10 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
     prioridade: l.prioridade,
     status: l.status,
     solicitante: l.solicitante?.nome ?? 'Usuário removido',
+    solicitanteId: l.solicitante_id ?? null,
     departamento: l.departamento,
     tecnico: l.tecnico?.nome ?? null,
+    tecnicoId: l.tecnico_id ?? null,
     criadoEm: l.criado_em,
     atualizadoEm: l.atualizado_em,
     resolvidoEm: l.resolvido_em,
@@ -307,8 +312,14 @@ export function criarRepositorioSupabase(): Repositorio {
 
     atualizarChamado: async (novo, anterior) => {
       if (tecnicos.length === 0) await carregarTecnicos();
-      const tecnicoId = novo.tecnico ? (tecnicos.find((t) => t.nome === novo.tecnico)?.id ?? null) : null;
-      const { error } = await cliente
+      // Atribuição por id; nome sem técnico cadastrado é erro, nunca null silencioso.
+      let tecnicoId: string | null = null;
+      if (novo.tecnico) {
+        tecnicoId = novo.tecnicoId ?? tecnicos.find((t) => t.nome === novo.tecnico)?.id ?? null;
+        if (!tecnicoId)
+          throw new Error(`“${novo.tecnico}” não está cadastrado como técnico na conta real; atribuição não gravada.`);
+      }
+      const { data: linhas, error } = await cliente
         .from('chamados')
         .update({
           status: novo.status,
@@ -321,8 +332,13 @@ export function criarRepositorioSupabase(): Repositorio {
           reaberturas: novo.reaberturas,
           resolucoes: novo.resolucoes,
         })
-        .eq('id', novo.id);
+        .eq('id', novo.id)
+        .select('id');
       falhou(error, 'Não foi possível atualizar o chamado');
+      // RLS pode filtrar o UPDATE sem erro: 0 linhas = nada gravado, e o
+      // histórico NÃO pode afirmar uma mudança que não aconteceu.
+      if (!linhas || linhas.length === 0)
+        throw new Error('Sem permissão para alterar este chamado (nenhuma linha foi gravada).');
       const conhecidos = new Set(anterior.historico.map((h) => h.id));
       const novos = novo.historico.filter((h) => !conhecidos.has(h.id));
       if (novos.length > 0) {
@@ -370,11 +386,13 @@ export function criarRepositorioSupabase(): Repositorio {
     },
 
     enviarAnexo: async (arquivo, usuario) => {
+      // Magic bytes + teto de pixels antes de subir qualquer coisa.
+      const inspecao = inspecionarImagem(new Uint8Array(await arquivo.arrayBuffer()));
       const seguro = arquivo.name.replace(/[^\w.-]+/g, '_').slice(-80);
       // UUID aleatório: caminho imprevisível (bucket privado + URL assinada).
       const caminho = `${usuario.id ?? 'anonimo'}/${crypto.randomUUID()}-${seguro}`;
       const { error } = await cliente.storage.from('anexos').upload(caminho, arquivo, {
-        contentType: arquivo.type,
+        contentType: `image/${inspecao.tipo === 'jpeg' ? 'jpeg' : inspecao.tipo}`,
         upsert: false,
       });
       falhou(error, 'Não foi possível enviar a imagem');

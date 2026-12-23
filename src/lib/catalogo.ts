@@ -3,6 +3,7 @@
 
 import {
   CATEGORIAS,
+  dataCalendarioValida,
   PRIORIDADES,
   type CampoPreenchido,
   type Categoria,
@@ -155,7 +156,7 @@ export function validarFormulario(servico: Servico, valores: ValoresFormulario):
       continue;
     }
     if (!v) continue;
-    if (campo.tipo === 'data' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) erros[campo.id] = 'Data inválida.';
+    if (campo.tipo === 'data' && !dataCalendarioValida(v)) erros[campo.id] = 'Data inválida.';
     if (campo.tipo === 'selecao' && campo.opcoes && !campo.opcoes.includes(v)) erros[campo.id] = 'Escolha uma das opções.';
     if (campo.tipo === 'sim_nao' && v !== 'Sim' && v !== 'Não') erros[campo.id] = 'Responda sim ou não.';
   }
@@ -220,7 +221,7 @@ export function validarServico(s: Servico, existentes: Servico[] = []): string |
     return 'Já existe um serviço com esse nome.';
   if (!CATEGORIAS.includes(s.categoria)) return 'Categoria inválida.';
   if (!PRIORIDADES.includes(s.prioridade)) return 'Prioridade inválida.';
-  if (!(s.slaHoras > 0 && s.slaHoras <= 720)) return 'O SLA do serviço deve ficar entre 1 e 720 horas.';
+  if (!Number.isFinite(s.slaHoras) || s.slaHoras < 1 || s.slaHoras > 720) return 'O SLA do serviço deve ficar entre 1 e 720 horas.';
   const ids = new Set<string>();
   for (const c of s.campos) {
     if (!c.rotulo.trim()) return 'Todo campo precisa de um rótulo.';

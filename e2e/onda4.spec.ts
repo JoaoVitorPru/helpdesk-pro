@@ -23,7 +23,7 @@ test('ITIL: problema com causa raiz e mudança aguardando aprovação', async ({
   await expect(page.getByText('PB-101')).toBeVisible();
   await expect(page.getByText(/Switch antigo do rack/)).toBeVisible();
 
-  await page.getByRole('tab', { name: /Mudanças/ }).click();
+  await page.getByRole('button', { name: /Mudanças/ }).click();
   await expect(page.getByText('GM-201')).toBeVisible();
   await expect(page.getByText(/Aguardando aprovação/).first()).toBeVisible();
   await expect(page.getByText(/Plano de retorno/).first()).toBeVisible();

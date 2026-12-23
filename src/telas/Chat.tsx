@@ -350,6 +350,8 @@ export function TelaChat({
       const codigo = c.chamadoCodigo ?? (await onCriarChamado(c));
       if (encerrar) onAtualizar((l) => aplicar(l, c.id, (x) => encerrarConversa(x, usuario.nome)));
       return codigo;
+    } catch {
+      return null;
     } finally {
       setOcupado(false);
     }

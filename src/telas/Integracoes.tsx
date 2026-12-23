@@ -27,6 +27,7 @@ const URL_PROJETO = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
 
 function BlocoCodigo({ codigo, rotulo }: { codigo: string; rotulo: string }) {
   const [copiado, setCopiado] = useState(false);
+  const [falhou, setFalhou] = useState(false);
   return (
     <div className="bloco-codigo">
       <button
@@ -34,14 +35,22 @@ function BlocoCodigo({ codigo, rotulo }: { codigo: string; rotulo: string }) {
         className="bloco-codigo-copiar"
         aria-label={`Copiar: ${rotulo}`}
         onClick={() => {
-          void navigator.clipboard?.writeText(codigo).then(() => {
-            setCopiado(true);
-            setTimeout(() => setCopiado(false), 1500);
-          });
+          if (!navigator.clipboard?.writeText) {
+            setFalhou(true);
+            return;
+          }
+          void navigator.clipboard
+            .writeText(codigo)
+            .then(() => {
+              setFalhou(false);
+              setCopiado(true);
+              setTimeout(() => setCopiado(false), 1500);
+            })
+            .catch(() => setFalhou(true));
         }}
       >
         {copiado ? <Check size={14} /> : <Copy size={14} />}
-        {copiado ? 'Copiado' : 'Copiar'}
+        {copiado ? 'Copiado' : falhou ? 'Selecione e copie' : 'Copiar'}
       </button>
       <pre>
         <code>{codigo}</code>
@@ -290,17 +299,17 @@ export function Integracoes({
         )}
       </header>
 
-      <div className="abas" role="tablist" aria-label="Integrações">
-        <button type="button" role="tab" aria-selected={aba === 'marketplace'} className={aba === 'marketplace' ? 'ativo' : ''} onClick={() => setAba('marketplace')}>
+      <div className="abas" role="group" aria-label="Integrações">
+        <button type="button" aria-pressed={aba === 'marketplace'} className={aba === 'marketplace' ? 'ativo' : ''} onClick={() => setAba('marketplace')}>
           Marketplace <span className="chip-contador">{resumo.conectadas + resumo.simuladasConectadas}/{resumo.total}</span>
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'api'} className={aba === 'api' ? 'ativo' : ''} onClick={() => setAba('api')}>
+        <button type="button" aria-pressed={aba === 'api'} className={aba === 'api' ? 'ativo' : ''} onClick={() => setAba('api')}>
           API REST
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'webhooks'} className={aba === 'webhooks' ? 'ativo' : ''} onClick={() => setAba('webhooks')}>
+        <button type="button" aria-pressed={aba === 'webhooks'} className={aba === 'webhooks' ? 'ativo' : ''} onClick={() => setAba('webhooks')}>
           Webhooks <span className="chip-contador">{webhooks.filter((w) => w.ativo).length}</span>
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
+        <button type="button" aria-pressed={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
           Disparos <span className="chip-contador">{disparos.length}</span>
         </button>
       </div>

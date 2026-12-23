@@ -71,11 +71,12 @@ export function podeAssumir(chamado: Chamado, usuario: Pick<Usuario, 'nome' | 'p
 }
 
 /** Atribui (ou remove, com null) o técnico, registrando no histórico. Imutável. */
-export function atribuirChamado(chamado: Chamado, tecnico: string | null, agora: Date = new Date()): Chamado {
+export function atribuirChamado(chamado: Chamado, tecnico: string | null, agora: Date = new Date(), tecnicoId?: string | null): Chamado {
   const iso = agora.toISOString();
   return {
     ...chamado,
     tecnico,
+    tecnicoId: tecnico ? (tecnicoId ?? chamado.tecnicoId ?? null) : null,
     atualizadoEm: iso,
     historico: [
       ...chamado.historico,
@@ -114,6 +115,6 @@ export function agruparPorStatus(chamados: Chamado[]): Record<Status, Chamado[]>
 }
 
 /** "Assumir": atribui o chamado ao próprio técnico logado. */
-export function assumirChamado(chamado: Chamado, usuario: Pick<Usuario, 'nome'>, agora: Date = new Date()): Chamado {
-  return atribuirChamado(chamado, usuario.nome, agora);
+export function assumirChamado(chamado: Chamado, usuario: Pick<Usuario, 'nome' | 'id'>, agora: Date = new Date()): Chamado {
+  return atribuirChamado(chamado, usuario.nome, agora, usuario.id ?? null);
 }

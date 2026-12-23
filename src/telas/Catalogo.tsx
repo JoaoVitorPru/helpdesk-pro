@@ -459,11 +459,11 @@ export function Catalogo({
       </header>
 
       {podeGerenciar && (
-        <div className="abas" role="tablist" aria-label="Catálogo">
-          <button type="button" role="tab" aria-selected={!gerenciar} className={!gerenciar ? 'ativo' : ''} onClick={() => setGerenciar(false)}>
+        <div className="abas" role="group" aria-label="Catálogo">
+          <button type="button" aria-pressed={!gerenciar} className={!gerenciar ? 'ativo' : ''} onClick={() => setGerenciar(false)}>
             Pedir
           </button>
-          <button type="button" role="tab" aria-selected={gerenciar} className={gerenciar ? 'ativo' : ''} onClick={() => setGerenciar(true)}>
+          <button type="button" aria-pressed={gerenciar} className={gerenciar ? 'ativo' : ''} onClick={() => setGerenciar(true)}>
             Gerenciar serviços
           </button>
         </div>

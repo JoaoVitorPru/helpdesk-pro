@@ -62,7 +62,7 @@ export function TelaItil(props: Props) {
           </p>
         </div>
       </header>
-      {props.modo === 'conta' && (
+      {props.modo !== 'demo' && (
         <p className="aviso-simulacao">
           Na conta real, problemas e mudanças ficam neste navegador por enquanto (como os outros
           cadastros) — a migração <code>supabase/v7.sql</code> leva para o banco quando for executada.
@@ -71,11 +71,11 @@ export function TelaItil(props: Props) {
       {!props.podeGerenciar && (
         <p className="aviso-simulacao">Seu cargo enxerga problemas e mudanças, mas não altera — somente leitura.</p>
       )}
-      <div className="abas" role="tablist" aria-label="Problemas e mudanças">
-        <button role="tab" aria-selected={aba === 'problemas'} className={aba === 'problemas' ? 'ativo' : ''} onClick={() => setAba('problemas')}>
+      <div className="abas" role="group" aria-label="Problemas e mudanças">
+        <button aria-pressed={aba === 'problemas'} className={aba === 'problemas' ? 'ativo' : ''} onClick={() => setAba('problemas')}>
           <SearchCheck size={16} aria-hidden="true" /> Problemas ({props.problemas.filter((p) => p.status !== 'fechado').length} abertos)
         </button>
-        <button role="tab" aria-selected={aba === 'mudancas'} className={aba === 'mudancas' ? 'ativo' : ''} onClick={() => setAba('mudancas')}>
+        <button aria-pressed={aba === 'mudancas'} className={aba === 'mudancas' ? 'ativo' : ''} onClick={() => setAba('mudancas')}>
           <GitBranch size={16} aria-hidden="true" /> Mudanças ({props.mudancas.filter((m) => m.status === 'aguardando_aprovacao').length} aguardando aprovação)
         </button>
       </div>

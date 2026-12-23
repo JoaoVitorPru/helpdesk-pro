@@ -12,7 +12,18 @@ import { ErroFatal } from './ErroFatal.tsx'
 // PWA: registra o service worker só em produção (em dev ele atrapalharia o HMR).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => undefined)
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((registro) => {
+        registro.addEventListener('updatefound', () => {
+          const novo = registro.installing;
+          novo?.addEventListener('statechange', () => {
+            if (novo.state === 'installed' && navigator.serviceWorker.controller)
+              window.dispatchEvent(new CustomEvent('helpdesk-nova-versao'));
+          });
+        });
+      })
+      .catch(() => undefined)
   })
 }
 

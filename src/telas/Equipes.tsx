@@ -209,20 +209,20 @@ export function TelaEquipes({
           </p>
         </div>
       </header>
-      {modo === 'conta' && (
+      {modo !== 'demo' && (
         <p className="aviso-simulacao">
           <strong>Neste navegador.</strong> Equipes e atribuições ficam salvas aqui, como os cadastros da 4.0; as transferências também vão para o
           histórico do chamado no banco.
         </p>
       )}
-      <div className="abas" role="tablist" aria-label="Equipes">
-        <button type="button" role="tab" aria-selected={aba === 'carga'} className={aba === 'carga' ? 'ativo' : ''} onClick={() => setAba('carga')}>
+      <div className="abas" role="group" aria-label="Equipes">
+        <button type="button" aria-pressed={aba === 'carga'} className={aba === 'carga' ? 'ativo' : ''} onClick={() => setAba('carga')}>
           Carga por equipe
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'fila'} className={aba === 'fila' ? 'ativo' : ''} onClick={() => setAba('fila')}>
+        <button type="button" aria-pressed={aba === 'fila'} className={aba === 'fila' ? 'ativo' : ''} onClick={() => setAba('fila')}>
           Fila
         </button>
-        <button type="button" role="tab" aria-selected={aba === 'cadastro'} className={aba === 'cadastro' ? 'ativo' : ''} onClick={() => setAba('cadastro')}>
+        <button type="button" aria-pressed={aba === 'cadastro'} className={aba === 'cadastro' ? 'ativo' : ''} onClick={() => setAba('cadastro')}>
           Cadastro
         </button>
       </div>

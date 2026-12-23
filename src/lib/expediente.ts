@@ -96,18 +96,32 @@ export function feriadosNacionais(ano: number): Feriado[] {
   return lista.sort((a, b) => a.data.localeCompare(b.data));
 }
 
+const ANO_ATUAL = new Date().getFullYear();
 export const EXPEDIENTE_PADRAO: Expediente = {
   dias: [1, 2, 3, 4, 5],
   inicio: 8 * 60,
   fim: 18 * 60,
-  feriados: [...feriadosNacionais(2026), ...feriadosNacionais(2027)],
+  // Gerados por computus para o ano corrente e os dois seguintes.
+  feriados: [ANO_ATUAL - 1, ANO_ATUAL, ANO_ATUAL + 1, ANO_ATUAL + 2].flatMap(feriadosNacionais),
 };
+
+/** Completa feriados nacionais dos anos que faltam (ex.: expediente salvo antigo). */
+export function completarFeriados(exp: Expediente, agora: Date = new Date()): Expediente {
+  const anos = new Set(exp.feriados.map((f) => Number(f.data.slice(0, 4))));
+  const faltam = [agora.getFullYear(), agora.getFullYear() + 1, agora.getFullYear() + 2].filter((a) => !anos.has(a));
+  if (!faltam.length) return exp;
+  return { ...exp, feriados: [...exp.feriados, ...faltam.flatMap(feriadosNacionais)].sort((a, b) => a.data.localeCompare(b.data)) };
+}
 
 /** Mensagem de erro de configuração, ou null se o expediente é utilizável. */
 export function validarExpediente(exp: Expediente): string | null {
-  if (exp.dias.length === 0) return 'Escolha pelo menos um dia de atendimento.';
-  if (!(exp.inicio >= 0 && exp.fim <= 24 * 60 && exp.inicio < exp.fim))
-    return 'O fim do expediente precisa ser depois do início.';
+  if (!Array.isArray(exp.dias) || exp.dias.length === 0) return 'Escolha pelo menos um dia de atendimento.';
+  if (exp.dias.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return 'Dia de atendimento inválido (use domingo a sábado).';
+  if (new Set(exp.dias).size !== exp.dias.length) return 'Há dias de atendimento repetidos.';
+  if (!Number.isFinite(exp.inicio) || !Number.isFinite(exp.fim) || exp.inicio < 0 || exp.fim > 24 * 60 || exp.inicio >= exp.fim)
+    return 'O fim do expediente precisa ser depois do início (entre 0h e 24h).';
+  if (!Array.isArray(exp.feriados) || exp.feriados.some((f) => !f || !dataDaChave(f.data) || typeof f.nome !== 'string' || typeof f.ativo !== 'boolean'))
+    return 'Há feriado com data inválida.';
   return null;
 }
 

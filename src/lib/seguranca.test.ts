@@ -33,7 +33,8 @@ import { substituirVariaveis } from './macros';
 describe('segurança — segunda varredura', () => {
   it('anexo https arbitrário não renderiza (pixel de rastreio)', () => {
     expect(urlImagemSegura('https://evil.example/pixel.png')).toBe('');
-    expect(urlImagemSegura('https://x.supabase.co/storage/v1/object/sign/anexos/a.png')).toContain('supabase.co');
+    expect(urlImagemSegura('https://x.supabase.co/storage/v1/object/sign/anexos/a.png', 'x.supabase.co')).toContain('supabase.co');
+    expect(urlImagemSegura('https://x.supabase.co.evil.example/storage/v1/object/sign/anexos/a.png', 'x.supabase.co')).toBe('');
     expect(urlImagemSegura('data:image/png;base64,AAA')).toContain('data:image');
   });
 

@@ -73,6 +73,8 @@ export function Dashboard({
   onAbrir,
   onVerChamados,
   onVerExpediente,
+  podeExportarCsv = true,
+  onExportado,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -80,6 +82,8 @@ export function Dashboard({
   onAbrir: (id: string) => void;
   onVerChamados: () => void;
   onVerExpediente?: () => void;
+  podeExportarCsv?: boolean;
+  onExportado?: (nome: string) => void;
 }) {
   const notificar = useToast();
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
@@ -108,7 +112,10 @@ export function Dashboard({
   const feriadoHoje = politica ? feriadoDoDia(agora, politica.expediente) : null;
 
   function exportar() {
-    baixarCsv(`resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`, resumoParaCsv(m));
+    if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
+    const nome = `resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`;
+    baixarCsv(nome, resumoParaCsv(m));
+    onExportado?.(nome);
     notificar('Resumo do dashboard exportado em CSV.');
   }
 
@@ -135,6 +142,7 @@ export function Dashboard({
               </button>
             ))}
           </div>
+          {podeExportarCsv && (<>
           <button
             className="botao-secundario botao-exportar"
             onClick={exportar}
@@ -153,6 +161,7 @@ export function Dashboard({
             <FileText size={16} className="icone" />
             <span className="rotulo-opcional">Relatório</span>
           </button>
+          </>)}
           <button className="botao-primario" onClick={onVerChamados}>
             Ver chamados
             <ArrowRight size={16} className="icone" />

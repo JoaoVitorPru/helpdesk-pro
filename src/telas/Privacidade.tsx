@@ -30,6 +30,7 @@ export function Privacidade({
   const [confirmando, setConfirmando] = useState(false);
   const [frase, setFrase] = useState('');
   const [apagando, setApagando] = useState(false);
+  const [erro, setErro] = useState('');
   const pacote = () =>
     montarPacoteDados(usuario, {
       chamados,
@@ -124,9 +125,21 @@ export function Privacidade({
                 Na conta real, a eliminação é feita no banco pela equipe responsável (alguns registros podem ter de ser
                 mantidos por obrigação legal). O botão abaixo abre um chamado formal com o pedido.
               </p>
-              <button type="button" className="botao-secundario" onClick={() => void onPedirExclusao()}>
+              <button
+                type="button"
+                className="botao-secundario"
+                onClick={() => {
+                  setErro('');
+                  void onPedirExclusao().catch(() => setErro('Não consegui registrar o pedido agora. Tente de novo em instantes.'));
+                }}
+              >
                 <ShieldCheck size={16} className="icone" /> Solicitar eliminação
               </button>
+              {erro && (
+                <p className="erro" role="alert">
+                  {erro}
+                </p>
+              )}
             </>
           )}
         </section>
@@ -140,7 +153,9 @@ export function Privacidade({
               e.preventDefault();
               if (frase.trim().toUpperCase() !== FRASE_CONFIRMACAO || apagando) return;
               setApagando(true);
-              void onApagar().finally(() => setApagando(false));
+              void onApagar()
+                .catch(() => setErro('Não consegui apagar agora. Nada foi removido; tente de novo.'))
+                .finally(() => setApagando(false));
             }}
           >
             <p>

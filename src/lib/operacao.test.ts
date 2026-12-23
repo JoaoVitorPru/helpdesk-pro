@@ -11,6 +11,7 @@ import {
   lerParteDaChave,
   restaurarOperacao,
   salvarEstatisticas,
+  escopoDaConta,
   salvarParte,
 } from './operacao';
 
@@ -40,13 +41,13 @@ describe('carregarOperacao', () => {
     expect(demo.ativos.length).toBeGreaterThan(0);
     expect(demo.caixa).toHaveLength(5);
     expect(demo.politica.modo).toBe('corrido');
-    expect(carregarOperacao('conta', agora).ativos).toEqual([]);
+    expect(carregarOperacao(escopoDaConta('u1'), agora).ativos).toEqual([]);
   });
 
   it('demo e conta não se misturam', () => {
     salvarParte('demo', 'macros', []);
     expect(carregarOperacao('demo', agora).macros).toEqual([]);
-    expect(carregarOperacao('conta', agora).macros.length).toBeGreaterThan(0);
+    expect(carregarOperacao(escopoDaConta('u1'), agora).macros.length).toBeGreaterThan(0);
   });
 
   it('dado corrompido cai no padrão', () => {
@@ -65,7 +66,9 @@ describe('carregarOperacao', () => {
 
 describe('salvar e restaurar', () => {
   it('logs são limitados', () => {
-    const muitos = Array.from({ length: LIMITE_LOG + 50 }, (_, i) => ({ id: String(i) }));
+    const muitos = Array.from({ length: LIMITE_LOG + 50 }, (_, i) => ({
+      id: String(i), regraId: 'r', regraNome: 'R', gatilho: 'sem_resposta', chamadoId: 'c1', chamadoCodigo: 'CH-1', em: '2026-12-23T10:00:00.000Z', efeitos: [], ignoradas: [],
+    }));
     salvarParte('demo', 'execucoes', muitos as never);
     expect(carregarOperacao('demo', agora).execucoes).toHaveLength(LIMITE_LOG);
   });
@@ -101,7 +104,7 @@ describe('Onda 2 (5.0) na persistência por escopo', () => {
     expect(demo.conversas).toHaveLength(1);
     expect(demo.conversas[0]!.origem).toBe('simulada');
     expect(demo.visoesRelatorio.length).toBeGreaterThan(0);
-    const conta = carregarOperacao('conta', agora);
+    const conta = carregarOperacao(escopoDaConta('u1'), agora);
     expect(conta.equipes.every((e) => e.membros.length === 0)).toBe(true);
     expect(conta.contratos).toEqual([]);
     expect(conta.apontamentos).toEqual([]);
@@ -111,14 +114,14 @@ describe('Onda 2 (5.0) na persistência por escopo', () => {
 
   it('carregarParte lê só uma parte, com padrão quando vazio', () => {
     expect(carregarParte('demo', 'aprovacoes', agora)).toEqual([]);
-    salvarParte('demo', 'aprovacoes', [{ chamadoCodigo: 'CH-1', tipo: 'acesso', etapas: [], criadaEm: '', origem: 'x' }]);
+    salvarParte('demo', 'aprovacoes', [{ chamadoCodigo: 'CH-1', tipo: 'acesso', etapas: [{ nome: 'Gestor', estado: 'pendente' }], criadaEm: '2026-12-23T10:00:00.000Z', origem: 'manual' }]);
     expect(carregarParte('demo', 'aprovacoes', agora)).toHaveLength(1);
   });
 
   it('lerParteDaChave reconhece só chaves deste escopo e valores válidos (sincronização entre abas)', () => {
     const chave = chaveOperacao('demo', 'conversas');
     expect(lerParteDaChave('demo', chave, '[]')).toEqual({ parte: 'conversas', valor: [] });
-    expect(lerParteDaChave('conta', chave, '[]')).toBeNull();
+    expect(lerParteDaChave(escopoDaConta('u1'), chave, '[]')).toBeNull();
     expect(lerParteDaChave('demo', chave, '{quebrado')).toBeNull();
     expect(lerParteDaChave('demo', chave, '{}')).toBeNull();
     expect(lerParteDaChave('demo', 'outra-chave', '[]')).toBeNull();

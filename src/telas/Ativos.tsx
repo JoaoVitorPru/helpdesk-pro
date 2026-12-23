@@ -204,7 +204,7 @@ export function TelaAtivos({
         </div>
       </header>
 
-      {modo === 'conta' && (
+      {modo !== 'demo' && (
         <p className="aviso-simulacao">
           Na conta real, o cadastro de ativos fica <strong>neste navegador</strong> até o projeto rodar{' '}
           <code>supabase/v4.sql</code> (tabela <code>ativos</code> com RLS pronta). O vínculo no chamado já vai para o banco
@@ -358,7 +358,7 @@ export function MeusEquipamentos({
             icone={Laptop}
             titulo="Nenhum equipamento no seu nome"
             texto={
-              modo === 'conta'
+              modo !== 'demo'
                 ? 'Na conta real, o inventário ainda é cadastrado pela TI neste navegador; ele aparece aqui quando estiver no banco (supabase/v4.sql).'
                 : 'Quando a TI registrar um notebook, monitor ou celular para você, ele aparece aqui.'
             }

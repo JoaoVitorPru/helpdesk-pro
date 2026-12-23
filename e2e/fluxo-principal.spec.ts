@@ -18,7 +18,7 @@ test('login oferece demonstração sem cadastro e conta real no Supabase', async
   await expect(page.getByRole('heading', { name: 'Testar agora, sem cadastro' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Conta real no Supabase' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Entrar com conta real' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Criar conta' }).click();
+  await page.getByRole('button', { name: 'Criar conta' }).click();
   await expect(page.getByText(/confirmar o e-mail antes do primeiro acesso/)).toBeVisible();
   await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
   // Solicitante cai na tela dela, não no dashboard de gestão.

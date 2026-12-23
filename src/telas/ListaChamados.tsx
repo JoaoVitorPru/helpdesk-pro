@@ -31,7 +31,7 @@ import {
   RotuloCategoria,
 } from '../componentes';
 import { ICONE_STATUS } from '../icones';
-import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc } from '../lib/util';
+import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc, prenderFocoTab } from '../lib/util';
 import { useToast } from '../toast';
 import { QuadroKanban } from './QuadroKanban';
 
@@ -46,6 +46,8 @@ export function ListaChamados({
   onAbrir,
   onNovo,
   onAtualizar,
+  podeExportarCsv = true,
+  onExportado,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -57,6 +59,8 @@ export function ListaChamados({
   onAbrir: (id: string) => void;
   onNovo: () => void;
   onAtualizar: (novo: Chamado, mensagem: string) => void;
+  podeExportarCsv?: boolean;
+  onExportado?: (nome: string) => void;
 }) {
   const notificar = useToast();
   const nomeUsuario = usuario.nome;
@@ -131,7 +135,10 @@ export function ListaChamados({
   }
 
   function exportar() {
-    baixarCsv(`chamados-${dataParaNomeArquivo()}.csv`, chamadosParaCsv(lista, agora));
+    if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
+    const nome = `chamados-${dataParaNomeArquivo()}.csv`;
+    baixarCsv(nome, chamadosParaCsv(lista, agora));
+    onExportado?.(nome);
     notificar(`${lista.length} ${lista.length === 1 ? 'chamado exportado' : 'chamados exportados'} em CSV.`);
   }
 
@@ -168,6 +175,7 @@ export function ListaChamados({
               Quadro
             </button>
           </div>
+          {podeExportarCsv && (
           <button
             className="botao-secundario botao-exportar"
             onClick={exportar}
@@ -178,6 +186,7 @@ export function ListaChamados({
             <Download size={16} className="icone" />
             <span className="rotulo-opcional">Exportar CSV</span>
           </button>
+          )}
           <button className="botao-primario cabecalho-novo" onClick={onNovo} title="Novo chamado (atalho: n)">
             <Plus size={16} className="icone" />
             Novo chamado
@@ -290,6 +299,7 @@ export function ListaChamados({
           role={gavetaAberta ? 'dialog' : undefined}
           aria-modal={gavetaAberta ? true : undefined}
           aria-labelledby={gavetaAberta ? 'gaveta-filtros-titulo' : undefined}
+          onKeyDown={gavetaAberta ? prenderFocoTab : undefined}
         >
           <header className="gaveta-topo">
             <span className="gaveta-alca" aria-hidden="true" />
