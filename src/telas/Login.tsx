@@ -1,118 +1,53 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, Eye, EyeOff, Kanban, LifeBuoy, LogIn, MailCheck, Timer } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { CheckCircle2, ChevronRight, Eye, EyeOff, MailCheck } from 'lucide-react';
 import { criarConta, entrar as entrarSupabase, entrarComProvedor, recuperarSenha, reenviarConfirmacao } from '../lib/auth';
 import { lerRetornoAuth } from '../lib/fluxo-auth';
 import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
-import { repositorioLocal } from '../lib/repositorio';
-import { numerosVitrine, type NumerosVitrine } from '../lib/vitrine';
-import { chamadosSeed } from '../lib/seed';
 import { Avatar, MarcaIcone } from '../componentes';
-import { useContagem } from '../hooks';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 
-function Numero({ valor, formatar }: { valor: number; formatar: (n: number) => string }) {
-  return <>{formatar(useContagem(valor))}</>;
-}
+/** Uma frase para cada perfil: o suficiente para escolher o lado que quer testar. */
+const RESUMO_PERFIL: Record<string, string> = {
+  admin: 'Administrador · acesso total',
+  atendente: 'Atendente · primeiro atendimento e chat',
+  auditor: 'Auditora · somente leitura',
+  solicitante: 'Solicitante · vê só os próprios chamados',
+};
 
-const RECURSOS = [
-  { icone: Timer, titulo: 'SLA ao vivo', texto: 'Prazos por prioridade, alertas de risco e vencimento.' },
-  { icone: Kanban, titulo: 'Fila e quadro', texto: 'Assuma, avance e arraste chamados entre status.' },
-  { icone: BookOpen, titulo: 'Base de conhecimento', texto: 'Sugestões de solução antes de abrir o chamado.' },
-];
-
-/** Layout em duas colunas: proposta de valor + números à esquerda, formulário à direita. */
-function LayoutLogin({ numeros, children }: { numeros: NumerosVitrine | null; children: ReactNode }) {
+/** Marca + uma frase e o conteúdo. Sem vitrine: quem volta todo dia vai direto ao login. */
+function LayoutLogin({ children }: { children: ReactNode }) {
   return (
-    <div className="login-fundo">
-      <aside className="login-vitrine">
-        <div className="marca marca-vitrine">
-          <MarcaIcone />
-          <div>
-            <strong>HelpDesk Pro</strong>
-            <span>Central de suporte de TI</span>
-          </div>
+    <main className="acesso" id="conteudo">
+      <header className="acesso-marca">
+        <MarcaIcone />
+        <div>
+          <strong>HelpDesk Pro</strong>
+          <span>Chamados de TI com prazo e histórico num lugar só.</span>
         </div>
-        <div className="vitrine-texto">
-          <h2>Suporte de TI com prazo, contexto e histórico em um só lugar.</h2>
-          <p>
-            Abra, acompanhe e resolva chamados com SLA visível para todo mundo — do pedido ao fechamento,
-            sem planilha paralela.
-          </p>
-        </div>
-        <ul className="vitrine-recursos">
-          {RECURSOS.map(({ icone: Ic, titulo, texto }) => (
-            <li key={titulo}>
-              <span className="vitrine-recurso-icone">
-                <Ic size={18} />
-              </span>
-              <span>
-                <strong>{titulo}</strong>
-                <small>{texto}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-        {numeros && (
-          <>
-          <p className="selo-simulado vitrine-selo">números da demonstração</p>
-          <dl className="vitrine-numeros" aria-label="Números da demonstração">
-            <div>
-              <dt>Chamados resolvidos</dt>
-              <dd>
-                <Numero valor={numeros.resolvidos} formatar={(n) => String(Math.round(n))} />
-              </dd>
-            </div>
-            <div>
-              <dt>SLA cumprido</dt>
-              <dd>
-                {numeros.slaCumprido === null ? '—' : <Numero valor={numeros.slaCumprido} formatar={(n) => `${Math.round(n)}%`} />}
-              </dd>
-            </div>
-            <div>
-              <dt>Satisfação média</dt>
-              <dd>
-                {numeros.satisfacao === null ? (
-                  '—'
-                ) : (
-                  <Numero valor={numeros.satisfacao} formatar={(n) => `${n.toFixed(1).replace('.', ',')}/5`} />
-                )}
-              </dd>
-            </div>
-          </dl>
-          </>
-        )}
-      </aside>
-      <main className="login-lado-form">
-        <div className="login-caixa">{children}</div>
-      </main>
-    </div>
+      </header>
+      {children}
+    </main>
   );
 }
 
 function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
   return (
-    <div className="perfis-demo">
+    <ul className="acesso-perfis">
       {PERFIS_DEMO.map((p) => (
-        <button key={p.nome} className="perfil-demo" onClick={() => onEntrar(p)}>
-          <Avatar nome={p.nome} tamanho="g" />
-          <span className="perfil-demo-texto">
-            <strong>{p.nome}</strong>
-            <small>
-              {p.cargo === 'admin'
-                ? 'Administrador · atende 3 empresas · acesso total, cargos e backup'
-                : p.cargo === 'atendente'
-                  ? 'Atendente N1 · primeiro atendimento e chat · sem configurações'
-                  : p.cargo === 'auditor'
-                    ? 'Auditora · somente leitura · relatórios e trilha de auditoria'
-                    : 'Solicitante · Financeiro · Vetor Contabilidade · só os seus chamados'}
-            </small>
-          </span>
-          <ChevronRight size={18} className="icone perfil-demo-seta" />
-        </button>
+        <li key={p.nome}>
+          <button type="button" className="acesso-perfil" onClick={() => onEntrar(p)}>
+            <Avatar nome={p.nome} />
+            <span className="acesso-perfil-texto">
+              <strong>{p.nome}</strong>
+              <small>{RESUMO_PERFIL[p.cargo ?? 'solicitante'] ?? RESUMO_PERFIL.solicitante}</small>
+            </span>
+            <ChevronRight size={16} className="icone acesso-perfil-seta" aria-hidden="true" />
+          </button>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -188,7 +123,7 @@ function FormularioContaReal() {
           <li>Toque em <strong>“Confirmar minha conta”</strong> no e-mail do HelpDesk Pro.</li>
           <li>Volte aqui e entre com seu e-mail e senha.</li>
         </ol>
-        <p className="texto-suave">O link vale por 24 horas. Enquanto isso, a demonstração sem cadastro acima já funciona.</p>
+        <p className="texto-suave">O link vale por 24 horas. Enquanto isso, a demonstração sem cadastro já funciona.</p>
         {erro && <p className="erro" role="alert">{erro}</p>}
         {aviso && <p className="aviso-ok" role="status">{aviso}</p>}
         <div className="fluxo-email-acoes">
@@ -265,7 +200,7 @@ function FormularioContaReal() {
                 {mostrarSenha ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </span>
-            {modo === 'criar' && <small className="texto-suave">Mínimo de 8 caracteres. Depois do cadastro, você confirma o e-mail antes do primeiro acesso.</small>}
+            {modo === 'criar' && <small className="texto-suave">Mínimo de 8 caracteres. Depois do cadastro, é preciso confirmar o e-mail antes do primeiro acesso.</small>}
           </label>
         )}
         {modo === 'entrar' && (
@@ -303,7 +238,6 @@ function FormularioContaReal() {
           </p>
         )}
         <button type="submit" className="botao-primario" disabled={carregando}>
-          <LogIn size={16} className="icone" />
           {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar com conta real' : modo === 'criar' ? 'Criar conta real' : 'Enviar link de recuperação'}
         </button>
       </form>
@@ -377,18 +311,6 @@ export function TelaLogin({
     );
   }
   const [erroDemo, setErroDemo] = useState('');
-  // Números do que está salvo neste navegador (ou do seed, na primeira visita).
-  const [numeros, setNumeros] = useState<NumerosVitrine>(() => numerosVitrine(chamadosSeed()));
-  useEffect(() => {
-    let ativo = true;
-    repositorioLocal
-      .listarChamados()
-      .then((lista) => ativo && setNumeros(numerosVitrine(lista)))
-      .catch(() => undefined);
-    return () => {
-      ativo = false;
-    };
-  }, []);
 
   function enviarDemo(e: React.FormEvent) {
     e.preventDefault();
@@ -406,57 +328,58 @@ export function TelaLogin({
   }
 
   return (
-    <LayoutLogin numeros={numeros}>
-      <h1>Acesse a central de chamados</h1>
-      <section className="login-caminho login-caminho-demo" aria-labelledby="login-demo-titulo">
-        <h2 id="login-demo-titulo">Testar agora, sem cadastro</h2>
-        <p className="texto-suave">
-          Cada perfil vê uma tela diferente: o administrador gerencia tudo, a atendente faz o
-          primeiro atendimento, a auditora só lê e a solicitante acompanha os chamados dela.
-          Teste os dois lados — entre com um perfil, saia e entre com outro. Os dados ficam apenas
-          neste navegador.
-        </p>
-        <PerfisDemo onEntrar={onEntrarDemo} />
-        <form onSubmit={enviarDemo} className="login-form login-form-demo">
-          <label>
-            Ou use um e-mail só para a demonstração (entra como solicitante)
-            <input maxLength={254}
-              type="email"
-              placeholder="voce@empresa.com.br"
-              value={emailDemo}
-              onChange={(e) => setEmailDemo(e.target.value)}
-            />
-          </label>
-          {erroDemo && <p className="erro">{erroDemo}</p>}
-          <button type="submit" className="botao-secundario">
-            Entrar na demonstração
-            <ArrowRight size={16} className="icone" />
-          </button>
-        </form>
-        <p className="texto-suave sso-aviso">Login corporativo da empresa (na demonstração é só simulação):</p>
-        {botoesSso(true)}
-      </section>
-
-      {supabaseDisponivel && (
-        <section className="login-caminho login-caminho-real" aria-labelledby="login-real-titulo">
-          <h2 id="login-real-titulo">Conta real no Supabase</h2>
-          <p className="texto-suave">
-            Use sua conta para salvar chamados no banco, com login protegido e atualização em
-            tempo real. Ao criar a conta, pode ser necessário confirmar o e-mail antes do
-            primeiro acesso.
-          </p>
-          <FormularioContaReal />
-          <p className="texto-suave sso-aviso">Ou entre com a conta corporativa (SSO):</p>
-          {botoesSso(false)}
-          <p className="selo-modo-login">Backend conectado · dados reais ficam no Supabase</p>
+    <LayoutLogin>
+      <h1 className="acesso-titulo">Entrar</h1>
+      <div className={`acesso-caminhos${supabaseDisponivel ? '' : ' acesso-caminhos-um'}`}>
+        <section className="acesso-caminho" aria-labelledby="login-demo-titulo">
+          <div className="acesso-caminho-topo">
+            <h2 id="login-demo-titulo">Testar sem cadastro</h2>
+            <span className="selo-simulado">Demo</span>
+          </div>
+          <p className="acesso-apoio">Escolha um perfil. Os dados ficam só neste navegador.</p>
+          <PerfisDemo onEntrar={onEntrarDemo} />
+          <details className="acesso-mais">
+            <summary>Usar meu e-mail na demonstração</summary>
+            <form onSubmit={enviarDemo} className="acesso-form-demo">
+              <label>
+                E-mail (entra como solicitante)
+                <input maxLength={254}
+                  type="email"
+                  placeholder="voce@empresa.com.br"
+                  value={emailDemo}
+                  onChange={(e) => setEmailDemo(e.target.value)}
+                />
+              </label>
+              {erroDemo && <p className="erro">{erroDemo}</p>}
+              <button type="submit" className="botao-secundario">
+                Entrar na demonstração
+              </button>
+            </form>
+          </details>
+          <div className="acesso-sso">
+            <p className="acesso-apoio">Login corporativo (na demonstração é simulado):</p>
+            {botoesSso(true)}
+          </div>
         </section>
-      )}
 
-      <a className="login-ajuda" href={ROTA_AJUDA}>
-        <LifeBuoy size={18} className="icone" aria-hidden="true" />
-        <span>
-          <strong>Só quer resolver sozinho?</strong> Abra a central de ajuda — 45 guias, sem login.
-        </span>
+        {supabaseDisponivel && (
+          <section className="acesso-caminho acesso-caminho-real" aria-labelledby="login-real-titulo">
+            <div className="acesso-caminho-topo">
+              <h2 id="login-real-titulo">Conta real</h2>
+            </div>
+            <p className="acesso-apoio">Chamados salvos no banco, com atualização em tempo real.</p>
+            <FormularioContaReal />
+            <div className="acesso-sso">
+              <p className="acesso-apoio">Ou com a conta corporativa (SSO):</p>
+              {botoesSso(false)}
+            </div>
+            <p className="selo-modo-login">Backend conectado · dados reais ficam no Supabase</p>
+          </section>
+        )}
+      </div>
+
+      <a className="acesso-ajuda" href={ROTA_AJUDA}>
+        Resolver sozinho na central de ajuda, sem login
         <ChevronRight size={16} className="icone" aria-hidden="true" />
       </a>
     </LayoutLogin>

@@ -91,5 +91,6 @@ test('busca aproximada na base entende sinônimo e erro de digitação', async (
   await irPara(page, 'Ajuda');
   await page.getByLabel('Buscar artigos').fill('impresora atolando');
   await expect(page.getByText(/Busca aproximada/)).toBeVisible();
-  await expect(page.locator('.cartao-artigo').first()).toBeVisible();
+  // Resultado é lista de títulos: o artigo da impressora aparece mesmo com "impresora" errado.
+  await expect(page.getByRole('main').getByRole('button', { name: /Impressora/ }).first()).toBeVisible();
 });

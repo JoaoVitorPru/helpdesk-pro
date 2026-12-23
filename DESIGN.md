@@ -177,6 +177,14 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   avaliação e "Detalhes do pedido" recolhido.
 - **Selo de modo** (`.selo-modo`): "Demo" ou "Conta real", um só, ao lado da conta no rodapé
   (no celular, na barra superior). Mesmo desenho do selo Demo, sem ponto colorido.
+- **Lista de títulos** (`.base-lista`, `.ajuda-lista`, `.catalogo-lista`): base, central pública e
+  catálogo. Uma linha por item com divisória, sem card, sem ícone e sem badge; a categoria só
+  aparece como texto de apoio quando a lista mistura categorias (resultado de busca). Buscar é a
+  ação principal (campo de 52px); categorias são âncoras de texto. Administração (governança da
+  base, gerenciar serviços) fica atrás de um `.link-acao` discreto, só para quem tem permissão.
+- **Login** (`.acesso-*`): marca + uma frase, h1 "Entrar" e dois caminhos lado a lado em 1440×900
+  sem rolar (demonstração com os 4 perfis em lista + SSO simulado | conta real). No celular a
+  ordem é a mesma, empilhada. O único primário é "Entrar com conta real".
 - **Celular:** barra inferior com Hoje/Início · Chamados/Serviços · Novo (central) ·
   Entrada/Ajuda · Mais. A folha "Mais" é agrupada por hub + Conta, sem descrição por item.
   Topo mínimo: nome da tela (via `data-titulo`, sem duplicar o h1) + selo + sino.

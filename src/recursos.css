@@ -652,53 +652,6 @@ a.botao-primario {
 }
 
 /* ---------- Catálogo de serviços ---------- */
-.grade-servicos {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 14px;
-}
-
-.grade-servicos > li {
-  display: flex;
-}
-
-.servico-cartao {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  margin: 0;
-  text-align: left;
-  color: var(--texto);
-  font: inherit;
-  transition:
-    border-color var(--duracao) ease,
-    box-shadow var(--duracao) ease,
-    transform var(--duracao) ease;
-}
-
-button.servico-cartao:hover {
-  border-color: var(--primaria-texto);
-}
-
-.servico-cartao h2,
-.servico-cartao h3,
-.servico-cartao strong {
-  margin: 0;
-  font-size: var(--fs-secao);
-}
-
-.servico-cartao p {
-  margin: 0;
-}
-
-.servico-inativo {
-  opacity: 0.6;
-}
 
 .servico-icone {
   display: grid;
@@ -709,31 +662,6 @@ button.servico-cartao:hover {
   border-radius: var(--raio);
   background: var(--b-azul-bg);
   color: var(--b-azul-fg);
-}
-
-.servico-icone.grande {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--raio);
-}
-
-.servico-acoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 6px;
-}
-
-.servico-cabecalho {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 16px;
-}
-
-.servico-cabecalho h2 {
-  margin: 0;
 }
 
 .form-servico {
@@ -1508,12 +1436,6 @@ ol.gov-lista > .gov-linha::before {
   border-color: var(--primaria-texto);
 }
 
-.ajuda-item .icone {
-  flex: none;
-  margin-top: 2px;
-  color: var(--primaria-texto);
-}
-
 .ajuda-item strong {
   display: block;
   line-height: 1.35;
@@ -1619,15 +1541,11 @@ ol.gov-lista > .gov-linha::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .servico-cartao,
   .nav-hub-seta,
   .ativo-seta,
   .interruptor input,
   .interruptor input::after {
     transition: none;
-  }
-  button.servico-cartao:hover {
-    transform: none;
   }
 }
 
@@ -1636,34 +1554,6 @@ ol.gov-lista > .gov-linha::before {
 }
 
 /* Atalho do login para a central de ajuda pública */
-.login-ajuda {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 12px 14px;
-  border: 1px dashed var(--borda);
-  border-radius: var(--raio);
-  color: var(--texto);
-  font-size: var(--fs-apoio);
-  text-decoration: none;
-  transition: border-color var(--duracao) ease;
-}
-
-.login-ajuda span {
-  flex: 1;
-}
-
-.login-ajuda .icone {
-  flex: none;
-  color: var(--primaria-texto);
-}
-
-.login-ajuda:hover {
-  border-style: solid;
-  border-color: var(--primaria-texto);
-}
-
 /* Expediente no celular: cartões de modo empilhados e dias em grade de 4 (alvo ≥ 44px). */
 @media (max-width: 720px) {
   .opcoes-modo {
@@ -1725,4 +1615,3 @@ input[aria-invalid='true'], textarea[aria-invalid='true'], select[aria-invalid='
 }
 .notificacao-icone, .notificacao .avatar { flex-shrink: 0; }
 .sino-contador { min-width: 18px; padding: 0 4px; text-align: center; }
-.vitrine-selo { display: inline-block; justify-self: start; margin: 0; }

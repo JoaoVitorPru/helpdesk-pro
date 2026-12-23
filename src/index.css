@@ -398,39 +398,6 @@ p {
   font-size: var(--fs-titulo);
 }
 
-.perfis-demo {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 22px 0;
-}
-
-.perfil-demo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  background: var(--superficie-2);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  padding: 12px 14px;
-}
-
-.perfil-demo:hover {
-  border-color: var(--primaria-texto);
-  background: var(--hover);
-}
-
-.perfil-demo strong {
-  display: block;
-  font-size: var(--fs-corpo);
-}
-
-.perfil-demo small {
-  color: var(--texto-suave);
-  font-size: var(--fs-apoio);
-}
-
 .login-form {
   display: flex;
   flex-direction: column;
@@ -1478,39 +1445,6 @@ kbd {
   border-top: 1px solid var(--borda);
 }
 
-.grade-artigos {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
-}
-
-.cartao-artigo {
-  width: 100%;
-  height: 100%;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  background: var(--painel);
-  color: var(--texto);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  padding: 16px;
-}
-
-.cartao-artigo:hover {
-  background: var(--hover);
-}
-
-.cartao-artigo strong {
-  font-size: var(--fs-corpo);
-  line-height: 1.3;
-}
-
 .sugestoes {
   background: var(--superficie-2);
   border: 1px solid var(--borda);
@@ -2123,8 +2057,6 @@ button.estrela:disabled {
 .sidebar nav button,
 .botao-icone,
 .chip button,
-.cartao-artigo,
-.perfil-demo,
 .lista-urgentes button {
   transition:
     background-color var(--duracao) ease,
@@ -2148,16 +2080,6 @@ button.estrela:disabled {
 .cartao-metrica strong {
   font-weight: 700;
   letter-spacing: -0.02em;
-}
-
-.cartao-artigo {
-  border-radius: var(--raio);
-}
-
-.cartao-artigo-passos {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .sugestoes h2 {
@@ -2995,194 +2917,6 @@ button.estrela:disabled {
 }
 
 /* ---------------------------------------------------------------- */
-/* Login em duas colunas                                             */
-/* ---------------------------------------------------------------- */
-.login-fundo {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: minmax(360px, 1.05fr) 1fr;
-  background: var(--fundo);
-}
-
-.login-vitrine {
-  background: var(--sidebar);
-  color: var(--sidebar-texto);
-  padding: 48px clamp(32px, 5vw, 72px);
-  display: flex;
-  flex-direction: column;
-  gap: 36px;
-  position: relative;
-  overflow: hidden;
-}
-
-.login-vitrine > * {
-  position: relative;
-}
-
-.marca-vitrine {
-  margin: 0;
-}
-
-.vitrine-texto {
-  margin-top: auto;
-  max-width: 34rem;
-}
-
-.vitrine-texto h2 {
-  color: var(--sidebar-texto);
-  font-size: var(--fs-destaque);
-  line-height: 1.18;
-  letter-spacing: -0.025em;
-  font-weight: 700;
-  margin: 0 0 14px;
-}
-
-.vitrine-texto p {
-  color: var(--sidebar-suave);
-  font-size: var(--fs-corpo);
-  line-height: 1.6;
-  max-width: 46ch;
-}
-
-.vitrine-recursos {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 16px;
-}
-
-.vitrine-recursos li {
-  display: flex;
-  gap: 13px;
-  align-items: flex-start;
-}
-
-.vitrine-recurso-icone {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--raio);
-  display: grid;
-  place-items: center;
-  background: var(--sidebar-hover);
-  border: 1px solid var(--sidebar-borda);
-  color: var(--foco);
-  flex-shrink: 0;
-}
-
-.vitrine-recursos strong {
-  display: block;
-  color: var(--sidebar-texto);
-  font-size: var(--fs-corpo);
-}
-
-.vitrine-recursos small {
-  color: var(--sidebar-suave);
-  font-size: var(--fs-apoio);
-}
-
-.vitrine-numeros {
-  margin: 0 0 auto;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--sidebar-borda);
-  padding-top: 24px;
-  gap: 16px;
-}
-
-.vitrine-numeros div {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-}
-
-.vitrine-numeros dt {
-  font-size: var(--fs-apoio);
-  color: var(--sidebar-suave);
-}
-
-.vitrine-numeros dd {
-  margin: 0;
-  color: var(--sidebar-texto);
-  font-size: var(--fs-destaque);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.login-lado-form {
-  display: grid;
-  place-items: center;
-  padding: 40px 24px;
-}
-
-.login-caixa h1 {
-  font-size: var(--fs-titulo);
-}
-
-.perfil-demo {
-  color: var(--texto);
-  border-radius: var(--raio);
-}
-
-.perfil-demo:hover {
-  border-color: var(--primaria-texto);
-}
-
-.perfil-demo-texto {
-  flex: 1;
-}
-
-.perfil-demo-seta {
-  color: var(--texto-suave);
-  transition: transform var(--duracao) ease, color var(--duracao) ease;
-}
-
-.perfil-demo:hover .perfil-demo-seta {
-  color: var(--primaria-texto);
-  transform: translateX(2px);
-}
-
-.login-form .botao-primario {
-  width: 100%;
-}
-
-@media (max-width: 900px) {
-  .login-fundo {
-    grid-template-columns: 1fr;
-  }
-  .login-vitrine {
-    padding: 28px 22px 26px;
-    gap: 20px;
-  }
-  .vitrine-texto {
-    margin-top: 0;
-  }
-  .vitrine-texto h2 {
-    font-size: var(--fs-titulo);
-  }
-  .vitrine-texto p {
-    font-size: var(--fs-corpo);
-  }
-  .vitrine-recursos {
-    display: none;
-  }
-  .vitrine-numeros {
-    padding-top: 16px;
-  }
-  .vitrine-numeros dd {
-    font-size: var(--fs-titulo);
-  }
-  .login-lado-form {
-    padding: 22px 16px 32px;
-    place-items: start center;
-  }
-  .login-caixa {
-    padding: 26px 22px;
-  }
-}
-
-/* ---------------------------------------------------------------- */
 /* Responsivo do pacote                                              */
 /* ---------------------------------------------------------------- */
 @media (max-width: 1100px) {
@@ -3248,24 +2982,9 @@ button.estrela:disabled {
   .osso {
     animation: none;
   }
-  .cartao-artigo:hover,
-  .perfil-demo:hover,
   .kanban-cartao.arrastando {
     transform: none;
   }
-}
-
-/* Base de conhecimento agrupada */
-.grupo-artigos {
-  margin-top: 26px;
-}
-
-.grupo-artigos-titulo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-secao);
-  margin: 0 0 14px;
 }
 
 /* ================================================================== */
@@ -4207,26 +3926,7 @@ button.estrela:disabled {
   }
 
   /* ---------- Base de conhecimento ---------- */
-  .grade-artigos {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-  .cartao-artigo {
-    padding: 14px 16px;
-    gap: 8px;
-  }
-  .cartao-artigo strong {
-    font-size: var(--fs-secao);
-  }
-  .cartao-artigo:hover {
-    transform: none;
-  }
-  .cartao-artigo:active {
-    background: var(--hover);
-  }
-  .grupo-artigos {
-    margin-top: 20px;
-  }
+
   .artigo {
     font-size: var(--fs-corpo);
     line-height: 1.65;
@@ -4251,57 +3951,6 @@ button.estrela:disabled {
     min-height: 48px;
   }
 
-  /* ---------- Login: vitrine compacta, perfis acima da dobra ---------- */
-  .login-fundo {
-    grid-template-rows: auto 1fr;
-  }
-  .login-vitrine {
-    padding: calc(env(safe-area-inset-top) + 14px) 16px 14px;
-    gap: 10px;
-  }
-  .marca-vitrine span {
-    display: none;
-  }
-  .vitrine-texto h2 {
-    font-size: var(--fs-secao);
-    line-height: 1.3;
-    margin: 0;
-  }
-  .vitrine-texto p {
-    display: none;
-  }
-  .vitrine-numeros {
-    padding-top: 10px;
-    gap: 8px;
-  }
-  .vitrine-numeros div {
-    justify-content: flex-end;
-  }
-  .vitrine-numeros dt {
-    font-size: var(--fs-apoio);
-    line-height: 1.25;
-  }
-  .vitrine-numeros dd {
-    font-size: var(--fs-titulo);
-  }
-  .login-lado-form {
-    padding: 14px 12px 24px;
-  }
-  .login-caixa {
-    padding: 18px 16px;
-  }
-  .login-caixa h1 {
-    font-size: var(--fs-titulo);
-  }
-  .perfis-demo {
-    margin: 14px 0;
-  }
-  .perfil-demo {
-    min-height: 60px;
-  }
-  .perfil-demo:hover {
-    transform: none;
-  }
   .abas-login button {
     min-height: 44px;
   }
@@ -4312,51 +3961,6 @@ button.estrela:disabled {
   .gaveta-fundo,
   .modal {
     animation: none;
-  }
-}
-
-/* Login público com dois caminhos: demonstração local + conta real. */
-.login-caminho {
-  margin-top: 22px;
-}
-.login-caminho h2 {
-  font-size: var(--fs-secao);
-  margin: 0 0 6px;
-}
-.login-caminho .texto-suave {
-  margin: 0;
-}
-.login-caminho-demo .perfis-demo {
-  margin: 16px 0;
-}
-.login-form-demo {
-  padding-top: 16px;
-}
-.login-form-demo .botao-secundario {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-}
-.login-caminho-real {
-  border-top: 1px solid var(--borda);
-  padding-top: 22px;
-}
-.login-caminho-real .abas-login {
-  margin-top: 16px;
-}
-.login-caminho-real .login-form {
-  border-top: 0;
-  padding-top: 14px;
-}
-@media (max-width: 720px) {
-  .login-caminho {
-    margin-top: 18px;
-  }
-  .login-caminho h2 {
-    font-size: var(--fs-secao);
   }
 }
 

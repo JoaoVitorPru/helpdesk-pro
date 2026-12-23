@@ -197,7 +197,8 @@ test('central de ajuda pública: busca, leitura, voto e visualizações sem logi
   await expect(page.getByRole('button', { name: 'Sim, resolveu' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Entrar' }).click();
-  await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Alex Ribeiro/ })).toBeVisible();
 });
 
 test('login leva à central de ajuda sem precisar entrar', async ({ page }) => {
@@ -221,7 +222,7 @@ test('LGPD: solicitante exporta os dados em JSON e apaga os dados da demo', asyn
   await page.getByLabel(/para confirmar/).fill('APAGAR');
   await definitivo.click();
   await expect(page.getByText(/Seus dados foram apagados desta demonstração/)).toBeVisible();
-  await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
 
   // Técnico vê o efeito: chamados da Fernanda sumiram e a auditoria registrou sem o nome dela.
   await entrarComo(page, 'Alex Ribeiro');

@@ -19,11 +19,13 @@ async function irParaChamados(page: Page) {
   await expect(page.getByRole('heading', { name: 'Chamados', exact: true })).toBeVisible();
 }
 
-test('login mostra a proposta de valor e os números da demonstração', async ({ page }) => {
-  const numeros = page.getByRole('definition').first();
-  await expect(page.getByText('Chamados resolvidos')).toBeVisible();
-  await expect(page.getByText('SLA cumprido')).toBeVisible();
-  await expect(numeros).toHaveText(/\d/);
+test('login v8: marca e uma frase, sem vitrine de números antes de entrar', async ({ page }) => {
+  // A proposta de valor virou uma frase ao lado da marca; números de marketing saíram do login.
+  await expect(page.getByText('HelpDesk Pro', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chamados de TI com prazo e histórico num lugar só.')).toBeVisible();
+  await expect(page.getByText('Chamados resolvidos')).toHaveCount(0);
+  await expect(page.getByText('SLA cumprido')).toHaveCount(0);
+  await expect(page.getByRole('definition')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Fernanda Rocha/ })).toBeVisible();
 });
 

@@ -340,15 +340,13 @@ export function Esqueleto({ tipo }: { tipo: 'dashboard' | 'lista' | 'quadro' | '
           </div>
         )}
         {tipo === 'artigos' && (
-          <div className="grade-artigos">
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="cartao-artigo esqueleto-cartao">
-                <Osso largura={90} altura={18} style={{ borderRadius: 999 }} />
-                <Osso largura="85%" altura={15} />
-                <Osso largura="30%" altura={11} />
-              </div>
+          <ul className="base-lista">
+            {Array.from({ length: 8 }, (_, i) => (
+              <li key={i} className="base-item">
+                <Osso largura={`${60 + ((i * 13) % 30)}%`} altura={15} />
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
     </div>
@@ -531,14 +529,19 @@ export function ArtigoModal({
   return (
     <Modal titulo={artigo.titulo} onFechar={onFechar} largo>
       <ArtigoLeitura artigo={artigo} />
-      {onAbrirChamado && (
-        <footer className="artigo-rodape">
-          <span className="texto-suave">Seguiu os passos e o problema continua?</span>
-          <button type="button" className="botao-primario" onClick={onAbrirChamado}>
-            Abrir um chamado
-          </button>
-        </footer>
-      )}
+      <footer className="artigo-rodape">
+        <button type="button" className="botao-secundario" onClick={onFechar}>
+          Voltar
+        </button>
+        {onAbrirChamado && (
+          <p className="artigo-rodape-chamado">
+            Não resolveu?{' '}
+            <button type="button" className="link-acao" onClick={onAbrirChamado}>
+              Abrir um chamado
+            </button>
+          </p>
+        )}
+      </footer>
     </Modal>
   );
 }

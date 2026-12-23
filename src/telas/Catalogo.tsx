@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowDown, ArrowUp, Clock3, LayoutGrid, Pencil, Plus, Search, Send, ShieldCheck, Trash } from 'lucide-react';
+import { ArrowLeft, ArrowDown, ArrowUp, ChevronRight, LayoutGrid, Plus, Search, Trash } from 'lucide-react';
 import { CATEGORIAS, PRIORIDADES, ROTULO_PRIORIDADE, type Categoria, type Prioridade, type Usuario } from '../lib/domain';
 import {
   ROTULO_TIPO_CAMPO,
@@ -19,7 +19,15 @@ import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { EstadoVazio, Modal } from '../componentes';
 import { ICONES_SERVICO } from '../icones';
-import { IconeServico } from './iconesServico';
+
+/** Prazo em texto corrido: "até 4 horas", "até 1 dia", "até 3 dias". */
+function prazoEmTexto(horas: number): string {
+  if (horas >= 24 && horas % 24 === 0) {
+    const dias = horas / 24;
+    return `até ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+  }
+  return `até ${horas} ${horas === 1 ? 'hora' : 'horas'}`;
+}
 
 function CampoFormulario({
   campo,
@@ -33,11 +41,12 @@ function CampoFormulario({
   onChange: (v: string) => void;
 }) {
   const id = `campo-${campo.id}`;
+  // Um só elemento: no <label> em coluna, o asterisco não cai numa linha própria.
   const rotulo = (
-    <>
+    <span>
       {campo.rotulo}
       {campo.obrigatorio ? <span className="obrigatorio" aria-hidden="true"> *</span> : <span className="texto-suave"> (opcional)</span>}
-    </>
+    </span>
   );
   const comum = { id, 'aria-invalid': Boolean(erro), 'aria-describedby': erro ? `${id}-erro` : campo.ajuda ? `${id}-ajuda` : undefined };
   return (
@@ -142,25 +151,20 @@ function PedidoServico({
         Voltar ao catálogo
       </button>
       <header className="cabecalho">
-        <div className="servico-cabecalho">
-          <span className="servico-icone grande" aria-hidden="true">
-            <IconeServico nome={servico.icone} size={24} />
-          </span>
-          <div>
-            <h1>{servico.nome}</h1>
-            <p className="texto-suave">
-              {servico.descricao} <span className="selo-prazo"><Clock3 size={13} aria-hidden="true" /> prazo de {servico.slaHoras}h</span>
-            </p>
-            {tipoAprovacaoDoServico(servico) && (
-              <p className="aviso-aprovacao">
-                <ShieldCheck size={16} aria-hidden="true" /> Este pedido precisa de aprovação ({ETAPAS_POR_TIPO[tipoAprovacaoDoServico(servico)!].join(' → ')}).
-                O atendimento começa depois que for aprovado — você acompanha cada etapa no chamado.
-              </p>
-            )}
-          </div>
+        <div>
+          <h1>{servico.nome}</h1>
+          <p className="texto-suave">
+            {servico.descricao} Prazo de atendimento: {prazoEmTexto(servico.slaHoras)}.
+          </p>
         </div>
       </header>
-      <form className="painel form-novo form-servico" onSubmit={enviar} noValidate>
+      {tipoAprovacaoDoServico(servico) && (
+        <p className="aviso-simulacao servico-aprovacao">
+          Precisa de aprovação ({ETAPAS_POR_TIPO[tipoAprovacaoDoServico(servico)!].join(' → ')}). O atendimento começa
+          depois que for aprovado; você acompanha cada etapa no chamado.
+        </p>
+      )}
+      <form className="form-novo form-servico" onSubmit={enviar} noValidate>
         {servico.campos.map((c) => (
           <CampoFormulario
             key={c.id}
@@ -207,7 +211,6 @@ function PedidoServico({
             Cancelar
           </button>
           <button type="submit" className="botao-primario" disabled={enviando}>
-            <Send size={16} className="icone" />
             {enviando ? 'Enviando…' : 'Enviar pedido'}
           </button>
         </div>
@@ -430,104 +433,97 @@ export function Catalogo({
   const [gerenciar, setGerenciar] = useState(false);
   const [editando, setEditando] = useState<Servico | null>(null);
   const servico = servicos.find((s) => s.id === escolhido && s.ativo);
-  const lista = buscarServicos(servicos, termo, gerenciar);
+  const lista = buscarServicos(servicos, termo, gerenciar && podeGerenciar);
 
-  if (servico && !gerenciar) {
+  if (servico && !(gerenciar && podeGerenciar)) {
     return <PedidoServico servico={servico} usuario={usuario} ativos={ativos} onVoltar={() => setEscolhido(null)} onPedir={onPedir} />;
   }
 
+  const modoGerenciar = gerenciar && podeGerenciar;
+
   return (
-    <>
+    <div className="catalogo-pagina">
+      {modoGerenciar && (
+        <button type="button" className="link-voltar" onClick={() => setGerenciar(false)}>
+          <ArrowLeft size={16} className="icone" />
+          Voltar ao catálogo
+        </button>
+      )}
       <header className="cabecalho">
-        <div>
-          <h1>Catálogo de serviços</h1>
-          <p className="texto-suave">
-            {podeGerenciar
-              ? 'Pedidos padronizados: cada serviço tem formulário e prazo próprios.'
-              : 'Precisa de algo da TI? Escolha o serviço e preencha só o que importa — o prazo já aparece aqui.'}
-          </p>
-        </div>
+        <h1>{modoGerenciar ? 'Gerenciar serviços' : 'Catálogo de serviços'}</h1>
         {podeGerenciar && (
           <div className="cabecalho-acoes">
-            {gerenciar && (
+            {modoGerenciar ? (
               <button type="button" className="botao-primario" onClick={() => setEditando(SERVICO_VAZIO())}>
                 <Plus size={16} className="icone" /> Novo serviço
+              </button>
+            ) : (
+              <button type="button" className="link-acao" onClick={() => setGerenciar(true)}>
+                Gerenciar serviços
               </button>
             )}
           </div>
         )}
       </header>
 
-      {podeGerenciar && (
-        <div className="abas" role="group" aria-label="Catálogo">
-          <button type="button" aria-pressed={!gerenciar} className={!gerenciar ? 'ativo' : ''} onClick={() => setGerenciar(false)}>
-            Pedir
-          </button>
-          <button type="button" aria-pressed={gerenciar} className={gerenciar ? 'ativo' : ''} onClick={() => setGerenciar(true)}>
-            Gerenciar serviços
-          </button>
-        </div>
-      )}
-
-      <section className="filtros">
-        <label className="campo-busca">
+      <div className="catalogo">
+        <label className="campo-busca catalogo-busca">
           <Search size={16} aria-hidden="true" />
           <input maxLength={120} type="search" aria-label="Buscar serviço" placeholder="Buscar serviço…" value={termo} onChange={(e) => setTermo(e.target.value)} />
         </label>
-      </section>
 
-      {lista.length === 0 ? (
-        <section className="painel">
+        {lista.length === 0 ? (
           <EstadoVazio icone={LayoutGrid} titulo="Nenhum serviço encontrado" texto="Se não achar, abra um chamado comum descrevendo o pedido." />
-        </section>
-      ) : (
-        <ul className="grade-servicos">
-          {lista.map((s) => (
-            <li key={s.id}>
-              {gerenciar ? (
-                <div className={`servico-cartao painel${s.ativo ? '' : ' servico-inativo'}`}>
-                  <span className="servico-icone" aria-hidden="true">
-                    <IconeServico nome={s.icone} size={20} />
-                  </span>
-                  <strong>{s.nome}</strong>
-                  <small className="texto-suave">
-                    {s.categoria} · {ROTULO_PRIORIDADE[s.prioridade]} · SLA {s.slaHoras}h · {s.campos.length} campos
-                    {s.ativo ? '' : ' · oculto'}
-                  </small>
-                  <div className="servico-acoes">
-                    <button type="button" className="botao-secundario botao-pequeno" onClick={() => setEditando(s)}>
-                      <Pencil size={14} className="icone" /> Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="botao-secundario botao-pequeno"
-                      onClick={() =>
-                        onSalvar(
-                          servicos.map((x) => (x.id === s.id ? { ...x, ativo: !x.ativo } : x)),
-                          `${s.ativo ? 'ocultou' : 'publicou'} o serviço “${s.nome}”`,
-                        )
-                      }
-                    >
-                      {s.ativo ? 'Ocultar' : 'Publicar'}
-                    </button>
+        ) : (
+          <ul className="catalogo-lista">
+            {lista.map((s) => (
+              <li key={s.id}>
+                {modoGerenciar ? (
+                  <div className={`catalogo-linha${s.ativo ? '' : ' catalogo-inativo'}`}>
+                    <span className="catalogo-texto">
+                      <strong>{s.nome}</strong>
+                      <small>
+                        {s.categoria} · {ROTULO_PRIORIDADE[s.prioridade]} · prazo {prazoEmTexto(s.slaHoras)} · {s.campos.length}{' '}
+                        {s.campos.length === 1 ? 'campo' : 'campos'}
+                        {s.ativo ? '' : ' · oculto'}
+                      </small>
+                    </span>
+                    <span className="catalogo-acoes">
+                      <button type="button" className="botao-secundario botao-pequeno" onClick={() => setEditando(s)}>
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="botao-secundario botao-pequeno"
+                        onClick={() =>
+                          onSalvar(
+                            servicos.map((x) => (x.id === s.id ? { ...x, ativo: !x.ativo } : x)),
+                            `${s.ativo ? 'ocultou' : 'publicou'} o serviço “${s.nome}”`,
+                          )
+                        }
+                      >
+                        {s.ativo ? 'Ocultar' : 'Publicar'}
+                      </button>
+                    </span>
                   </div>
-                </div>
-              ) : (
-                <button type="button" className="servico-cartao painel" onClick={() => setEscolhido(s.id)}>
-                  <span className="servico-icone" aria-hidden="true">
-                    <IconeServico nome={s.icone} size={20} />
-                  </span>
-                  <strong>{s.nome}</strong>
-                  <small className="texto-suave">{s.descricao}</small>
-                  <span className="selo-prazo">
-                    <Clock3 size={13} aria-hidden="true" /> até {s.slaHoras}h
-                  </span>
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                ) : (
+                  <button type="button" className="catalogo-linha catalogo-pedir" onClick={() => setEscolhido(s.id)}>
+                    <span className="catalogo-texto">
+                      <strong>{s.nome}</strong>
+                      <small>{s.descricao}</small>
+                      <small className="catalogo-prazo">Prazo: {prazoEmTexto(s.slaHoras)}</small>
+                    </span>
+                    <span className="catalogo-acao-pedir">
+                      Pedir
+                      <ChevronRight size={16} className="icone" aria-hidden="true" />
+                    </span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {editando && (
         <EditorServico
@@ -541,6 +537,6 @@ export function Catalogo({
           }}
         />
       )}
-    </>
+    </div>
   );
 }

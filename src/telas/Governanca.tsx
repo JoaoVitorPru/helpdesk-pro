@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarCheck, Eye, ThumbsDown, TriangleAlert } from 'lucide-react';
+import { CalendarCheck, ThumbsDown } from 'lucide-react';
 import type { Artigo } from '../lib/domain';
 import {
   LIMITE_DESATUALIZADO_DIAS,
@@ -61,9 +61,8 @@ export function GovernancaBase({
   return (
     <div className="governanca">
       <p className="aviso-simulacao">
-        Contagens desta demonstração: números iniciais de exemplo + o que for lido e votado na{' '}
-        <strong>central de ajuda pública</strong> neste navegador. Em produção, as visualizações iriam para uma tabela
-        do banco (ver <code>supabase/v4.sql</code>).
+        Números de exemplo somados ao que for lido e votado na central de ajuda pública neste navegador. Em produção,
+        iriam para o banco (<code>supabase/v4.sql</code>).
       </p>
       <dl className="faixa-sla-numeros gov-numeros">
         <div>
@@ -71,12 +70,13 @@ export function GovernancaBase({
           <dd>{g.totalVisualizacoes.toLocaleString('pt-BR')}</dd>
         </div>
         <div>
-          <dt>Votos “resolveu?”</dt>
-          <dd>{g.totalVotos.toLocaleString('pt-BR')}</dd>
-        </div>
-        <div>
           <dt>Disseram que resolveu</dt>
-          <dd>{pct(g.percentualUtilGeral)}</dd>
+          <dd>
+            {pct(g.percentualUtilGeral)}{' '}
+            <small className="texto-suave">
+              de {g.totalVotos.toLocaleString('pt-BR')} votos “resolveu?”
+            </small>
+          </dd>
         </div>
         <div>
           <dt>Desatualizados</dt>
@@ -84,21 +84,17 @@ export function GovernancaBase({
         </div>
       </dl>
 
-      <div className="grade-2">
-        <section className="painel">
-          <h2>
-            <Eye size={16} className="icone" aria-hidden="true" /> Mais vistos
-          </h2>
+      <div className="grade-2 gov-grade">
+        <section className="gov-secao">
+          <h2>Mais vistos</h2>
           <ol className="gov-lista">
             {g.maisVistos.map((l) => (
               <Linha key={l.artigo.id} l={l} onAbrir={onAbrirArtigo} detalhe={`${l.estat.visualizacoes} visualizações · ${pct(l.percentualUtil)} útil`} />
             ))}
           </ol>
         </section>
-        <section className="painel">
-          <h2>
-            <ThumbsDown size={16} className="icone" aria-hidden="true" /> Menos úteis
-          </h2>
+        <section className="gov-secao">
+          <h2>Menos úteis</h2>
           <p className="texto-suave gov-explica">Com pelo menos {MIN_VOTOS_UTILIDADE} votos — candidatos a reescrever.</p>
           {g.menosUteis.length === 0 ? (
             <EstadoVazio compacto icone={ThumbsDown} titulo="Sem votos suficientes ainda" />
@@ -117,10 +113,8 @@ export function GovernancaBase({
         </section>
       </div>
 
-      <section className="painel">
-        <h2>
-          <TriangleAlert size={16} className="icone" aria-hidden="true" /> Desatualizados
-        </h2>
+      <section className="gov-secao">
+        <h2>Desatualizados</h2>
         <p className="texto-suave gov-explica">Sem revisão há mais de {LIMITE_DESATUALIZADO_DIAS} dias, do mais antigo para o mais novo.</p>
         {g.desatualizados.length === 0 ? (
           <EstadoVazio compacto icone={CalendarCheck} titulo="Toda a base foi revisada nos últimos seis meses" />
@@ -134,7 +128,6 @@ export function GovernancaBase({
                 detalhe={`revisado há ${l.diasDesdeRevisao} dias`}
                 acao={
                   <button type="button" className="botao-secundario botao-pequeno" onClick={() => revisar(l)}>
-                    <CalendarCheck size={14} className="icone" />
                     Marcar revisado
                   </button>
                 }

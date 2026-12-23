@@ -23,8 +23,8 @@ test('login demo abre o dashboard com métricas e satisfação', async ({ page }
 });
 
 test('login oferece demonstração sem cadastro e conta real no Supabase', async ({ page }) => {
-  await expect(page.getByRole('heading', { name: 'Testar agora, sem cadastro' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Conta real no Supabase' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conta real', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Entrar com conta real' })).toBeVisible();
   await page.getByRole('button', { name: 'Criar conta' }).click();
   await expect(page.getByText(/confirmar o e-mail antes do primeiro acesso/)).toBeVisible();
@@ -59,7 +59,7 @@ test('base de conhecimento é pesquisável e sugere artigo no novo chamado', asy
   await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
   await nav(page).getByRole('button', { name: /^Ajuda/ }).click();
   await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
-  await page.getByPlaceholder(/Buscar/).fill('impressora');
+  await page.getByLabel('Buscar artigos').fill('impressora');
   await expect(page.getByText('Impressora aparece como offline')).toBeVisible();
 
   await page.getByRole('heading', { name: 'Base de conhecimento' }).click();

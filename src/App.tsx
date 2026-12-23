@@ -1799,6 +1799,8 @@ function Aplicacao() {
   const mostrarFiltroEmpresa =
     tecnico && !selecionado && TELAS_COM_FILTRO_EMPRESA.includes(telaEfetiva) && (op.empresas.length > 0 || empresaFiltroEfetivo !== 'todas');
   const mostrarAbasEntrada = tecnico && !selecionado && TELAS_ENTRADA.includes(telaEfetiva) && telasEntrada.length > 1;
+  // Solicitante: a Ajuda reúne artigos e o chat com a TI (rota 'conversa') em duas abas.
+  const mostrarAbasAjuda = !tecnico && !selecionado && (telaEfetiva === 'conhecimento' || telaEfetiva === 'conversa');
   const nomeCargo = tecnico
     ? cargoPorId(op.cargos, cargoAtual).nome
     : usuario.empresaId
@@ -2396,6 +2398,28 @@ function Aplicacao() {
                   <span className="visualmente-oculto"> aguardando</span>
                 </span>
               )}
+            </button>
+          </nav>
+        )}
+        {mostrarAbasAjuda && (
+          <nav className="abas abas-entrada" aria-label="Ajuda">
+            <button
+              type="button"
+              className={telaEfetiva === 'conhecimento' ? 'ativo' : undefined}
+              aria-current={telaEfetiva === 'conhecimento' ? 'page' : undefined}
+              onClick={() => irPara('conhecimento')}
+            >
+              <BookOpen size={16} className="icone" aria-hidden="true" />
+              Artigos
+            </button>
+            <button
+              type="button"
+              className={telaEfetiva === 'conversa' ? 'ativo' : undefined}
+              aria-current={telaEfetiva === 'conversa' ? 'page' : undefined}
+              onClick={() => irPara('conversa')}
+            >
+              <MessageCircle size={16} className="icone" aria-hidden="true" />
+              Chat com a TI
             </button>
           </nav>
         )}

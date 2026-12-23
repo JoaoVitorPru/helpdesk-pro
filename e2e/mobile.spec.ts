@@ -65,10 +65,10 @@ test('mobile: quadro com chips de status', async ({ page }) => {
   await expect(coluna.getByRole('article', { name: /^CH-\d+/ }).first()).toBeInViewport();
 });
 
-test('mobile: base de conhecimento com busca e chips roláveis', async ({ page }) => {
+test('mobile: base de conhecimento com busca e lista de títulos', async ({ page }) => {
   await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
   await page.getByRole('button', { name: /^Ajuda/ }).tap();
   await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
-  await page.getByPlaceholder(/Buscar/).fill('impressora');
+  await page.getByLabel('Buscar artigos').fill('impressora');
   await expect(page.getByText('Impressora aparece como offline')).toBeVisible();
 });

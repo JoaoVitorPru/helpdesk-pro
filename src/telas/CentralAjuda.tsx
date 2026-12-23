@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Eye, LogIn, MessageCircle, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { ArrowLeft, Eye, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { ARTIGOS } from '../lib/artigos';
-import { CATEGORIAS, buscarArtigos, type Categoria } from '../lib/domain';
+import { CATEGORIAS, buscarArtigos, type Artigo, type Categoria } from '../lib/domain';
 import { buscarArtigosAproximado } from '../lib/assistente';
-import { hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
+import { governanca, hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
 import { carregarEstatisticas, salvarEstatisticas } from '../lib/operacao';
 import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
 import { ArtigoLeitura, EstadoVazio, MarcaIcone, Modal } from '../componentes';
 import { WidgetChat, useConversasPublicas } from './Chat';
-import { ICONE_CATEGORIA } from '../icones';
 
 const CHAVE_VISTOS = 'helpdesk-pro-ajuda-vistos';
 const CHAVE_VOTOS = 'helpdesk-pro-ajuda-votos';
@@ -19,6 +18,21 @@ function lerSet(chave: string, armazenamento: Storage): Set<string> {
   } catch {
     return new Set();
   }
+}
+
+function ListaArtigos({ artigos, comCategoria = false }: { artigos: Artigo[]; comCategoria?: boolean }) {
+  return (
+    <ul className="ajuda-lista">
+      {artigos.map((a) => (
+        <li key={a.id}>
+          <a href={hashDoArtigo(a.id)} className="ajuda-item">
+            <strong>{a.titulo}</strong>
+            {comCategoria && <small>{a.categoria}</small>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -78,6 +92,13 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
   );
   const motivosBusca = [...new Set(aproximados.flatMap((r) => r.motivos))];
   const usadas = CATEGORIAS.filter((c) => ARTIGOS.some((a) => a.categoria === c));
+  // Os 6 mais lidos (contagem de exemplo + visualizações deste navegador). O resto, pela busca ou categoria.
+  const [abertaEm] = useState(() => new Date());
+  const maisConsultados = useMemo(
+    () => governanca(ARTIGOS, stats, abertaEm, 6).maisVistos.map((l) => l.artigo),
+    [stats, abertaEm],
+  );
+  const semFiltro = !termo.trim() && categoria === 'todas';
 
   function votar(util: boolean) {
     if (!artigo || votos.has(artigo.id)) return;
@@ -114,7 +135,6 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
             {tema === 'escuro' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <a className="botao-secundario" href="./#">
-            <LogIn size={16} className="icone" />
             Entrar
           </a>
         </div>
@@ -132,10 +152,8 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
               <Eye size={14} aria-hidden="true" /> {estat?.visualizacoes ?? 0} visualizações
               {percentualUtil(estat) !== null && ` · ${Math.round(percentualUtil(estat)!)}% disseram que resolveu`}
             </p>
-            <div className="painel">
-              <ArtigoLeitura artigo={artigo} />
-            </div>
-            <section className="ajuda-voto painel" aria-labelledby="titulo-voto">
+            <ArtigoLeitura artigo={artigo} />
+            <section className="ajuda-voto" aria-labelledby="titulo-voto">
               {votos.has(artigo.id) ? (
                 <div role="status">
                   <h2 id="titulo-voto">{votoDado === 'nao' ? 'Obrigado por avisar.' : 'Que bom que resolveu!'}</h2>
@@ -168,9 +186,8 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
           <>
             <section className="ajuda-hero">
               <h1>Como podemos ajudar?</h1>
-              <p>Soluções passo a passo para os problemas mais comuns de computador, e-mail, rede e impressora.</p>
               <label className="ajuda-busca">
-                <Search size={18} aria-hidden="true" />
+                <Search size={20} aria-hidden="true" />
                 <input maxLength={120}
                   type="search"
                   aria-label="Buscar na central de ajuda"
@@ -179,67 +196,73 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
                   onChange={(e) => setTermo(e.target.value)}
                 />
               </label>
-              <button type="button" className="botao-secundario ajuda-chat-botao" onClick={() => setChatAberto(true)}>
-                <MessageCircle size={16} className="icone" /> Conversar com a TI
-              </button>
-            </section>
-            {motivosBusca.length > 0 && (
-              <p className="texto-suave" role="status">
-                Busca aproximada: {motivosBusca.join(' · ')}
+              <p className="ajuda-contagem" aria-live="polite">
+                {semFiltro
+                  ? `${ARTIGOS.length} artigos em ${usadas.length} categorias`
+                  : lista.length > 0 && buscarArtigos(ARTIGOS, termo, categoria).length === 0
+                    ? `Nenhum artigo com todas essas palavras — ${lista.length} parecido${lista.length === 1 ? '' : 's'}:`
+                    : `${lista.length} ${lista.length === 1 ? 'artigo' : 'artigos'}`}
+                {motivosBusca.length > 0 && <> · Busca aproximada: {motivosBusca.join(' · ')}</>}
               </p>
-            )}
-            <div className="filtros-salvos" role="group" aria-label="Filtrar por categoria">
-              <span className={`chip ${categoria === 'todas' ? 'ativo' : ''}`}>
-                <button type="button" onClick={() => setCategoria('todas')} aria-pressed={categoria === 'todas'}>
-                  Todas<span className="chip-contador">{ARTIGOS.length}</span>
-                </button>
-              </span>
-              {usadas.map((c) => {
-                const Ic = ICONE_CATEGORIA[c];
-                return (
-                  <span key={c} className={`chip ${categoria === c ? 'ativo' : ''}`}>
-                    <button type="button" onClick={() => setCategoria(categoria === c ? 'todas' : c)} aria-pressed={categoria === c}>
-                      <Ic size={13} className="icone" /> {c}
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-            <p className="texto-suave ajuda-contagem" aria-live="polite">
-              {termo.trim() && lista.length > 0 && buscarArtigos(ARTIGOS, termo, categoria).length === 0
-                ? `Nenhum artigo com todas essas palavras — ${lista.length} parecido${lista.length === 1 ? '' : 's'}:`
-                : `${lista.length} ${lista.length === 1 ? 'artigo' : 'artigos'}`}
-            </p>
-            {lista.length === 0 ? (
-              <div className="painel">
-                <EstadoVazio
-                  icone={Search}
-                  titulo="Nada encontrado com essas palavras"
-                  texto={
-                    <>
-                      Tente termos mais simples ou <a href="./#">entre e abra um chamado</a>.
-                    </>
-                  }
-                />
+            </section>
+
+            {semFiltro ? (
+              <div className="ajuda-inicio">
+                <section aria-labelledby="ajuda-mais-titulo">
+                  <h2 id="ajuda-mais-titulo">Mais consultados</h2>
+                  <ListaArtigos artigos={maisConsultados} />
+                </section>
+                <nav aria-labelledby="ajuda-cat-titulo" className="ajuda-categorias">
+                  <h2 id="ajuda-cat-titulo">Categorias</h2>
+                  <ul>
+                    {usadas.map((c) => (
+                      <li key={c}>
+                        <button type="button" className="ajuda-categoria-link" onClick={() => setCategoria(c)}>
+                          {c}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
               </div>
             ) : (
-              <ul className="ajuda-lista">
-                {lista.map((a) => {
-                  const Ic = ICONE_CATEGORIA[a.categoria];
-                  return (
-                    <li key={a.id}>
-                      <a href={hashDoArtigo(a.id)} className="ajuda-item">
-                        <Ic size={18} className="icone" aria-hidden="true" />
-                        <span>
-                          <strong>{a.titulo}</strong>
-                          <small>{a.categoria}</small>
-                        </span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
+              <section aria-labelledby="ajuda-resultado-titulo">
+                {categoria !== 'todas' && (
+                  <>
+                    <button type="button" className="link-voltar" onClick={() => setCategoria('todas')}>
+                      <ArrowLeft size={16} className="icone" />
+                      Todas as categorias
+                    </button>
+                    <h2 id="ajuda-resultado-titulo">{categoria}</h2>
+                  </>
+                )}
+                {categoria === 'todas' && (
+                  <h2 id="ajuda-resultado-titulo" className="visualmente-oculto">
+                    Resultado da busca
+                  </h2>
+                )}
+                {lista.length === 0 ? (
+                  <EstadoVazio
+                    icone={Search}
+                    titulo="Nada encontrado com essas palavras"
+                    texto={
+                      <>
+                        Tente termos mais simples ou <a href="./#">entre e abra um chamado</a>.
+                      </>
+                    }
+                  />
+                ) : (
+                  <ListaArtigos artigos={lista} comCategoria={categoria === 'todas'} />
+                )}
+              </section>
             )}
+
+            <p className="ajuda-chat">
+              Não achou?{' '}
+              <button type="button" className="link-acao" onClick={() => setChatAberto(true)}>
+                Conversar com a TI
+              </button>
+            </p>
           </>
         )}
       </main>
@@ -250,7 +273,7 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
             onAtualizar={atualizarConversas}
             origem="central"
             demo
-            avisoEscopo="Demonstração: a conversa fica neste navegador. Um técnico responde ao entrar no HelpDesk em outra aba (Ferramentas → Chat ao vivo); você também pode simular a resposta — ela aparece marcada como simulada."
+            avisoEscopo="Demonstração: a conversa fica neste navegador. Um técnico responde ao entrar no HelpDesk em outra aba (Entrada → Chat); você também pode simular a resposta — ela aparece marcada como simulada."
           />
         </Modal>
       )}
