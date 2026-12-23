@@ -6,6 +6,7 @@ import './recursos.css'
 import './onda2.css'
 import './onda3.css'
 import './onda4.css'
+import './polimento.css'
 import App from './App.tsx'
 import { ErroFatal } from './ErroFatal.tsx'
 

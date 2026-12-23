@@ -97,6 +97,7 @@ import { divergenciaRemetente, emailParaChamado, montarEmailSaida, type ItemCaix
 import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
 import { hashDaRota, lerRotaApp } from './lib/rotas';
+import { avaliarSenha } from './lib/fluxo-auth';
 import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, restaurarEstatisticas, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
 import {
@@ -357,6 +358,9 @@ function Aplicacao() {
   const [verificandoSessao, setVerificandoSessao] = useState(supabaseConfigurado);
   const [recuperandoSenha, setRecuperandoSenha] = useState(false);
   const [novaSenha, setNovaSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [erroNovaSenha, setErroNovaSenha] = useState('');
+  const [salvandoSenha, setSalvandoSenha] = useState(false);
   const repositorio: Repositorio =
     modoAcesso === 'supabase' && repositorioSupabase ? repositorioSupabase : repositorioLocal;
   const modoAcessoRef = useRef(modoAcesso);
@@ -1632,37 +1636,55 @@ function Aplicacao() {
         Carregando…
       </div>
     );
-  if (recuperandoSenha)
+  if (recuperandoSenha) {
+    const forca = avaliarSenha(novaSenha);
     return (
-      <main className="login-fundo">
-        <div className="login-caixa">
+      <main className="login-fundo login-fundo-centro">
+        <div className="login-caixa login-caixa-estreita">
+          <div className="marca"><MarcaIcone /><div><strong>HelpDesk Pro</strong><span>Central de suporte de TI</span></div></div>
           <h1>Definir nova senha</h1>
-          <p className="texto-suave">Você chegou pelo link de recuperação. Escolha a nova senha da conta real.</p>
+          <p className="texto-suave">Você chegou pelo link de recuperação enviado ao seu e-mail. Escolha a nova senha da conta real — ela vale já no próximo acesso.</p>
           <form
             className="login-form"
             onSubmit={(e) => {
               e.preventDefault();
+              if (forca.nivel === 0) return setErroNovaSenha(forca.rotulo);
+              if (novaSenha !== confirmarSenha) return setErroNovaSenha('As duas senhas não são iguais. Confira e tente de novo.');
+              setErroNovaSenha('');
+              setSalvandoSenha(true);
               void definirNovaSenha(novaSenha)
                 .then(() => {
                   setRecuperandoSenha(false);
                   setNovaSenha('');
+                  setConfirmarSenha('');
                   notificar('Senha redefinida. Você já está dentro da conta.');
                 })
-                .catch((err) => notificar(err instanceof Error ? err.message : 'Não foi possível redefinir.', 'erro'));
+                .catch((err) => setErroNovaSenha(err instanceof Error ? err.message : 'Não foi possível redefinir. O link pode ter expirado — peça um novo em "Esqueci minha senha".'))
+                .finally(() => setSalvandoSenha(false));
             }}
           >
             <label>
-              Nova senha (mínimo 8 caracteres)
-              <input maxLength={128} type="password" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} autoComplete="new-password" />
+              Nova senha
+              <input maxLength={128} type="password" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} autoComplete="new-password" autoFocus />
+              <span className="forca-senha" aria-live="polite">
+                <span className="forca-senha-trilha"><span className={`forca-senha-barra nivel-${forca.nivel}`} /></span>
+                <small className="texto-suave">{novaSenha ? forca.rotulo : 'Mínimo de 8 caracteres.'}</small>
+              </span>
             </label>
-            <button type="submit" className="botao-primario">Salvar nova senha</button>
-            <button type="button" className="link-sair" onClick={() => { setRecuperandoSenha(false); void sair(); }}>
+            <label>
+              Repita a nova senha
+              <input maxLength={128} type="password" value={confirmarSenha} onChange={(e) => setConfirmarSenha(e.target.value)} autoComplete="new-password" />
+            </label>
+            {erroNovaSenha && <p className="erro" role="alert">{erroNovaSenha}</p>}
+            <button type="submit" className="botao-primario" disabled={salvandoSenha}>{salvandoSenha ? 'Salvando…' : 'Salvar nova senha'}</button>
+            <button type="button" className="link-sair" onClick={() => { setRecuperandoSenha(false); void sairSupabase(); }}>
               Cancelar e sair
             </button>
           </form>
         </div>
       </main>
     );
+  }
   if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
 
   const tecnico = usuario.papel === 'tecnico';

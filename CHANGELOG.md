@@ -4,7 +4,28 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
-## [Não lançado]
+## [7.4.0] — 2026-12-23
+
+Etapas fora do app e acabamento: e-mails do Supabase Auth bonitos e em
+português, fluxo de confirmação/recuperação completo e polimento visual.
+474 testes unitários (37 arquivos) + 72 E2E.
+
+### Adicionado
+- `supabase/email-templates/`: 6 templates do Auth (confirmar conta,
+  recuperar senha, convite, trocar e-mail, link mágico e reautenticação) na
+  identidade do app, responsivos, modo escuro, assunto claro, botão grande,
+  link alternativo, validade e "se não foi você, ignore" — com README de
+  onde colar no painel. Confirmação de e-mail continua ligada.
+- Cadastro aguardando confirmação vira tela própria com passo a passo e
+  botão "Não recebi — reenviar e-mail" (`auth.resend`).
+- Link de e-mail expirado/inválido (`#error_code=otp_expired`) mostra
+  explicação humana com ação de reenvio, em vez de cair no login mudo.
+- Nova senha com repetição, medidor de força e erro na própria tela;
+  mostrar/ocultar senha no login.
+- `src/polimento.css`: microinterações, foco visível consistente, estados
+  vazios e botões uniformes, respeito a `prefers-reduced-motion`.
+
+### Corrigido
 
 ### Corrigido
 - `supabase/schema.sql` e `supabase/v9-seguranca.sql`: cast
@@ -15,7 +36,7 @@ versionamento semântico.
   PostgreSQL não garante curto-circuito atrás do
   `to_regclass(...) is not null` — bug real na execução no Supabase em
   23/12/2026 (transação revertida, nada quebrou). Regressão em
-  `src/lib/sql.test.ts` (461 testes unitários).
+  `src/lib/sql.test.ts` (474 testes unitários).
 
 ## [7.3.0] — 2026-12-23
 

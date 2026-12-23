@@ -1,0 +1,70 @@
+/* Polimento final (v7.4): fluxo de e-mail, microinterações e consistência.
+   Sem trocar a identidade — só acabamento sobre os tokens existentes. */
+
+/* ---- fluxo fora do app: confirmar e-mail / link expirado ---- */
+.fluxo-email {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 18px;
+  margin: 4px 0 16px;
+  background: var(--superficie-2);
+  animation: fluxo-entra 240ms ease-out;
+}
+.fluxo-email-alerta {
+  border-color: var(--destaque-borda);
+  background: var(--destaque-bg);
+}
+.fluxo-email h3 { margin: 6px 0 8px; font-size: 17px; }
+.fluxo-email-icone { color: var(--primaria-texto); }
+.fluxo-email-passos { margin: 10px 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.55; }
+.fluxo-email-acoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.fluxo-email-acoes > button { flex: 1 1 180px; }
+@keyframes fluxo-entra {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.aviso-com-icone { display: flex; gap: 8px; align-items: flex-start; }
+.aviso-com-icone svg { flex: none; margin-top: 1px; }
+
+/* ---- campo de senha com mostrar/ocultar ---- */
+.campo-senha { position: relative; display: block; }
+.campo-senha input { width: 100%; padding-right: 44px; }
+.campo-senha-olho {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 34px; height: 34px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--texto-suave); cursor: pointer;
+}
+.campo-senha-olho:hover { background: var(--hover); color: var(--texto); }
+
+/* ---- força da senha ---- */
+.forca-senha { display: grid; gap: 5px; margin-top: 7px; }
+.forca-senha-trilha { height: 6px; border-radius: 999px; background: var(--trilha); overflow: hidden; }
+.forca-senha-barra { display: block; height: 100%; width: 0; border-radius: inherit; transition: width 220ms ease, background 220ms ease; }
+.forca-senha-barra.nivel-0 { width: 18%; background: var(--perigo); }
+.forca-senha-barra.nivel-1 { width: 45%; background: #e0a100; }
+.forca-senha-barra.nivel-2 { width: 75%; background: #2e9e4f; }
+.forca-senha-barra.nivel-3 { width: 100%; background: #1c6b2c; }
+
+/* ---- tela centrada (nova senha) ---- */
+.login-fundo-centro { display: grid; place-items: center; padding: 24px 16px; min-height: 100dvh; }
+.login-caixa-estreita { width: min(440px, 100%); }
+.login-caixa-estreita .marca { margin-bottom: 18px; }
+
+/* ---- microinterações e consistência geral ---- */
+button, a, input, select, textarea { transition: background-color var(--duracao) ease, border-color var(--duracao) ease, color var(--duracao) ease, box-shadow var(--duracao) ease, transform 90ms ease; }
+.botao-primario:active, .botao-secundario:active, .perfil-demo:active { transform: translateY(1px); }
+.botao-primario:disabled, .botao-secundario:disabled { opacity: .62; cursor: wait; transform: none; }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+input:focus, select:focus, textarea:focus { border-color: var(--primaria-texto); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primaria) 18%, transparent); outline: none; }
+.perfil-demo:hover { border-color: var(--primaria-texto); box-shadow: var(--sombra-cartao); }
+.estado-vazio { padding-block: 28px; }
+.painel, .login-caixa { border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+@media (max-width: 720px) {
+  .fluxo-email { padding: 16px; }
+  .fluxo-email-acoes > button { flex-basis: 100%; min-height: 46px; }
+  .login-fundo-centro { padding: 14px 10px; }
+}
+.vitrine-selo { width: fit-content; max-width: 100%; }

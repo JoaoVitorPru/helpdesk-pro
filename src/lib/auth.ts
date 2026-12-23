@@ -119,6 +119,17 @@ export async function criarConta(dados: {
   return data.session !== null;
 }
 
+/** Reenvia o e-mail de confirmação de conta (link expirado ou não recebido). */
+export async function reenviarConfirmacao(email: string): Promise<void> {
+  conferirDominio(email);
+  const { error } = await comTimeout(cliente().auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: destinoAuth() },
+  }), 20_000, 'O reenvio do e-mail de confirmação demorou demais');
+  if (error) throw new Error(traduzirErroAuth(error.message));
+}
+
 export async function sair(): Promise<void> {
   await cliente().auth.signOut();
 }

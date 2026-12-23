@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, ChevronRight, Kanban, LifeBuoy, LogIn, Timer } from 'lucide-react';
-import { criarConta, entrar as entrarSupabase, entrarComProvedor, recuperarSenha } from '../lib/auth';
+import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, Eye, EyeOff, Kanban, LifeBuoy, LogIn, MailCheck, Timer } from 'lucide-react';
+import { criarConta, entrar as entrarSupabase, entrarComProvedor, recuperarSenha, reenviarConfirmacao } from '../lib/auth';
+import { lerRetornoAuth } from '../lib/fluxo-auth';
 import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
@@ -116,7 +117,11 @@ function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
 }
 
 function FormularioContaReal() {
-  const [modo, setModo] = useState<'entrar' | 'criar' | 'recuperar'>('entrar');
+  const retorno = lerRetornoAuth(window.location.hash);
+  const [modo, setModo] = useState<'entrar' | 'criar' | 'recuperar' | 'confirmar'>(
+    retorno?.acao === 'recuperar-senha' ? 'recuperar' : 'entrar',
+  );
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [nome, setNome] = useState('');
@@ -137,8 +142,7 @@ function FormularioContaReal() {
       if (modo === 'recuperar') {
         await recuperarSenha(email.trim());
         // Sem enumerar: mesma resposta exista ou não a conta.
-        setAviso('Se este e-mail tiver conta, enviamos um link para redefinir a senha. Confira a caixa de entrada e o spam.');
-        setModo('entrar');
+        setAviso('Se este e-mail tiver conta, enviamos um link para redefinir a senha. Ele vale por 1 hora — confira a caixa de entrada e o spam.');
       } else if (modo === 'entrar') {
         await entrarSupabase(email.trim(), senha);
       } else {
@@ -149,10 +153,7 @@ function FormularioContaReal() {
           departamento,
         });
         if (!logado) {
-          setAviso(
-            'Conta criada. Para proteger o acesso, o Supabase enviou um link de confirmação para seu e-mail (confira também spam/lixo eletrônico). Depois de confirmar, volte aqui e entre. Enquanto isso, você pode usar a demonstração sem cadastro acima.',
-          );
-          setModo('entrar');
+          setModo('confirmar');
           setSenha('');
         }
       }
@@ -163,8 +164,58 @@ function FormularioContaReal() {
     }
   }
 
+  async function reenviar() {
+    if (!email.includes('@')) return setErro('Informe o e-mail da conta para reenviar a confirmação.');
+    setErro('');
+    setCarregando(true);
+    try {
+      await reenviarConfirmacao(email.trim());
+      setAviso('Novo link enviado. Confira a caixa de entrada e o spam — o link anterior deixou de valer.');
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível reenviar.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  if (modo === 'confirmar') {
+    return (
+      <div className="fluxo-email" role="status">
+        <MailCheck size={36} className="fluxo-email-icone" aria-hidden="true" />
+        <h3>Confirme seu e-mail para entrar</h3>
+        <ol className="fluxo-email-passos">
+          <li>Abra a caixa de entrada de <strong>{email}</strong> (confira também o spam).</li>
+          <li>Toque em <strong>“Confirmar minha conta”</strong> no e-mail do HelpDesk Pro.</li>
+          <li>Volte aqui e entre com seu e-mail e senha.</li>
+        </ol>
+        <p className="texto-suave">O link vale por 24 horas. Enquanto isso, a demonstração sem cadastro acima já funciona.</p>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        {aviso && <p className="aviso-ok" role="status">{aviso}</p>}
+        <div className="fluxo-email-acoes">
+          <button type="button" className="botao-secundario" disabled={carregando} onClick={() => void reenviar()}>
+            {carregando ? 'Reenviando…' : 'Não recebi — reenviar e-mail'}
+          </button>
+          <button type="button" className="botao-primario" onClick={() => { setModo('entrar'); setAviso(''); }}>
+            Já confirmei — entrar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
+      {retorno && (
+        <div className="fluxo-email fluxo-email-alerta" role="alert">
+          <h3>{retorno.titulo}</h3>
+          <p className="texto-suave">{retorno.texto}</p>
+          {retorno.acao === 'reenviar-confirmacao' && (
+            <button type="button" className="botao-secundario" disabled={carregando} onClick={() => void reenviar()}>
+              {carregando ? 'Reenviando…' : 'Reenviar e-mail de confirmação'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="abas-login" role="group" aria-label="Entrar ou criar conta real">
         <button
           aria-pressed={modo === 'entrar'}
@@ -203,12 +254,18 @@ function FormularioContaReal() {
         {modo !== 'recuperar' && (
           <label>
             Senha
-            <input maxLength={128}
-              type="password"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
-            />
+            <span className="campo-senha">
+              <input maxLength={128}
+                type={mostrarSenha ? 'text' : 'password'}
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
+              />
+              <button type="button" className="campo-senha-olho" aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setMostrarSenha((v) => !v)}>
+                {mostrarSenha ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </span>
+            {modo === 'criar' && <small className="texto-suave">Mínimo de 8 caracteres. Depois do cadastro, você confirma o e-mail antes do primeiro acesso.</small>}
           </label>
         )}
         {modo === 'entrar' && (
@@ -241,8 +298,8 @@ function FormularioContaReal() {
           </p>
         )}
         {aviso && (
-          <p className="aviso-ok" role="status">
-            {aviso}
+          <p className="aviso-ok aviso-com-icone" role="status">
+            <CheckCircle2 size={18} aria-hidden="true" /> {aviso}
           </p>
         )}
         <button type="submit" className="botao-primario" disabled={carregando}>
