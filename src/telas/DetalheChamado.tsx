@@ -99,6 +99,7 @@ export function DetalheChamado({
   empresaNome,
   onAbrirChamado,
   podeGerenciar,
+  somenteLeitura = false,
   rotuloVoltar = 'Voltar para chamados',
   onVoltar,
   onAtualizar,
@@ -125,6 +126,8 @@ export function DetalheChamado({
   empresaNome?: string;
   onAbrirChamado?: (id: string) => void;
   podeGerenciar: boolean;
+  /** 7.0: cargo somente-leitura (auditor): vê tudo, não comenta nem avalia. */
+  somenteLeitura?: boolean;
   rotuloVoltar?: string;
   onVoltar: () => void;
   onAtualizar: (novo: Chamado, mensagem: string) => void;
@@ -327,10 +330,16 @@ export function DetalheChamado({
         )}
       </header>
 
-      {!podeGerenciar && (
+      {!podeGerenciar && !somenteLeitura && (
         <p className="sol-status-faixa" role="status">
           <strong>{ROTULO_STATUS_SIMPLES[chamado.status]}.</strong>{' '}
           {EXPLICACAO_STATUS_SIMPLES[chamado.status]}
+        </p>
+      )}
+      {somenteLeitura && (
+        <p className="sol-status-faixa" role="status">
+          <strong>Somente leitura.</strong> Seu cargo acompanha este chamado sem alterar status,
+          comentar ou avaliar.
         </p>
       )}
       {faixaExtra}
@@ -454,6 +463,7 @@ export function DetalheChamado({
                 </button>
               </div>
             )}
+            {!somenteLeitura && (
             <form onSubmit={enviarComentario} className="form-comentario">
               <textarea
                 rows={3}
@@ -496,6 +506,7 @@ export function DetalheChamado({
                 {enviando ? 'Enviando…' : comoEmail && podeGerenciar ? 'Responder por e-mail' : 'Enviar comentário'}
               </button>
             </form>
+            )}
           </section>
         </div>
 

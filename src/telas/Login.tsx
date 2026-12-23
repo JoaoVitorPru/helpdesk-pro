@@ -96,9 +96,13 @@ function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
           <span className="perfil-demo-texto">
             <strong>{p.nome}</strong>
             <small>
-              {p.papel === 'tecnico'
-                ? 'Técnico de suporte · atende 3 empresas · dashboard, fila e quadro'
-                : 'Solicitante · Financeiro · Vetor Contabilidade · só os seus chamados'}
+              {p.cargo === 'admin'
+                ? 'Administrador · atende 3 empresas · acesso total, cargos e backup'
+                : p.cargo === 'atendente'
+                  ? 'Atendente N1 · primeiro atendimento e chat · sem configurações'
+                  : p.cargo === 'auditor'
+                    ? 'Auditora · somente leitura · relatórios e trilha de auditoria'
+                    : 'Solicitante · Financeiro · Vetor Contabilidade · só os seus chamados'}
             </small>
           </span>
           <ChevronRight size={18} className="icone perfil-demo-seta" />
@@ -342,9 +346,10 @@ export function TelaLogin({
       <section className="login-caminho login-caminho-demo" aria-labelledby="login-demo-titulo">
         <h2 id="login-demo-titulo">Testar agora, sem cadastro</h2>
         <p className="texto-suave">
-          Cada perfil vê uma tela diferente: o técnico gerencia a fila toda e a solicitante só
-          acompanha os chamados dela. Teste os dois lados — entre com um perfil, saia e entre com o
-          outro. Os dados ficam apenas neste navegador.
+          Cada perfil vê uma tela diferente: o administrador gerencia tudo, a atendente faz o
+          primeiro atendimento, a auditora só lê e a solicitante acompanha os chamados dela.
+          Teste os dois lados — entre com um perfil, saia e entre com outro. Os dados ficam apenas
+          neste navegador.
         </p>
         <PerfisDemo onEntrar={onEntrarDemo} />
         <form onSubmit={enviarDemo} className="login-form login-form-demo">

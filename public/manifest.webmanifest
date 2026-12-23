@@ -1,1 +1,107 @@
-{"background_color":"#101c2c","description":"Sistema de chamados de suporte de TI com SLA, dashboard, quadro kanban e base de conhecimento.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icones/icone-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icones/icone-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icones/icone-maskable-512.png","type":"image/png"}],"lang":"pt-BR","name":"HelpDesk Pro — Central de chamados","orientation":"portrait-primary","scope":".","short_name":"HelpDesk Pro","start_url":".","theme_color":"#101c2c"}
+{
+  "name": "HelpDesk Pro — Central de chamados",
+  "short_name": "HelpDesk Pro",
+  "description": "Sistema de chamados de suporte de TI com SLA, dashboard, quadro kanban, base de conhecimento, ITIL e plantão.",
+  "lang": "pt-BR",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#101c2c",
+  "theme_color": "#101c2c",
+  "categories": [
+    "business",
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icones/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icones/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icones/icone-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Novo chamado",
+      "short_name": "Novo chamado",
+      "description": "Abrir um chamado de suporte",
+      "url": "./#/atalho/novo",
+      "icons": [
+        {
+          "src": "icones/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Meus chamados",
+      "short_name": "Meus chamados",
+      "description": "Acompanhar os chamados abertos",
+      "url": "./#/atalho/chamados",
+      "icons": [
+        {
+          "src": "icones/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Central de ajuda",
+      "short_name": "Ajuda",
+      "description": "Guias para resolver sozinho, sem login",
+      "url": "./#/ajuda",
+      "icons": [
+        {
+          "src": "icones/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Chat com a TI",
+      "short_name": "Chat",
+      "description": "Conversar com um técnico agora",
+      "url": "./#/atalho/chat",
+      "icons": [
+        {
+          "src": "icones/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/dashboard.png",
+      "sizes": "1440x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Dashboard do técnico com SLA e métricas"
+    },
+    {
+      "src": "screenshots/mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Meus chamados no celular"
+    }
+  ]
+}

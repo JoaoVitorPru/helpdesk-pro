@@ -1,23 +1,48 @@
-/* HelpDesk Pro — service worker do PWA.
- * Estratégia: app shell em cache (abre offline), assets do próprio domínio
- * com stale-while-revalidate e navegação com fallback para o index em cache.
- * Chamadas ao Supabase (outro domínio) nunca são cacheadas: dado de chamado
- * não pode ficar velho nem vazar para o cache do navegador. */
-const VERSAO = 'helpdesk-pro-v4';
+/* HelpDesk Pro — service worker do PWA (v7).
+ * Estratégia: app shell em cache (abre offline), todos os chunks do build
+ * pré-cacheados na instalação (central de ajuda e telas funcionam sem rede
+ * depois da primeira visita) e assets do próprio domínio com
+ * stale-while-revalidate. Chamadas ao Supabase (outro domínio) nunca são
+ * cacheadas: dado de chamado não pode ficar velho nem vazar para o cache. */
+const VERSAO = 'helpdesk-pro-v7';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icones/icone-192.png',
   './icones/icone-512.png',
+  './icones/icone-maskable-512.png',
   './icones/apple-touch-icon.png',
 ];
+
+/** Descobre e pré-cacheia os assets do build (JS/CSS, inclusive telas lazy). */
+async function precachearBuild(cache) {
+  try {
+    const html = await (await fetch('./index.html')).text();
+    const urls = new Set();
+    for (const m of html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)) urls.add(m[1]);
+    await Promise.all([...urls].map((u) => cache.add(u).catch(() => undefined)));
+    // Os chunks das telas (lazy) são citados dentro do JS principal.
+    const principal = [...urls].find((u) => u.endsWith('.js'));
+    if (principal) {
+      const js = await (await fetch(principal)).text();
+      const chunks = new Set();
+      for (const m of js.matchAll(/assets\/[\w.-]+\.(?:js|css)/g)) chunks.add(`./${m[0]}`);
+      await Promise.all([...chunks].map((u) => cache.add(u).catch(() => undefined)));
+    }
+  } catch {
+    /* sem rede na instalação: o runtime cache cobre nas próximas visitas */
+  }
+}
 
 self.addEventListener('install', (evento) => {
   evento.waitUntil(
     caches
       .open(VERSAO)
-      .then((cache) => cache.addAll(SHELL))
+      .then(async (cache) => {
+        await cache.addAll(SHELL);
+        await precachearBuild(cache);
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -26,9 +51,7 @@ self.addEventListener('activate', (evento) => {
   evento.waitUntil(
     caches
       .keys()
-      .then((chaves) =>
-        Promise.all(chaves.filter((c) => c !== VERSAO).map((c) => caches.delete(c))),
-      )
+      .then((chaves) => Promise.all(chaves.filter((c) => c !== VERSAO).map((c) => caches.delete(c))))
       .then(() => self.clients.claim()),
   );
 });
@@ -62,6 +85,19 @@ self.addEventListener('fetch', (evento) => {
         })
         .catch(() => emCache);
       return emCache || rede;
+    }),
+  );
+});
+
+/* Clique na notificação local: foca o app aberto ou abre um novo. */
+self.addEventListener('notificationclick', (evento) => {
+  evento.notification.close();
+  evento.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((janelas) => {
+      for (const janela of janelas) {
+        if ('focus' in janela) return janela.focus();
+      }
+      return self.clients.openWindow('./');
     }),
   );
 });

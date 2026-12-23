@@ -97,6 +97,28 @@ Na conta real, esses cadastros (equipes, contratos, aprovações, visões, conve
 
 ![Login com SSO simulado](docs/screenshots/login-sso.png)
 
+### Novidades da 7.0 — onda 4 (ITIL, plantão, cargos, backup, aplicativo)
+
+1. **ITIL — Problema e Mudança** — tela *Problemas e mudanças*: problema agrupa chamados recorrentes (com detecção de recorrência por categoria), registra **causa raiz, solução de contorno e solução definitiva** com transições que exigem cada registro, e **resolver/fechar reflete nos chamados ligados** ainda ativos. Mudança registra **risco × impacto** (pontuação 1–9 com leitura), **janela planejada** com detecção de conflito, **plano de retorno obrigatório** para pedir aprovação, aprovação/recusa com comentário e resultado (sucesso/falha) — ligada a chamados e problemas.
+2. **Escala de plantão** — quem está de plantão agora por equipe, próximos turnos, **troca de plantão** registrada, carga semanal por técnico e **atribuição automática**: chamado crítico/alto aberto durante o plantão já nasce com o plantonista da equipe (registrado no histórico e na auditoria). Sem plantonista, fica na fila — ninguém é inventado.
+3. **Permissões finas por cargo** — administrador, técnico sênior, técnico, atendente (N1), solicitante e **auditor somente-leitura**, com **matriz de 24 permissões editável** e cargo por pessoa. É aplicado de verdade: navegação, telas e ações consultam a matriz (auditor não vê “Novo chamado”, não comenta e não altera; atendente não vê automação/backup). A demonstração ganhou os perfis **Beatriz Santos** (atendente) e **Clara Auditora** para sentir a diferença.
+4. **Backup e restauração** — arquivo **JSON versionado** (formato + versão + resumo) com chamados e todos os cadastros, **histórico** de exportações/restaurações e restauração com validação, resumo do conteúdo e confirmação digitada. Arquivo errado ou de versão futura é recusado sem tocar nos dados. Na conta real, o backup do banco é o do Supabase — a tela explica e não finge o contrário.
+5. **Aplicativo instalável (PWA no máximo)** — manifest com **atalhos do ícone** (Novo chamado, Meus chamados, Central de ajuda, Chat), screenshots de instalação, splash iOS, service worker que **pré-cacheia todos os chunks** (central de ajuda e telas abrem offline depois da primeira visita), **notificação local** com permissão (inclusive em segundo plano) e tela *Aplicativo instalável* com checklist honesto: o que está pronto hoje, o que depende de serviço (push) e o caminho para as lojas (TWA/Capacitor, com custo) sem prometer publicação.
+
+Na conta real, problemas/mudanças/plantão/cargos ficam neste navegador por enquanto; `supabase/v7.sql` (incluído, **não executado**) cria as tabelas, a coluna `cargo` no perfil e RLS (técnico opera, auditor só lê).
+
+![Problemas (ITIL)](docs/screenshots/itil-problemas.png)
+
+![Mudanças (ITIL)](docs/screenshots/itil-mudancas.png)
+
+![Escala de plantão](docs/screenshots/plantao.png)
+
+![Cargos e permissões](docs/screenshots/permissoes.png)
+
+![Backup e restauração](docs/screenshots/backup.png)
+
+![Aplicativo instalável](docs/screenshots/aplicativo.png)
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -119,6 +141,10 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Multi-empresa | isolamento pelas regras do app (testadas) | empresas neste navegador; com `supabase/v6.sql`, isolamento por RLS no banco |
 | Login corporativo (SSO) | **simulado** e rotulado: nenhum provedor é chamado | **real** via Supabase Auth, depois de habilitar o provedor no painel |
 | Marketplace | conectar/desconectar simulado e registrado; nativas já funcionam | igual; WhatsApp oficial exige custo aprovado |
+| Problemas, mudanças e plantão (ITIL) | `localStorage`, com atribuição automática ao plantonista | neste navegador; com `supabase/v7.sql`, tabelas + RLS no banco |
+| Cargos e permissões | matriz aplicada nas regras do app (testada) | idem + RLS técnico/solicitante; cargo fino no banco com `v7.sql` |
+| Backup | arquivo JSON completo da demonstração, restaurável | arquivo dos cadastros locais; backup do banco é o do Supabase (não substituído) |
+| Aplicativo (PWA) | instalável, atalhos, offline, notificação local | igual; push com app fechado e lojas **não** incluídos (caminho documentado) |
 
 **Como ligar um provedor de e-mail de verdade** (não incluído): provedores como SendGrid Inbound Parse, Mailgun Routes ou Postmark Inbound recebem os e-mails do endereço de suporte e fazem `POST` para um endpoint seu. Esse endpoint seria uma **Supabase Edge Function** que valida a assinatura do provedor, procura `[CH-xxxx]` no assunto (mesma regra de `codigoNoAssunto` em `src/lib/email.ts`) e, com a `service_role` guardada como segredo da função, insere o chamado ou o comentário. Para o envio, a mesma função (ou um Database Webhook em `comentarios` com `canal = 'email'`) chamaria a API de envio do provedor. As funções puras de `src/lib/email.ts` (`parsearEml`, `emailParaChamado`, `montarEmailSaida`) já são o núcleo dessa função.
 
@@ -153,8 +179,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 342 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
-- **Playwright** — 51 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 369 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
+- **Playwright** — 59 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
@@ -164,7 +190,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (342)
+npm test         # testes das regras de negócio (369)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -224,7 +250,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode `supabase/schema.sql`, depois `supabase/seed.sql` e, para os recursos da 4.0, `supabase/v4.sql` (idempotente; adiciona colunas de origem/serviço/equipamento/triagem/canal e a trilha de auditoria por trigger) e, para multi-empresa no banco, `supabase/v6.sql`.
+2. No SQL Editor, rode `supabase/schema.sql`, depois `supabase/seed.sql` e, para os recursos da 4.0, `supabase/v4.sql` (idempotente; adiciona colunas de origem/serviço/equipamento/triagem/canal e a trilha de auditoria por trigger) para multi-empresa no banco, `supabase/v6.sql` e, para ITIL/plantão/cargos no banco, `supabase/v7.sql` (ambas opcionais e não executadas no projeto publicado).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -253,7 +279,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-342 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+369 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no dashboard e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -261,9 +287,9 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 342 testes (26 arquivos em src/lib)
+# ✓ 369 testes (31 arquivos em src/lib)
 npm run test:e2e
-# ✓ 51 testes no navegador (45 anteriores + 6 da onda 3)
+# ✓ 59 testes no navegador (51 anteriores + 8 da onda 4)
 ```
 
 ## Estrutura
@@ -319,6 +345,7 @@ supabase/
   seed.sql             artigos da base de conhecimento
   v4.sql               colunas da 4.0 e auditoria por trigger (opcional)
   v6.sql               multi-empresa: tabela, empresa_id e RLS (opcional, não executado)
+  v7.sql               ITIL, plantão e cargo fino: tabelas e RLS (opcional, não executado)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 2 e 3)

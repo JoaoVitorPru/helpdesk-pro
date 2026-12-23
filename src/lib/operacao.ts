@@ -21,6 +21,10 @@ import { conversaSimulada, type Conversa } from './chat';
 import { VISOES_PADRAO, type VisaoRelatorio } from './relatorios';
 import { EMPRESA_CONTA_REAL, EMPRESAS_PADRAO, type Empresa } from './empresas';
 import type { ConexaoIntegracao } from './marketplace';
+import { mudancasExemplo, problemasExemplo, type Mudanca, type Problema } from './itil';
+import { plantaoExemplo, type TurnoPlantao } from './plantao';
+import { ATRIBUICOES_CARGO_PADRAO, CARGOS_PADRAO, type AtribuicaoCargo, type Cargo } from './permissoes';
+import type { RegistroBackup } from './backup';
 
 export type Escopo = 'demo' | 'conta';
 
@@ -46,6 +50,13 @@ export interface DadosOperacao {
   // 6.0 — Onda 3
   empresas: Empresa[];
   integracoesConectadas: ConexaoIntegracao[];
+  // 7.0 — Onda 4
+  problemas: Problema[];
+  mudancas: Mudanca[];
+  plantoes: TurnoPlantao[];
+  cargos: Cargo[];
+  atribuicoesCargo: AtribuicaoCargo[];
+  backups: RegistroBackup[];
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -87,6 +98,17 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
     // Conta real: uma empresa só, sem clientes fictícios.
     case 'empresas':
       return escopo === 'demo' ? EMPRESAS_PADRAO : EMPRESA_CONTA_REAL;
+    // Conta real: sem problema/mudança/plantão fictícios; cargos começam no padrão.
+    case 'problemas':
+      return escopo === 'demo' ? problemasExemplo(agora) : [];
+    case 'mudancas':
+      return escopo === 'demo' ? mudancasExemplo(agora) : [];
+    case 'plantoes':
+      return escopo === 'demo' ? plantaoExemplo(agora) : [];
+    case 'cargos':
+      return CARGOS_PADRAO;
+    case 'atribuicoesCargo':
+      return escopo === 'demo' ? ATRIBUICOES_CARGO_PADRAO : [];
     default:
       return [];
   }
@@ -112,6 +134,12 @@ const PARTES: ParteOperacao[] = [
   'visoesRelatorio',
   'empresas',
   'integracoesConectadas',
+  'problemas',
+  'mudancas',
+  'plantoes',
+  'cargos',
+  'atribuicoesCargo',
+  'backups',
 ];
 
 function ler<T>(chave: string): T | undefined {

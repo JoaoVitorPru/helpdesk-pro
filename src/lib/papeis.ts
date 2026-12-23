@@ -26,6 +26,13 @@ export type TelaApp =
   | 'relatorios'
   // v6 — Onda 3 (técnico)
   | 'empresas'
+  // v7 — Onda 4 (técnico; recorte fino por cargo em lib/permissoes.ts)
+  | 'itil'
+  | 'plantao'
+  | 'permissoes'
+  | 'backup'
+  // v7 — ambos
+  | 'aplicativo'
   // v4 — solicitante
   | 'equipamentos'
   // v5 — solicitante
@@ -35,6 +42,8 @@ export type TelaApp =
 
 /** Ferramentas do técnico (agrupadas na barra lateral e no menu "Mais" do celular). */
 export const FERRAMENTAS_TECNICO: TelaApp[] = [
+  'itil',
+  'plantao',
   'chat',
   'caixa',
   'empresas',
@@ -48,12 +57,15 @@ export const FERRAMENTAS_TECNICO: TelaApp[] = [
   'automacao',
   'expediente',
   'integracoes',
+  'permissoes',
+  'backup',
+  'aplicativo',
   'auditoria',
   'privacidade',
 ];
 
 /** Extras do solicitante, fora da navegação principal (menu "Mais"). */
-export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', 'equipamentos', 'privacidade'];
+export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', 'equipamentos', 'aplicativo', 'privacidade'];
 
 export function ehTecnico(usuario: Pick<Usuario, 'papel'>): boolean {
   return usuario.papel === 'tecnico';

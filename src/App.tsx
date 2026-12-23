@@ -5,6 +5,10 @@ import {
   Building2,
   ClipboardCheck,
   Clock3,
+  DatabaseBackup,
+  GitBranch,
+  MoonStar,
+  Smartphone,
   FileBarChart,
   MessageCircle,
   MessagesSquare,
@@ -124,6 +128,25 @@ import { CentralNotificacoes } from './telas/Notificacoes';
 import { ProvedorToast, useToast } from './toast';
 import { TelaLogin } from './telas/Login';
 import { useOperacao } from './useOperacao';
+import {
+  cargoEfetivo,
+  cargoPorId,
+  pode as podePermissao,
+  podeVerTela,
+  telasDoCargo,
+  type Permissao,
+} from './lib/permissoes';
+import { refletirFechamentoNosChamados, type Problema } from './lib/itil';
+import { tecnicoDoPlantaoPara } from './lib/plantao';
+import {
+  anexarRegistroBackup,
+  montarBackup,
+  nomeArquivoBackup,
+  novoRegistroBackup,
+  type PacoteBackup,
+} from './lib/backup';
+import { deveNotificarLocal, notificarLocal, permissaoNotificacaoAtual, telaDoAtalho } from './lib/aplicativo';
+import { VERSAO_APP } from './lib/constantes';
 
 // Telas fora do bundle inicial (code-splitting): a primeira pintura é o login.
 const BaseConhecimento = lazy(() =>
@@ -168,6 +191,12 @@ const PainelAprovacao = lazy(() => import('./telas/Aprovacoes').then((m) => ({ d
 const TelaRelatorios = lazy(() => import('./telas/Relatorios').then((m) => ({ default: m.TelaRelatorios })));
 // 6.0 — Onda 3
 const TelaEmpresas = lazy(() => import('./telas/Empresas').then((m) => ({ default: m.TelaEmpresas })));
+// 7.0 — Onda 4
+const TelaItil = lazy(() => import('./telas/Itil').then((m) => ({ default: m.TelaItil })));
+const TelaPlantao = lazy(() => import('./telas/Plantao').then((m) => ({ default: m.TelaPlantao })));
+const TelaPermissoes = lazy(() => import('./telas/Permissoes').then((m) => ({ default: m.TelaPermissoes })));
+const TelaBackup = lazy(() => import('./telas/Backup').then((m) => ({ default: m.TelaBackup })));
+const TelaAplicativo = lazy(() => import('./telas/Aplicativo').then((m) => ({ default: m.TelaAplicativo })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
@@ -207,6 +236,11 @@ const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
   expediente: { rotulo: 'Expediente e SLA', curto: 'SLA', icone: CalendarClock, descricao: 'Horário comercial e feriados' },
   integracoes: { rotulo: 'API e webhooks', curto: 'API', icone: Webhook, descricao: 'Marketplace, API e disparos' },
   empresas: { rotulo: 'Empresas', curto: 'Empresas', icone: Building2, descricao: 'Clientes separados, filtro e isolamento' },
+  itil: { rotulo: 'Problemas e mudanças', curto: 'ITIL', icone: GitBranch, descricao: 'Causa raiz, contorno, risco e janela' },
+  plantao: { rotulo: 'Escala de plantão', curto: 'Plantão', icone: MoonStar, descricao: 'Quem responde fora do expediente' },
+  permissoes: { rotulo: 'Cargos e permissões', curto: 'Cargos', icone: ShieldCheck, descricao: 'Matriz de quem pode ver e fazer' },
+  backup: { rotulo: 'Backup e restauração', curto: 'Backup', icone: DatabaseBackup, descricao: 'Arquivo versionado e histórico' },
+  aplicativo: { rotulo: 'Aplicativo instalável', curto: 'Aplicativo', icone: Smartphone, descricao: 'Instalar, atalhos, offline e notificações' },
   auditoria: { rotulo: 'Auditoria', curto: 'Auditoria', icone: ScrollText, descricao: 'Quem fez o quê, quando' },
   equipamentos: { rotulo: 'Meus equipamentos', curto: 'Equipamentos', icone: Laptop, descricao: 'O que está com você' },
   privacidade: { rotulo: 'Meus dados (LGPD)', curto: 'Meus dados', icone: ShieldCheck, descricao: 'Exportar ou apagar seus dados' },
@@ -335,7 +369,14 @@ function Aplicacao() {
   const [carregando, setCarregando] = useState(true);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [artigos, setArtigos] = useState<Artigo[]>([]);
-  const [tela, setTela] = useState<Tela>(usuarioDemoInicial ? telaInicial(usuarioDemoInicial.papel) : 'dashboard');
+  const [tela, setTela] = useState<Tela>(() => {
+    const destino = telaDoAtalho(window.location.hash);
+    if (destino && usuarioDemoInicial) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      return destino === 'chamados' && usuarioDemoInicial.papel !== 'tecnico' ? 'inicio' : destino;
+    }
+    return usuarioDemoInicial ? telaInicial(usuarioDemoInicial.papel) : 'dashboard';
+  });
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
@@ -474,17 +515,26 @@ function Aplicacao() {
       if (usuario && usuario.papel !== 'tecnico' && ev.chamado.solicitante !== usuario.nome) return;
       const meu = (meusIds.current.get(ev.chamado.id) ?? 0) > Date.now() - 5000;
       if (!meu) {
-        notificar(
-          `${ev.tipo === 'criado' ? 'Novo chamado' : 'Chamado atualizado'}: ${ev.chamado.codigo} · ${ev.chamado.titulo}`,
-          'info',
-        );
+        const texto = `${ev.tipo === 'criado' ? 'Novo chamado' : 'Chamado atualizado'}: ${ev.chamado.codigo} · ${ev.chamado.titulo}`;
+        notificar(texto, 'info');
+        if (deveNotificarLocal(permissaoNotificacaoAtual(), document.visibilityState === 'visible')) {
+          void notificarLocal('HelpDesk Pro', texto);
+        }
       }
     });
   }, [idUsuario, modoAcesso, notificar, repositorio, usuario]);
 
   // Experiência por papel vale em qualquer modo (demo ou conta real):
   // técnico gerencia a operação; solicitante só vê e acompanha os próprios chamados.
-  const podeGerenciar = podeGerenciarPapel(usuario);
+  // Onda 4: o cargo refina — auditor (técnico somente-leitura) não gerencia,
+  // atendente não configura, e cada tela/ação consulta a matriz de permissões.
+  const cargoAtual = usuario ? cargoEfetivo(usuario, op.atribuicoesCargo) : 'solicitante';
+  const pode = useCallback(
+    (permissao: Permissao) => !!usuario && podePermissao(op.cargos, cargoAtual, permissao),
+    [usuario, op.cargos, cargoAtual],
+  );
+  const podeGerenciar = podeGerenciarPapel(usuario) && pode('chamados.gerenciar');
+  const somenteLeitura = !!usuario && usuario.papel === 'tecnico' && !pode('chamados.comentar');
   const podeGerenciarRef = useRef(podeGerenciar);
   useEffect(() => { podeGerenciarRef.current = podeGerenciar; }, [podeGerenciar]);
   /**
@@ -700,8 +750,13 @@ function Aplicacao() {
   );
 
   // Tela fora do papel (ex.: solicitante caindo no dashboard) cai na inicial do papel.
+  const telasPermitidasCargo = usuario
+    ? telasDoCargo(op.cargos, cargoAtual, telasPermitidas(usuario.papel))
+    : [];
   const telaEfetiva: Tela =
-    usuario && !telasPermitidas(usuario.papel).includes(tela) ? telaInicial(usuario.papel) : tela;
+    usuario && !telasPermitidasCargo.includes(tela)
+      ? (telasPermitidasCargo[0] ?? telaInicial(usuario.papel))
+      : tela;
 
   useEffect(() => () => clearTimeout(timerDestaque.current), []);
 
@@ -784,7 +839,15 @@ function Aplicacao() {
     sessionStorage.setItem(CHAVE_DEMO_NESTA_ABA, '1');
     setChamados([]);
     setSelecionadoId(null);
-    setTela(telaInicial(u.papel));
+    const destino = telaDoAtalho(window.location.hash);
+    if (destino) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setTela(
+      destino
+        ? destino === 'chamados' && u.papel !== 'tecnico'
+          ? 'inicio'
+          : destino
+        : telaInicial(u.papel),
+    );
     setModoAcesso('demo');
     setUsuario(u);
     localStorage.setItem(CHAVE_USUARIO, JSON.stringify(u));
@@ -822,6 +885,10 @@ function Aplicacao() {
   }
 
   async function atualizarChamado(novo: Chamado, mensagem: string): Promise<Chamado | null> {
+    if (usuario?.papel === 'tecnico' && !pode('chamados.gerenciar')) {
+      notificar('Seu cargo é somente leitura: não altera chamados.', 'erro');
+      return null;
+    }
     const anterior = chamados.find((c) => c.id === novo.id);
     if (!anterior) return null;
     // Aprovação pendente/recusada: o chamado não avança (vale para detalhe, lista, quadro e macros).
@@ -847,6 +914,10 @@ function Aplicacao() {
 
   async function criarChamado(dados: NovoChamadoDados): Promise<Chamado | null> {
     if (!usuario) return null;
+    if (!pode('chamados.abrir')) {
+      notificar('Seu cargo não abre chamados (somente leitura).', 'erro');
+      return null;
+    }
     try {
       // Triagem automática sempre registrada (mesmo pedidos do catálogo/e-mail).
       const triagem =
@@ -879,7 +950,21 @@ function Aplicacao() {
         novo.codigo,
         `${novo.titulo}${dados.servicoNome ? ` · serviço ${dados.servicoNome}` : ''}`,
       );
-      return await aposMudanca(null, novo, 'chamado_criado');
+      novo = await aposMudanca(null, novo, 'chamado_criado');
+      // Plantão (onda 4): urgente sem técnico vai para o plantonista da equipe.
+      const destino = tecnicoDoPlantaoPara(novo, opRef.current.plantoes, opRef.current.equipes, opRef.current.atribuicoes);
+      if (destino) {
+        const base = novo;
+        const comPlantao = comEvento(
+          { ...novo, tecnico: destino.tecnico },
+          `Atribuído automaticamente ao plantonista ${destino.tecnico} (${destino.equipeNome}) por ser ${novo.prioridade === 'critica' ? 'crítico' : 'urgente'} fora do expediente`,
+        );
+        novo = await enfileirar(() => repositorio.atualizarChamado(comPlantao, base));
+        setChamados((l) => inserirOuSubstituir(l, novo));
+        auditar('plantao.alterar', novo.codigo, `urgente atribuído ao plantonista ${destino.tecnico} (${destino.equipeNome})`, 'sistema');
+        notificar(`Chamado urgente: ${destino.tecnico} está de plantão (${destino.equipeNome}) e já assumiu ${novo.codigo}.`, 'info');
+      }
+      return novo;
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
       return null;
@@ -903,6 +988,10 @@ function Aplicacao() {
     canal: 'portal' | 'email' = 'portal',
   ): Promise<boolean> {
     if (!usuario) return false;
+    if (!pode('chamados.comentar')) {
+      notificar('Seu cargo é somente leitura: não comenta em chamados.', 'erro');
+      return false;
+    }
     marcarMeu(chamado.id);
     try {
       let salvo = await enfileirar(() => repositorio.comentar(chamado, { texto, anexos, canal }, usuario));
@@ -1168,6 +1257,67 @@ function Aplicacao() {
     return novo.codigo;
   }
 
+  // ---- 7.0 — Onda 4 ----------------------------------------------------------
+
+  /** Resolver/fechar problema reflete nos chamados ligados ainda ativos. */
+  async function refletirProblema(problema: Problema) {
+    const alterados = refletirFechamentoNosChamados(problema, chamadosRef.current);
+    for (const alterado of alterados) {
+      const anterior = chamadosRef.current.find((c) => c.id === alterado.id);
+      if (!anterior) continue;
+      marcarMeu(alterado.id);
+      try {
+        const salvo = await enfileirar(() => repositorio.atualizarChamado(alterado, anterior));
+        setChamados((l) => inserirOuSubstituir(l, salvo));
+        auditar('itil.alterar', salvo.codigo, `resolvido pelo problema ${problema.codigo}`);
+      } catch (e) {
+        notificar(mensagemErro(e), 'erro');
+      }
+    }
+    if (alterados.length)
+      notificar(
+        `${problema.codigo} refletiu em ${alterados.length} ${alterados.length === 1 ? 'chamado ligado resolvido' : 'chamados ligados resolvidos'}.`,
+      );
+  }
+
+  function exportarBackup() {
+    if (!usuario) return;
+    const pacote = montarBackup(chamados, opRef.current, usuario.nome, escopo, VERSAO_APP);
+    const nome = nomeArquivoBackup();
+    baixarJson(nome, pacote);
+    const tamanho = new Blob([JSON.stringify(pacote)]).size;
+    atualizarOp('backups', (l) => anexarRegistroBackup(l, novoRegistroBackup('exportado', usuario.nome, nome, chamados.length, tamanho)));
+    auditar('backup.exportar', nome, `${chamados.length} chamados + cadastros`);
+    notificar('Backup baixado. Guarde o arquivo onde quiser.');
+  }
+
+  async function restaurarBackup(pacote: PacoteBackup, arquivo: string, tamanho: number): Promise<string | null> {
+    if (!usuario) return 'Sessão inválida.';
+    if (modoAcesso !== 'demo' || !repositorio.substituirTodos)
+      return 'Na conta real, restaurar não escreve no Supabase: use o backup do próprio Supabase (painel do projeto). Aqui, o arquivo cobre a demonstração e os cadastros deste navegador.';
+    try {
+      const lista = await repositorio.substituirTodos(pacote.chamados);
+      setChamados(lista);
+      const opPacote = pacote.operacao as unknown as Record<string, unknown>;
+      for (const parte of Object.keys(opRef.current) as (keyof typeof opRef.current)[]) {
+        if (parte === 'backups') continue;
+        const valor = opPacote[parte];
+        if (Array.isArray(valor) || (parte === 'politica' && valor && typeof valor === 'object')) {
+          atualizarOp(parte, valor as never);
+        }
+      }
+      atualizarOp('backups', (l) =>
+        anexarRegistroBackup(l, novoRegistroBackup('restaurado', usuario.nome, arquivo, lista.length, tamanho)),
+      );
+      auditar('backup.restaurar', arquivo, `${lista.length} chamados restaurados`);
+      setSelecionadoId(null);
+      notificar(`Backup restaurado: ${lista.length} chamados e cadastros de volta.`);
+      return null;
+    } catch (e) {
+      return mensagemErro(e);
+    }
+  }
+
   function abrirPorCodigo(codigo: string) {
     const c = chamados.find((x) => x.codigo === codigo);
     if (c) setSelecionadoId(c.id);
@@ -1199,10 +1349,13 @@ function Aplicacao() {
         { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
         { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
       ];
-  const itensGrupo: ItemNav[] = (tecnico ? FERRAMENTAS_TECNICO : EXTRAS_SOLICITANTE).map((t) => ({
-    tela: t,
-    ...META_TELA[t]!,
-  }));
+  const itensNavVisiveis = itensNav.filter((i) => podeVerTela(op.cargos, cargoAtual, i.tela));
+  const itensGrupo: ItemNav[] = (tecnico ? FERRAMENTAS_TECNICO : EXTRAS_SOLICITANTE)
+    .filter((t) => podeVerTela(op.cargos, cargoAtual, t))
+    .map((t) => ({
+      tela: t,
+      ...META_TELA[t]!,
+    }));
   const ativoNaNav = (t: Tela) => telaEfetiva === t && !selecionado;
   const grupoTemAtivo = itensGrupo.some((i) => ativoNaNav(i.tela));
 
@@ -1529,6 +1682,81 @@ function Aplicacao() {
             }}
           />
         );
+      case 'itil':
+        return (
+          <TelaItil
+            problemas={op.problemas}
+            mudancas={op.mudancas}
+            chamados={chamadosOperacao}
+            tecnicos={tecnicos.map((t) => t.nome)}
+            usuarioNome={u.nome}
+            podeGerenciar={pode('itil.gerenciar')}
+            modo={escopo}
+            onSalvarProblemas={(lista, detalhe) => {
+              atualizarOp('problemas', lista);
+              auditar('itil.alterar', 'Problemas', detalhe);
+            }}
+            onSalvarMudancas={(lista, detalhe) => {
+              atualizarOp('mudancas', lista);
+              auditar('itil.alterar', 'Mudanças', detalhe);
+            }}
+            onRefletirProblema={(problema) => void refletirProblema(problema)}
+            onAbrirChamado={abrirPorCodigo}
+          />
+        );
+      case 'plantao':
+        return (
+          <TelaPlantao
+            turnos={op.plantoes}
+            equipes={op.equipes}
+            tecnicos={tecnicos.map((t) => t.nome)}
+            agora={agora}
+            podeGerenciar={pode('plantao.gerenciar')}
+            modo={escopo}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('plantoes', lista);
+              auditar('plantao.alterar', 'Escala de plantão', detalhe);
+            }}
+          />
+        );
+      case 'permissoes':
+        return (
+          <TelaPermissoes
+            cargos={op.cargos}
+            atribuicoes={op.atribuicoesCargo}
+            pessoas={[
+              ...new Set([
+                u.nome,
+                ...tecnicos.map((t) => t.nome),
+                ...op.atribuicoesCargo.map((a) => a.nome),
+              ]),
+            ]}
+            meuNome={u.nome}
+            meuCargo={cargoAtual}
+            podeEditar={pode('cargos.editar')}
+            modo={escopo}
+            onSalvarCargos={(lista, detalhe) => {
+              atualizarOp('cargos', lista);
+              auditar('cargos.alterar', 'Matriz de permissões', detalhe);
+            }}
+            onSalvarAtribuicoes={(lista, detalhe) => {
+              atualizarOp('atribuicoesCargo', lista);
+              auditar('cargos.alterar', 'Cargo de pessoa', detalhe);
+            }}
+          />
+        );
+      case 'backup':
+        return (
+          <TelaBackup
+            modo={escopo}
+            chamadosAtuais={chamados.length}
+            historico={op.backups}
+            onExportar={exportarBackup}
+            onRestaurar={restaurarBackup}
+          />
+        );
+      case 'aplicativo':
+        return <TelaAplicativo onAviso={(m) => notificar(m, 'info')} />;
       case 'privacidade':
         return (
           <Privacidade
@@ -1598,7 +1826,7 @@ function Aplicacao() {
           </div>
         )}
         <nav aria-label="Navegação principal">
-          {itensNav.map((item) => botaoNav(item))}
+          {itensNavVisiveis.map((item) => botaoNav(item))}
           <button className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
             <Search size={18} className="icone" />
             <span className="nav-rotulo nav-rotulo-longo">Busca rápida</span>
@@ -1648,7 +1876,7 @@ function Aplicacao() {
               <strong>{usuario.nome}</strong>
               <span>
                 {tecnico
-                  ? 'Técnico de suporte'
+                  ? cargoPorId(op.cargos, cargoAtual).nome
                   : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
                 {!tecnico && usuario.empresaId && (
                   <span className="empresa-do-usuario">{nomeEmpresa(op.empresas, usuario.empresaId)}</span>
@@ -1737,6 +1965,7 @@ function Aplicacao() {
               empresaNome={nomeEmpresa(op.empresas, empresaDeChamado(selecionado))}
               onAbrirChamado={abrirDetalhe}
               podeGerenciar={podeGerenciar}
+              somenteLeitura={somenteLeitura}
               rotuloVoltar={rotuloVoltar}
               onVoltar={() => setSelecionadoId(null)}
               onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
@@ -1759,11 +1988,11 @@ function Aplicacao() {
                   <PainelAprovacao
                     chamado={selecionado}
                     aprovacao={aprovacaoSel}
-                    podeGerenciar={tecnico}
+                    podeGerenciar={pode('aprovacoes.decidir')}
                     onDecidir={(d, com) => decidirAprovacao(selecionado.codigo, d, com)}
                     onExigir={(tipo) => exigirAprovacao(selecionado, tipo)}
                   />
-                  {tecnico && (
+                  {podeGerenciar && (
                     <section className="painel painel-equipe" aria-labelledby="titulo-equipe">
                       <h2 id="titulo-equipe">
                         <Users size={16} className="icone" aria-hidden="true" /> Equipe
@@ -1777,7 +2006,7 @@ function Aplicacao() {
                       />
                     </section>
                   )}
-                  {tecnico && (
+                  {podeGerenciar && (
                     <PainelTempo
                       chamado={selecionado}
                       apontamentos={op.apontamentos}

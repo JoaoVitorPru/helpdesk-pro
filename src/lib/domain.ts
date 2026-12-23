@@ -23,11 +23,16 @@ export type Categoria =
   | 'Backup'
   | 'Outro';
 
+/** Cargo fino dentro do papel (onda 4). Regras em lib/permissoes.ts. */
+export type CargoId = 'admin' | 'tecnico_senior' | 'tecnico' | 'atendente' | 'solicitante' | 'auditor';
+
 export interface Usuario {
   /** Presente apenas no modo Supabase (id do auth.users / perfis). */
   id?: string;
   nome: string;
   papel: 'tecnico' | 'solicitante';
+  /** Cargo fino (permissões). Ausente = padrão do papel (técnico/solicitante). */
+  cargo?: CargoId;
   departamento?: string;
   /** Empresa do solicitante (multi-empresa). Técnico atende todas: null/ausente. */
   empresaId?: string | null;

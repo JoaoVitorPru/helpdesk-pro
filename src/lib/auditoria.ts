@@ -22,7 +22,13 @@ export type AcaoAuditoria =
   | 'aprovacao.decidir'
   | 'tempo.apontar'
   | 'chat.converter'
-  | 'relatorio.exportar';
+  | 'relatorio.exportar'
+  // 7.0 — Onda 4
+  | 'itil.alterar'
+  | 'plantao.alterar'
+  | 'cargos.alterar'
+  | 'backup.exportar'
+  | 'backup.restaurar';
 
 export const ROTULO_ACAO: Record<AcaoAuditoria, string> = {
   'sessao.entrar': 'Entrou',
@@ -44,6 +50,11 @@ export const ROTULO_ACAO: Record<AcaoAuditoria, string> = {
   'tempo.apontar': 'Apontou tempo',
   'chat.converter': 'Converteu chat em chamado',
   'relatorio.exportar': 'Exportou relatório',
+  'itil.alterar': 'Alterou problema/mudança (ITIL)',
+  'plantao.alterar': 'Alterou escala de plantão',
+  'cargos.alterar': 'Alterou cargos/permissões',
+  'backup.exportar': 'Exportou backup',
+  'backup.restaurar': 'Restaurou backup',
 };
 
 export interface RegistroAuditoria {
