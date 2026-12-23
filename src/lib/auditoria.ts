@@ -16,7 +16,13 @@ export type AcaoAuditoria =
   | 'automacao.executar'
   | 'lgpd.exportar'
   | 'lgpd.apagar'
-  | 'demo.restaurar';
+  | 'demo.restaurar'
+  // 5.0 — Onda 2
+  | 'chamado.transferir'
+  | 'aprovacao.decidir'
+  | 'tempo.apontar'
+  | 'chat.converter'
+  | 'relatorio.exportar';
 
 export const ROTULO_ACAO: Record<AcaoAuditoria, string> = {
   'sessao.entrar': 'Entrou',
@@ -33,6 +39,11 @@ export const ROTULO_ACAO: Record<AcaoAuditoria, string> = {
   'lgpd.exportar': 'Exportou os próprios dados',
   'lgpd.apagar': 'Apagou os próprios dados',
   'demo.restaurar': 'Restaurou dados de exemplo',
+  'chamado.transferir': 'Transferiu de equipe',
+  'aprovacao.decidir': 'Decidiu aprovação',
+  'tempo.apontar': 'Apontou tempo',
+  'chat.converter': 'Converteu chat em chamado',
+  'relatorio.exportar': 'Exportou relatório',
 };
 
 export interface RegistroAuditoria {

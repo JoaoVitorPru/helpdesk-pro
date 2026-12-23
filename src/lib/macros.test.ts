@@ -5,6 +5,7 @@ import {
   aplicarMacro,
   descreverAcoes,
   substituirVariaveis,
+  trechosDaMacro,
   validarMacro,
   variaveisDesconhecidas,
   type Macro,
@@ -94,5 +95,27 @@ describe('aplicarMacro', () => {
     const c = chamadoTeste({ tecnico: 'Marina Costa', status: 'em_atendimento', prioridade: 'alta' });
     const r = aplicarMacro(c, macro('mc-escalar-n2'), eu, agora);
     expect(r.aplicadas).toEqual([]);
+  });
+});
+
+describe('trechos da macro (lista mostra rótulo, não {chave})', () => {
+  it('separa texto fixo e variáveis com rótulo legível', () => {
+    const t = trechosDaMacro('Olá, {nome}! Veja o {codigo}.');
+    expect(t).toEqual([
+      { tipo: 'texto', valor: 'Olá, ' },
+      { tipo: 'variavel', chave: '{nome}', rotulo: 'primeiro nome', conhecida: true },
+      { tipo: 'texto', valor: '! Veja o ' },
+      { tipo: 'variavel', chave: '{codigo}', rotulo: 'código do chamado', conhecida: true },
+      { tipo: 'texto', valor: '.' },
+    ]);
+  });
+
+  it('variável desconhecida fica marcada e mantém a chave', () => {
+    const [v] = trechosDaMacro('{xyz}');
+    expect(v).toEqual({ tipo: 'variavel', chave: '{xyz}', rotulo: '{xyz}', conhecida: false });
+  });
+
+  it('texto sem variáveis vira um trecho só', () => {
+    expect(trechosDaMacro('Só texto')).toEqual([{ tipo: 'texto', valor: 'Só texto' }]);
   });
 });

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -104,6 +104,10 @@ export function DetalheChamado({
   onEnviarAnexo,
   onAplicarMacro,
   onIrParaAtivos,
+  paineisExtras,
+  statusBloqueados = [],
+  motivoBloqueio = null,
+  faixaExtra,
 }: {
   chamado: Chamado;
   usuario: Usuario;
@@ -121,6 +125,13 @@ export function DetalheChamado({
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
   onAplicarMacro?: (macro: Macro, enviarTexto: boolean) => Promise<string>;
   onIrParaAtivos?: () => void;
+  /** 5.0: painéis de aprovação, equipe e tempo (no topo da coluna lateral). */
+  paineisExtras?: ReactNode;
+  /** 5.0: status que a aprovação pendente/recusada não deixa aplicar. */
+  statusBloqueados?: Status[];
+  motivoBloqueio?: string | null;
+  /** 5.0: aviso logo abaixo do cabeçalho (ex.: aprovação, para o solicitante). */
+  faixaExtra?: ReactNode;
 }) {
   const [comentario, setComentario] = useState('');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
@@ -279,7 +290,7 @@ export function DetalheChamado({
                 Assumir
               </button>
             )}
-            {TRANSICOES[chamado.status].map((para) => {
+            {TRANSICOES[chamado.status].filter((para) => !statusBloqueados.includes(para)).map((para) => {
               const Ic = ICONE_STATUS[para];
               return (
                 <button
@@ -292,6 +303,11 @@ export function DetalheChamado({
                 </button>
               );
             })}
+            {motivoBloqueio && (
+              <p className="bloqueio-aprovacao" role="note">
+                {motivoBloqueio}
+              </p>
+            )}
           </div>
         )}
       </header>
@@ -302,6 +318,7 @@ export function DetalheChamado({
           {EXPLICACAO_STATUS_SIMPLES[chamado.status]}
         </p>
       )}
+      {faixaExtra}
 
       <div className="grade-detalhe">
         <div className="coluna">
@@ -460,6 +477,7 @@ export function DetalheChamado({
         </div>
 
         <div className="coluna">
+          {paineisExtras}
           <section className="painel">
             <h2>Detalhes</h2>
             <dl className="detalhes">

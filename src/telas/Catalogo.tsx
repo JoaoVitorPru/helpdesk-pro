@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowDown, ArrowUp, Clock3, LayoutGrid, Pencil, Plus, Search, Send, Trash } from 'lucide-react';
+import { ArrowLeft, ArrowDown, ArrowUp, Clock3, LayoutGrid, Pencil, Plus, Search, Send, ShieldCheck, Trash } from 'lucide-react';
 import { CATEGORIAS, PRIORIDADES, ROTULO_PRIORIDADE, type Categoria, type Prioridade, type Usuario } from '../lib/domain';
 import {
   ROTULO_TIPO_CAMPO,
@@ -14,6 +14,7 @@ import {
   type ValoresFormulario,
 } from '../lib/catalogo';
 import type { Ativo } from '../lib/ativos';
+import { ETAPAS_POR_TIPO, ROTULO_TIPO_APROVACAO, tipoAprovacaoDoServico, type TipoAprovacao } from '../lib/aprovacoes';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { EstadoVazio, Modal } from '../componentes';
@@ -150,6 +151,12 @@ function PedidoServico({
             <p className="texto-suave">
               {servico.descricao} <span className="selo-prazo"><Clock3 size={13} aria-hidden="true" /> prazo de {servico.slaHoras}h</span>
             </p>
+            {tipoAprovacaoDoServico(servico) && (
+              <p className="aviso-aprovacao">
+                <ShieldCheck size={16} aria-hidden="true" /> Este pedido precisa de aprovação ({ETAPAS_POR_TIPO[tipoAprovacaoDoServico(servico)!].join(' → ')}).
+                O atendimento começa depois que for aprovado — você acompanha cada etapa no chamado.
+              </p>
+            )}
           </div>
         </div>
       </header>
@@ -310,6 +317,20 @@ function EditorServico({
             <input type="number" min={1} max={720} value={s.slaHoras} onChange={(e) => setS({ ...s, slaHoras: Number(e.target.value) })} />
           </label>
         </div>
+        <label>
+          Exige aprovação
+          <select
+            value={tipoAprovacaoDoServico(s) ?? ''}
+            onChange={(e) => setS({ ...s, aprovacao: (e.target.value || null) as TipoAprovacao | null })}
+          >
+            <option value="">Não</option>
+            {(Object.keys(ROTULO_TIPO_APROVACAO) as TipoAprovacao[]).map((t) => (
+              <option key={t} value={t}>
+                {ROTULO_TIPO_APROVACAO[t]} ({ETAPAS_POR_TIPO[t].join(' → ')})
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="check">
           <input type="checkbox" checked={s.ativo} onChange={(e) => setS({ ...s, ativo: e.target.checked })} />
           Disponível no catálogo

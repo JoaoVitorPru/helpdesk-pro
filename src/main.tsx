@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import './index.css'
 import './recursos.css'
+import './onda2.css'
 import App from './App.tsx'
 
 // PWA: registra o service worker só em produção (em dev ele atrapalharia o HMR).

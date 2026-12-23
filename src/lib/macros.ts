@@ -88,6 +88,33 @@ export function substituirVariaveis(
   return texto.replace(/\{(\w+)\}/g, (inteiro, chave: string) => valores[chave] ?? inteiro);
 }
 
+/** Rótulo curto de cada variável, mostrado no lugar do {código} na lista de macros. */
+export const ROTULO_VARIAVEL: Record<string, string> = {
+  '{nome}': 'primeiro nome',
+  '{nome_completo}': 'nome completo',
+  '{codigo}': 'código do chamado',
+  '{titulo}': 'título do chamado',
+  '{tecnico}': 'seu nome',
+};
+
+export type TrechoMacro = { tipo: 'texto'; valor: string } | { tipo: 'variavel'; chave: string; rotulo: string; conhecida: boolean };
+
+/** Quebra o texto em trechos fixos e variáveis, para a tela destacar o que será preenchido. */
+export function trechosDaMacro(texto: string): TrechoMacro[] {
+  const trechos: TrechoMacro[] = [];
+  let ultimo = 0;
+  for (const m of texto.matchAll(/\{\w+\}/g)) {
+    const i = m.index ?? 0;
+    if (i > ultimo) trechos.push({ tipo: 'texto', valor: texto.slice(ultimo, i) });
+    const chave = m[0];
+    const rotulo = ROTULO_VARIAVEL[chave];
+    trechos.push({ tipo: 'variavel', chave, rotulo: rotulo ?? chave, conhecida: Boolean(rotulo) });
+    ultimo = i + chave.length;
+  }
+  if (ultimo < texto.length) trechos.push({ tipo: 'texto', valor: texto.slice(ultimo) });
+  return trechos;
+}
+
 /** Variáveis usadas no texto que a macro não sabe preencher. */
 export function variaveisDesconhecidas(texto: string): string[] {
   const conhecidas = new Set(VARIAVEIS_MACRO.map((v) => v.chave));

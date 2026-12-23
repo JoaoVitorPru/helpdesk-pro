@@ -1,0 +1,236 @@
+import { useMemo, useState } from 'react';
+import { Download, FileBarChart, Printer, Save } from 'lucide-react';
+import { PERIODOS, ROTULO_PERIODO } from '../lib/domain';
+import {
+  BLOCOS,
+  montarRelatorio,
+  novaVisaoId,
+  relatorioParaCsv,
+  validarVisao,
+  type BlocoRelatorio,
+  type DadosRelatorio,
+  type PeriodoRelatorio,
+  type VisaoRelatorio,
+} from '../lib/relatorios';
+import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
+import { ConfirmarModal } from '../componentes';
+import type { Escopo } from '../lib/operacao';
+
+/** Relatórios personalizáveis: blocos + período, visões salvas, CSV e impressão/PDF. */
+export function TelaRelatorios({
+  dados,
+  visoes,
+  agora,
+  modo,
+  onSalvarVisoes,
+  onExportado,
+}: {
+  dados: DadosRelatorio;
+  visoes: VisaoRelatorio[];
+  agora: Date;
+  modo: Escopo;
+  onSalvarVisoes: (lista: VisaoRelatorio[], detalhe: string) => void;
+  onExportado: (formato: 'CSV' | 'impressão', nome: string) => void;
+}) {
+  const [atual, setAtual] = useState<VisaoRelatorio>(() => visoes[0] ?? { id: novaVisaoId(agora), nome: '', blocos: ['resumo'], periodo: 'mes' });
+  const [erro, setErro] = useState('');
+  const [excluindo, setExcluindo] = useState<VisaoRelatorio | null>(null);
+  const salva = visoes.find((v) => v.id === atual.id);
+  const relatorio = useMemo(() => montarRelatorio(atual, dados, agora), [atual, dados, agora]);
+  const alterada = !salva || JSON.stringify(salva) !== JSON.stringify(atual);
+
+  function alternarBloco(id: BlocoRelatorio) {
+    setAtual((v) => ({ ...v, blocos: v.blocos.includes(id) ? v.blocos.filter((b) => b !== id) : [...v.blocos, id] }));
+  }
+
+  function salvar(comoNova: boolean) {
+    const v = comoNova ? { ...atual, id: novaVisaoId() } : atual;
+    const r = validarVisao(v, visoes);
+    if (r) {
+      setErro(r);
+      return;
+    }
+    setErro('');
+    const final = { ...v, nome: v.nome.trim(), ...(v.periodo === 'personalizado' ? {} : { de: undefined, ate: undefined }) };
+    const existe = visoes.some((x) => x.id === final.id);
+    onSalvarVisoes(existe ? visoes.map((x) => (x.id === final.id ? final : x)) : [...visoes, final], `${existe ? 'atualizou' : 'salvou'} a visão de relatório “${final.nome}”`);
+    setAtual(final);
+  }
+
+  function exportarCsv() {
+    baixarCsv(`relatorio-${(atual.nome.trim() || 'personalizado').toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${dataParaNomeArquivo(agora)}.csv`, relatorioParaCsv(relatorio));
+    onExportado('CSV', relatorio.titulo);
+  }
+
+  return (
+    <>
+      <header className="cabecalho">
+        <div>
+          <h1>Relatórios personalizados</h1>
+          <p className="texto-suave">Escolha os blocos e o período, salve a visão com um nome e exporte em CSV ou imprima/salve em PDF.</p>
+        </div>
+      </header>
+      {modo === 'conta' && (
+        <p className="aviso-simulacao">
+          <strong>Neste navegador.</strong> As visões salvas ficam aqui; os números vêm dos chamados da conta e dos cadastros deste navegador
+          (equipes, horas, aprovações, chat).
+        </p>
+      )}
+
+      <div className="relatorios-layout">
+        <section className="painel relatorio-montagem" aria-labelledby="titulo-montar">
+          <h2 id="titulo-montar">Montar</h2>
+          {visoes.length > 0 && (
+            <div className="filtros-salvos" role="group" aria-label="Visões salvas">
+              {visoes.map((v) => (
+                <span key={v.id} className={`chip ${v.id === atual.id ? 'ativo' : ''}`}>
+                  <button type="button" aria-pressed={v.id === atual.id} onClick={() => setAtual(v)}>
+                    {v.nome}
+                  </button>
+                  <button type="button" className="chip-excluir" aria-label={`Excluir visão ${v.nome}`} onClick={() => setExcluindo(v)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <label>
+            Nome da visão
+            <input value={atual.nome} onChange={(e) => setAtual({ ...atual, nome: e.target.value })} placeholder="Ex.: Reunião de segunda" />
+          </label>
+          <fieldset className="blocos-relatorio">
+            <legend>Blocos</legend>
+            {BLOCOS.map((b) => (
+              <label key={b.id} className="bloco-opcao">
+                <input type="checkbox" checked={atual.blocos.includes(b.id)} onChange={() => alternarBloco(b.id)} />
+                <span>
+                  <strong>{b.titulo}</strong>
+                  <small className="texto-suave">{b.descricao}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            Período
+            <select value={atual.periodo} onChange={(e) => setAtual({ ...atual, periodo: e.target.value as PeriodoRelatorio })}>
+              {PERIODOS.map((p) => (
+                <option key={p} value={p}>
+                  {ROTULO_PERIODO[p]}
+                </option>
+              ))}
+              <option value="personalizado">Personalizado (datas)</option>
+            </select>
+          </label>
+          {atual.periodo === 'personalizado' && (
+            <div className="grade-form-2">
+              <label>
+                De
+                <input type="date" value={atual.de ?? ''} onChange={(e) => setAtual({ ...atual, de: e.target.value })} />
+              </label>
+              <label>
+                Até
+                <input type="date" value={atual.ate ?? ''} onChange={(e) => setAtual({ ...atual, ate: e.target.value })} />
+              </label>
+            </div>
+          )}
+          {erro && (
+            <p className="erro" role="alert">
+              {erro}
+            </p>
+          )}
+          <div className="relatorio-botoes">
+            <button type="button" className="botao-primario" onClick={() => salvar(false)} disabled={!alterada}>
+              <Save size={16} className="icone" /> {salva ? 'Salvar alterações' : 'Salvar visão'}
+            </button>
+            {salva && (
+              <button type="button" className="botao-secundario" onClick={() => salvar(true)}>
+                <Save size={16} className="icone" /> Salvar como nova
+              </button>
+            )}
+            <button type="button" className="botao-secundario" onClick={exportarCsv} disabled={atual.blocos.length === 0}>
+              <Download size={16} className="icone" /> Exportar CSV
+            </button>
+            <button
+              type="button"
+              className="botao-secundario"
+              disabled={atual.blocos.length === 0}
+              onClick={() => {
+                onExportado('impressão', relatorio.titulo);
+                window.print();
+              }}
+            >
+              <Printer size={16} className="icone" /> Imprimir / PDF
+            </button>
+          </div>
+        </section>
+
+        <article className="painel folha-imprimivel" aria-label="Prévia do relatório" data-testid="previa-relatorio">
+          <header className="folha-cabecalho">
+            <FileBarChart size={20} aria-hidden="true" />
+            <div>
+              <h2>{relatorio.titulo}</h2>
+              <p className="texto-suave">
+                Período: {relatorio.periodoRotulo} · gerado em {new Date(relatorio.geradoEm).toLocaleString('pt-BR')}
+                {modo === 'demo' && ' · dados de demonstração'}
+              </p>
+            </div>
+          </header>
+          {relatorio.secoes.length === 0 ? (
+            <p className="texto-suave">Escolha pelo menos um bloco para ver a prévia.</p>
+          ) : (
+            relatorio.secoes.map((s) => (
+              <section key={s.id} className="folha-secao">
+                <h3>{s.titulo}</h3>
+                {s.linhas.length === 0 ? (
+                  <p className="texto-suave">{s.vazio ?? 'Sem dados.'}</p>
+                ) : (
+                  <div className="tabela-wrap">
+                    <table className="tabela tabela-compacta">
+                      <thead>
+                        <tr>
+                          {s.cabecalho.map((h) => (
+                            <th key={h} scope="col">
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {s.linhas.map((l, i) => (
+                          <tr key={i}>
+                            {l.map((c, j) => (j === 0 ? <th key={j} scope="row">{c}</th> : <td key={j}>{c}</td>))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            ))
+          )}
+        </article>
+      </div>
+
+      {excluindo && (
+        <ConfirmarModal
+          titulo="Excluir visão?"
+          mensagem={
+            <p>
+              A visão <strong>{excluindo.nome}</strong> sai da lista. Nenhum dado é apagado.
+            </p>
+          }
+          rotuloConfirmar="Excluir visão"
+          onCancelar={() => setExcluindo(null)}
+          onConfirmar={() => {
+            const resto = visoes.filter((x) => x.id !== excluindo.id);
+            onSalvarVisoes(resto, `excluiu a visão de relatório “${excluindo.nome}”`);
+            if (atual.id === excluindo.id) setAtual(resto[0] ?? { id: novaVisaoId(), nome: '', blocos: ['resumo'], periodo: 'mes' });
+            setExcluindo(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+

@@ -18,14 +18,27 @@ export type TelaApp =
   | 'expediente'
   | 'integracoes'
   | 'auditoria'
+  // v5 — Onda 2 (técnico)
+  | 'chat'
+  | 'equipes'
+  | 'aprovacoes'
+  | 'contratos'
+  | 'relatorios'
   // v4 — solicitante
   | 'equipamentos'
+  // v5 — solicitante
+  | 'conversa'
   // ambos
   | 'privacidade';
 
 /** Ferramentas do técnico (agrupadas na barra lateral e no menu "Mais" do celular). */
 export const FERRAMENTAS_TECNICO: TelaApp[] = [
+  'chat',
   'caixa',
+  'equipes',
+  'aprovacoes',
+  'contratos',
+  'relatorios',
   'macros',
   'catalogo',
   'ativos',
@@ -37,7 +50,7 @@ export const FERRAMENTAS_TECNICO: TelaApp[] = [
 ];
 
 /** Extras do solicitante, fora da navegação principal (menu "Mais"). */
-export const EXTRAS_SOLICITANTE: TelaApp[] = ['equipamentos', 'privacidade'];
+export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', 'equipamentos', 'privacidade'];
 
 export function ehTecnico(usuario: Pick<Usuario, 'papel'>): boolean {
   return usuario.papel === 'tecnico';

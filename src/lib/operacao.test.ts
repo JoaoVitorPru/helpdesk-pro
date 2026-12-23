@@ -6,7 +6,9 @@ import {
   auditarNoStorage,
   carregarEstatisticas,
   carregarOperacao,
+  carregarParte,
   chaveOperacao,
+  lerParteDaChave,
   restaurarOperacao,
   salvarEstatisticas,
   salvarParte,
@@ -86,5 +88,39 @@ describe('salvar e restaurar', () => {
     const id = Object.keys(s)[0];
     salvarEstatisticas({ ...s, [id]: { ...s[id], visualizacoes: 999 } });
     expect(carregarEstatisticas(agora)[id].visualizacoes).toBe(999);
+  });
+});
+
+describe('Onda 2 (5.0) na persistência por escopo', () => {
+  it('demo traz equipes com membros, contratos, horas e uma conversa simulada; conta começa limpa', () => {
+    const demo = carregarOperacao('demo', agora);
+    expect(demo.equipes.map((e) => e.nome)).toEqual(['Suporte N1', 'Infraestrutura', 'Sistemas']);
+    expect(demo.equipes[0]!.membros.length).toBeGreaterThan(0);
+    expect(demo.contratos.length).toBeGreaterThan(0);
+    expect(demo.apontamentos.length).toBeGreaterThan(0);
+    expect(demo.conversas).toHaveLength(1);
+    expect(demo.conversas[0]!.origem).toBe('simulada');
+    expect(demo.visoesRelatorio.length).toBeGreaterThan(0);
+    const conta = carregarOperacao('conta', agora);
+    expect(conta.equipes.every((e) => e.membros.length === 0)).toBe(true);
+    expect(conta.contratos).toEqual([]);
+    expect(conta.apontamentos).toEqual([]);
+    expect(conta.conversas).toEqual([]);
+    expect(conta.aprovacoes).toEqual([]);
+  });
+
+  it('carregarParte lê só uma parte, com padrão quando vazio', () => {
+    expect(carregarParte('demo', 'aprovacoes', agora)).toEqual([]);
+    salvarParte('demo', 'aprovacoes', [{ chamadoCodigo: 'CH-1', tipo: 'acesso', etapas: [], criadaEm: '', origem: 'x' }]);
+    expect(carregarParte('demo', 'aprovacoes', agora)).toHaveLength(1);
+  });
+
+  it('lerParteDaChave reconhece só chaves deste escopo e valores válidos (sincronização entre abas)', () => {
+    const chave = chaveOperacao('demo', 'conversas');
+    expect(lerParteDaChave('demo', chave, '[]')).toEqual({ parte: 'conversas', valor: [] });
+    expect(lerParteDaChave('conta', chave, '[]')).toBeNull();
+    expect(lerParteDaChave('demo', chave, '{quebrado')).toBeNull();
+    expect(lerParteDaChave('demo', chave, '{}')).toBeNull();
+    expect(lerParteDaChave('demo', 'outra-chave', '[]')).toBeNull();
   });
 });

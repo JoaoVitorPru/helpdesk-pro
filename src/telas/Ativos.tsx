@@ -237,7 +237,7 @@ export function TelaAtivos({
           <input
             type="search"
             aria-label="Buscar ativo"
-            placeholder="Patrimônio, modelo, série, responsável…"
+            placeholder="Patrimônio, modelo ou pessoa"
             value={termo}
             onChange={(e) => setTermo(e.target.value)}
           />
@@ -263,6 +263,7 @@ export function TelaAtivos({
                   <span className="mono ativo-patrimonio">{a.patrimonio}</span>
                   <span className="ativo-modelo">
                     <strong>{a.modelo}</strong>
+                    <span className="visualmente-oculto"> · </span>
                     <small className="texto-suave">
                       {a.tipo} · {a.responsavel} · {a.departamento}
                     </small>
@@ -373,8 +374,9 @@ export function MeusEquipamentos({
                   <span className="servico-icone" aria-hidden="true">
                     <Laptop size={20} />
                   </span>
-                  <div>
+                  <div className="equipamento-titulo">
                     <strong>{a.modelo}</strong>
+                    <span className="visualmente-oculto"> · </span>
                     <small className="texto-suave">
                       {a.tipo} · patrimônio <span className="mono">{a.patrimonio}</span>
                     </small>

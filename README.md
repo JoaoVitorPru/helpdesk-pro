@@ -66,6 +66,19 @@ O técnico ganha um grupo **Ferramentas** na lateral (recolhível; no celular, t
 9. **Central de ajuda pública** — rota `#/ajuda` **sem login** (link no login e na lateral), busca e filtro por categoria nos 45 artigos, leitura, **“Isso resolveu seu problema?”** (um voto por artigo) e contagem de visualizações (uma por sessão). Para o técnico, a aba **Governança** da base mostra mais vistos, menos úteis (com mínimo de votos) e desatualizados (sem revisão há 180+ dias), com “marcar como revisado”.
 10. **Docker, auditoria e LGPD** — `Dockerfile` multi-stage + `docker-compose.yml` servindo o build estático no nginx; **trilha de auditoria** (quem fez o quê, quando — chamados, macros, e-mails, configurações, automações, LGPD) com filtros e exportação CSV; em **Meus dados (LGPD)**, exportar tudo o que é seu em **JSON** e, na demo, **apagar seus dados** com confirmação digitada (chamados removidos, comentários e auditoria anonimizados, equipamentos voltam ao estoque).
 
+
+### Novidades da 5.0 — onda 2 (auditoria + operação)
+
+Depois de uma auditoria aba por aba (desktop/mobile, claro/escuro, dois papéis), entraram cinco frentes de operação:
+
+1. **Chat ao vivo** — visitante/solicitante conversa com a TI; técnico responde pela fila de chat; a conversa vira chamado (com transcrição) ao encerrar ou a pedido. Na demonstração, o visitante simulado e as respostas simuladas são rotulados com selo *simulado*; conversas reais entre abas do mesmo navegador funcionam de verdade. Chat entre aparelhos exige serviço em tempo real ainda não ligado — a interface diz isso.
+2. **Equipes e filas por departamento** — Suporte N1, Infraestrutura e Sistemas, fila por equipe, transferência entre equipes com motivo no histórico e visão de carga (abertos, vencidos, por técnico).
+3. **Contratos e horas** — horas contratadas por departamento/cliente, apontamento de tempo no detalhe do chamado, saldo do mês e alerta em 80% e 100% do consumo.
+4. **Aprovação em etapas** — pedidos de compra/acesso (pelo catálogo ou marcados no detalhe) só avançam após aprovação; aprovador aprova/recusa com comentário (recusa exige comentário) e o solicitante acompanha o estado.
+5. **Relatórios personalizados** — montar relatório escolhendo blocos/métricas e período, salvar visões nomeadas, exportar CSV e imprimir/salvar em PDF.
+
+Na conta real, esses cadastros (equipes, contratos, aprovações, visões, conversas) ficam neste navegador por enquanto, como os cadastros da 4.0 — a interface avisa. Regras puras testadas em `src/lib/` (chat, equipes, contratos, aprovações, relatórios).
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -116,8 +129,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 258 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
-- **Playwright** — 39 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 315 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
+- **Playwright** — 45 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
@@ -127,7 +140,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (258)
+npm test         # testes das regras de negócio (315)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -214,15 +227,15 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-258 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+315 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no dashboard e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
 ```bash
 npm test
-# ✓ 258 testes (17 arquivos em src/lib)
+# ✓ 315 testes (22 arquivos em src/lib)
 npm run test:e2e
-# ✓ 39 testes no navegador (os 27 anteriores + 12 da 4.0)
+# ✓ 45 testes no navegador (39 anteriores + 6 da onda 2)
 ```
 
 ## Estrutura

@@ -8,6 +8,7 @@ import {
   type Categoria,
   type Prioridade,
 } from './domain';
+import type { TipoAprovacao } from './aprovacoes';
 
 export type TipoCampo = 'texto' | 'texto_longo' | 'selecao' | 'data' | 'sim_nao';
 
@@ -33,6 +34,8 @@ export interface Servico {
   icone: string;
   campos: CampoServico[];
   ativo: boolean;
+  /** 5.0: pedido só avança depois de aprovado. Ausente = padrão do serviço (ver aprovacoes.ts). */
+  aprovacao?: TipoAprovacao | null;
 }
 
 export const ROTULO_TIPO_CAMPO: Record<TipoCampo, string> = {

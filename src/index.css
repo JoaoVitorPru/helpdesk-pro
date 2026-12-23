@@ -461,9 +461,15 @@ label {
 
 .grade-2 {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+/* Itens de grade/coluna podem encolher: sem isso o conteúdo alarga a trilha e corta no celular. */
+.grade-2 > *,
+.coluna > * {
+  min-width: 0;
 }
 
 .coluna {
@@ -1105,7 +1111,7 @@ label {
   }
   .grade-2,
   .grade-detalhe {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3662,12 +3668,16 @@ button.estrela:disabled {
     min-height: 48px;
   }
 
-  /* Toasts e "voltar ao topo" acima da navegação inferior */
+  /* Toasts e "voltar ao topo" acima da navegação inferior (e do botão "Novo", que sobe 26px). */
   .toasts {
-    left: 12px;
-    right: 12px;
-    bottom: calc(var(--nav-total) + 12px);
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(var(--nav-total) + 36px);
     max-width: none;
+  }
+  /* No celular, no máximo 2 avisos empilhados para não cobrir a tela. */
+  .toast:nth-last-child(n + 3) {
+    display: none;
   }
   .toast {
     align-items: center;
@@ -4248,7 +4258,7 @@ button.estrela:disabled {
     padding-bottom: calc(var(--nav-total) + 140px);
   }
   body:has(.acoes-status) .toasts {
-    bottom: calc(var(--nav-total) + 84px);
+    bottom: calc(var(--nav-total) + 96px);
   }
   body:has(.acoes-status) .voltar-topo {
     bottom: calc(var(--nav-total) + 84px);

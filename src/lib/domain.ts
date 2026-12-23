@@ -280,6 +280,16 @@ export function estadoSla(
   return 'dentro';
 }
 
+/** Rodapé do cartão "SLA vencido": deixa claro que "em risco" são outros chamados, não os vencidos. */
+export function rodapeSlaVencido(vencidos: number, emRisco: number): string {
+  if (vencidos > 0) {
+    if (emRisco === 0) return 'Nenhum outro em risco de vencer';
+    return `+ ${emRisco} ${emRisco === 1 ? 'outro' : 'outros'} em risco de vencer`;
+  }
+  if (emRisco === 0) return 'Nenhum em risco de vencer';
+  return `${emRisco} em risco de vencer`;
+}
+
 /** O relógio de SLA está parado agora (modo comercial fora do expediente)? */
 export function slaPausado(chamado: Chamado, agora: Date = new Date(), politica: PoliticaSla = politicaAtual): boolean {
   if (politica.modo !== 'comercial') return false;

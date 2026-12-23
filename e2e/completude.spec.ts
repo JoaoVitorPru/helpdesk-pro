@@ -39,7 +39,7 @@ test('relatório do período abre a folha imprimível com indicadores', async ({
 
 test('escalonamento automático sobe chamado alta parado e registra no histórico', async ({ page }) => {
   await page.getByRole('button', { name: /João Prudencio/ }).click();
-  await expect(page.getByText(/Escalonamento automático: CH-1039/)).toBeVisible();
+  await expect(page.getByText(/Escalonamento automático: .*CH-1039/)).toBeVisible();
 
   await page.getByRole('button', { name: /^Chamados/ }).first().click();
   await page.getByText(/Tela azul ao conectar o segundo monitor/).first().click();

@@ -14,6 +14,11 @@ import { estatisticasIniciais, type EstatisticasArtigos } from './helpcenter';
 import { MACROS_PADRAO, type Macro } from './macros';
 import { REGRAS_PADRAO, type ExecucaoRegra, type Regra } from './regras';
 import { WEBHOOKS_PADRAO, type DisparoWebhook, type Webhook } from './webhooks';
+import { EQUIPES_PADRAO, type AtribuicaoEquipe, type Equipe } from './equipes';
+import { CONTRATOS_PADRAO, apontamentosExemplo, type Apontamento, type Contrato } from './contratos';
+import type { Aprovacao } from './aprovacoes';
+import { conversaSimulada, type Conversa } from './chat';
+import { VISOES_PADRAO, type VisaoRelatorio } from './relatorios';
 
 export type Escopo = 'demo' | 'conta';
 
@@ -28,6 +33,14 @@ export interface DadosOperacao {
   auditoria: RegistroAuditoria[];
   caixa: ItemCaixa[];
   politica: PoliticaSla;
+  // 5.0 — Onda 2
+  equipes: Equipe[];
+  atribuicoes: AtribuicaoEquipe[];
+  contratos: Contrato[];
+  apontamentos: Apontamento[];
+  aprovacoes: Aprovacao[];
+  conversas: Conversa[];
+  visoesRelatorio: VisaoRelatorio[];
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -55,12 +68,41 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
       return caixaExemplo(agora);
     case 'politica':
       return POLITICA_SLA_PADRAO;
+    // Conta real: equipes sem membros fictícios, sem contratos/horas/conversas de exemplo.
+    case 'equipes':
+      return escopo === 'demo' ? EQUIPES_PADRAO : EQUIPES_PADRAO.map((e) => ({ ...e, membros: [] }));
+    case 'contratos':
+      return escopo === 'demo' ? CONTRATOS_PADRAO : [];
+    case 'apontamentos':
+      return escopo === 'demo' ? apontamentosExemplo(agora) : [];
+    case 'conversas':
+      return escopo === 'demo' ? [conversaSimulada(new Date(agora.getTime() - 4 * 60_000))] : [];
+    case 'visoesRelatorio':
+      return VISOES_PADRAO;
     default:
       return [];
   }
 }
 
-const PARTES: ParteOperacao[] = ['macros', 'servicos', 'ativos', 'regras', 'execucoes', 'webhooks', 'disparos', 'auditoria', 'caixa', 'politica'];
+const PARTES: ParteOperacao[] = [
+  'macros',
+  'servicos',
+  'ativos',
+  'regras',
+  'execucoes',
+  'webhooks',
+  'disparos',
+  'auditoria',
+  'caixa',
+  'politica',
+  'equipes',
+  'atribuicoes',
+  'contratos',
+  'apontamentos',
+  'aprovacoes',
+  'conversas',
+  'visoesRelatorio',
+];
 
 function ler<T>(chave: string): T | undefined {
   try {
@@ -71,12 +113,18 @@ function ler<T>(chave: string): T | undefined {
   }
 }
 
-function valido(parte: ParteOperacao, valor: unknown): boolean {
+export function valido(parte: ParteOperacao, valor: unknown): boolean {
   if (parte === 'politica') {
     const p = valor as PoliticaSla | undefined;
     return Boolean(p && (p.modo === 'corrido' || p.modo === 'comercial') && p.expediente && Array.isArray(p.expediente.dias));
   }
   return Array.isArray(valor);
+}
+
+/** Lê uma parte só (ex.: conversas, na central de ajuda pública, que não tem o estado do app). */
+export function carregarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, agora: Date = new Date()): DadosOperacao[K] {
+  const salvo = ler<unknown>(chaveOperacao(escopo, parte));
+  return (valido(parte, salvo) ? salvo : padrao(escopo, parte, agora)) as DadosOperacao[K];
 }
 
 export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): DadosOperacao {
@@ -90,6 +138,19 @@ export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): Dado
   const sistema = REGRAS_PADRAO.find((r) => r.sistema);
   if (sistema && !regras.some((r) => r.id === sistema.id)) dados.regras = [sistema, ...regras];
   return dados as unknown as DadosOperacao;
+}
+
+/** Parte e valor de uma chave do storage deste escopo (para sincronizar abas); null se não for desta operação. */
+export function lerParteDaChave(escopo: Escopo, chave: string | null, bruto: string | null): { parte: ParteOperacao; valor: unknown } | null {
+  if (!chave) return null;
+  const parte = PARTES.find((p) => chaveOperacao(escopo, p) === chave);
+  if (!parte || bruto === null) return null;
+  try {
+    const valor = JSON.parse(bruto) as unknown;
+    return valido(parte, valor) ? { parte, valor } : null;
+  } catch {
+    return null;
+  }
 }
 
 export function salvarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, valor: DadosOperacao[K]): void {

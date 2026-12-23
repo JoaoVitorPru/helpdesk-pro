@@ -2,6 +2,12 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowUp,
   BookOpen,
+  ClipboardCheck,
+  Clock3,
+  FileBarChart,
+  MessageCircle,
+  MessagesSquare,
+  Users,
   Boxes,
   CalendarClock,
   ChevronDown,
@@ -84,6 +90,23 @@ import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
 import { LIMITE_LOG, chavesDaDemo, restaurarEstatisticas, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
+import { transferirChamado } from './lib/equipes';
+import {
+  aprovacaoDoChamado,
+  bloqueioPorAprovacao,
+  criarAprovacao,
+  decidirEtapa,
+  estadoAprovacao,
+  resumoAprovacao,
+  statusBloqueados,
+  tipoAprovacaoDoServico,
+  ROTULO_TIPO_APROVACAO,
+  type Aprovacao,
+  type TipoAprovacao,
+} from './lib/aprovacoes';
+import { alertaAoApontar, contratoDoCliente, formatarMinutos, novoApontamento } from './lib/contratos';
+import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa } from './lib/chat';
+import { pendentesDeAprovacao } from './lib/aprovacoes';
 import { ArtigoModal, Avatar, Esqueleto, MarcaIcone, Modal } from './componentes';
 import { focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
@@ -123,6 +146,16 @@ const Integracoes = lazy(() => import('./telas/Integracoes').then((m) => ({ defa
 const TelaAuditoria = lazy(() => import('./telas/Auditoria').then((m) => ({ default: m.TelaAuditoria })));
 const Privacidade = lazy(() => import('./telas/Privacidade').then((m) => ({ default: m.Privacidade })));
 const CentralAjuda = lazy(() => import('./telas/CentralAjuda').then((m) => ({ default: m.CentralAjuda })));
+// 5.0 — Onda 2
+const TelaChat = lazy(() => import('./telas/Chat').then((m) => ({ default: m.TelaChat })));
+const ChatSolicitante = lazy(() => import('./telas/Chat').then((m) => ({ default: m.ChatSolicitante })));
+const TelaEquipes = lazy(() => import('./telas/Equipes').then((m) => ({ default: m.TelaEquipes })));
+const TransferirEquipe = lazy(() => import('./telas/Equipes').then((m) => ({ default: m.TransferirEquipe })));
+const TelaContratos = lazy(() => import('./telas/Contratos').then((m) => ({ default: m.TelaContratos })));
+const PainelTempo = lazy(() => import('./telas/Contratos').then((m) => ({ default: m.PainelTempo })));
+const TelaAprovacoes = lazy(() => import('./telas/Aprovacoes').then((m) => ({ default: m.TelaAprovacoes })));
+const PainelAprovacao = lazy(() => import('./telas/Aprovacoes').then((m) => ({ default: m.PainelAprovacao })));
+const TelaRelatorios = lazy(() => import('./telas/Relatorios').then((m) => ({ default: m.TelaRelatorios })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
@@ -147,6 +180,12 @@ interface ItemNav {
 
 /** Ferramentas: rótulo, ícone e uma linha do que fazem (menu "Mais" no celular). */
 const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
+  chat: { rotulo: 'Chat ao vivo', curto: 'Chat', icone: MessagesSquare, descricao: 'Fila de conversas que viram chamado' },
+  equipes: { rotulo: 'Equipes e filas', curto: 'Equipes', icone: Users, descricao: 'Fila por equipe, transferência e carga' },
+  aprovacoes: { rotulo: 'Aprovações', curto: 'Aprovações', icone: ClipboardCheck, descricao: 'Compras e acessos em etapas' },
+  contratos: { rotulo: 'Contratos e horas', curto: 'Horas', icone: Clock3, descricao: 'Horas contratadas, saldo e alertas' },
+  relatorios: { rotulo: 'Relatórios personalizados', curto: 'Relatórios', icone: FileBarChart, descricao: 'Blocos, período, CSV e PDF' },
+  conversa: { rotulo: 'Chat com a TI', curto: 'Chat', icone: MessageCircle, descricao: 'Converse com um técnico agora' },
   caixa: { rotulo: 'Caixa de e-mail', curto: 'E-mail', icone: Inbox, descricao: 'E-mails que viram chamados' },
   macros: { rotulo: 'Macros', curto: 'Macros', icone: MessageSquareText, descricao: 'Respostas prontas com ações' },
   catalogo: { rotulo: 'Catálogo de serviços', curto: 'Serviços', icone: LayoutGrid, descricao: 'Pedidos padronizados com formulário' },
@@ -193,6 +232,17 @@ function mensagemErro(e: unknown): string {
 /** Substitui (ou insere no topo) o chamado na lista. */
 function inserirOuSubstituir(lista: Chamado[], c: Chamado): Chamado[] {
   return lista.some((x) => x.id === c.id) ? lista.map((x) => (x.id === c.id ? c : x)) : [c, ...lista];
+}
+
+/** Acrescenta um evento ao histórico do chamado. */
+function comEvento(c: Chamado, descricao: string): Chamado {
+  const agora = new Date();
+  const iso = agora.toISOString();
+  return {
+    ...c,
+    atualizadoEm: iso,
+    historico: [...c.historico, { id: `ev-${agora.getTime()}-${c.historico.length}-o2`, descricao, criadoEm: iso }],
+  };
 }
 
 function baixarJson(nome: string, dados: unknown): void {
@@ -451,7 +501,10 @@ function Aplicacao() {
   /** Grava o resultado de regras (alterações + comentários automáticos) e registra tudo. */
   async function persistirRegras(base: Chamado, r: ResultadoRegras): Promise<Chamado> {
     marcarMeu(base.id);
-    let atual = await repositorio.atualizarChamado(r.chamado, base);
+    // Automação também respeita a aprovação: mantém o status anterior se ele estiver bloqueado.
+    const aprov = aprovacaoDoChamado(opRef.current.aprovacoes, base.codigo);
+    const alvo = bloqueioPorAprovacao(aprov, base.status, r.chamado.status) ? { ...r.chamado, status: base.status } : r.chamado;
+    let atual = await repositorio.atualizarChamado(alvo, base);
     for (const texto of r.comentarios) {
       atual = await repositorio.comentar(atual, { texto, anexos: [], automatico: true }, autorAutomacao());
     }
@@ -487,6 +540,26 @@ function Aplicacao() {
       return salvo;
     }
   }
+
+  /** Vários escalonamentos no mesmo ciclo viram um aviso só (não empilha toasts sobre a tela). */
+  const escalonadosPendentes = useRef<string[]>([]);
+  const timerEscalonados = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function avisarEscalonamento(codigo: string) {
+    escalonadosPendentes.current.push(codigo);
+    clearTimeout(timerEscalonados.current);
+    timerEscalonados.current = setTimeout(() => {
+      const codigos = escalonadosPendentes.current;
+      escalonadosPendentes.current = [];
+      if (codigos.length === 0) return;
+      notificar(
+        codigos.length === 1
+          ? `Escalonamento automático: ${codigos[0]} subiu de prioridade e a gestão foi avisada.`
+          : `Escalonamento automático: ${codigos.length} chamados (${codigos.join(', ')}) subiram de prioridade e a gestão foi avisada.`,
+        'info',
+      );
+    }, 400);
+  }
+  useEffect(() => () => clearTimeout(timerEscalonados.current), []);
 
   // Motor por tempo: escalonamento de SLA (regra de sistema) + regras "sem resposta há X horas".
   // Só sessões de técnico aplicam (no modo real, o RLS exige técnico para alterar).
@@ -548,9 +621,7 @@ function Aplicacao() {
         if (resultado.execucoes.length === 0) return;
         try {
           const salvo = await persistirRegras(base, resultado);
-          if (escalonado) {
-            notificar(`Escalonamento automático: ${salvo.codigo} subiu de prioridade e a gestão foi avisada.`, 'info');
-          }
+          if (escalonado) avisarEscalonamento(salvo.codigo);
         } catch {
           tentativasTempo.current.delete(`${c0.id}|esc`);
           for (const r of regras) tentativasTempo.current.delete(`${c0.id}|${r.id}`);
@@ -722,6 +793,12 @@ function Aplicacao() {
   async function atualizarChamado(novo: Chamado, mensagem: string): Promise<Chamado | null> {
     const anterior = chamados.find((c) => c.id === novo.id);
     if (!anterior) return null;
+    // Aprovação pendente/recusada: o chamado não avança (vale para detalhe, lista, quadro e macros).
+    const bloqueio = bloqueioPorAprovacao(aprovacaoDoChamado(opRef.current.aprovacoes, novo.codigo), anterior.status, novo.status);
+    if (bloqueio) {
+      notificar(bloqueio, 'erro');
+      return null;
+    }
     marcarMeu(novo.id);
     try {
       const salvo = await enfileirar(() => repositorio.atualizarChamado(novo, anterior));
@@ -747,8 +824,17 @@ function Aplicacao() {
           categoria: dados.categoria,
           prioridade: dados.prioridade,
         });
-      const novo = await repositorio.criarChamado({ ...dados, triagem }, usuario);
+      let novo = await repositorio.criarChamado({ ...dados, triagem }, usuario);
       marcarMeu(novo.id);
+      // Serviço do catálogo que exige aprovação: nasce aguardando (antes das regras rodarem).
+      const servico = dados.servicoId ? opRef.current.servicos.find((x) => x.id === dados.servicoId) : undefined;
+      const tipoAprov = servico ? tipoAprovacaoDoServico(servico) : null;
+      if (tipoAprov) {
+        gravarAprovacoes((l) => [...l.filter((a) => a.chamadoCodigo !== novo.codigo), criarAprovacao(novo.codigo, tipoAprov, 'catálogo')]);
+        const comEv = comEvento(novo, `Aguardando aprovação de ${ROTULO_TIPO_APROVACAO[tipoAprov].toLowerCase()} (exigida pelo serviço do catálogo)`);
+        const base = novo;
+        novo = await enfileirar(() => repositorio.atualizarChamado(comEv, base));
+      }
       setChamados((l) => inserirOuSubstituir(l, novo));
       destacar(novo.id);
       auditar(
@@ -924,6 +1010,8 @@ function Aplicacao() {
     await repositorio.substituirTodos(r.chamados);
     atualizarOp('ativos', r.ativos);
     atualizarOp('auditoria', r.auditoria);
+    // Conversas de chat do titular também saem.
+    atualizarOp('conversas', (l) => l.filter((c) => c.visitante !== usuario.nome));
     // Preferências pessoais da demo (lidas, filtros salvos).
     for (const k of chavesDaDemo()) {
       if (k.includes(`notificacoes-lidas:${usuario.nome}`) || k === 'helpdesk-pro-filtros-salvos-v1') localStorage.removeItem(k);
@@ -945,6 +1033,108 @@ function Aplicacao() {
       departamento: usuario.departamento ?? 'Administrativo',
       anexos: [],
     });
+  }
+
+  // ---- 5.0 — Onda 2 ----------------------------------------------------------
+
+  /** Grava aprovações e já atualiza a referência (as regras rodam antes do próximo render). */
+  function gravarAprovacoes(fn: (l: Aprovacao[]) => Aprovacao[]) {
+    const nova = fn(opRef.current.aprovacoes);
+    opRef.current = { ...opRef.current, aprovacoes: nova };
+    atualizarOp('aprovacoes', nova);
+  }
+
+  /** Registra um evento no histórico do chamado (persiste nos dois modos) sem toast. */
+  async function registrarNoHistorico(chamado: Chamado, descricao: string): Promise<void> {
+    const atual = chamadosRef.current.find((c) => c.id === chamado.id) ?? chamado;
+    marcarMeu(atual.id);
+    try {
+      const salvo = await enfileirar(() => repositorio.atualizarChamado(comEvento(atual, descricao), atual));
+      setChamados((l) => inserirOuSubstituir(l, salvo));
+    } catch (e) {
+      notificar(mensagemErro(e), 'erro');
+    }
+  }
+
+  function transferirEquipe(chamado: Chamado, paraId: string, motivo: string): string | null {
+    if (!usuario) return 'Sessão inválida.';
+    const r = transferirChamado(chamado, paraId, usuario.nome, motivo, opRef.current.equipes, opRef.current.atribuicoes);
+    if (!r.ok) return r.erro;
+    atualizarOp('atribuicoes', r.atribuicoes);
+    void registrarNoHistorico(chamado, r.descricao);
+    auditar('chamado.transferir', chamado.codigo, r.descricao);
+    notificar(`${chamado.codigo} agora está na fila de ${opRef.current.equipes.find((e) => e.id === paraId)?.nome}.`);
+    return null;
+  }
+
+  function exigirAprovacao(chamado: Chamado, tipo: TipoAprovacao) {
+    if (!usuario) return;
+    gravarAprovacoes((l) => [...l.filter((a) => a.chamadoCodigo !== chamado.codigo), criarAprovacao(chamado.codigo, tipo, usuario.nome)]);
+    void registrarNoHistorico(chamado, `${usuario.nome} marcou que o chamado exige aprovação de ${ROTULO_TIPO_APROVACAO[tipo].toLowerCase()}`);
+    auditar('aprovacao.decidir', chamado.codigo, `exigiu aprovação de ${ROTULO_TIPO_APROVACAO[tipo].toLowerCase()}`);
+    notificar(`${chamado.codigo} aguarda aprovação antes de avançar.`, 'info');
+  }
+
+  function decidirAprovacao(codigo: string, decisao: 'aprovada' | 'recusada', comentario: string): string | null {
+    if (!usuario) return 'Sessão inválida.';
+    const a = aprovacaoDoChamado(opRef.current.aprovacoes, codigo);
+    if (!a) return 'Aprovação não encontrada.';
+    const r = decidirEtapa(a, decisao, usuario.nome, comentario);
+    if (!r.ok) return r.erro;
+    gravarAprovacoes((l) => l.map((x) => (x.chamadoCodigo === codigo ? r.aprovacao : x)));
+    const chamado = chamadosRef.current.find((c) => c.codigo === codigo);
+    if (chamado) void registrarNoHistorico(chamado, r.descricao);
+    auditar('aprovacao.decidir', codigo, r.descricao);
+    const final = estadoAprovacao(r.aprovacao);
+    notificar(
+      final === 'aprovada'
+        ? `${codigo} aprovado: o atendimento pode começar.`
+        : final === 'recusada'
+          ? `${codigo} recusado. O solicitante vê o motivo no chamado.`
+          : `Etapa aprovada. ${resumoAprovacao(r.aprovacao)}`,
+      final === 'recusada' ? 'info' : 'sucesso',
+    );
+    return null;
+  }
+
+  function apontarTempo(chamado: Chamado, minutos: number, descricao: string) {
+    if (!usuario) return;
+    const novo = novoApontamento(chamado, minutos, descricao, usuario.nome);
+    const antes = opRef.current.apontamentos;
+    const contrato = contratoDoCliente(opRef.current.contratos, chamado.departamento);
+    const alerta = contrato ? alertaAoApontar(contrato, antes, novo) : null;
+    atualizarOp('apontamentos', [...antes, novo]);
+    void registrarNoHistorico(chamado, `Tempo apontado: ${formatarMinutos(minutos)} por ${usuario.nome} — ${novo.descricao}`);
+    auditar('tempo.apontar', chamado.codigo, `${minutos} min · ${novo.descricao}`);
+    notificar(`${formatarMinutos(minutos)} apontados em ${chamado.codigo}.`);
+    if (alerta) notificar(alerta.mensagem, alerta.nivel === 'esgotado' ? 'erro' : 'info');
+  }
+
+  async function criarChamadoDoChat(conversa: Conversa): Promise<string | null> {
+    if (!usuario) return null;
+    const d = conversaParaChamado(conversa);
+    const novo = await criarChamado({
+      titulo: d.titulo,
+      descricao: d.descricao,
+      categoria: d.categoria,
+      prioridade: d.prioridade,
+      departamento: 'Administrativo',
+      anexos: [],
+      // Na demo o chamado fica no nome de quem conversou; no Supabase o RLS registra no nome do técnico.
+      solicitante: d.solicitante,
+    });
+    if (!novo) return null;
+    await registrarNoHistorico(novo, `Chamado criado a partir do chat ao vivo com ${conversa.visitante} (transcrição na descrição)`);
+    atualizarOp('conversas', (l) => l.map((c) => (c.id === conversa.id ? vincularChamado(c, novo.codigo) : c)));
+    auditar('chat.converter', novo.codigo, `conversa com ${conversa.visitante}`);
+    notificar(`Conversa virou o chamado ${novo.codigo}.`);
+    return novo.codigo;
+  }
+
+  function abrirPorCodigo(codigo: string) {
+    const c = chamados.find((x) => x.codigo === codigo);
+    if (c) setSelecionadoId(c.id);
+    else notificar(`${codigo} não está na lista de chamados (pode ser um exemplo de demonstração).`, 'info');
   }
 
   // ---- render --------------------------------------------------------------
@@ -995,6 +1185,9 @@ function Aplicacao() {
     ? op.ativos.filter((a) => a.situacao !== 'baixado')
     : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
   const abrirDetalhe = (id: string) => setSelecionadoId(id);
+  const aprovacaoSel = selecionado ? aprovacaoDoChamado(op.aprovacoes, selecionado.codigo) : null;
+  const chatAguardando = contarAguardando(op.conversas);
+  const aprovacoesPendentes = pendentesDeAprovacao(op.aprovacoes).length;
 
   function alternarGrupo() {
     setGrupoAberto((v) => {
@@ -1023,6 +1216,8 @@ function Aplicacao() {
         {item.tela === 'caixa' && op.caixa.filter((x) => x.estado === 'novo').length > 0 && (
           <span className="contador">{op.caixa.filter((x) => x.estado === 'novo').length}</span>
         )}
+        {item.tela === 'chat' && chatAguardando > 0 && <span className="contador">{chatAguardando}</span>}
+        {item.tela === 'aprovacoes' && aprovacoesPendentes > 0 && <span className="contador">{aprovacoesPendentes}</span>}
       </button>
     );
   }
@@ -1197,6 +1392,85 @@ function Aplicacao() {
         );
       case 'auditoria':
         return <TelaAuditoria registros={op.auditoria} modo={escopo} />;
+      case 'chat':
+        return (
+          <TelaChat
+            conversas={op.conversas}
+            usuario={u}
+            modo={escopo}
+            agora={agora}
+            onAtualizar={(fn) => atualizarOp('conversas', fn)}
+            onCriarChamado={criarChamadoDoChat}
+            onAbrirChamado={abrirPorCodigo}
+          />
+        );
+      case 'conversa':
+        return <ChatSolicitante usuario={u} conversas={op.conversas} modo={escopo} onAtualizar={(fn) => atualizarOp('conversas', fn)} />;
+      case 'equipes':
+        return (
+          <TelaEquipes
+            equipes={op.equipes}
+            atribuicoes={op.atribuicoes}
+            chamados={chamados}
+            tecnicos={tecnicos}
+            agora={agora}
+            modo={escopo}
+            onTransferir={transferirEquipe}
+            onSalvarEquipes={(lista, detalhe) => {
+              atualizarOp('equipes', lista);
+              auditar('config.alterar', 'Equipes', detalhe);
+            }}
+            onAbrirChamado={abrirDetalhe}
+          />
+        );
+      case 'aprovacoes':
+        return (
+          <TelaAprovacoes
+            aprovacoes={op.aprovacoes}
+            chamados={chamados}
+            usuario={u}
+            modo={escopo}
+            onDecidir={decidirAprovacao}
+            onAbrirChamado={abrirPorCodigo}
+          />
+        );
+      case 'contratos':
+        return (
+          <TelaContratos
+            contratos={op.contratos}
+            apontamentos={op.apontamentos}
+            chamados={chamados}
+            agora={agora}
+            modo={escopo}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('contratos', lista);
+              auditar('config.alterar', 'Contratos e horas', detalhe);
+            }}
+            onAbrirChamado={abrirPorCodigo}
+          />
+        );
+      case 'relatorios':
+        return (
+          <TelaRelatorios
+            dados={{
+              chamados,
+              equipes: op.equipes,
+              atribuicoes: op.atribuicoes,
+              contratos: op.contratos,
+              apontamentos: op.apontamentos,
+              aprovacoes: op.aprovacoes,
+              conversas: op.conversas,
+            }}
+            visoes={op.visoesRelatorio}
+            agora={agora}
+            modo={escopo}
+            onSalvarVisoes={(lista, detalhe) => {
+              atualizarOp('visoesRelatorio', lista);
+              auditar('config.alterar', 'Relatórios personalizados', detalhe);
+            }}
+            onExportado={(formato, nome) => auditar('relatorio.exportar', nome, formato)}
+          />
+        );
       case 'privacidade':
         return (
           <Privacidade
@@ -1372,6 +1646,49 @@ function Aplicacao() {
               onEnviarAnexo={enviarAnexo}
               onAplicarMacro={(macro, enviar) => aplicarMacroNoChamado(selecionado, macro, enviar)}
               onIrParaAtivos={() => irPara('ativos')}
+              statusBloqueados={tecnico ? statusBloqueados(aprovacaoSel, selecionado) : []}
+              motivoBloqueio={tecnico && aprovacaoSel ? bloqueioPorAprovacao(aprovacaoSel, selecionado.status, 'em_atendimento') : null}
+              faixaExtra={
+                !tecnico && aprovacaoSel ? (
+                  <p className={`sol-aprovacao-faixa aprovacao-faixa-${estadoAprovacao(aprovacaoSel)}`} role="status">
+                    <ClipboardCheck size={16} aria-hidden="true" /> {resumoAprovacao(aprovacaoSel)}
+                  </p>
+                ) : null
+              }
+              paineisExtras={
+                <Suspense fallback={null}>
+                  <PainelAprovacao
+                    chamado={selecionado}
+                    aprovacao={aprovacaoSel}
+                    podeGerenciar={tecnico}
+                    onDecidir={(d, com) => decidirAprovacao(selecionado.codigo, d, com)}
+                    onExigir={(tipo) => exigirAprovacao(selecionado, tipo)}
+                  />
+                  {tecnico && (
+                    <section className="painel painel-equipe" aria-labelledby="titulo-equipe">
+                      <h2 id="titulo-equipe">
+                        <Users size={16} className="icone" aria-hidden="true" /> Equipe
+                      </h2>
+                      <TransferirEquipe
+                        chamado={selecionado}
+                        equipes={op.equipes}
+                        atribuicoes={op.atribuicoes}
+                        onTransferir={(para, motivo) => transferirEquipe(selecionado, para, motivo)}
+                        compacto
+                      />
+                    </section>
+                  )}
+                  {tecnico && (
+                    <PainelTempo
+                      chamado={selecionado}
+                      apontamentos={op.apontamentos}
+                      contratos={op.contratos}
+                      agora={agora}
+                      onApontar={(min, desc) => apontarTempo(selecionado, min, desc)}
+                    />
+                  )}
+                </Suspense>
+              }
             />
           </div>
         ) : (

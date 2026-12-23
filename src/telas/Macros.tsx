@@ -6,6 +6,7 @@ import {
   descreverAcoes,
   novaMacroVazia,
   substituirVariaveis,
+  trechosDaMacro,
   validarMacro,
   type Macro,
 } from '../lib/macros';
@@ -146,6 +147,7 @@ export function TelaMacros({
           <h1>Macros</h1>
           <p className="texto-suave">
             Respostas prontas que também mudam status, prioridade ou atribuem o chamado — aplicadas em 1 clique no detalhe.
+            Os <span className="variavel-macro">campos destacados</span> são preenchidos com os dados do chamado na hora de aplicar.
           </p>
         </div>
         <div className="cabecalho-acoes">
@@ -180,7 +182,24 @@ export function TelaMacros({
                   </button>
                 </div>
               </div>
-              {m.texto && <p className="cartao-config-texto">{m.texto}</p>}
+              {m.texto && (
+                <p className="cartao-config-texto" data-testid="macro-texto">
+                  {trechosDaMacro(m.texto).map((t, i) =>
+                    t.tipo === 'texto' ? (
+                      t.valor
+                    ) : (
+                      <span
+                        key={i}
+                        className={`variavel-macro${t.conhecida ? '' : ' variavel-desconhecida'}`}
+                        title={t.conhecida ? `Preenchido automaticamente (${t.chave})` : `Variável desconhecida ${t.chave}: fica como está`}
+                      >
+                        <span className="visualmente-oculto">variável: </span>
+                        {t.rotulo}
+                      </span>
+                    ),
+                  )}
+                </p>
+              )}
               <p className="cartao-config-tags">
                 {descreverAcoes(m.acoes).map((a) => (
                   <span key={a} className="badge status-em_atendimento">

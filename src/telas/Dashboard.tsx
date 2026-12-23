@@ -15,6 +15,7 @@ import {
   formatarDuracao,
   prazoSla,
   rankingTecnicos,
+  rodapeSlaVencido,
   resumoParaCsv,
   tempoRestanteSla,
   resumoPrimeiraResposta,
@@ -199,7 +200,7 @@ export function Dashboard({
             <Contagem valor={m.ativos} />
           </strong>
         </CartaoMetrica>
-        <CartaoMetrica i={1} rotulo="SLA vencido" rodape={<small>{m.slaEmRisco} em risco de vencer</small>}>
+        <CartaoMetrica i={1} rotulo="SLA vencido" rodape={<small>{rodapeSlaVencido(m.slaVencidos, m.slaEmRisco)}</small>}>
           <strong className={m.slaVencidos > 0 ? 'texto-perigo' : ''}>
             <Contagem valor={m.slaVencidos} />
           </strong>

@@ -80,9 +80,15 @@ describe('telas por papel', () => {
   it('telas permitidas', () => {
     expect(telasPermitidas('tecnico')).toEqual([
       'dashboard', 'chamados', 'novo', 'conhecimento',
-      'caixa', 'macros', 'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria', 'privacidade',
+      'chat', 'caixa', 'equipes', 'aprovacoes', 'contratos', 'relatorios',
+      'macros', 'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria', 'privacidade',
     ]);
-    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'equipamentos', 'privacidade']);
+    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'conversa', 'equipamentos', 'privacidade']);
+  });
+
+  it('técnico não cai na tela de chat do solicitante (e vice-versa)', () => {
+    expect(telasPermitidas('tecnico')).not.toContain('conversa');
+    expect(telasPermitidas('solicitante')).toContain('conversa');
   });
 
   it('a tela inicial está entre as permitidas', () => {
@@ -95,7 +101,7 @@ describe('telas por papel', () => {
     expect(telasPermitidas('solicitante')).not.toContain('dashboard');
     expect(telasPermitidas('solicitante')).not.toContain('chamados');
     // Ferramentas de gestão também ficam fora do solicitante.
-    for (const t of ['caixa', 'macros', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria'] as const) {
+    for (const t of ['caixa', 'macros', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria', 'chat', 'equipes', 'aprovacoes', 'contratos', 'relatorios'] as const) {
       expect(telasPermitidas('solicitante')).not.toContain(t);
     }
   });

@@ -9,6 +9,7 @@ import {
   prazoSla,
   primeiraResposta,
   resumoPrimeiraResposta,
+  rodapeSlaVencido,
   situacaoPrimeiraResposta,
   slaPausado,
   tempoRestanteSla,
@@ -135,5 +136,19 @@ describe('normalizarChamado (dados antigos)', () => {
     expect(n.origem ?? 'portal').toBe('portal');
     expect(n.ativoId ?? null).toBeNull();
     expect(n.camposServico ?? []).toEqual([]);
+  });
+});
+
+describe('rodapé do cartão SLA vencido', () => {
+  it('com vencidos e nenhum em risco diz "nenhum outro"', () => {
+    expect(rodapeSlaVencido(3, 0)).toBe('Nenhum outro em risco de vencer');
+  });
+  it('com vencidos e alguns em risco diz que são outros', () => {
+    expect(rodapeSlaVencido(3, 1)).toBe('+ 1 outro em risco de vencer');
+    expect(rodapeSlaVencido(3, 2)).toBe('+ 2 outros em risco de vencer');
+  });
+  it('sem vencidos', () => {
+    expect(rodapeSlaVencido(0, 0)).toBe('Nenhum em risco de vencer');
+    expect(rodapeSlaVencido(0, 4)).toBe('4 em risco de vencer');
   });
 });

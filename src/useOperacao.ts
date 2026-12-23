@@ -5,6 +5,7 @@ import { anexarAuditoria, novoRegistro, type AcaoAuditoria } from './lib/auditor
 import { definirPoliticaSla, type Usuario } from './lib/domain';
 import {
   carregarOperacao,
+  lerParteDaChave,
   restaurarOperacao,
   salvarParte,
   type DadosOperacao,
@@ -35,6 +36,16 @@ export function useOperacao(escopo: Escopo, usuario: Pick<Usuario, 'nome' | 'pap
   useEffect(() => {
     usuarioRef.current = usuario;
   }, [usuario]);
+
+  // Outra aba gravou (ex.: visitante escrevendo no chat da central de ajuda): atualiza só aquela parte.
+  useEffect(() => {
+    const aoMudar = (e: StorageEvent) => {
+      const r = lerParteDaChave(escopo, e.key, e.newValue);
+      if (r) setOp((atual) => ({ ...atual, [r.parte]: r.valor }));
+    };
+    window.addEventListener('storage', aoMudar);
+    return () => window.removeEventListener('storage', aoMudar);
+  }, [escopo]);
 
   // A política de SLA vale para todas as funções de domínio desta aba.
   definirPoliticaSla(op.politica);

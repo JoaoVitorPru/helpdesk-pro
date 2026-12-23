@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Eye, LogIn, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { ArrowLeft, Eye, LogIn, MessageCircle, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { ARTIGOS } from '../lib/artigos';
 import { CATEGORIAS, buscarArtigos, type Categoria } from '../lib/domain';
 import { hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
 import { carregarEstatisticas, salvarEstatisticas } from '../lib/operacao';
 import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
-import { ArtigoLeitura, EstadoVazio, MarcaIcone } from '../componentes';
+import { ArtigoLeitura, EstadoVazio, MarcaIcone, Modal } from '../componentes';
+import { WidgetChat, useConversasPublicas } from './Chat';
 import { ICONE_CATEGORIA } from '../icones';
 
 const CHAVE_VISTOS = 'helpdesk-pro-ajuda-vistos';
@@ -30,6 +31,8 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
   const [stats, setStats] = useState(() => carregarEstatisticas());
   const [votos, setVotos] = useState(() => lerSet(CHAVE_VOTOS, localStorage));
   const artigo = artigoId ? ARTIGOS.find((a) => a.id === artigoId) ?? null : null;
+  const [chatAberto, setChatAberto] = useState(false);
+  const [conversas, atualizarConversas] = useConversasPublicas();
 
   useEffect(() => {
     document.documentElement.dataset.tema = tema;
@@ -156,11 +159,14 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
                 <input
                   type="search"
                   aria-label="Buscar na central de ajuda"
-                  placeholder="Ex.: impressora offline, senha expirada, Wi-Fi…"
+                  placeholder="Ex.: impressora offline"
                   value={termo}
                   onChange={(e) => setTermo(e.target.value)}
                 />
               </label>
+              <button type="button" className="botao-secundario ajuda-chat-botao" onClick={() => setChatAberto(true)}>
+                <MessageCircle size={16} className="icone" /> Conversar com a TI
+              </button>
             </section>
             <div className="filtros-salvos" role="group" aria-label="Filtrar por categoria">
               <span className={`chip ${categoria === 'todas' ? 'ativo' : ''}`}>
@@ -215,6 +221,17 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
           </>
         )}
       </main>
+      {chatAberto && (
+        <Modal titulo="Chat com a TI" onFechar={() => setChatAberto(false)}>
+          <WidgetChat
+            conversas={conversas}
+            onAtualizar={atualizarConversas}
+            origem="central"
+            demo
+            avisoEscopo="Demonstração: a conversa fica neste navegador. Um técnico responde ao entrar no HelpDesk em outra aba (Ferramentas → Chat ao vivo); você também pode simular a resposta — ela aparece marcada como simulada."
+          />
+        </Modal>
+      )}
       <footer className="ajuda-rodape texto-suave">
         Central pública de demonstração · contagens e votos ficam neste navegador.
       </footer>
