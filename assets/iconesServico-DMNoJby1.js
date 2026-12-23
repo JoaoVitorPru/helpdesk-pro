@@ -1,1 +1,0 @@
-import{D as e,O as t,Yi as n}from"./index--JnQNrPu.js";var r=e();function i({nome:e,...i}){let a=Object.hasOwn(t,e)?t[e]:n;return r.jsx(a,{...i})}export{i as t};
