@@ -1,0 +1,508 @@
+/* ==================================================================
+   design.css — camada de identidade v8 ("balcão").
+   Carregada por último (main.tsx). Os tokens moram em index.css (:root e
+   tema escuro); aqui ficam as regras de componente que dão a cara do
+   produto. Regras e motivos em DESIGN.md, na raiz do repo.
+   ================================================================== */
+
+/* ---------- Tipografia ---------- */
+h1 {
+  font-size: var(--fs-titulo);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--fs-secao);
+  font-weight: 650;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Números tabulares onde há métrica, tabela, contador ou tempo */
+table,
+.tabela,
+.relatorio-tabela,
+.matriz-permissoes,
+time,
+.codigo,
+.codigo-grande,
+.contador,
+.contador-inline,
+.chip-contador,
+.sino-contador,
+.kanban-contador,
+.filtrar-contador,
+.cartao-metrica,
+.faixa-sla-numeros,
+.empresa-numeros,
+.resumo-backup,
+.carga-numeros,
+.ranking-total,
+.sol-resumo-item,
+.vitrine-numeros,
+.consumo-legenda,
+.sla-texto {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Painel: borda, sem sombra ---------- */
+.painel {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: none;
+}
+
+.login-caixa {
+  border-radius: var(--raio);
+  box-shadow: none;
+}
+
+/* Card clicável responde com a borda, não com elevação */
+.cartao-artigo:hover,
+.kanban-cartao:hover,
+button.servico-cartao:hover,
+.sol-cartao:hover {
+  border-color: var(--borda-campo);
+}
+
+/* ---------- Respiro entre seções ---------- */
+.cabecalho {
+  margin-bottom: var(--esp-secao);
+  gap: 16px;
+}
+
+.cabecalho h1 {
+  margin: 0;
+}
+
+.cabecalho p {
+  margin-top: 6px;
+  max-width: 64ch;
+}
+
+/* Respiro entre seções pelo gap do grid/coluna (margem em item de grid desalinha colunas) */
+.grade-2,
+.grade-detalhe,
+.coluna {
+  gap: 24px;
+}
+
+.grade-inferior {
+  margin-top: 24px;
+}
+
+/* Largura de leitura em texto corrido e formulário */
+.form-novo,
+.descricao,
+.artigo,
+.email-corpo,
+.comentarios p,
+.sol-secao-texto,
+.aviso-simulacao {
+  max-width: var(--largura-leitura);
+}
+
+/* ---------- Botões: um primário com peso; o resto discreto ---------- */
+.botao-primario {
+  background: var(--primaria);
+  border: 1px solid var(--primaria);
+  color: var(--sobre-primaria);
+  border-radius: var(--raio);
+  font-weight: 650;
+  min-height: 40px;
+  box-shadow: none;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    transform 120ms ease-out;
+}
+
+.botao-primario:hover:not(:disabled) {
+  background: var(--primaria-escura);
+  border-color: var(--primaria-escura);
+  box-shadow: none;
+}
+
+/* Press sutil: só no primário */
+.botao-primario:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.botao-secundario {
+  background: transparent;
+  border: 1px solid var(--borda);
+  color: var(--texto);
+  border-radius: var(--raio);
+  font-weight: 600;
+  min-height: 40px;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+.botao-secundario:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--borda-campo);
+  color: var(--texto);
+}
+
+.botao-primario:disabled,
+.botao-secundario:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Microinterações discretas (120–160ms); reduced-motion zera via index.css */
+button,
+a,
+input,
+select,
+textarea {
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+/* ---------- Foco visível, igual em todo lugar ---------- */
+:focus-visible,
+.sidebar button:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--foco);
+  outline: 2px solid var(--foco);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+:root {
+  accent-color: var(--primaria);
+  caret-color: var(--primaria-texto);
+}
+
+::selection {
+  background: var(--selecao-bg);
+  color: var(--texto);
+}
+
+/* ---------- Badge: ponto de cor + texto, sem pill ---------- */
+.badge,
+.sol-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+  border-radius: var(--raio-p);
+  font-size: var(--fs-apoio);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.badge::before,
+.sol-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.badge:has(> .icone) {
+  padding-left: 0;
+}
+
+.badge:has(> .icone)::before {
+  content: none;
+}
+
+/* Exceção acionável (vencido, crítico, falhou): fundo suave vermelho. No máximo uma por linha. */
+.badge:is(
+    .prioridade-critica,
+    .sla-vencido,
+    .sla-estourado,
+    .primeira-violada,
+    .garantia-vencida,
+    .urgencia-alta,
+    .badge-mudanca-recusada,
+    .badge-mudanca-falhou
+  ) {
+  padding: 1px 8px 1px 7px;
+  background: var(--b-vermelho-bg);
+}
+
+/* Selos de origem/canal: só texto de apoio */
+.selo-origem,
+.selo-canal,
+.selo-pausa,
+.selo-prazo,
+.selo-sugerido {
+  padding: 0;
+  background: transparent;
+  font-weight: 600;
+}
+
+/* ---------- Selo Demo: um só, no cabeçalho, discreto ---------- */
+.selo-simulado {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 20px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* Aviso que o usuário precisa para agir (ex.: somente leitura): curto, neutro, sem bloco roxo */
+.aviso-simulacao {
+  display: block;
+  margin: 0 0 var(--esp-secao);
+  padding: 10px 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+  line-height: 1.55;
+}
+
+.aviso-simulacao > svg {
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--texto-suave);
+}
+
+.aviso-simulacao code {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Sidebar clara: borda de separação, nav ativa em areia + barra petróleo ---------- */
+.sidebar {
+  border-right: 1px solid var(--sidebar-borda);
+}
+
+.sidebar nav button.ativo .icone {
+  color: var(--primaria-texto);
+}
+
+.sidebar .contador {
+  background: var(--sidebar-ativo);
+  color: var(--sidebar-texto);
+}
+
+@media (max-width: 720px) {
+  .sidebar {
+    border-right: 0;
+  }
+  /* barra inferior: item ativo sem barra lateral, só o fundo atrás do ícone */
+  .sidebar nav button.ativo {
+    box-shadow: none;
+  }
+  .sidebar nav .contador {
+    background: var(--perigo);
+    color: var(--sobre-perigo);
+  }
+}
+
+/* ---------- Toast: tinta, sem faixa lateral colorida ---------- */
+.toast {
+  border-left-width: 1px;
+}
+
+.toast-acao {
+  color: inherit;
+}
+
+/* ==================================================================
+   Componentes herdados do v7.4 (antes em polimento.css), já nos tokens.
+   ================================================================== */
+
+/* ---- fluxo fora do app: confirmar e-mail / link expirado ---- */
+.fluxo-email {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 20px;
+  margin: 4px 0 16px;
+  background: var(--superficie-2);
+  animation: fluxo-entra 160ms ease-out;
+}
+.fluxo-email-alerta {
+  border-color: var(--destaque-borda);
+  background: var(--destaque-bg);
+}
+.fluxo-email h3 {
+  margin: 6px 0 8px;
+  font-size: var(--fs-secao);
+}
+.fluxo-email-icone {
+  color: var(--primaria-texto);
+}
+.fluxo-email-passos {
+  margin: 10px 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.55;
+}
+.fluxo-email-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.fluxo-email-acoes > button {
+  flex: 1 1 180px;
+}
+@keyframes fluxo-entra {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.aviso-com-icone {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.aviso-com-icone svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ---- campo de senha com mostrar/ocultar ---- */
+.campo-senha {
+  position: relative;
+  display: block;
+}
+.campo-senha input {
+  width: 100%;
+  padding-right: 44px;
+}
+.campo-senha-olho {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+.campo-senha-olho:hover {
+  background: var(--hover);
+  color: var(--texto);
+}
+
+/* ---- força da senha ---- */
+.forca-senha {
+  display: grid;
+  gap: 5px;
+  margin-top: 7px;
+}
+.forca-senha-trilha {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--trilha);
+  overflow: hidden;
+}
+.forca-senha-barra {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  transition:
+    width 160ms ease-out,
+    background-color 160ms ease-out;
+}
+.forca-senha-barra.nivel-0 {
+  width: 18%;
+  background: var(--perigo);
+}
+.forca-senha-barra.nivel-1 {
+  width: 45%;
+  background: var(--atencao);
+}
+.forca-senha-barra.nivel-2 {
+  width: 75%;
+  background: var(--b-verde-fg);
+}
+.forca-senha-barra.nivel-3 {
+  width: 100%;
+  background: var(--primaria);
+}
+
+/* ---- tela centrada (nova senha) ---- */
+.login-fundo-centro {
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  min-height: 100dvh;
+}
+.login-caixa-estreita {
+  width: min(440px, 100%);
+}
+.login-caixa-estreita .marca {
+  margin-bottom: 18px;
+}
+.vitrine-selo {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.estado-vazio {
+  padding-block: 28px;
+}
+
+@media (max-width: 720px) {
+  .fluxo-email {
+    padding: 16px;
+  }
+  .fluxo-email-acoes > button {
+    flex-basis: 100%;
+    min-height: 46px;
+  }
+  .login-fundo-centro {
+    padding: 14px 10px;
+  }
+  .cabecalho {
+    margin-bottom: 20px;
+  }
+}
+
+/* Movimento reduzido: o press também some (o resto já é zerado em index.css) */
+@media (prefers-reduced-motion: reduce) {
+  .botao-primario:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -2,7 +2,7 @@
 
 Dependências diretas do HelpDesk Pro e suas licenças (gerado de node_modules). O código do HelpDesk Pro em si é MIT — ver LICENSE.
 
-- **@fontsource-variable/inter** 5.3.2 — OFL-1.1
+- **@fontsource-variable/figtree** 5.3.1 — OFL-1.1
 - **@playwright/test** 1.66.1 — Apache-2.0
 - **@supabase/supabase-js** 2.121.0 — MIT
 - **@types/node** 26.6.12 — MIT

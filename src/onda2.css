@@ -1,27 +1,6 @@
 /* Onda 2 — chat, equipes, contratos, aprovações e relatórios personalizados */
 
-.aviso-simulacao {
-  background: var(--b-roxo-bg);
-  border-left: 4px solid var(--b-roxo-fg);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin: 0 0 16px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.selo-simulado {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  background: var(--b-roxo-fg);
-  color: #fff;
-  border-radius: 999px;
-  padding: 1px 8px;
-  vertical-align: middle;
-}
-.contador-inline { font-size: 13px; font-weight: 600; color: var(--texto-suave); }
+.contador-inline { font-size: var(--fs-apoio); font-weight: 600; color: var(--texto-suave); }
 
 /* Chat */
 .chat-layout { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; align-items: start; }
@@ -30,25 +9,25 @@
 .chat-fila-item {
   width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px;
   padding: 12px 14px; min-height: 44px; border: 1px solid var(--borda);
-  border-radius: 10px; background: var(--painel); cursor: pointer; font: inherit; color: inherit;
+  border-radius: var(--raio); background: var(--painel); cursor: pointer; font: inherit; color: inherit;
 }
 .chat-fila-item:hover { border-color: var(--primaria); }
-.chat-fila-item.ativo { border-color: var(--primaria); box-shadow: 0 0 0 2px rgba(23,105,194,.18); }
+.chat-fila-item.ativo { border-color: var(--primaria); box-shadow: 0 0 0 2px var(--selecao-bg); }
 .chat-fila-topo { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.chat-fila-previa { font-size: 13px; color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.chat-fila-meta { font-size: 12px; color: var(--texto-suave); display: flex; gap: 8px; flex-wrap: wrap; }
+.chat-fila-previa { font-size: var(--fs-apoio); color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.chat-fila-meta { font-size: var(--fs-apoio); color: var(--texto-suave); display: flex; gap: 8px; flex-wrap: wrap; }
 .chat-conversa, .chat-janela, .chat-painel { display: flex; flex-direction: column; gap: 12px; }
 .chat-conversa-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .chat-mensagens { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow-y: auto; }
-.chat-msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
-.chat-msg-minha { align-self: flex-end; background: var(--primaria); color: #fff; border-bottom-right-radius: 4px; }
+.chat-msg { max-width: 82%; padding: 10px 14px; border-radius: var(--raio); display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
+.chat-msg-minha { align-self: flex-end; background: var(--primaria); color: var(--sobre-primaria); border-bottom-right-radius: 2px; }
 .chat-msg-outra { align-self: flex-start; background: var(--superficie-2); border-bottom-left-radius: 4px; }
-.chat-msg-sistema { align-self: center; background: transparent; color: var(--texto-suave); font-size: 13px; text-align: center; }
-.chat-msg-autor { font-size: 12px; font-weight: 700; opacity: .85; }
+.chat-msg-sistema { align-self: center; background: transparent; color: var(--texto-suave); font-size: var(--fs-apoio); text-align: center; }
+.chat-msg-autor { font-size: var(--fs-apoio); font-weight: 700; opacity: .85; }
 .chat-envio { display: flex; gap: 8px; align-items: flex-end; }
 .chat-envio textarea, .chat-envio input { flex: 1; min-height: 44px; }
 .chat-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
-.chat-check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.chat-check { display: flex; gap: 8px; align-items: center; font-size: var(--fs-corpo); }
 .chat-inicio { display: flex; flex-direction: column; gap: 10px; }
 .chat-estado { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
 
@@ -56,22 +35,22 @@
 .grade-equipes, .grade-contratos { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .cartao-equipe, .cartao-contrato, .cartao-aprovacao {
   background: var(--painel); border: 1px solid var(--borda);
-  border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+  border-radius: var(--raio); padding: 16px; display: flex; flex-direction: column; gap: 10px;
 }
 .carga-numeros { display: flex; gap: 20px; flex-wrap: wrap; }
 .carga-numeros div { display: flex; flex-direction: column; }
-.carga-numeros strong { font-size: 22px; }
-.carga-numeros span { font-size: 12px; color: var(--texto-suave); text-transform: uppercase; letter-spacing: .04em; }
+.carga-numeros strong { font-size: var(--fs-titulo); }
+.carga-numeros span { font-size: var(--fs-apoio); color: var(--texto-suave); }
 .lista-fila-equipe, .lista-aprovacoes, .lista-apontamentos, .lista-config { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.item-fila-equipe { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; }
+.item-fila-equipe { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--raio); }
 .item-fila-equipe-badges { display: flex; gap: 6px; flex-wrap: wrap; }
-.consumo-trilha { position: relative; height: 10px; border-radius: 999px; background: var(--trilha); overflow: hidden; }
-.consumo-marca { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--primaria); }
-.consumo-legenda { font-size: 13px; color: var(--texto-suave); }
+.consumo-trilha { position: relative; height: 10px; border-radius: 2px; background: var(--trilha); overflow: hidden; }
+.consumo-marca { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--primaria); }
+.consumo-legenda { font-size: var(--fs-apoio); color: var(--texto-suave); }
 .alerta-consumo { font-weight: 700; }
 .etapas-aprovacao { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .etapas-aprovacao li { display: flex; gap: 10px; align-items: flex-start; }
-.etapa-numero { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--superficie-2); }
+.etapa-numero { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: var(--fs-apoio); background: var(--superficie-2); }
 .decisao-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .etapa-comentario { width: 100%; min-height: 44px; }
 .painel-tempo, .painel-aprovacao { margin-top: 16px; }
@@ -80,12 +59,12 @@
 
 /* Relatórios personalizados */
 .relatorios-layout { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; align-items: start; }
-.blocos-relatorio { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-.bloco-opcao { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; min-height: 44px; }
+.blocos-relatorio { border: 1px solid var(--borda); border-radius: var(--raio); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.bloco-opcao { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: var(--raio); cursor: pointer; min-height: 44px; }
 .bloco-opcao:hover { background: var(--superficie-2); }
 .bloco-opcao input { margin-top: 3px; width: 18px; height: 18px; flex: 0 0 auto; }
 .bloco-opcao span { display: flex; flex-direction: column; gap: 1px; }
-.bloco-opcao small { font-size: 13px; }
+.bloco-opcao small { font-size: var(--fs-apoio); }
 .relatorio-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .filtros-salvos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .chip-contador { display: inline-flex; align-items: center; gap: 6px; }
