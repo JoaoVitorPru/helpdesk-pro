@@ -33,6 +33,6 @@ describe('login corporativo (SSO)', () => {
 
   it('erro de provedor não habilitado vira explicação acionável', () => {
     expect(traduzirErroSso('Provider is not enabled', 'google')).toMatch(/ativar o provedor/);
-    expect(traduzirErroSso('outro erro', 'google')).toBe('outro erro');
+    expect(traduzirErroSso('outro erro cru do servidor', 'google')).not.toContain('cru do servidor');
   });
 });

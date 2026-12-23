@@ -122,10 +122,12 @@ describe('resumoSolicitante', () => {
       chamado({ status: 'fechado', satisfacao: 5 }),
       chamado({ status: 'resolvido', satisfacao: 3 }),
     ];
+    // Rodada 3: categorias exclusivas — os três cartões somam o total
+    // (antes concluídos contava também quem aguardava avaliação: 2+2+4 > 6).
     expect(resumoSolicitante(lista)).toEqual({
       emAndamento: 2,
       aguardandoAvaliacao: 2,
-      concluidos: 4,
+      concluidos: 2,
       total: 6,
     });
   });

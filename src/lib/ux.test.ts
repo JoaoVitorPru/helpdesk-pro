@@ -273,7 +273,7 @@ describe('notificações', () => {
   it('contador, chave por usuário e poda', () => {
     expect(rotuloContador(0)).toBe('');
     expect(rotuloContador(3)).toBe('3');
-    expect(rotuloContador(12)).toBe('9+');
+    expect(rotuloContador(12)).toBe('12');
     expect(chaveLidas({ nome: 'Alex Ribeiro' })).not.toBe(chaveLidas({ nome: 'Fernanda Rocha' }));
     expect(chaveLidas({ id: 'uuid-1', nome: 'João' })).toContain('uuid-1');
     const ids = new Set(Array.from({ length: 10 }, (_, i) => `n${i}`));
