@@ -3547,3 +3547,71 @@ button.selo-simulado[aria-expanded='true'] {
     padding-top: calc(env(safe-area-inset-top) + 104px);
   }
 }
+
+/* ---------- Telas dos hubs (sessão 7): listas calmas, um item por vez ---------- */
+.hub-pagina { max-width: 880px; }
+.hub-leitura { max-width: 760px; }
+.hub-h2 { font-size: 17px; font-weight: 650; margin: 28px 0 10px; }
+.hub-secao-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hub-item-nome { font-size: 15px; font-weight: 650; margin: 0; }
+.texto-destaque { color: var(--primaria-texto); font-weight: 650; }
+.numero { font-variant-numeric: tabular-nums; }
+
+/* Lista de linhas com divisória (plantão, endpoints, webhooks) */
+.lista-hub { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borda); }
+.lista-hub > li { display: flex; align-items: baseline; gap: 16px; padding: 12px 4px; border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+.lista-hub-rotulo { color: var(--texto-suave); font-size: 13px; min-width: 150px; }
+.lista-hub-principal { flex: 1; min-width: 200px; }
+.lista-hub-acao { margin-left: auto; }
+.lista-endpoints code, .lista-webhooks code { font-size: 13px; overflow-wrap: anywhere; }
+.exemplo-codigo { margin: 8px 0 4px; }
+.como-funciona-v8 { margin-top: 10px; font-size: 13px; color: var(--texto-suave); }
+.como-funciona-v8 summary { cursor: pointer; color: var(--primaria-texto); font-weight: 600; }
+
+/* Item recolhível em lista (ITIL e afins) */
+.lista-itil { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borda); max-width: 880px; }
+.item-recolhivel { border-bottom: 1px solid var(--borda); }
+.item-recolhivel-linha { display: flex; align-items: center; gap: 12px; padding: 6px 4px; }
+.item-recolhivel-titulo { flex: 1; margin: 0; font-size: 15px; font-weight: 400; }
+.item-recolhivel-cabeca { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; background: none; border: 0; padding: 8px 0; color: inherit; font: inherit; cursor: pointer; flex-wrap: wrap; }
+.item-recolhivel-cabeca .item-titulo { font-weight: 650; }
+.item-recolhivel-meta { color: var(--texto-suave); font-size: 13px; display: inline-flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.item-recolhivel-acoes { display: flex; gap: 8px; align-items: center; }
+.item-recolhivel-corpo { padding: 4px 4px 20px; }
+.itil-codigo { color: var(--texto-suave); font-size: 13px; font-variant-numeric: tabular-nums; }
+.itil-meta { color: var(--texto-suave); font-size: 13px; }
+.abas-discretas .abas-contagem { color: var(--texto-suave); font-size: 13px; font-weight: 400; }
+
+/* Cargos: seletor de um cargo por vez + permissões em leitura */
+.seletor-cargo { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 24px; }
+.seletor-cargo-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; background: var(--painel); border: 1px solid var(--borda); border-radius: 8px; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.seletor-cargo-item:hover { background: var(--hover); }
+.seletor-cargo-item[aria-pressed="true"] { border-color: var(--primaria); box-shadow: inset 0 0 0 1px var(--primaria); }
+.seletor-cargo-nome { font-weight: 650; }
+.seletor-cargo-resumo { color: var(--texto-suave); font-size: 13px; }
+.cargo-permissoes { max-width: 880px; }
+.grupos-permissao { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 32px; margin-top: 8px; }
+.grupo-permissao h3 { font-size: 15px; margin: 18px 0 8px; }
+.grupo-permissao ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.grupo-permissao li.nao-tem { color: var(--texto-suave); }
+.lista-pessoas-cargo { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 560px; }
+.lista-pessoas-cargo li { display: flex; align-items: center; gap: 14px; justify-content: space-between; }
+
+/* Expediente: modo do SLA sem caixa pesada */
+.modo-sla { border: 0; padding: 0; margin: 18px 0 6px; }
+.modo-sla legend { font-weight: 650; padding: 0; margin-bottom: 10px; }
+
+/* Relatórios: montagem recolhida ao lado do resultado */
+.relatorio-montagem { display: grid; gap: 14px; align-content: start; }
+.visoes-salvas { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+@media (max-width: 720px) {
+  .lista-hub-rotulo { min-width: 0; width: 100%; }
+  .seletor-cargo-item { flex: 1 1 42%; }
+}
+
+/* Empresas: números como linha de texto, sem mini-dashboard */
+.empresa-numeros { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0; }
+.empresa-numeros div { background: none; padding: 0; text-align: left; display: flex; gap: 6px; align-items: baseline; }
+.empresa-numeros dt { font-size: 13px; color: var(--texto-suave); }
+.empresa-numeros dd { margin: 0; font-size: 15px; font-weight: 700; }

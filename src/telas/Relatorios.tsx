@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FileBarChart, Printer, Save } from 'lucide-react';
+import { Download, Printer, Save } from 'lucide-react';
 import { PERIODOS, ROTULO_PERIODO } from '../lib/domain';
 import {
   BLOCOS,
@@ -13,7 +13,7 @@ import {
   type VisaoRelatorio,
 } from '../lib/relatorios';
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
-import { ConfirmarModal, TituloComSelo } from '../componentes';
+import { ConfirmarModal, SecaoRecolhivel, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 /** Relatórios personalizáveis: blocos + período, visões salvas, CSV e impressão/PDF. */
@@ -62,20 +62,38 @@ export function TelaRelatorios({
     onExportado('CSV', relatorio.titulo);
   }
 
+  const semBlocos = atual.blocos.length === 0;
+  const periodoTexto = atual.periodo === 'personalizado' ? 'datas personalizadas' : ROTULO_PERIODO[atual.periodo].toLowerCase();
+
   return (
     <>
       <header className="cabecalho">
         <div>
           <TituloComSelo titulo="Relatórios personalizados" explicacao={modo !== 'demo' ? 'As visões salvas ficam neste navegador. Os números vêm dos chamados da conta e dos cadastros deste navegador (equipes, horas, aprovações, chat).' : undefined} />
-          <p className="texto-suave">Escolha os blocos e o período, salve a visão com um nome e exporte em CSV ou imprima/salve em PDF.</p>
+        </div>
+        <div className="cabecalho-acoes">
+          <button type="button" className="botao-secundario" onClick={exportarCsv} disabled={semBlocos}>
+            <Download size={16} className="icone" /> Exportar CSV
+          </button>
+          <button
+            type="button"
+            className="botao-secundario"
+            disabled={semBlocos}
+            onClick={() => {
+              onExportado('impressão', relatorio.titulo);
+              window.print();
+            }}
+          >
+            <Printer size={16} className="icone" /> Imprimir / PDF
+          </button>
         </div>
       </header>
 
-      <div className="relatorios-layout">
-        <section className="painel relatorio-montagem" aria-labelledby="titulo-montar">
-          <h2 id="titulo-montar">Montar</h2>
+      <div className="relatorios-layout relatorios-v8">
+        <div className="relatorio-montagem">
           {visoes.length > 0 && (
-            <div className="filtros-salvos" role="group" aria-label="Visões salvas">
+            <div className="visoes-salvas" role="group" aria-label="Visões salvas">
+              <span className="texto-suave">Visões:</span>
               {visoes.map((v) => (
                 <span key={v.id} className={`chip ${v.id === atual.id ? 'ativo' : ''}`}>
                   <button type="button" aria-pressed={v.id === atual.id} onClick={() => setAtual(v)}>
@@ -88,79 +106,71 @@ export function TelaRelatorios({
               ))}
             </div>
           )}
-          <label>
-            Nome da visão
-            <input maxLength={200} value={atual.nome} onChange={(e) => setAtual({ ...atual, nome: e.target.value })} placeholder="Ex.: Reunião de segunda" />
-          </label>
-          <fieldset className="blocos-relatorio">
-            <legend>Blocos</legend>
-            {BLOCOS.map((b) => (
-              <label key={b.id} className="bloco-opcao">
-                <input type="checkbox" checked={atual.blocos.includes(b.id)} onChange={() => alternarBloco(b.id)} />
-                <span>
-                  <strong>{b.titulo}</strong>
-                  <small className="texto-suave">{b.descricao}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            Período
-            <select value={atual.periodo} onChange={(e) => setAtual({ ...atual, periodo: e.target.value as PeriodoRelatorio })}>
-              {PERIODOS.map((p) => (
-                <option key={p} value={p}>
-                  {ROTULO_PERIODO[p]}
-                </option>
+          <SecaoRecolhivel
+            id="relatorios-montar"
+            titulo="Montar relatório"
+            resumo={`${atual.blocos.length} ${atual.blocos.length === 1 ? 'bloco' : 'blocos'} · ${periodoTexto}`}
+            abertaInicial={visoes.length === 0}
+          >
+            <label>
+              Nome da visão
+              <input maxLength={200} value={atual.nome} onChange={(e) => setAtual({ ...atual, nome: e.target.value })} placeholder="Ex.: Reunião de segunda" />
+            </label>
+            <fieldset className="blocos-relatorio">
+              <legend>Blocos</legend>
+              {BLOCOS.map((b) => (
+                <label key={b.id} className="bloco-opcao">
+                  <input type="checkbox" checked={atual.blocos.includes(b.id)} onChange={() => alternarBloco(b.id)} />
+                  <span>
+                    <strong>{b.titulo}</strong>
+                    <small className="texto-suave">{b.descricao}</small>
+                  </span>
+                </label>
               ))}
-              <option value="personalizado">Personalizado (datas)</option>
-            </select>
-          </label>
-          {atual.periodo === 'personalizado' && (
-            <div className="grade-form-2">
-              <label>
-                De
-                <input type="date" value={atual.de ?? ''} onChange={(e) => setAtual({ ...atual, de: e.target.value })} />
-              </label>
-              <label>
-                Até
-                <input type="date" value={atual.ate ?? ''} onChange={(e) => setAtual({ ...atual, ate: e.target.value })} />
-              </label>
-            </div>
-          )}
-          {erro && (
-            <p className="erro" role="alert">
-              {erro}
-            </p>
-          )}
-          <div className="relatorio-botoes">
-            <button type="button" className="botao-primario" onClick={() => salvar(false)} disabled={!alterada}>
-              <Save size={16} className="icone" /> {salva ? 'Salvar alterações' : 'Salvar visão'}
-            </button>
-            {salva && (
-              <button type="button" className="botao-secundario" onClick={() => salvar(true)}>
-                <Save size={16} className="icone" /> Salvar como nova
-              </button>
+            </fieldset>
+            <label>
+              Período
+              <select value={atual.periodo} onChange={(e) => setAtual({ ...atual, periodo: e.target.value as PeriodoRelatorio })}>
+                {PERIODOS.map((p) => (
+                  <option key={p} value={p}>
+                    {ROTULO_PERIODO[p]}
+                  </option>
+                ))}
+                <option value="personalizado">Personalizado (datas)</option>
+              </select>
+            </label>
+            {atual.periodo === 'personalizado' && (
+              <div className="grade-form-2">
+                <label>
+                  De
+                  <input type="date" value={atual.de ?? ''} onChange={(e) => setAtual({ ...atual, de: e.target.value })} />
+                </label>
+                <label>
+                  Até
+                  <input type="date" value={atual.ate ?? ''} onChange={(e) => setAtual({ ...atual, ate: e.target.value })} />
+                </label>
+              </div>
             )}
-            <button type="button" className="botao-secundario" onClick={exportarCsv} disabled={atual.blocos.length === 0}>
-              <Download size={16} className="icone" /> Exportar CSV
-            </button>
-            <button
-              type="button"
-              className="botao-secundario"
-              disabled={atual.blocos.length === 0}
-              onClick={() => {
-                onExportado('impressão', relatorio.titulo);
-                window.print();
-              }}
-            >
-              <Printer size={16} className="icone" /> Imprimir / PDF
-            </button>
-          </div>
-        </section>
+            {erro && (
+              <p className="erro" role="alert">
+                {erro}
+              </p>
+            )}
+            <div className="relatorio-botoes">
+              <button type="button" className="botao-primario" onClick={() => salvar(false)} disabled={!alterada}>
+                <Save size={16} className="icone" /> {salva ? 'Salvar alterações' : 'Salvar visão'}
+              </button>
+              {salva && (
+                <button type="button" className="botao-secundario" onClick={() => salvar(true)}>
+                  Salvar como nova
+                </button>
+              )}
+            </div>
+          </SecaoRecolhivel>
+        </div>
 
-        <article className="painel folha-imprimivel" aria-label="Prévia do relatório" data-testid="previa-relatorio">
+        <article className="folha-imprimivel" aria-label="Prévia do relatório" data-testid="previa-relatorio">
           <header className="folha-cabecalho">
-            <FileBarChart size={20} aria-hidden="true" />
             <div>
               <h2>{relatorio.titulo}</h2>
               <p className="texto-suave">
@@ -170,7 +180,7 @@ export function TelaRelatorios({
             </div>
           </header>
           {relatorio.secoes.length === 0 ? (
-            <p className="texto-suave">Escolha pelo menos um bloco para ver a prévia.</p>
+            <p className="texto-suave">Escolha pelo menos um bloco em “Montar relatório” para ver o resultado.</p>
           ) : (
             relatorio.secoes.map((s) => (
               <section key={s.id} className="folha-secao">

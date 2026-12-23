@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Check, Copy, Pencil, Plug, Plus, Send, Trash, Unplug, Webhook as IconeWebhook } from 'lucide-react';
 import {
   EVENTOS_WEBHOOK,
@@ -12,7 +12,7 @@ import {
 } from '../lib/webhooks';
 import { chamadosSeed } from '../lib/seed';
 import type { Escopo } from '../lib/operacao';
-import { ConfirmarModal, EstadoVazio, Modal, TituloComSelo } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, SecaoRecolhivel, TituloComSelo } from '../componentes';
 import { formatarData } from '../lib/util';
 import {
   CATALOGO_INTEGRACOES,
@@ -55,6 +55,23 @@ function BlocoCodigo({ codigo, rotulo }: { codigo: string; rotulo: string }) {
       <pre>
         <code>{codigo}</code>
       </pre>
+    </div>
+  );
+}
+
+/** Código fica fechado: a tela mostra o que cada coisa faz; o exemplo abre quando se pede. */
+function ExemploCodigo({ codigo, rotulo }: { codigo: string; rotulo: string }) {
+  const [aberto, setAberto] = useState(false);
+  const id = useId();
+  return (
+    <div className="exemplo-codigo">
+      <button type="button" className="link-acao" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto((v) => !v)}>
+        {aberto ? 'Esconder exemplo' : 'Ver exemplo'}
+        <span className="visualmente-oculto">: {rotulo}</span>
+      </button>
+      <div id={id} hidden={!aberto}>
+        {aberto && <BlocoCodigo rotulo={rotulo} codigo={codigo} />}
+      </div>
     </div>
   );
 }
@@ -124,51 +141,57 @@ function DocApi() {
   const exemplo = chamadosSeed()[0];
   const payloadApp = JSON.stringify(montarPayload('chamado.status_alterado', exemplo, { ...exemplo, status: 'aberto' }, new Date(exemplo.atualizadoEm)), null, 2);
   return (
-    <div className="doc-api">
+    <div className="doc-api hub-pagina hub-leitura">
       <p className="aviso-simulacao">
-        Os endpoints abaixo são a API REST que o Supabase gera do esquema. As mesmas regras de acesso (RLS) do app valem
-        aqui: o token define o que cada pessoa vê e altera. Nunca use a chave <code>service_role</code> fora do servidor.
+        API REST que o Supabase gera do esquema, com as mesmas regras de acesso (RLS) do app: o token define o que cada
+        pessoa vê e altera. Nunca use a chave <code>service_role</code> fora do servidor.
       </p>
 
-      <section className="painel">
-        <h2>Autenticação</h2>
+      <section aria-labelledby="titulo-api-auth">
+        <h2 id="titulo-api-auth" className="hub-h2">Autenticação</h2>
         <p>
-          Toda chamada leva a <strong>anon key</strong> pública no cabeçalho <code>apikey</code> e o token do usuário em{' '}
-          <code>Authorization: Bearer</code>. Para obter o token com e-mail e senha:
+          Toda chamada leva a <strong>anon key</strong> no cabeçalho <code>apikey</code> e o token do usuário em{' '}
+          <code>Authorization: Bearer</code>.
         </p>
-        <BlocoCodigo rotulo="obter token" codigo={CURL_TOKEN} />
         <p className="texto-suave">
           Base: <code>{URL_PROJETO}</code>
           {URL_PROJETO.includes('SEU-PROJETO') && ' (sem variáveis de ambiente neste build — troque pelo seu projeto).'}
         </p>
+        <ExemploCodigo rotulo="obter token" codigo={CURL_TOKEN} />
       </section>
 
-      {ENDPOINTS.map((e) => (
-        <section key={e.titulo} className="painel endpoint">
-          <h2>
-            <span className={`metodo metodo-${e.metodo.toLowerCase()}`}>{e.metodo}</span> {e.titulo}
-          </h2>
-          <p className="texto-suave">
-            <code>{e.caminho}</code> · {e.quem}
+      <section aria-labelledby="titulo-api-endpoints">
+        <h2 id="titulo-api-endpoints" className="hub-h2">Endpoints</h2>
+        <ul className="lista-hub lista-endpoints">
+          {ENDPOINTS.map((e) => (
+            <li key={e.titulo} className="endpoint">
+              <span className="lista-hub-principal">
+                <span>
+                  <span className={`metodo metodo-${e.metodo.toLowerCase()}`}>{e.metodo}</span> <strong>{e.titulo}</strong>
+                </span>
+                <span className="texto-suave">
+                  <code>{e.caminho}</code> · {e.quem}
+                </span>
+                <ExemploCodigo rotulo={e.titulo} codigo={e.curl} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div>
+        <SecaoRecolhivel id="api-webhook-supabase" titulo="Webhook de mudança de status" resumo="Database Webhooks do Supabase">
+          <p>
+            No Supabase: <strong>Database → Webhooks → Create a new hook</strong>, tabela <code>chamados</code>, eventos{' '}
+            <code>INSERT</code> e <code>UPDATE</code>, POST para a sua URL com um cabeçalho de segredo (ex.:{' '}
+            <code>Authorization: Bearer …</code>). Quem recebe compara <code>record.status</code> com{' '}
+            <code>old_record.status</code>.
           </p>
-          <BlocoCodigo rotulo={e.titulo} codigo={e.curl} />
-        </section>
-      ))}
-
-      <section className="painel">
-        <h2>Webhook de mudança de status</h2>
-        <p>
-          No Supabase, o caminho real é <strong>Database → Webhooks → Create a new hook</strong>: tabela{' '}
-          <code>chamados</code>, eventos <code>INSERT</code> e <code>UPDATE</code>, método POST para a sua URL (com um
-          cabeçalho de segredo, ex.: <code>Authorization: Bearer …</code>). O Supabase envia este corpo (formato dele):
-        </p>
-        <BlocoCodigo rotulo="payload do Database Webhook" codigo={exemploPayloadSupabase()} />
-        <p>
-          Quem recebe compara <code>record.status</code> com <code>old_record.status</code>. Na demonstração, a aba{' '}
-          <strong>Webhooks</strong> simula disparos com este payload, já “mastigado” pelo app:
-        </p>
-        <BlocoCodigo rotulo="payload simulado do app" codigo={payloadApp} />
-      </section>
+          <ExemploCodigo rotulo="payload do Database Webhook" codigo={exemploPayloadSupabase()} />
+          <p className="texto-suave">Na demonstração, a aba Webhooks simula disparos com este payload, já “mastigado” pelo app:</p>
+          <ExemploCodigo rotulo="payload simulado do app" codigo={payloadApp} />
+        </SecaoRecolhivel>
+      </div>
     </div>
   );
 }
@@ -280,10 +303,6 @@ export function Integracoes({
       <header className="cabecalho">
         <div>
           <TituloComSelo titulo="API e webhooks" explicacao={`${modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, nada sai daqui: cada webhook gera o payload e um registro no log, e “Conectada (simulação)” só registra a conexão. WhatsApp oficial exige custo aprovado e nunca é ligado por conta própria. Em produção, use os Database Webhooks do Supabase.`} />
-          <p className="texto-suave">
-            Marketplace de integrações, API e webhooks — o que já conecta de verdade, o que é
-            simulação e o que exige custo aprovado.
-          </p>
         </div>
         {aba === 'webhooks' && (
           <div className="cabecalho-acoes">
@@ -298,18 +317,18 @@ export function Integracoes({
         )}
       </header>
 
-      <div className="abas" role="group" aria-label="Integrações">
+      <div className="abas abas-discretas" role="group" aria-label="Integrações">
         <button type="button" aria-pressed={aba === 'marketplace'} className={aba === 'marketplace' ? 'ativo' : ''} onClick={() => setAba('marketplace')}>
-          Marketplace <span className="chip-contador">{resumo.conectadas + resumo.simuladasConectadas}/{resumo.total}</span>
+          Marketplace <span className="abas-contagem">{resumo.conectadas + resumo.simuladasConectadas}/{resumo.total}</span>
         </button>
         <button type="button" aria-pressed={aba === 'api'} className={aba === 'api' ? 'ativo' : ''} onClick={() => setAba('api')}>
           API REST
         </button>
         <button type="button" aria-pressed={aba === 'webhooks'} className={aba === 'webhooks' ? 'ativo' : ''} onClick={() => setAba('webhooks')}>
-          Webhooks <span className="chip-contador">{webhooks.filter((w) => w.ativo).length}</span>
+          Webhooks <span className="abas-contagem">{webhooks.filter((w) => w.ativo).length}</span>
         </button>
         <button type="button" aria-pressed={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
-          Disparos <span className="chip-contador">{disparos.length}</span>
+          Disparos <span className="abas-contagem">{disparos.length}</span>
         </button>
       </div>
 
@@ -321,10 +340,15 @@ export function Integracoes({
               const conexao = conexoes.find((c) => c.integracaoId === item.id);
               return (
                 <li key={item.id} className="painel cartao-integracao">
-                  <span className="categoria-integracao">{item.categoria}</span>
                   <h2>{item.nome}</h2>
-                  <p>{item.descricao}</p>
-                  <p className="como-funciona">{item.comoFunciona}</p>
+                  <p>
+                    <span className="texto-suave">{item.categoria} · </span>
+                    {item.descricao}
+                  </p>
+                  <details className="como-funciona-v8">
+                    <summary>Como funciona</summary>
+                    <p>{item.comoFunciona}</p>
+                  </details>
                   <div className="acoes-integracao">
                     <span className={`badge badge-integracao-${estado}`}>{ROTULO_ESTADO_INTEGRACAO[estado]}</span>
                     {item.natureza === 'simulada' && onSalvarConexoes && (
@@ -366,15 +390,13 @@ export function Integracoes({
 
       {aba === 'webhooks' &&
         (webhooks.length === 0 ? (
-          <section className="painel">
-            <EstadoVazio icone={IconeWebhook} titulo="Nenhum webhook" />
-          </section>
+          <EstadoVazio icone={IconeWebhook} titulo="Nenhum webhook" />
         ) : (
-          <ul className="lista-config">
+          <ul className="lista-hub lista-webhooks">
             {webhooks.map((w) => (
-              <li key={w.id} className={`painel cartao-config${w.ativo ? '' : ' inativa'}`}>
+              <li key={w.id} className={`cartao-config${w.ativo ? '' : ' inativa'}`}>
                 <div className="cartao-config-topo">
-                  <h2>{w.nome}</h2>
+                  <h2 className="hub-item-nome">{w.nome}</h2>
                   <div className="cartao-config-acoes">
                     <button type="button" className="botao-secundario botao-pequeno" onClick={() => testar(w)}>
                       <Send size={14} className="icone" /> Testar
@@ -388,13 +410,14 @@ export function Integracoes({
                   </div>
                 </div>
                 <p className="mono cartao-config-texto">{w.url}</p>
-                <p className="cartao-config-tags">
-                  {w.eventos.map((e) => (
-                    <code key={e} className="badge status-aberto">
-                      {e}
-                    </code>
+                <p className="texto-suave cartao-config-tags">
+                  {w.eventos.map((e, i) => (
+                    <span key={e}>
+                      {i > 0 && ' · '}
+                      <code>{e}</code>
+                    </span>
                   ))}
-                  {!w.ativo && <span className="texto-suave">desativado</span>}
+                  {!w.ativo && ' · desativado'}
                 </p>
               </li>
             ))}

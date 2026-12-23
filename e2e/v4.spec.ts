@@ -188,7 +188,7 @@ test('webhooks: teste gera disparo simulado e visível no log', async ({ page })
   await irPara(page, 'API e webhooks');
   await expect(page.getByText(/API REST que o Supabase gera do esquema/)).toBeVisible();
 
-  await page.getByRole('button', { name: /Webhooks/ }).click();
+  await page.getByRole('button', { name: /^Webhooks/ }).click();
   await page.getByRole('button', { name: 'Testar' }).first().click();
   await page.getByRole('button', { name: /Disparos/ }).click();
   await expect(page.getByText('simulado').first()).toBeVisible();

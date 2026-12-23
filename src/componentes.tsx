@@ -204,6 +204,64 @@ export function SecaoRecolhivel({
   );
 }
 
+/**
+ * Item de lista que abre o próprio detalhe (v8, telas dos hubs): a linha mostra o
+ * essencial; edição e texto longo ficam no corpo, montado na primeira abertura e
+ * mantido depois (rascunho não se perde ao recolher). `acoes` fica fora do botão
+ * (ex.: interruptor de ligar/desligar), porque controle dentro de botão não é válido.
+ */
+export function ItemRecolhivel({
+  cabeca,
+  meta,
+  acoes,
+  nivel = 2,
+  abertoInicial = false,
+  className = '',
+  rotulo,
+  children,
+}: {
+  cabeca: ReactNode;
+  meta?: ReactNode;
+  acoes?: ReactNode;
+  nivel?: 2 | 3;
+  abertoInicial?: boolean;
+  className?: string;
+  /** Nome acessível do botão, quando a cabeça tem mais que o título. */
+  rotulo?: string;
+  children: ReactNode;
+}) {
+  const [aberto, setAberto] = useState(abertoInicial);
+  const [montado, setMontado] = useState(abertoInicial);
+  const idCorpo = useId();
+  const Titulo = nivel === 2 ? 'h2' : 'h3';
+  return (
+    <li className={`item-recolhivel${aberto ? ' aberto' : ''} ${className}`.trim()}>
+      <div className="item-recolhivel-linha">
+        <Titulo className="item-recolhivel-titulo">
+          <button
+            type="button"
+            aria-expanded={aberto}
+            aria-controls={idCorpo}
+            aria-label={rotulo}
+            onClick={() => {
+              setAberto((v) => !v);
+              setMontado(true);
+            }}
+          >
+            <span className="item-recolhivel-cabeca">{cabeca}</span>
+            {meta && <span className="item-recolhivel-meta">{meta}</span>}
+            <ChevronDown size={16} className="secao-seta" aria-hidden="true" />
+          </button>
+        </Titulo>
+        {acoes && <div className="item-recolhivel-acoes">{acoes}</div>}
+      </div>
+      <div id={idCorpo} className="item-recolhivel-corpo" hidden={!aberto}>
+        {(aberto || montado) && children}
+      </div>
+    </li>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Avatar com iniciais e cor determinística
 // ---------------------------------------------------------------------------

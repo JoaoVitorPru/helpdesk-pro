@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CalendarClock, CalendarPlus, Pause, Play, RotateCcw, Trash } from 'lucide-react';
+import { CalendarPlus, Pause, Play, RotateCcw, Trash } from 'lucide-react';
+import { SecaoRecolhivel } from '../componentes';
 import {
   META_PRIMEIRA_RESPOSTA_HORAS,
   PRIORIDADES,
@@ -17,7 +18,6 @@ import {
   dataDaChave,
   descreverExpediente,
   ehHorarioUtil,
-  formatarHoraMinutos,
   proximoInicioExpediente,
   rotuloRetomada,
   validarExpediente,
@@ -51,6 +51,8 @@ export function TelaExpediente({
   const [novaData, setNovaData] = useState('');
   const [novoNome, setNovoNome] = useState('');
   const [erro, setErro] = useState('');
+  const [verExemplos, setVerExemplos] = useState(false);
+  const [erroFeriado, setErroFeriado] = useState('');
   const alterado = JSON.stringify(p) !== JSON.stringify(politica);
   const exp = p.expediente;
   const noExpediente = ehHorarioUtil(agora, exp);
@@ -66,9 +68,9 @@ export function TelaExpediente({
 
   function adicionarFeriado(e: React.FormEvent) {
     e.preventDefault();
-    if (!dataDaChave(novaData)) return setErro('Escolha a data do feriado.');
-    if (novoNome.trim().length < 3) return setErro('Dê um nome ao feriado (ex.: Aniversário da cidade).');
-    if (exp.feriados.some((f) => f.data === novaData)) return setErro('Já existe um feriado nessa data.');
+    if (!dataDaChave(novaData)) return setErroFeriado('Escolha a data do feriado.');
+    if (novoNome.trim().length < 3) return setErroFeriado('Dê um nome ao feriado (ex.: Aniversário da cidade).');
+    if (exp.feriados.some((f) => f.data === novaData)) return setErroFeriado('Já existe um feriado nessa data.');
     setExp({
       feriados: [...exp.feriados, { data: novaData, nome: novoNome.trim(), tipo: 'personalizado' as const, ativo: true }].sort((a, b) =>
         a.data.localeCompare(b.data),
@@ -76,7 +78,7 @@ export function TelaExpediente({
     });
     setNovaData('');
     setNovoNome('');
-    setErro('');
+    setErroFeriado('');
   }
 
   function salvar() {
@@ -99,57 +101,61 @@ export function TelaExpediente({
       minute: '2-digit',
     });
 
+  const ativos = exp.feriados.filter((f) => f.ativo).length;
+  const resumoMetas = [...PRIORIDADES]
+    .reverse()
+    .map((pr) => `${ROTULO_PRIORIDADE[pr]} ${SLA_HORAS[pr]}h`)
+    .join(' · ');
+
   return (
     <>
       <header className="cabecalho">
         <div>
           <h1>Expediente e SLA</h1>
-          <p className="texto-suave">Quando o relógio do SLA corre e quando ele pausa. Vale para o dashboard, o detalhe e as notificações.</p>
+          <p className="texto-suave">Quando o relógio do SLA corre e quando pausa.</p>
         </div>
         <div className="cabecalho-acoes">
-          <button type="button" className="botao-secundario" onClick={() => setP({ ...p, expediente: EXPEDIENTE_PADRAO })}>
-            <RotateCcw size={16} className="icone" /> Padrão
-          </button>
           <button type="button" className="botao-primario" disabled={!alterado} onClick={salvar}>
             Salvar
           </button>
         </div>
       </header>
 
-      <section className={`faixa-sla faixa-sla-${noExpediente ? 'correndo' : 'pausado'}`} aria-live="polite">
-        <div className="faixa-sla-relogio">
-          <span className={`faixa-sla-estado ${noExpediente ? 'correndo' : 'pausado'}`}>
-            {noExpediente ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-            {noExpediente ? 'Agora: dentro do expediente' : 'Agora: fora do expediente'}
-          </span>
+      <div className="hub-pagina hub-leitura">
+        <p className={`expediente-agora ${noExpediente ? 'correndo' : 'pausado'}`} aria-live="polite">
+          {noExpediente ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+          <strong>{noExpediente ? 'Agora: dentro do expediente' : 'Agora: fora do expediente'}</strong>
           <span className="texto-suave">
             {descreverExpediente(exp)}
             {!noExpediente && ` · volta ${rotuloRetomada(proximoInicioExpediente(agora, exp), agora)}`}
           </span>
-        </div>
-      </section>
+        </p>
 
-      <div className="grade-2">
-        <div className="coluna">
-          <section className="painel">
-            <h2>SLA de resolução</h2>
-            <div className="opcoes-modo" role="radiogroup" aria-label="Como o SLA de resolução conta o tempo">
-              <label className={`opcao-modo${p.modo === 'corrido' ? ' ativo' : ''}`}>
-                <input type="radio" name="modo-sla" checked={p.modo === 'corrido'} onChange={() => setP({ ...p, modo: 'corrido' })} />
-                <strong>24×7 corrido</strong>
-                <small>Conta noite, fim de semana e feriado. Para quem tem plantão.</small>
-              </label>
-              <label className={`opcao-modo${p.modo === 'comercial' ? ' ativo' : ''}`}>
-                <input type="radio" name="modo-sla" checked={p.modo === 'comercial'} onChange={() => setP({ ...p, modo: 'comercial' })} />
-                <strong>Só horário comercial</strong>
-                <small>Pausa fora do expediente e nos feriados abaixo.</small>
-              </label>
-            </div>
-            <p className="texto-suave">A <strong>primeira resposta</strong> é sempre medida em horas de expediente.</p>
-          </section>
+        {erro && (
+          <p className="erro" role="alert">
+            {erro}
+          </p>
+        )}
 
-          <section className="painel">
-            <h2>Expediente</h2>
+        <fieldset className="modo-sla">
+          <legend>SLA de resolução</legend>
+          <div className="opcoes-modo" role="radiogroup" aria-label="Como o SLA de resolução conta o tempo">
+            <label className={`opcao-modo${p.modo === 'corrido' ? ' ativo' : ''}`}>
+              <input type="radio" name="modo-sla" checked={p.modo === 'corrido'} onChange={() => setP({ ...p, modo: 'corrido' })} />
+              <strong>24×7 corrido</strong>
+              <small>Conta noite, fim de semana e feriado. Para quem tem plantão.</small>
+            </label>
+            <label className={`opcao-modo${p.modo === 'comercial' ? ' ativo' : ''}`}>
+              <input type="radio" name="modo-sla" checked={p.modo === 'comercial'} onChange={() => setP({ ...p, modo: 'comercial' })} />
+              <strong>Só horário comercial</strong>
+              <small>Pausa fora do expediente e nos feriados.</small>
+            </label>
+          </div>
+          <p className="texto-suave">A primeira resposta é sempre medida em horas de expediente.</p>
+        </fieldset>
+
+        <div>
+          <SecaoRecolhivel id="expediente-horario" titulo="Expediente" resumo={descreverExpediente(exp)}>
             <div className="dias-semana" role="group" aria-label="Dias de atendimento">
               {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                 <label key={d} className={`dia${exp.dias.includes(d) ? ' ativo' : ''}`}>
@@ -168,16 +174,12 @@ export function TelaExpediente({
                 <input type="time" value={paraHora(exp.fim)} onChange={(e) => setExp({ fim: deHora(e.target.value) })} />
               </label>
             </div>
-            {erro && (
-              <p className="erro" role="alert">
-                {erro}
-              </p>
-            )}
-          </section>
+            <button type="button" className="link-acao" onClick={() => setP({ ...p, expediente: EXPEDIENTE_PADRAO })}>
+              <RotateCcw size={14} aria-hidden="true" /> Voltar ao padrão
+            </button>
+          </SecaoRecolhivel>
 
-          <section className="painel">
-            <h2>Metas e prazos de exemplo</h2>
-            <p className="texto-suave">Se um chamado fosse aberto agora, com a configuração acima:</p>
+          <SecaoRecolhivel id="expediente-metas" titulo="Metas de SLA" resumo={resumoMetas}>
             <div className="tabela-wrap">
               <table className="tabela">
                 <thead>
@@ -185,7 +187,7 @@ export function TelaExpediente({
                     <th>Prioridade</th>
                     <th>1ª resposta</th>
                     <th>Resolução</th>
-                    <th>Venceria em</th>
+                    {verExemplos && <th>Se abrisse agora, venceria em</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -196,23 +198,20 @@ export function TelaExpediente({
                       <td>
                         {SLA_HORAS[pr]}h{p.modo === 'comercial' ? ' úteis' : ''}
                       </td>
-                      <td>{exemplo(pr)}</td>
+                      {verExemplos && <td>{exemplo(pr)}</td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </section>
-        </div>
+            <button type="button" className="link-acao" aria-expanded={verExemplos} onClick={() => setVerExemplos((v) => !v)}>
+              {verExemplos ? 'Esconder exemplos' : 'Ver como fica'}
+            </button>
+          </SecaoRecolhivel>
 
-        <div className="coluna">
-          <section className="painel">
-            <h2>
-              <CalendarClock size={16} className="icone" aria-hidden="true" /> Feriados
-            </h2>
+          <SecaoRecolhivel id="expediente-feriados" titulo="Feriados" resumo={`${ativos} ativos · ${anos.join(' e ')}`}>
             <p className="texto-suave">
-              Nacionais de {anos.join(' e ')} já cadastrados. Carnaval e Corpus Christi são pontos facultativos: ligue se a
-              equipe não trabalha.
+              Nacionais já cadastrados. Carnaval e Corpus Christi são pontos facultativos: ligue se a equipe não trabalha.
             </p>
             {anos.map((ano) => (
               <div key={ano} className="feriados-ano">
@@ -270,12 +269,16 @@ export function TelaExpediente({
                   <input maxLength={200} value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Ex.: Aniversário de Joinville" />
                 </label>
               </div>
+              {erroFeriado && (
+                <p className="erro" role="alert">
+                  {erroFeriado}
+                </p>
+              )}
               <button type="submit" className="botao-secundario botao-pequeno">
                 <CalendarPlus size={14} className="icone" /> Adicionar
               </button>
             </form>
-            <p className="texto-suave">Expediente atual: {formatarHoraMinutos(exp.inicio)} às {formatarHoraMinutos(exp.fim)}.</p>
-          </section>
+          </SecaoRecolhivel>
         </div>
       </div>
     </>

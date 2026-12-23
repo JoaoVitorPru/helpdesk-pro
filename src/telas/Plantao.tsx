@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarClock, MoonStar, Plus, Repeat } from 'lucide-react';
+import { CalendarClock, Plus, Repeat } from 'lucide-react';
 import type { Equipe } from '../lib/equipes';
 import {
   horasPlantaoPorTecnico,
@@ -12,7 +12,7 @@ import {
   type TurnoPlantao,
 } from '../lib/plantao';
 import type { Escopo } from '../lib/operacao';
-import { Avatar, EstadoVazio, Modal, TituloComSelo } from '../componentes';
+import { Avatar, EstadoVazio, Modal, SecaoRecolhivel, TituloComSelo } from '../componentes';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -40,9 +40,11 @@ export function TelaPlantao({
   onSalvar: (lista: TurnoPlantao[], detalhe: string) => void;
 }) {
   const [criando, setCriando] = useState(false);
+  const [editando, setEditando] = useState(false);
   const proximos = proximosTurnos(turnos, agora, 21);
   const carga = horasPlantaoPorTecnico(turnos, agora);
   const nomeEquipe = (id: string) => equipes.find((e) => e.id === id)?.nome ?? id;
+  const modoEdicao = podeGerenciar && editando;
 
   return (
     <>
@@ -50,123 +52,130 @@ export function TelaPlantao({
         <div>
           <TituloComSelo titulo="Escala de plantão" explicacao={modo !== 'demo' ? 'Nesta conta, a escala fica neste navegador até rodar supabase/v7.sql.' : undefined} />
           <p className="texto-suave">
-            Quem responde fora do expediente, por equipe. Chamado <strong>crítico ou alto</strong> aberto
-            durante o plantão já nasce atribuído ao plantonista da equipe — ninguém precisa caçar quem
-            está de plantão às 2h da manhã.
+            Chamado crítico ou alto aberto durante o plantão já nasce atribuído ao plantonista da equipe.
           </p>
         </div>
         {podeGerenciar && (
           <div className="cabecalho-acoes">
-            <button className="botao-primario" onClick={() => setCriando(true)}>
-              <Plus size={16} className="icone" aria-hidden="true" /> Novo turno
+            {modoEdicao && (
+              <button className="botao-primario" onClick={() => setCriando(true)}>
+                <Plus size={16} className="icone" aria-hidden="true" /> Novo turno
+              </button>
+            )}
+            <button type="button" className="botao-secundario" aria-pressed={modoEdicao} onClick={() => setEditando((v) => !v)}>
+              {modoEdicao ? 'Concluir edição' : 'Editar escala'}
             </button>
           </div>
         )}
       </header>
-      {!podeGerenciar && <p className="aviso-simulacao">Seu cargo vê a escala, mas não edita — somente leitura.</p>}
+      {!podeGerenciar && <p className="aviso-simulacao">Seu cargo vê a escala, mas não edita.</p>}
 
-      <h2 className="painel-sub">
-        <MoonStar size={16} className="icone" aria-hidden="true" /> De plantão agora
-      </h2>
-      <div className="grade-plantao-agora">
-        {equipes.map((equipe) => {
-          const turno = plantonistaDaEquipe(turnos, equipe.id, agora);
-          const proximo = proximos.find((t) => t.equipeId === equipe.id && !turnoAtivo(t, agora));
-          return (
-            <section key={equipe.id} className="painel cartao-plantonista" aria-label={`Plantão de ${equipe.nome}`}>
-              <span className="equipe-nome">{equipe.nome}</span>
-              {turno ? (
-                <>
-                  <span className="quem">
-                    <span className="ponto-plantao" aria-hidden="true" />
-                    <Avatar nome={turno.tecnico} /> {turno.tecnico}
-                  </span>
-                  <span className="texto-suave">
-                    Até {dataHora(turno.fim)}
-                    {turno.trocadoCom ? ` · assumiu no lugar de ${turno.trocadoCom}` : ''}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="quem">
-                    <span className="ponto-plantao ponto-plantao-fora" aria-hidden="true" />
-                    Ninguém agora
-                  </span>
-                  <span className="texto-suave">
-                    {proximo
-                      ? `Próximo: ${proximo.tecnico}, ${dataHora(proximo.inicio)}`
-                      : 'Sem próximo turno escalado.'}{' '}
-                    Chamado urgente neste horário fica na fila da equipe.
-                  </span>
-                </>
-              )}
-            </section>
-          );
-        })}
-      </div>
-
-      <section className="painel" aria-labelledby="titulo-proximos-turnos">
-        <h2 id="titulo-proximos-turnos">
-          <CalendarClock size={16} className="icone" aria-hidden="true" /> Próximos turnos
-        </h2>
-        {proximos.length === 0 ? (
-          <EstadoVazio icone={CalendarClock} titulo="Nenhum turno escalado" texto="Monte a escala da semana para o urgente ter dono fora do expediente." />
-        ) : (
-          <ul className="lista-turnos">
-            {proximos.map((t) => (
-              <li key={t.id}>
-                <span className="quando">
-                  {dataHora(t.inicio)} → {dataHora(t.fim)}
-                  {turnoAtivo(t, agora) && <span className="badge badge-problema-resolvido" style={{ marginLeft: 8 }}>agora</span>}
-                </span>
-                <span className="quem-turno">
-                  <strong>{t.tecnico}</strong> · {nomeEquipe(t.equipeId)}
-                  {t.trocadoCom ? <span className="texto-suave"> (trocou com {t.trocadoCom})</span> : null}
-                  {t.observacao ? <span className="texto-suave"> · {t.observacao}</span> : null}
-                </span>
-                {podeGerenciar && (
-                  <label>
-                    <span className="texto-suave">
-                      <Repeat size={14} className="icone" aria-hidden="true" /> Trocar com{' '}
+      <div className="hub-pagina">
+        <section aria-labelledby="titulo-plantao-agora">
+          <h2 id="titulo-plantao-agora" className="hub-h2">De plantão agora</h2>
+          <ul className="lista-hub">
+            {equipes.map((equipe) => {
+              const turno = plantonistaDaEquipe(turnos, equipe.id, agora);
+              const proximo = proximos.find((t) => t.equipeId === equipe.id && !turnoAtivo(t, agora));
+              return (
+                <li key={equipe.id} aria-label={`Plantão de ${equipe.nome}`}>
+                  <span className="lista-hub-rotulo">{equipe.nome}</span>
+                  {turno ? (
+                    <span className="lista-hub-principal">
+                      <span className="quem">
+                        <Avatar nome={turno.tecnico} /> <strong>{turno.tecnico}</strong>
+                      </span>
+                      <span className="texto-suave">
+                        até {dataHora(turno.fim)}
+                        {turno.trocadoCom ? ` · assumiu no lugar de ${turno.trocadoCom}` : ''}
+                      </span>
                     </span>
-                    <select
-                      aria-label={`Trocar plantão de ${t.tecnico} (${nomeEquipe(t.equipeId)})`}
-                      value=""
-                      onChange={(e) => {
-                        if (!e.target.value) return;
-                        onSalvar(trocarPlantao(turnos, t.id, e.target.value), `${e.target.value} assumiu o plantão de ${t.tecnico} (${nomeEquipe(t.equipeId)})`);
-                      }}
-                    >
-                      <option value="">escolher…</option>
-                      {tecnicos.filter((x) => x !== t.tecnico).map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {carga.length > 0 && (
-        <section className="painel" aria-labelledby="titulo-carga-plantao" style={{ marginTop: 16 }}>
-          <h2 id="titulo-carga-plantao">Carga de plantão nos próximos 7 dias</h2>
-          <ul className="lista-turnos">
-            {carga.map((c) => (
-              <li key={c.tecnico}>
-                <span className="quem-turno">
-                  <strong>{c.tecnico}</strong>
-                </span>
-                <span>
-                  {c.horas.toLocaleString('pt-BR')}h em {c.turnos} {c.turnos === 1 ? 'turno' : 'turnos'}
-                </span>
-              </li>
-            ))}
+                  ) : (
+                    <span className="lista-hub-principal">
+                      <span>Ninguém agora</span>
+                      <span className="texto-suave">
+                        {proximo ? `Próximo: ${proximo.tecnico}, ${dataHora(proximo.inicio)}.` : 'Sem próximo turno escalado.'} Urgente
+                        neste horário fica na fila da equipe.
+                      </span>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
-      )}
+
+        <section aria-labelledby="titulo-proximos-turnos">
+          <h2 id="titulo-proximos-turnos" className="hub-h2">Próximos turnos</h2>
+          {proximos.length === 0 ? (
+            <EstadoVazio icone={CalendarClock} titulo="Nenhum turno escalado" texto="Monte a escala da semana para o urgente ter dono fora do expediente." />
+          ) : (
+            <ul className="lista-hub lista-turnos-v8">
+              {proximos.map((t) => (
+                <li key={t.id}>
+                  <span className="lista-hub-rotulo quando">
+                    {dataHora(t.inicio)} → {dataHora(t.fim)}
+                    {turnoAtivo(t, agora) && <span className="texto-destaque"> · agora</span>}
+                  </span>
+                  <span className="lista-hub-principal">
+                    <span>
+                      <strong>{t.tecnico}</strong> · {nomeEquipe(t.equipeId)}
+                    </span>
+                    {(t.trocadoCom || t.observacao) && (
+                      <span className="texto-suave">
+                        {t.trocadoCom ? `trocou com ${t.trocadoCom}` : ''}
+                        {t.trocadoCom && t.observacao ? ' · ' : ''}
+                        {t.observacao ?? ''}
+                      </span>
+                    )}
+                  </span>
+                  {modoEdicao && (
+                    <label className="lista-hub-acao">
+                      <span className="texto-suave">
+                        <Repeat size={14} className="icone" aria-hidden="true" /> Trocar com{' '}
+                      </span>
+                      <select
+                        aria-label={`Trocar plantão de ${t.tecnico} (${nomeEquipe(t.equipeId)})`}
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          onSalvar(trocarPlantao(turnos, t.id, e.target.value), `${e.target.value} assumiu o plantão de ${t.tecnico} (${nomeEquipe(t.equipeId)})`);
+                        }}
+                      >
+                        <option value="">escolher…</option>
+                        {tecnicos.filter((x) => x !== t.tecnico).map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {carga.length > 0 && (
+          <SecaoRecolhivel
+            id="plantao-carga"
+            titulo="Carga de plantão nos próximos 7 dias"
+            resumo={`${carga.length} ${carga.length === 1 ? 'técnico' : 'técnicos'}`}
+          >
+            <ul className="lista-hub">
+              {carga.map((c) => (
+                <li key={c.tecnico}>
+                  <span className="lista-hub-principal">
+                    <strong>{c.tecnico}</strong>
+                  </span>
+                  <span className="numero">
+                    {c.horas.toLocaleString('pt-BR')}h em {c.turnos} {c.turnos === 1 ? 'turno' : 'turnos'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </SecaoRecolhivel>
+        )}
+      </div>
 
       {criando && (
         <EditorTurno

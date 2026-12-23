@@ -61,6 +61,9 @@ test('relatórios personalizados: blocos e visões salvas', async ({ page }) => 
   await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Relatórios personalizados');
   await expect(page.getByRole('heading', { name: 'Relatórios personalizados' })).toBeVisible();
+  // v8: o resultado vem primeiro; o construtor fica recolhido sobre ele.
+  await expect(page.getByTestId('previa-relatorio')).toBeVisible();
+  await page.getByRole('button', { name: /Montar relatório/ }).click();
   await expect(page.getByText('Blocos', { exact: true })).toBeVisible();
   await expect(page.getByLabel(/Nome da visão/)).toBeVisible();
 });

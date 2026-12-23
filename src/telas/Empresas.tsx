@@ -112,9 +112,7 @@ export function TelaEmpresas({
         <div>
           <TituloComSelo titulo="Empresas" explicacao={modo === 'demo' ? 'Na demonstração, o isolamento entre empresas é feito pelo app (com testes): quem pede ajuda numa empresa não vê chamados de outra. Na conta real, rode supabase/v6.sql para o banco impor o mesmo isolamento.' : 'Nesta conta, as empresas ficam neste navegador até rodar supabase/v6.sql. Depois disso, o banco impõe o isolamento.'} />
           <p className="texto-suave">
-            Clientes separados na mesma operação: chamados, contratos e equipamentos de cada empresa
-            não se misturam. Você filtra tudo pelo seletor na barra lateral; quem pede ajuda só vê a
-            própria empresa.
+            Chamados, contratos e equipamentos separados por cliente.
           </p>
         </div>
         <div className="cabecalho-acoes">

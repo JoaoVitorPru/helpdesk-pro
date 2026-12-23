@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, GitBranch, Plus, SearchCheck, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { PRIORIDADES, ROTULO_PRIORIDADE, type Chamado, type Prioridade } from '../lib/domain';
 import {
   ROTULO_RISCO,
@@ -23,7 +24,7 @@ import {
   type StatusProblema,
 } from '../lib/itil';
 import type { Escopo } from '../lib/operacao';
-import { BadgePrioridade, EstadoVazio, Modal, TituloComSelo } from '../componentes';
+import { EstadoVazio, ItemRecolhivel, MarcadorPrioridade, Modal, TituloComSelo } from '../componentes';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -50,38 +51,68 @@ interface Props {
 
 export function TelaItil(props: Props) {
   const [aba, setAba] = useState<'problemas' | 'mudancas'>('problemas');
+  const [criando, setCriando] = useState<'problema' | 'mudanca' | null>(null);
+  const abertos = props.problemas.filter((p) => p.status !== 'fechado').length;
+  const aguardando = props.mudancas.filter((m) => m.status === 'aguardando_aprovacao').length;
   return (
     <>
       <header className="cabecalho">
         <div>
           <TituloComSelo titulo="Problemas e mudanças (ITIL)" explicacao={props.modo !== 'demo' ? 'Nesta conta, problemas e mudanças ficam neste navegador até rodar supabase/v7.sql.' : undefined} />
           <p className="texto-suave">
-            Chamado resolve o sintoma de uma pessoa. <strong>Problema</strong> agrupa os chamados
-            recorrentes da mesma causa, com causa raiz e solução de contorno. <strong>Mudança</strong>{' '}
-            registra o que vai ser alterado no ambiente, com risco, janela planejada e aprovação.
+            Problema agrupa chamados da mesma causa. Mudança registra o que vai ser alterado no ambiente, com
+            risco, janela e aprovação.
           </p>
         </div>
+        {props.podeGerenciar && (
+          <div className="cabecalho-acoes">
+            <button className="botao-primario" onClick={() => setCriando(aba === 'problemas' ? 'problema' : 'mudanca')}>
+              <Plus size={16} className="icone" aria-hidden="true" /> {aba === 'problemas' ? 'Novo problema' : 'Nova mudança'}
+            </button>
+          </div>
+        )}
       </header>
       {!props.podeGerenciar && (
-        <p className="aviso-simulacao">Seu cargo enxerga problemas e mudanças, mas não altera — somente leitura.</p>
+        <p className="aviso-simulacao">Seu cargo enxerga problemas e mudanças, mas não altera.</p>
       )}
-      <div className="abas" role="group" aria-label="Problemas e mudanças">
+      <div className="abas abas-discretas" role="group" aria-label="Problemas e mudanças">
         <button aria-pressed={aba === 'problemas'} className={aba === 'problemas' ? 'ativo' : ''} onClick={() => setAba('problemas')}>
-          <SearchCheck size={16} aria-hidden="true" /> Problemas ({props.problemas.filter((p) => p.status !== 'fechado').length} abertos)
+          Problemas <span className="abas-contagem">{abertos} abertos</span>
         </button>
         <button aria-pressed={aba === 'mudancas'} className={aba === 'mudancas' ? 'ativo' : ''} onClick={() => setAba('mudancas')}>
-          <GitBranch size={16} aria-hidden="true" /> Mudanças ({props.mudancas.filter((m) => m.status === 'aguardando_aprovacao').length} aguardando aprovação)
+          Mudanças <span className="abas-contagem">{aguardando} aguardando aprovação</span>
         </button>
       </div>
-      {aba === 'problemas' ? <AbaProblemas {...props} /> : <AbaMudancas {...props} />}
+      {aba === 'problemas' ? (
+        <AbaProblemas {...props} criando={criando === 'problema'} onFecharCriacao={() => setCriando(null)} />
+      ) : (
+        <AbaMudancas {...props} criando={criando === 'mudanca'} onFecharCriacao={() => setCriando(null)} />
+      )}
     </>
   );
 }
 
+interface PropsAba extends Props {
+  criando: boolean;
+  onFecharCriacao: () => void;
+}
+
+/** Linha do item: código, título e, embaixo, situação em texto. */
+function CabecaItil({ codigo, titulo }: { codigo: string; titulo: string }) {
+  return (
+    <>
+      <span className="itil-codigo">{codigo}</span> <span className="item-titulo">{titulo}</span>
+    </>
+  );
+}
+
+function MetaItil({ children }: { children: ReactNode }) {
+  return <span className="itil-meta">{children}</span>;
+}
+
 // ---- Problemas ---------------------------------------------------------------
 
-function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerenciar, onSalvarProblemas, onRefletirProblema, onAbrirChamado }: Props) {
-  const [criando, setCriando] = useState(false);
+function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerenciar, onSalvarProblemas, onRefletirProblema, onAbrirChamado, criando, onFecharCriacao }: PropsAba) {
   const recorrencias = candidatosAProblema(chamados).filter(
     (g) => !problemas.some((p) => p.status !== 'fechado' && g.chamados.every((c) => p.chamados.includes(c.codigo))),
   );
@@ -92,24 +123,16 @@ function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerencia
 
   return (
     <>
-      {podeGerenciar && (
-        <div className="cabecalho-acoes" style={{ marginBottom: 16 }}>
-          <button className="botao-primario" onClick={() => setCriando(true)}>
-            <Plus size={16} className="icone" aria-hidden="true" /> Novo problema
-          </button>
-        </div>
-      )}
       {recorrencias.length > 0 && podeGerenciar && (
         <p className="aviso-simulacao">
-          <AlertTriangle size={15} aria-hidden="true" /> Recorrência detectada:{' '}
-          {recorrencias.map((g) => `${g.chamados.length} chamados ativos de ${g.categoria}`).join(' · ')}.
-          Vale agrupar num problema para atacar a causa, não só o sintoma.
+          Recorrência: {recorrencias.map((g) => `${g.chamados.length} chamados ativos de ${g.categoria}`).join(' · ')}. Vale
+          agrupar num problema.
         </p>
       )}
       {problemas.length === 0 ? (
         <EstadoVazio icone={SearchCheck} titulo="Nenhum problema registrado" texto="Quando o mesmo defeito voltar em vários chamados, agrupe aqui e registre a causa raiz." />
       ) : (
-        <ul className="grade-itil">
+        <ul className="lista-itil">
           {problemas.map((p) => (
             <CartaoProblema
               key={p.id}
@@ -128,11 +151,11 @@ function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerencia
           chamados={chamados}
           tecnicos={tecnicos}
           usuarioNome={usuarioNome}
-          onFechar={() => setCriando(false)}
+          onFechar={onFecharCriacao}
           onSalvar={(dados) => {
             const novo = novoProblema(dados, problemas);
             onSalvarProblemas([novo, ...problemas], `criou o problema ${novo.codigo}`);
-            setCriando(false);
+            onFecharCriacao();
           }}
         />
       )}
@@ -190,14 +213,23 @@ function CartaoProblema({
       </p>
     );
 
+  const transicoes = transicoesProblema(p.status);
+  const primaria = transicoes.find((para) => para === 'resolvido' || para === 'fechado');
+
   return (
-    <li className="painel cartao-itil">
-      <div className="itil-topo">
-        <span className="itil-codigo">{p.codigo}</span>
-        <span className={`badge badge-problema-${p.status}`}>{ROTULO_STATUS_PROBLEMA[p.status]}</span>
-        <BadgePrioridade prioridade={p.prioridade} />
-      </div>
-      <h2>{p.titulo}</h2>
+    <ItemRecolhivel
+      className="cartao-itil"
+      cabeca={<CabecaItil codigo={p.codigo} titulo={p.titulo} />}
+      meta={
+        <MetaItil>
+          <span className={`badge badge-problema-${p.status}`}>{ROTULO_STATUS_PROBLEMA[p.status]}</span>
+          <MarcadorPrioridade prioridade={p.prioridade} />
+          <span>
+            {p.chamados.length} {p.chamados.length === 1 ? 'chamado' : 'chamados'}
+          </span>
+        </MetaItil>
+      }
+    >
       <p className="itil-descricao">{p.descricao}</p>
       <p className="itil-leitura">
         <strong>Responsável</strong>
@@ -266,8 +298,8 @@ function CartaoProblema({
               Salvar registros
             </button>
           )}
-          {transicoesProblema(p.status).map((para) => (
-            <button key={para} className={para === 'resolvido' || para === 'fechado' ? 'botao-primario' : 'botao-secundario'} onClick={() => avancar(para)}>
+          {transicoes.map((para) => (
+            <button key={para} className={para === primaria ? 'botao-primario' : 'botao-secundario'} onClick={() => avancar(para)}>
               {para === 'fechado' ? 'Fechar problema' : ROTULO_STATUS_PROBLEMA[para]}
             </button>
           ))}
@@ -276,7 +308,7 @@ function CartaoProblema({
       {(p.status === 'resolvido' || p.status === 'fechado') && (
         <p className="texto-suave">Ao resolver/fechar, os chamados ligados ainda ativos são resolvidos com a solução registrada.</p>
       )}
-    </li>
+    </ItemRecolhivel>
   );
 }
 
@@ -380,24 +412,16 @@ function EditorProblema({
 
 // ---- Mudanças ----------------------------------------------------------------
 
-function AbaMudancas({ mudancas, problemas, chamados, tecnicos, usuarioNome, podeGerenciar, onSalvarMudancas, onAbrirChamado }: Props) {
-  const [criando, setCriando] = useState(false);
+function AbaMudancas({ mudancas, problemas, chamados, tecnicos, usuarioNome, podeGerenciar, onSalvarMudancas, onAbrirChamado, criando, onFecharCriacao }: PropsAba) {
   function atualizar(m: Mudanca, detalhe: string) {
     onSalvarMudancas(mudancas.map((x) => (x.id === m.id ? m : x)), detalhe);
   }
   return (
     <>
-      {podeGerenciar && (
-        <div className="cabecalho-acoes" style={{ marginBottom: 16 }}>
-          <button className="botao-primario" onClick={() => setCriando(true)}>
-            <Plus size={16} className="icone" aria-hidden="true" /> Nova mudança
-          </button>
-        </div>
-      )}
       {mudancas.length === 0 ? (
         <EstadoVazio icone={GitBranch} titulo="Nenhuma mudança registrada" texto="Troca de equipamento, atualização de sistema, mudança de rede: registre antes, com risco, janela e plano de retorno." />
       ) : (
-        <ul className="grade-itil">
+        <ul className="lista-itil">
           {mudancas.map((m) => (
             <CartaoMudanca
               key={m.id}
@@ -417,11 +441,11 @@ function AbaMudancas({ mudancas, problemas, chamados, tecnicos, usuarioNome, pod
           chamados={chamados}
           tecnicos={tecnicos}
           usuarioNome={usuarioNome}
-          onFechar={() => setCriando(false)}
+          onFechar={onFecharCriacao}
           onSalvar={(dados) => {
             const nova = novaMudanca(dados, mudancas);
             onSalvarMudancas([nova, ...mudancas], `criou a mudança ${nova.codigo}`);
-            setCriando(false);
+            onFecharCriacao();
           }}
         />
       )}
@@ -471,12 +495,17 @@ function CartaoMudanca({
   };
 
   return (
-    <li className="painel cartao-itil">
-      <div className="itil-topo">
-        <span className="itil-codigo">{m.codigo}</span>
-        <span className={`badge badge-mudanca-${m.status}`}>{ROTULO_STATUS_MUDANCA[m.status]}</span>
-      </div>
-      <h2>{m.titulo}</h2>
+    <ItemRecolhivel
+      className="cartao-itil"
+      cabeca={<CabecaItil codigo={m.codigo} titulo={m.titulo} />}
+      meta={
+        <MetaItil>
+          <span className={`badge badge-mudanca-${m.status}`}>{ROTULO_STATUS_MUDANCA[m.status]}</span>
+          <span>{dataHora(m.janelaInicio)}</span>
+          {conflitos.length > 0 && <span className="texto-perigo">conflito de janela</span>}
+        </MetaItil>
+      }
+    >
       <p className="itil-descricao">{m.descricao}</p>
       <p className="itil-leitura">
         <strong>Risco × impacto</strong>
@@ -555,7 +584,7 @@ function CartaoMudanca({
           ))}
         </div>
       )}
-    </li>
+    </ItemRecolhivel>
   );
 }
 
