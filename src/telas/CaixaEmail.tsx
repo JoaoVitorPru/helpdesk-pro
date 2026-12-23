@@ -194,6 +194,12 @@ export function CaixaEmail({
     }
     const lidos: ItemCaixa[] = [];
     for (const arq of Array.from(arquivos)) {
+      // Respira entre arquivos: lote de .eml grandes não congela a aba.
+      await new Promise((r) => setTimeout(r, 0));
+      if (itens.length + lidos.length >= 1000) {
+        notificar('Caixa no limite de 1.000 e-mails: processe ou descarte os antigos antes de importar mais.', 'erro');
+        break;
+      }
       if (arq.size > LIMITE_EML_BYTES) {
         notificar(`“${arq.name}” passa de 2 MB. Exporte o e-mail sem anexos grandes.`, 'erro');
         continue;
@@ -281,7 +287,7 @@ export function CaixaEmail({
         </section>
       ) : (
         <ul className="emails">
-          {lista.map((item) => (
+          {lista.slice(0, 50).map((item) => (
             <ItemEmail
               key={item.id}
               item={item}
@@ -293,6 +299,9 @@ export function CaixaEmail({
             />
           ))}
         </ul>
+      )}
+      {lista.length > 50 && (
+        <p className="texto-suave">Mostrando os 50 mais recentes de {lista.length}. Processe os antigos para ver o restante.</p>
       )}
     </>
   );

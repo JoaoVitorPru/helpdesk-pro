@@ -58,7 +58,7 @@ export function TelaRelatorios({
   }
 
   function exportarCsv() {
-    baixarCsv(`relatorio-${(atual.nome.trim() || 'personalizado').toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${dataParaNomeArquivo(agora)}.csv`, relatorioParaCsv(relatorio));
+    baixarCsv(`relatorio-${(atual.nome.trim() || 'personalizado').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'personalizado'}-${dataParaNomeArquivo(agora)}.csv`, relatorioParaCsv(relatorio));
     onExportado('CSV', relatorio.titulo);
   }
 

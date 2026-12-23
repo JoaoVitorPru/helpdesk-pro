@@ -124,8 +124,15 @@ export function filtrarAuditoria(lista: RegistroAuditoria[], f: FiltroAuditoria)
 }
 
 export function auditoriaParaCsv(lista: RegistroAuditoria[]): string {
+  const dataLegivel = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isFinite(d.getTime())
+      ? d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : iso;
+  };
+  const papel = (p: RegistroAuditoria['papel']) => (p === 'tecnico' ? 'Técnico' : p === 'sistema' ? 'Sistema' : 'Solicitante');
   return gerarCsv([
     ['Quando', 'Quem', 'Papel', 'Ação', 'Alvo', 'Detalhe'],
-    ...lista.map((r) => [r.em, r.ator, r.papel, ROTULO_ACAO[r.acao], r.alvo, r.detalhe]),
+    ...lista.map((r) => [dataLegivel(r.em), r.ator, papel(r.papel), ROTULO_ACAO[r.acao], r.alvo, r.detalhe]),
   ]);
 }

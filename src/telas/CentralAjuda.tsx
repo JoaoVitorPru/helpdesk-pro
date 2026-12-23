@@ -206,7 +206,9 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
               })}
             </div>
             <p className="texto-suave ajuda-contagem" aria-live="polite">
-              {lista.length} {lista.length === 1 ? 'artigo' : 'artigos'}
+              {termo.trim() && lista.length > 0 && buscarArtigos(ARTIGOS, termo, categoria).length === 0
+                ? `Nenhum artigo com todas essas palavras — ${lista.length} parecido${lista.length === 1 ? '' : 's'}:`
+                : `${lista.length} ${lista.length === 1 ? 'artigo' : 'artigos'}`}
             </p>
             {lista.length === 0 ? (
               <div className="painel">

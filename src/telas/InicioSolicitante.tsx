@@ -153,7 +153,7 @@ export function InicioSolicitante({
         <div className="sol-resumo-item sol-resumo-concluidos">
           <CircleCheck size={22} aria-hidden="true" />
           <strong>{resumo.concluidos}</strong>
-          <span>{resumo.concluidos === 1 ? 'concluído' : 'concluídos'}</span>
+          <span>{resumo.concluidos === 1 ? 'concluído e avaliado' : 'concluídos e avaliados'}</span>
         </div>
       </section>
 

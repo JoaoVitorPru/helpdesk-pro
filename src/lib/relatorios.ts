@@ -157,7 +157,7 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
         ],
       };
     case 'sla': {
-      const cont = { dentro: 0, risco: 0, vencido: 0, cumprido: 0, estourado: 0, sem_resolucao: 0 };
+      const cont = { dentro: 0, risco: 0, vencido: 0, cumprido: 0, estourado: 0, sem_resolucao: 0, invalido: 0 };
       for (const c of doPeriodo) cont[estadoSla(c, agora)]++;
       return {
         id,
@@ -170,6 +170,7 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
           ['Encerrados no prazo', cont.cumprido],
           ['Encerrados fora do prazo', cont.estourado],
           ['Fechados sem resolução', cont.sem_resolucao],
+          ...(cont.invalido ? [['Data de abertura inválida', cont.invalido] as [string, number]] : []),
           ['SLA cumprido', m.percentualSlaCumprido === null ? '—' : `${Math.round(m.percentualSlaCumprido)}%`],
         ],
       };

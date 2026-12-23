@@ -50,13 +50,21 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: 
 
 /** Mensagens da conversa. "lado" decide quem aparece à direita (a própria pessoa). */
 export function Mensagens({ conversa, lado }: { conversa: Conversa; lado: 'visitante' | 'tecnico' }) {
+  const [mostrar, setMostrar] = useState(100);
   const fim = useRef<HTMLLIElement>(null);
   useEffect(() => {
     fim.current?.scrollIntoView?.({ block: 'nearest' });
   }, [conversa.mensagens.length]);
   return (
     <ol className="chat-mensagens" aria-label={`Mensagens com ${lado === 'tecnico' ? conversa.visitante : 'a TI'}`} aria-live="polite">
-      {conversa.mensagens.map((m) =>
+      {conversa.mensagens.length > mostrar && (
+        <li>
+          <button type="button" className="botao-secundario botao-pequeno" onClick={() => setMostrar((n) => n + 200)}>
+            Mostrar mensagens anteriores ({conversa.mensagens.length - mostrar} ocultas)
+          </button>
+        </li>
+      )}
+      {conversa.mensagens.slice(-mostrar).map((m) =>
         m.autor === 'sistema' ? (
           <li key={m.id} className="chat-msg chat-msg-sistema">
             {m.texto}
@@ -204,7 +212,7 @@ export function WidgetChat({
         )}
         <label>
           Como podemos ajudar?
-          <textarea maxLength={60000} rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: o Wi-Fi da sala 3 não conecta" />
+          <textarea maxLength={20000} rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: o Wi-Fi da sala 3 não conecta" />
         </label>
         {erro && (
           <p className="erro" role="alert">

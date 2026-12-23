@@ -455,10 +455,25 @@ export function Estrelas({
             aria-label={`${n} ${n === 1 ? 'estrela' : 'estrelas'} — ${ROTULO_NOTA[n]}`}
             className={`estrela ${n <= valor ? 'cheia' : ''}`}
             disabled={disabled}
+            tabIndex={nota === n || (!nota && n === 1) ? 0 : -1}
             onMouseEnter={() => setPassando(n)}
             onFocus={() => setPassando(n)}
             onBlur={() => setPassando(0)}
             onClick={() => onAvaliar?.(n)}
+            onKeyDown={(e) => {
+              // Padrão radio group: um Tab p/ o grupo, setas navegam e selecionam.
+              const destino =
+                e.key === 'ArrowRight' || e.key === 'ArrowDown' ? Math.min(5, n + 1)
+                : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? Math.max(1, n - 1)
+                : e.key === 'Home' ? 1
+                : e.key === 'End' ? 5
+                : null;
+              if (destino === null) return;
+              e.preventDefault();
+              onAvaliar?.(destino);
+              const grupo = (e.currentTarget as HTMLElement).closest('.estrelas');
+              grupo?.querySelectorAll<HTMLElement>('.estrela')[destino - 1]?.focus();
+            }}
           >
             <Star size={26} fill={n <= valor ? 'currentColor' : 'none'} strokeWidth={1.6} />
           </button>

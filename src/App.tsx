@@ -96,6 +96,7 @@ import { simularDisparos } from './lib/webhooks';
 import { divergenciaRemetente, emailParaChamado, montarEmailSaida, type ItemCaixa } from './lib/email';
 import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
+import { hashDaRota, lerRotaApp } from './lib/rotas';
 import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, restaurarEstatisticas, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
 import {
@@ -376,9 +377,16 @@ function Aplicacao() {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       return destino === 'chamados' && usuarioDemoInicial.papel !== 'tecnico' ? 'inicio' : destino;
     }
+    // Rota persistente: recarregar/link direto mantém a tela (rodada 3 nº 37).
+    const rota = lerRotaApp(window.location.hash);
+    if (rota?.tela && usuarioDemoInicial) return rota.tela;
     return usuarioDemoInicial ? telaInicial(usuarioDemoInicial.papel) : 'dashboard';
   });
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
+  /** Código do detalhe pedido pela rota, resolvido quando os chamados carregam. */
+  const [codigoRota, setCodigoRota] = useState<string | null>(() => lerRotaApp(window.location.hash)?.chamadoCodigo ?? null);
+  /** true enquanto aplicamos uma rota vinda do hash (não empurra histórico de novo). */
+  const aplicandoRota = useRef(false);
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [atalhosAbertos, setAtalhosAbertos] = useState(false);
@@ -490,7 +498,9 @@ function Aplicacao() {
       sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
       limparEscopo(escopoDaConta('legado')); // apaga chaves genéricas antigas
       limparDados();
-      setTela(telaInicial(u.papel));
+      const rota = lerRotaApp(window.location.hash);
+      if (rota?.chamadoCodigo) setCodigoRota(rota.chamadoCodigo);
+      setTela(rota?.tela ?? telaInicial(u.papel));
       setModoAcesso('supabase');
       setUsuario(u);
     };
@@ -665,7 +675,7 @@ function Aplicacao() {
       notificar(
         codigos.length === 1
           ? `Escalonamento automático: ${codigos[0]} subiu de prioridade e a gestão foi avisada.`
-          : `Escalonamento automático: ${codigos.length} chamados (${codigos.join(', ')}) subiram de prioridade e a gestão foi avisada.`,
+          : `Escalonamento automático: ${codigos.length} chamados (${codigos.slice(0, 5).join(', ')}${codigos.length > 5 ? '…' : ''}) subiram de prioridade e a gestão foi avisada.`,
         'info',
       );
     }, 400);
@@ -674,9 +684,14 @@ function Aplicacao() {
 
   // Motor por tempo: escalonamento de SLA (regra de sistema) + regras "sem resposta há X horas".
   // Só sessões de técnico aplicam (no modo real, o RLS exige técnico para alterar).
+  // Em LOTE e fora da primeira pintura: backlog vencido de 500/1.000 chamados
+  // gravava chamado a chamado (lista inteira + render por item) e travava a
+  // abertura por 7–58 s (rodada 3 nº 36). Agora: teto por ciclo, uma gravação
+  // e um render por lote na demo; o resto entra nos ciclos seguintes.
   const tentativasTempo = useRef(new Set<string>());
+  const motorRodando = useRef(false);
   useEffect(() => {
-    if (!usuario || carregando || !podeGerenciarRef.current) return;
+    if (!usuario || carregando || !podeGerenciarRef.current || motorRodando.current) return;
     const { regras, macros } = opRef.current;
     const escalonar = regras.find((r) => r.id === ID_REGRA_ESCALONAMENTO)?.ativa !== false;
     const ctx = {
@@ -685,64 +700,139 @@ function Aplicacao() {
       executor: autorAutomacao().nome,
       tecnicosValidos: tecnicos.length ? tecnicos : undefined,
     };
-    // Tentativa é POR REGRA: só marca a regra que está devida agora.
+    // Varredura única (antes: avaliarRegrasPorTempo por chamado).
+    const regrasPorChamado = new Map<string, string[]>();
+    for (const r of avaliarRegrasPorTempo(regras, chamados, ctx))
+      regrasPorChamado.set(r.chamado.id, r.execucoes.map((ex) => ex.regraId));
     const devidos: { chamado: Chamado; esc: boolean; regraIds: string[] }[] = [];
     for (const c of chamados) {
       const esc = Boolean(escalonar && !tentativasTempo.current.has(`${c.id}|esc`) && avaliarEscalonamento(c, agora));
-      const regraIds = avaliarRegrasPorTempo(regras, [c], ctx)
-        .flatMap((r) => r.execucoes.map((ex) => ex.regraId))
-        .filter((id) => !tentativasTempo.current.has(`${c.id}|${id}`));
+      const regraIds = (regrasPorChamado.get(c.id) ?? []).filter((id) => !tentativasTempo.current.has(`${c.id}|${id}`));
       if (esc || regraIds.length) devidos.push({ chamado: c, esc, regraIds });
     }
     if (devidos.length === 0) return;
-    for (const d of devidos) {
+    const TETO_CICLO = repositorio.substituirTodos ? 100 : 25;
+    const lote = devidos.slice(0, TETO_CICLO);
+    for (const d of lote) {
       if (d.esc) tentativasTempo.current.add(`${d.chamado.id}|esc`);
       for (const id of d.regraIds) tentativasTempo.current.add(`${d.chamado.id}|${id}`);
     }
-    for (const devido of devidos) {
-      const c0 = devido.chamado;
+    const desmarcar = (d: (typeof lote)[number]) => {
+      if (d.esc) tentativasTempo.current.delete(`${d.chamado.id}|esc`);
+      for (const id of d.regraIds) tentativasTempo.current.delete(`${d.chamado.id}|${id}`);
+    };
+    const montarResultado = (base: Chamado, devido: (typeof lote)[number], agoraExec: Date) => {
+      let novo = base;
+      const execucoes: ExecucaoRegra[] = [];
+      const escalonado = devido.esc && escalonar && avaliarEscalonamento(base, agoraExec);
+      if (escalonado) {
+        novo = aplicarEscalonamento(base, agoraExec);
+        execucoes.push({
+          id: `ex-${agoraExec.getTime().toString(36)}-esc-${base.id}`,
+          regraId: ID_REGRA_ESCALONAMENTO,
+          regraNome: 'Escalonamento de SLA',
+          gatilho: 'sem_resposta',
+          chamadoId: base.id,
+          chamadoCodigo: base.codigo,
+          em: agoraExec.toISOString(),
+          efeitos: [
+            escalonado.de === escalonado.para
+              ? 'gestão notificada (já era crítica)'
+              : `prioridade ${ROTULO_PRIORIDADE[escalonado.de]} → ${ROTULO_PRIORIDADE[escalonado.para]}`,
+            'gestão notificada',
+          ],
+          ignoradas: [],
+        });
+      }
+      const regrasDevidas = regras.filter((r) => devido.regraIds.includes(r.id));
+      const [porTempo] = avaliarRegrasPorTempo(regrasDevidas, [novo], { ...ctx, agora: agoraExec });
+      const resultado: ResultadoRegras = {
+        chamado: porTempo?.chamado ?? novo,
+        comentarios: porTempo?.comentarios ?? [],
+        execucoes: [...execucoes, ...(porTempo?.execucoes ?? [])],
+      };
+      return { resultado, escalonado: Boolean(escalonado) };
+    };
+    // Depois da pintura (idle), nunca no caminho da abertura da tela.
+    const agendar = (fn: () => void) => {
+      const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+      return ric ? ric(fn, { timeout: 2_000 }) : window.setTimeout(fn, 50);
+    };
+    const idAgendado = agendar(() => {
+      if (motorRodando.current) return;
+      motorRodando.current = true;
       void enfileirar(async () => {
-        const base = chamadosRef.current.find((x) => x.id === c0.id) ?? c0;
-        const agoraExec = new Date();
-        let novo = base;
-        const execucoes: ExecucaoRegra[] = [];
-        const escalonado = devido.esc && escalonar && avaliarEscalonamento(base, agoraExec);
-        if (escalonado) {
-          novo = aplicarEscalonamento(base, agoraExec);
-          execucoes.push({
-            id: `ex-${agoraExec.getTime().toString(36)}-esc-${base.id}`,
-            regraId: ID_REGRA_ESCALONAMENTO,
-            regraNome: 'Escalonamento de SLA',
-            gatilho: 'sem_resposta',
-            chamadoId: base.id,
-            chamadoCodigo: base.codigo,
-            em: agoraExec.toISOString(),
-            efeitos: [
-              escalonado.de === escalonado.para
-                ? 'gestão notificada (já era crítica)'
-                : `prioridade ${ROTULO_PRIORIDADE[escalonado.de]} → ${ROTULO_PRIORIDADE[escalonado.para]}`,
-              'gestão notificada',
-            ],
-            ignoradas: [],
-          });
-        }
-        const regrasDevidas = regras.filter((r) => devido.regraIds.includes(r.id));
-        const [porTempo] = avaliarRegrasPorTempo(regrasDevidas, [novo], { ...ctx, agora: agoraExec });
-        const resultado: ResultadoRegras = {
-          chamado: porTempo?.chamado ?? novo,
-          comentarios: porTempo?.comentarios ?? [],
-          execucoes: [...execucoes, ...(porTempo?.execucoes ?? [])],
-        };
-        if (resultado.execucoes.length === 0) return;
         try {
-          const salvo = await persistirRegras(base, resultado);
-          if (escalonado) avisarEscalonamento(salvo.codigo);
+          const agoraExec = new Date();
+          if (repositorio.substituirTodos) {
+            // Demo/local: aplica o lote inteiro numa gravação só.
+            const porId = new Map(chamadosRef.current.map((c) => [c.id, c]));
+            const execucoesTodas: ExecucaoRegra[] = [];
+            const disparosTodos: ReturnType<typeof simularDisparos> = [];
+            const codigosEscalonados: string[] = [];
+            let mudou = false;
+            for (const devido of lote) {
+              const base = porId.get(devido.chamado.id) ?? devido.chamado;
+              const { resultado, escalonado } = montarResultado(base, devido, agoraExec);
+              if (resultado.execucoes.length === 0) continue;
+              const bloqueio = bloqueioPorAprovacao(
+                aprovacaoDoChamado(opRef.current.aprovacoes, base.codigo), base.status, resultado.chamado.status,
+              );
+              if (bloqueio) { desmarcar(devido); continue; }
+              const autor = autorAutomacao();
+              const comComentarios: Chamado = {
+                ...resultado.chamado,
+                comentarios: [
+                  ...resultado.chamado.comentarios,
+                  ...resultado.comentarios.map((texto, i) => ({
+                    id: `cm-auto-${agoraExec.getTime().toString(36)}-${base.id}-${i}`,
+                    autor: autor.nome, papel: autor.papel, texto,
+                    criadoEm: agoraExec.toISOString(), anexos: [], automatico: true,
+                  })),
+                ],
+              };
+              porId.set(base.id, comComentarios);
+              marcarMeu(base.id);
+              execucoesTodas.push(...resultado.execucoes);
+              disparosTodos.push(...simularDisparos(opRef.current.webhooks, base, comComentarios));
+              if (escalonado) codigosEscalonados.push(base.codigo);
+              mudou = true;
+            }
+            if (mudou) {
+              const lista = chamadosRef.current.map((c) => porId.get(c.id) ?? c);
+              const salva = await repositorio.substituirTodos(lista);
+              setChamados(salva);
+              registrarExecucoes(execucoesTodas);
+              if (disparosTodos.length)
+                atualizarOp('disparos', (l) => [...disparosTodos, ...l].slice(0, LIMITE_LOG));
+              for (const codigo of codigosEscalonados) avisarEscalonamento(codigo);
+            }
+          } else {
+            // Conta real: um UPDATE por chamado (RLS), lote menor por ciclo.
+            for (const devido of lote) {
+              const base = chamadosRef.current.find((x) => x.id === devido.chamado.id) ?? devido.chamado;
+              const { resultado, escalonado } = montarResultado(base, devido, agoraExec);
+              if (resultado.execucoes.length === 0) continue;
+              try {
+                const salvo = await persistirRegras(base, resultado);
+                if (escalonado) avisarEscalonamento(salvo.codigo);
+              } catch {
+                desmarcar(devido);
+              }
+            }
+          }
         } catch {
-          if (devido.esc) tentativasTempo.current.delete(`${c0.id}|esc`);
-          for (const id of devido.regraIds) tentativasTempo.current.delete(`${c0.id}|${id}`);
+          for (const d of lote) desmarcar(d);
+        } finally {
+          motorRodando.current = false;
         }
       });
-    }
+    });
+    return () => {
+      const cic = (window as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+      if (cic) cic(idAgendado);
+      else window.clearTimeout(idAgendado);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chamados, agora, usuario, carregando, op.regras]);
 
@@ -816,6 +906,48 @@ function Aplicacao() {
     if (primeiraTela.current) { primeiraTela.current = false; return; }
     document.getElementById('conteudo')?.focus({ preventScroll: true });
   }, [telaEfetiva, selecionadoId]);
+
+  // Rota por hash: voltar/avançar e link direto mantêm tela e chamado.
+  useEffect(() => {
+    if (!usuario || carregando || !codigoRota) return;
+    const achado = chamadosVisiveis.find((c) => c.codigo === codigoRota);
+    if (achado) {
+      setSelecionadoId(achado.id);
+    } else {
+      notificar(`Chamado ${codigoRota} não encontrado ou sem acesso para o seu usuário.`, 'erro');
+    }
+    setCodigoRota(null);
+  }, [usuario, carregando, codigoRota, chamadosVisiveis, notificar]);
+
+  useEffect(() => {
+    const aoMudarHash = () => {
+      if (!usuario) return;
+      const rota = lerRotaApp(window.location.hash);
+      if (!rota) return;
+      aplicandoRota.current = true;
+      if (rota.chamadoCodigo) setCodigoRota(rota.chamadoCodigo);
+      else if (rota.tela) {
+        setSelecionadoId(null);
+        setTela(rota.tela);
+      }
+    };
+    window.addEventListener('hashchange', aoMudarHash);
+    return () => window.removeEventListener('hashchange', aoMudarHash);
+  }, [usuario]);
+
+  const primeiraSyncRota = useRef(true);
+  const codigoSelecionado = selecionado?.codigo ?? null;
+  useEffect(() => {
+    if (!usuario || codigoRota) return;
+    const alvo = hashDaRota(telaEfetiva, codigoSelecionado);
+    if (window.location.hash !== alvo) {
+      if (primeiraSyncRota.current || aplicandoRota.current)
+        window.history.replaceState(null, '', alvo);
+      else window.history.pushState(null, '', alvo);
+    }
+    primeiraSyncRota.current = false;
+    aplicandoRota.current = false;
+  }, [usuario, telaEfetiva, codigoSelecionado, codigoRota]);
 
   // Atalhos de teclado
   useEffect(() => {
@@ -899,12 +1031,14 @@ function Aplicacao() {
     setSelecionadoId(null);
     const destino = telaDoAtalho(window.location.hash);
     if (destino) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    const rota = lerRotaApp(window.location.hash);
+    if (rota?.chamadoCodigo) setCodigoRota(rota.chamadoCodigo);
     setTela(
       destino
         ? destino === 'chamados' && u.papel !== 'tecnico'
           ? 'inicio'
           : destino
-        : telaInicial(u.papel),
+        : (rota?.tela ?? telaInicial(u.papel)),
     );
     setModoAcesso('demo');
     setUsuario(u);
@@ -921,6 +1055,8 @@ function Aplicacao() {
     sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
     if (eraSupabase) await sairSupabase().catch(() => undefined);
     localStorage.removeItem(CHAVE_USUARIO);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setCodigoRota(null);
     setModoAcesso(null);
     setUsuario(null);
     setChamados([]);
@@ -972,7 +1108,29 @@ function Aplicacao() {
       const salvo = await enfileirar(() => repositorio.atualizarChamado(novo, anterior));
       setChamados((l) => inserirOuSubstituir(l, salvo));
       destacar(salvo.id);
-      notificar(mensagem);
+      // Desfazer por 10 s em mudança de status/técnico (clique errado tem volta).
+      if (anterior.status !== salvo.status || anterior.tecnico !== salvo.tecnico) {
+        notificar(mensagem, 'sucesso', {
+          rotulo: 'Desfazer',
+          onClick: () => {
+            const agoraIso = new Date().toISOString();
+            const revertido: Chamado = {
+              ...anterior,
+              atualizadoEm: agoraIso,
+              historico: [
+                ...salvo.historico,
+                { id: `ev-${Date.now()}-desfazer`, descricao: 'Alteração desfeita pelo técnico', criadoEm: agoraIso },
+              ],
+            };
+            void enfileirar(() => repositorio.atualizarChamado(revertido, salvo))
+              .then((r) => {
+                setChamados((l) => inserirOuSubstituir(l, r));
+                notificar(`${r.codigo}: alteração desfeita.`, 'info');
+              })
+              .catch((e) => notificar(mensagemErro(e), 'erro'));
+          },
+        });
+      } else notificar(mensagem);
       const mudancas = descreverMudancas(anterior, salvo);
       if (mudancas.length) auditar('chamado.alterar', salvo.codigo, mudancas.join('; '));
       return await aposMudanca(anterior, salvo, anterior.status !== salvo.status ? 'status_alterado' : null);
@@ -1651,6 +1809,8 @@ function Aplicacao() {
             onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
             podeExportarCsv={pode('relatorios.ver')}
             onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV da fila')}
+            nomeEmpresa={(id) => nomeEmpresa(op.empresas, id)}
+            onComentar={(c, texto) => comentar(c, texto, [])}
           />
         );
       case 'conhecimento':

@@ -54,7 +54,7 @@ function EditorMacro({
         </label>
         <label>
           Texto da resposta
-          <textarea maxLength={60000} rows={6} value={m.texto} onChange={(e) => setM({ ...m, texto: e.target.value })} />
+          <textarea maxLength={20000} rows={6} value={m.texto} onChange={(e) => setM({ ...m, texto: e.target.value })} />
         </label>
         <div className="variaveis" role="group" aria-label="Inserir variável">
           <span className="texto-suave">Variáveis:</span>

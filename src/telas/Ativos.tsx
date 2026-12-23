@@ -132,7 +132,7 @@ function EditorAtivo({
         </div>
         <label>
           Observação
-          <textarea maxLength={60000} rows={2} value={a.observacao} onChange={(e) => setA({ ...a, observacao: e.target.value })} />
+          <textarea maxLength={5000} rows={2} value={a.observacao} onChange={(e) => setA({ ...a, observacao: e.target.value })} />
         </label>
         {erro && (
           <p className="erro" role="alert">

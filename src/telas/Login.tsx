@@ -12,7 +12,7 @@ import { useContagem } from '../hooks';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 
 function Numero({ valor, formatar }: { valor: number; formatar: (n: number) => string }) {
-  return <>{formatar(useContagem(valor, 900))}</>;
+  return <>{formatar(useContagem(valor))}</>;
 }
 
 const RECURSOS = [
@@ -54,6 +54,8 @@ function LayoutLogin({ numeros, children }: { numeros: NumerosVitrine | null; ch
           ))}
         </ul>
         {numeros && (
+          <>
+          <p className="selo-simulado vitrine-selo">números da demonstração</p>
           <dl className="vitrine-numeros" aria-label="Números da demonstração">
             <div>
               <dt>Chamados resolvidos</dt>
@@ -78,6 +80,7 @@ function LayoutLogin({ numeros, children }: { numeros: NumerosVitrine | null; ch
               </dd>
             </div>
           </dl>
+          </>
         )}
       </aside>
       <main className="login-lado-form">
@@ -373,7 +376,7 @@ export function TelaLogin({
             <ArrowRight size={16} className="icone" />
           </button>
         </form>
-        <p className="texto-suave sso-aviso">Login corporativo (SSO) da empresa:</p>
+        <p className="texto-suave sso-aviso">Login corporativo da empresa (na demonstração é só simulação):</p>
         {botoesSso(true)}
       </section>
 

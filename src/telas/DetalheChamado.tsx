@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -144,7 +144,24 @@ export function DetalheChamado({
   /** 5.0: aviso logo abaixo do cabeçalho (ex.: aprovação, para o solicitante). */
   faixaExtra?: ReactNode;
 }) {
-  const [comentario, setComentario] = useState('');
+  // Rascunho do comentário preservado por chamado (trocar de tela não apaga).
+  const chaveRascunho = `helpdesk-pro-rascunho-comentario-${chamado.id}`;
+  const [comentario, setComentario] = useState(() => {
+    try { return sessionStorage.getItem(chaveRascunho) ?? ''; } catch { return ''; }
+  });
+  useEffect(() => {
+    try {
+      if (comentario) sessionStorage.setItem(chaveRascunho, comentario);
+      else sessionStorage.removeItem(chaveRascunho);
+    } catch { /* ignora */ }
+  }, [comentario, chaveRascunho]);
+  const [resolverAberto, setResolverAberto] = useState(false);
+  const [solucao, setSolucao] = useState('');
+  const [confirmarAssumir, setConfirmarAssumir] = useState(false);
+  const [notaPendente, setNotaPendente] = useState<number | null>(null);
+  const [motivoNota, setMotivoNota] = useState('');
+  const [mostrarComentarios, setMostrarComentarios] = useState(50);
+  const [mostrarHistorico, setMostrarHistorico] = useState(50);
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [confirmarFechar, setConfirmarFechar] = useState(false);
@@ -170,12 +187,38 @@ export function DetalheChamado({
   const emailSaida = podeGerenciar && comoEmail ? montarEmailSaida(chamado, comentario || '…', usuario.nome) : null;
 
   function aplicarStatus(para: Status) {
-    onAtualizar(aplicarTransicao(chamado, para), `Status alterado para ${ROTULO_STATUS[para]}.`);
+    // Iniciar atendimento atribui a quem iniciou (sem técnico, assume junto).
+    const base = para === 'em_atendimento' && chamado.status === 'aberto' && !chamado.tecnico
+      ? assumirChamado(chamado, usuario)
+      : chamado;
+    onAtualizar(aplicarTransicao(base, para), `${chamado.codigo}: status alterado para ${ROTULO_STATUS[para]}.`);
   }
 
   function mudarStatus(para: Status) {
-    if (exigeConfirmacao(para)) setConfirmarFechar(true);
+    if (para === 'resolvido') {
+      setSolucao(comentario.trim());
+      setResolverAberto(true);
+    } else if (exigeConfirmacao(para)) setConfirmarFechar(true);
     else aplicarStatus(para);
+  }
+
+  async function confirmarResolver() {
+    const texto = solucao.trim();
+    if (texto.length < 5 || enviando) return;
+    setEnviando(true);
+    let ok = false;
+    try {
+      ok = await onComentar(`Solução: ${texto}`, [], 'portal');
+    } catch { ok = false; } finally { setEnviando(false); }
+    if (!ok) return;
+    setResolverAberto(false);
+    if (comentario.trim() === texto) setComentario('');
+    aplicarStatus('resolvido');
+  }
+
+  function assumir() {
+    if (chamado.tecnico && chamado.tecnico !== usuario.nome) setConfirmarAssumir(true);
+    else onAtualizar(assumirChamado(chamado, usuario), 'Chamado atribuído a você.');
   }
 
   function atribuir(nome: string) {
@@ -312,7 +355,7 @@ export function DetalheChamado({
             {podeAssumir(chamado, usuario) && (
               <button
                 className="botao-secundario"
-                onClick={() => onAtualizar(assumirChamado(chamado, usuario), 'Chamado atribuído a você.')}
+                onClick={assumir}
               >
                 <UserPlus size={16} className="icone" />
                 Assumir
@@ -391,7 +434,7 @@ export function DetalheChamado({
               />
             ) : (
               <ul className="comentarios">
-                {chamado.comentarios.map((cm) => (
+                {chamado.comentarios.slice(-mostrarComentarios).map((cm) => (
                   <li key={cm.id} className={cm.papel === 'tecnico' ? 'de-tecnico' : ''}>
                     <Avatar nome={cm.autor} />
                     <div>
@@ -416,6 +459,11 @@ export function DetalheChamado({
                   </li>
                 ))}
               </ul>
+            )}
+            {chamado.comentarios.length > mostrarComentarios && (
+              <button type="button" className="botao-secundario botao-pequeno" onClick={() => setMostrarComentarios((n) => n + 100)}>
+                Mostrar comentários anteriores ({chamado.comentarios.length - mostrarComentarios} ocultos)
+              </button>
             )}
             {podeGerenciar && macros.length > 0 && (
               <div className="macros-rapidas" role="group" aria-label="Macros">
@@ -458,7 +506,7 @@ export function DetalheChamado({
                 <BookOpen size={16} className="icone" aria-hidden="true" />
                 <div>
                   <p>
-                    Sugestão de resposta pronta para revisar (confiança {sugestao.confianca}).
+                    Sugestão de resposta pronta para revisar (confiança {sugestao.confianca === 'media' ? 'média' : sugestao.confianca}).
                     Fontes:
                   </p>
                   <ul className="fontes-sugestao">
@@ -473,7 +521,21 @@ export function DetalheChamado({
                 </button>
               </div>
             )}
-            {!somenteLeitura && (
+            {!somenteLeitura && encerrado && !podeGerenciar ? (
+              <div className="reabrir-chamado">
+                <p className="texto-suave">
+                  Este chamado está {ROTULO_STATUS_SIMPLES[chamado.status].toLowerCase()}. Comentar aqui não reabre o
+                  atendimento — se o problema voltou, reabra para a equipe ser acionada.
+                </p>
+                <button
+                  type="button"
+                  className="botao-primario"
+                  onClick={() => aplicarStatus(chamado.status === 'fechado' ? 'aberto' : 'em_atendimento')}
+                >
+                  O problema voltou? Reabrir este chamado
+                </button>
+              </div>
+            ) : !somenteLeitura && (
             <form onSubmit={enviarComentario} className="form-comentario">
               <textarea maxLength={20000}
                 rows={3}
@@ -795,7 +857,49 @@ export function DetalheChamado({
               ) : podeAvaliar(chamado, usuario.nome) ? (
                 <div className="avaliacao">
                   <p className="texto-suave">Como foi o atendimento deste chamado?</p>
-                  <Estrelas nota={null} onAvaliar={onAvaliar} />
+                  <Estrelas nota={notaPendente} onAvaliar={setNotaPendente} />
+                  {notaPendente !== null && (
+                    <>
+                      <p>
+                        Você escolheu <strong>{notaPendente} de 5</strong> · {ROTULO_NOTA[notaPendente]}. Confirme para
+                        registrar (depois não dá para mudar).
+                      </p>
+                      {notaPendente <= 3 && (
+                        <label>
+                          O que faltou? (opcional — vira comentário para a equipe)
+                          <textarea maxLength={2000} rows={2} value={motivoNota} onChange={(e) => setMotivoNota(e.target.value)} />
+                        </label>
+                      )}
+                      <div className="acoes-form">
+                        <button type="button" className="botao-secundario" onClick={() => setNotaPendente(null)}>
+                          Mudar nota
+                        </button>
+                        <button
+                          type="button"
+                          className="botao-primario"
+                          onClick={() => {
+                            const nota = notaPendente;
+                            const motivo = motivoNota.trim();
+                            setNotaPendente(null);
+                            setMotivoNota('');
+                            if (motivo) void onComentar(`Avaliação ${nota} de 5 — o que faltou: ${motivo}`, [], 'portal');
+                            onAvaliar(nota);
+                          }}
+                        >
+                          Enviar avaliação
+                        </button>
+                      </div>
+                      {notaPendente <= 3 && (
+                        <button
+                          type="button"
+                          className="link-inline"
+                          onClick={() => aplicarStatus(chamado.status === 'fechado' ? 'aberto' : 'em_atendimento')}
+                        >
+                          O problema continua? Reabrir o chamado em vez de avaliar agora
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
               ) : (
                 <p className="texto-suave">Aguardando a avaliação de {chamado.solicitante}.</p>
@@ -806,20 +910,72 @@ export function DetalheChamado({
           <section className="painel">
             <h2>Histórico</h2>
             <ul className="historico">
-              {[...chamado.historico].reverse().map((ev) => (
+              {[...chamado.historico].reverse().slice(0, mostrarHistorico).map((ev) => (
                 <li key={ev.id}>
                   <span className="ponto" />
                   <div>
-                    <p>{ev.descricao}</p>
+                    <p>{ev.descricao.replace(/\s*\[regra:[^\]]+\]/g, '')}</p>
                     <small className="texto-suave">{formatarData(ev.criadoEm)}</small>
                   </div>
                 </li>
               ))}
             </ul>
+            {chamado.historico.length > mostrarHistorico && (
+              <button type="button" className="botao-secundario botao-pequeno" onClick={() => setMostrarHistorico((n) => n + 100)}>
+                Mostrar histórico anterior ({chamado.historico.length - mostrarHistorico} ocultos)
+              </button>
+            )}
           </section>
         </div>
       </div>
 
+      {resolverAberto && (
+        <ConfirmarModal
+          titulo="Resolver chamado"
+          mensagem={
+            <>
+              <p>
+                O que foi feito em <strong>{chamado.codigo}</strong>? A solução vai como comentário para{' '}
+                {chamado.solicitante} e fica registrada para casos parecidos.
+              </p>
+              <label>
+                Solução aplicada
+                <textarea
+                  maxLength={20000}
+                  rows={4}
+                  autoFocus
+                  value={solucao}
+                  onChange={(e) => setSolucao(e.target.value)}
+                  placeholder="Ex.: reinstalei o driver da impressora e testei com o usuário."
+                />
+              </label>
+              {solucao.trim().length > 0 && solucao.trim().length < 5 && (
+                <p className="erro-campo" role="alert">Descreva a solução com pelo menos 5 caracteres.</p>
+              )}
+            </>
+          }
+          rotuloConfirmar={enviando ? 'Resolvendo…' : 'Registrar solução e resolver'}
+          onCancelar={() => setResolverAberto(false)}
+          onConfirmar={() => void confirmarResolver()}
+        />
+      )}
+      {confirmarAssumir && (
+        <ConfirmarModal
+          titulo="Assumir chamado de outra pessoa?"
+          mensagem={
+            <p>
+              <strong>{chamado.codigo}</strong> está com <strong>{chamado.tecnico}</strong>. Assumir mesmo assim?
+              A troca fica registrada no histórico.
+            </p>
+          }
+          rotuloConfirmar="Assumir mesmo assim"
+          onCancelar={() => setConfirmarAssumir(false)}
+          onConfirmar={() => {
+            setConfirmarAssumir(false);
+            onAtualizar(assumirChamado(chamado, usuario), 'Chamado atribuído a você.');
+          }}
+        />
+      )}
       {confirmarFechar && (
         <ConfirmarModal
           titulo="Fechar chamado?"

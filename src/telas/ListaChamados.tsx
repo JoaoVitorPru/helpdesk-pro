@@ -48,6 +48,8 @@ export function ListaChamados({
   onAtualizar,
   podeExportarCsv = true,
   onExportado,
+  nomeEmpresa,
+  onComentar,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -61,10 +63,17 @@ export function ListaChamados({
   onAtualizar: (novo: Chamado, mensagem: string) => void;
   podeExportarCsv?: boolean;
   onExportado?: (nome: string) => void;
+  /** Nome da empresa pelo id (CSV sai com nome, não com emp-vetor). */
+  nomeEmpresa?: (id: string) => string | undefined;
+  /** Registra a solução como comentário antes de resolver pela fila. */
+  onComentar?: (c: Chamado, texto: string) => Promise<boolean>;
 }) {
   const notificar = useToast();
   const nomeUsuario = usuario.nome;
   const [confirmando, setConfirmando] = useState<{ chamado: Chamado; para: Status } | null>(null);
+  const [resolvendo, setResolvendo] = useState<Chamado | null>(null);
+  const [solucao, setSolucao] = useState('');
+  const [assumindoDeOutro, setAssumindoDeOutro] = useState<Chamado | null>(null);
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
   const [salvos, setSalvos] = useState<FiltroSalvo[]>(carregarFiltrosSalvos);
   const [nomeNovo, setNomeNovo] = useState<string | null>(null);
@@ -131,23 +140,40 @@ export function ListaChamados({
   }
 
   function mover(c: Chamado, para: Status) {
-    onAtualizar(aplicarTransicao(c, para), `${c.codigo}: status alterado para ${ROTULO_STATUS[para]}.`);
+    // Iniciar atendimento sem técnico atribui a quem iniciou.
+    const base = para === 'em_atendimento' && c.status === 'aberto' && !c.tecnico ? assumirChamado(c, usuario) : c;
+    onAtualizar(aplicarTransicao(base, para), `${c.codigo}: status alterado para ${ROTULO_STATUS[para]}.`);
   }
 
-  /** Mudança de status vinda das ações rápidas ou do quadro; fechar pede confirmação. */
+  /** Resolver pede a solução; fechar pede confirmação (fila e quadro). */
   function pedirMudanca(c: Chamado, para: Status) {
-    if (exigeConfirmacao(para)) setConfirmando({ chamado: c, para });
+    if (para === 'resolvido') {
+      setSolucao('');
+      setResolvendo(c);
+    } else if (exigeConfirmacao(para)) setConfirmando({ chamado: c, para });
     else mover(c, para);
   }
 
+  async function confirmarResolver() {
+    if (!resolvendo || solucao.trim().length < 5) return;
+    const c = resolvendo;
+    if (onComentar) {
+      const ok = await onComentar(c, `Solução: ${solucao.trim()}`).catch(() => false);
+      if (!ok) return;
+    }
+    setResolvendo(null);
+    mover(c, 'resolvido');
+  }
+
   function assumir(c: Chamado) {
-    onAtualizar(assumirChamado(c, usuario), `${c.codigo} atribuído a você.`);
+    if (c.tecnico && c.tecnico !== usuario.nome) setAssumindoDeOutro(c);
+    else onAtualizar(assumirChamado(c, usuario), `${c.codigo} atribuído a você.`);
   }
 
   function exportar() {
     if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
     const nome = `chamados-${dataParaNomeArquivo()}.csv`;
-    baixarCsv(nome, chamadosParaCsv(lista, agora));
+    baixarCsv(nome, chamadosParaCsv(lista, agora, nomeEmpresa));
     onExportado?.(nome);
     notificar(`${lista.length} ${lista.length === 1 ? 'chamado exportado' : 'chamados exportados'} em CSV.`);
   }
@@ -442,13 +468,13 @@ export function ListaChamados({
             <table className="tabela tabela-cartoes">
               <thead>
                 <tr>
-                  <th>Chamado</th>
-                  <th>Categoria</th>
-                  <th>Prioridade</th>
-                  <th>Status</th>
-                  <th>SLA</th>
-                  <th>Técnico</th>
-                  <th>Aberto em</th>
+                  <th scope="col">Chamado</th>
+                  <th scope="col">Categoria</th>
+                  <th scope="col">Prioridade</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">SLA</th>
+                  <th scope="col">Técnico</th>
+                  <th scope="col">Aberto em</th>
                   {podeGerenciar && <th className="coluna-acoes">Ações</th>}
                 </tr>
               </thead>
@@ -573,6 +599,54 @@ export function ListaChamados({
             const { chamado, para } = confirmando;
             setConfirmando(null);
             mover(chamado, para);
+          }}
+        />
+      )}
+      {resolvendo && (
+        <ConfirmarModal
+          titulo="Resolver chamado"
+          mensagem={
+            <>
+              <p>
+                O que foi feito em <strong>{resolvendo.codigo}</strong>? A solução vai como comentário para{' '}
+                {resolvendo.solicitante}.
+              </p>
+              <label>
+                Solução aplicada
+                <textarea
+                  maxLength={20000}
+                  rows={4}
+                  autoFocus
+                  value={solucao}
+                  onChange={(e) => setSolucao(e.target.value)}
+                  placeholder="Ex.: reinstalei o driver da impressora e testei com o usuário."
+                />
+              </label>
+              {solucao.trim().length > 0 && solucao.trim().length < 5 && (
+                <p className="erro-campo" role="alert">Descreva a solução com pelo menos 5 caracteres.</p>
+              )}
+            </>
+          }
+          rotuloConfirmar="Registrar solução e resolver"
+          onCancelar={() => setResolvendo(null)}
+          onConfirmar={() => void confirmarResolver()}
+        />
+      )}
+      {assumindoDeOutro && (
+        <ConfirmarModal
+          titulo="Assumir chamado de outra pessoa?"
+          mensagem={
+            <p>
+              <strong>{assumindoDeOutro.codigo}</strong> está com <strong>{assumindoDeOutro.tecnico}</strong>. Assumir
+              mesmo assim? A troca fica registrada no histórico.
+            </p>
+          }
+          rotuloConfirmar="Assumir mesmo assim"
+          onCancelar={() => setAssumindoDeOutro(null)}
+          onConfirmar={() => {
+            const c = assumindoDeOutro;
+            setAssumindoDeOutro(null);
+            onAtualizar(assumirChamado(c, usuario), `${c.codigo} atribuído a você.`);
           }}
         />
       )}

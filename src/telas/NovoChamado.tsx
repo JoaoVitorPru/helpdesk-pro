@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, CircleCheck, LayoutGrid, Send, Sparkles } from 'lucide-react';
 import {
   CATEGORIAS,
@@ -45,8 +45,21 @@ export function NovoChamado({
   onCatalogo?: () => void;
 }) {
   const notificar = useToast();
-  const [titulo, setTitulo] = useState('');
-  const [descricao, setDescricao] = useState('');
+  // Rascunho preservado na aba: recarregar/trocar de tela não apaga o texto.
+  const rascunho = (() => {
+    try {
+      const bruto = sessionStorage.getItem('helpdesk-pro-rascunho-novo');
+      return bruto ? (JSON.parse(bruto) as { titulo?: string; descricao?: string }) : {};
+    } catch { return {}; }
+  })();
+  const [titulo, setTitulo] = useState(rascunho.titulo ?? '');
+  const [descricao, setDescricao] = useState(rascunho.descricao ?? '');
+  useEffect(() => {
+    try {
+      if (titulo || descricao) sessionStorage.setItem('helpdesk-pro-rascunho-novo', JSON.stringify({ titulo, descricao }));
+      else sessionStorage.removeItem('helpdesk-pro-rascunho-novo');
+    } catch { /* ignora */ }
+  }, [titulo, descricao]);
   const [categoriaEscolhida, setCategoria] = useState<Categoria | null>(null);
   const [prioridadeEscolhida, setPrioridade] = useState<Prioridade | null>(null);
   const [ativoId, setAtivoId] = useState('');
@@ -55,15 +68,29 @@ export function NovoChamado({
   const [resolvidoPeloArtigo, setResolvidoPeloArtigo] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState('');
+  const [erros, setErros] = useState<{ titulo?: string; descricao?: string }>({});
+  const refTitulo = useRef<HTMLInputElement>(null);
+  const refDescricao = useRef<HTMLTextAreaElement>(null);
 
-  // Triagem automática: preenche categoria/prioridade até a pessoa escolher por conta própria.
+  // Triagem automática: preenche categoria/prioridade até a pessoa escolher.
+  // A PRIMEIRA classificação confiante TRAVA: completar a descrição não pode
+  // trocar a categoria sozinha (Impressora → Windows) sem a pessoa perceber.
   const textoSuficiente = `${titulo} ${descricao}`.trim().length >= MIN_TEXTO_TRIAGEM;
   const sugestao = useMemo(() => triar({ titulo: titulo.slice(0, 200), descricao: descricao.slice(0, 5000) }), [titulo, descricao]);
+  const [categoriaTravada, setCategoriaTravada] = useState<Categoria | null>(null);
+  const [prioridadeTravada, setPrioridadeTravada] = useState<Prioridade | null>(null);
+  useEffect(() => {
+    if (!categoriaTravada && textoSuficiente && sugestao.categoria !== 'Outro' && sugestao.confianca !== 'baixa')
+      setCategoriaTravada(sugestao.categoria);
+  }, [sugestao, textoSuficiente, categoriaTravada]);
+  useEffect(() => {
+    if (!prioridadeTravada && textoSuficiente && sugestao.confianca !== 'baixa')
+      setPrioridadeTravada(sugestao.prioridade);
+  }, [sugestao, textoSuficiente, prioridadeTravada]);
   const categoria: Categoria =
-    categoriaEscolhida ?? (textoSuficiente && sugestao.categoria !== 'Outro' ? sugestao.categoria : 'Windows');
-  const prioridade: Prioridade = prioridadeEscolhida ?? (textoSuficiente ? sugestao.prioridade : 'media');
-  const categoriaSugerida = !categoriaEscolhida && textoSuficiente && sugestao.categoria !== 'Outro';
+    categoriaEscolhida ?? categoriaTravada ?? (textoSuficiente && sugestao.categoria !== 'Outro' ? sugestao.categoria : 'Windows');
+  const prioridade: Prioridade = prioridadeEscolhida ?? prioridadeTravada ?? (textoSuficiente ? sugestao.prioridade : 'media');
+  const categoriaSugerida = !categoriaEscolhida && textoSuficiente && categoria !== 'Windows';
   const prioridadeSugerida = !prioridadeEscolhida && textoSuficiente;
 
   const sugestoes = useMemo(
@@ -79,17 +106,14 @@ export function NovoChamado({
       notificar('Que bom! Nenhum chamado foi aberto.', 'info');
       return;
     }
-    if (titulo.trim().length < 8) {
-      setErro('Dê um título claro ao problema (mínimo de 8 caracteres).');
-      return;
-    }
-    if (descricao.trim().length < 20) {
-      setErro(
-        'Descreva o problema com mais detalhes (mínimo de 20 caracteres): o que acontece, desde quando e o que você já tentou.',
-      );
-      return;
-    }
-    setErro('');
+    // Todos os erros de uma vez, junto ao campo, foco no primeiro.
+    const novosErros: typeof erros = {};
+    if (titulo.trim().length < 8) novosErros.titulo = 'Dê um título claro ao problema (mínimo de 8 caracteres).';
+    if (descricao.trim().length < 20)
+      novosErros.descricao = 'Descreva o problema com mais detalhes (mínimo de 20 caracteres): o que acontece, desde quando e o que você já tentou.';
+    setErros(novosErros);
+    if (novosErros.titulo) { refTitulo.current?.focus(); return; }
+    if (novosErros.descricao) { refDescricao.current?.focus(); return; }
     setEnviando(true);
     try {
       await onCriar({
@@ -102,6 +126,9 @@ export function NovoChamado({
         ativoId: ativoId || null,
         triagem: registrarTriagem(sugestao, { categoria, prioridade }),
       });
+      try { sessionStorage.removeItem('helpdesk-pro-rascunho-novo'); } catch { /* ignora */ }
+      setTitulo('');
+      setDescricao('');
     } finally {
       setEnviando(false);
     }
@@ -170,19 +197,27 @@ export function NovoChamado({
         <label>
           Título do problema
           <input maxLength={200}
+            ref={refTitulo}
             placeholder="Ex.: Outlook não sincroniza e pede senha toda hora"
             value={titulo}
+            aria-invalid={erros.titulo ? true : undefined}
+            aria-describedby={erros.titulo ? 'erro-titulo-novo' : undefined}
             onChange={(e) => setTitulo(e.target.value)}
           />
+          {erros.titulo && <span className="erro-campo" id="erro-titulo-novo" role="alert">{erros.titulo}</span>}
         </label>
         <label>
           Descrição
           <textarea maxLength={20000}
+            ref={refDescricao}
             rows={5}
             placeholder="O que está acontecendo? Desde quando? Aparece alguma mensagem de erro? O que você já tentou?"
             value={descricao}
+            aria-invalid={erros.descricao ? true : undefined}
+            aria-describedby={erros.descricao ? 'erro-descricao-novo' : undefined}
             onChange={(e) => setDescricao(e.target.value)}
           />
+          {erros.descricao && <span className="erro-campo" id="erro-descricao-novo" role="alert">{erros.descricao}</span>}
         </label>
         <div className="grade-form">
           <label>
@@ -294,13 +329,14 @@ export function NovoChamado({
           </div>
         )}
 
-        {erro && (
-          <p className="erro" role="alert">
-            {erro}
-          </p>
-        )}
         <div className="acoes-form">
-          <button type="button" className="botao-secundario" onClick={onCancelar}>
+          <button type="button" className="botao-secundario" onClick={() => {
+            if ((titulo.trim() || descricao.trim()) && !window.confirm('Descartar o texto escrito? O rascunho será apagado.')) return;
+            try { sessionStorage.removeItem('helpdesk-pro-rascunho-novo'); } catch { /* ignora */ }
+            setTitulo('');
+            setDescricao('');
+            onCancelar();
+          }}>
             Cancelar
           </button>
           <button type="submit" className="botao-primario" disabled={enviando}>

@@ -98,7 +98,9 @@ export function gerarNotificacoes(
       if (ev.descricao.startsWith(PREFIXO_AVISO_AUTOMACAO)) {
         // Aviso de regra do motor de automação: vai para a equipe técnica.
         if (usuario.papel === 'tecnico') {
-          const texto = ev.descricao.slice(ev.descricao.indexOf('”:') + 2).trim();
+          // Formato do motor: Aviso da automação “Nome” [regra:id]: mensagem
+          const mAviso = /^Aviso da automação “([^”]*)”\s*(?:\[regra:[^\]]+\])?:\s*(.*)$/.exec(ev.descricao);
+          const texto = mAviso ? `Automação “${mAviso[1]}”: ${mAviso[2]}` : ev.descricao.replace(/\s*\[regra:[^\]]+\]/g, '');
           lista.push({
             ...base,
             id: `aut:${c.id}:${ev.id}`,
@@ -155,9 +157,24 @@ export function gerarNotificacoes(
     }
   }
 
-  return lista
-    .sort((a, b) => new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime() || a.id.localeCompare(b.id))
-    .slice(0, MAX_NOTIFICACOES);
+  const ordenada = lista.sort(
+    (a, b) => new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime() || a.id.localeCompare(b.id),
+  );
+  // Agrupa repetições do mesmo tipo no mesmo chamado: fica a mais recente,
+  // com "(+N anteriores)" — 12 avisos iguais não viram 12 linhas.
+  const agrupada: Notificacao[] = [];
+  const porChave = new Map<string, number>();
+  for (const n of ordenada) {
+    const chave = `${n.chamadoId}:${n.tipo}`;
+    const extras = porChave.get(chave) ?? 0;
+    porChave.set(chave, extras + 1);
+    if (extras === 0) agrupada.push(n);
+    else {
+      const primeira = agrupada.find((x) => `${x.chamadoId}:${x.tipo}` === chave);
+      if (primeira) primeira.texto = primeira.texto.replace(/ \(\+\d+ anteriores\)$/, '') + ` (+${extras} ${extras === 1 ? 'anterior' : 'anteriores'})`;
+    }
+  }
+  return agrupada.slice(0, MAX_NOTIFICACOES);
 }
 
 export function contarNaoLidas(notificacoes: Notificacao[], lidas: ReadonlySet<string>): number {
@@ -178,10 +195,10 @@ export function marcarTodasLidas(notificacoes: Notificacao[], lidas: ReadonlySet
   return novo;
 }
 
-/** Contador do sininho: "9+" acima de 9; vazio quando não há não lidas. */
+/** Contador do sininho: o número real (igual ao que o leitor de tela anuncia). */
 export function rotuloContador(n: number): string {
   if (n <= 0) return '';
-  return n > 9 ? '9+' : String(n);
+  return String(n);
 }
 
 /** Chave do localStorage com as lidas de cada usuário. */

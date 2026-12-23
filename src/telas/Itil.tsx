@@ -187,7 +187,7 @@ function CartaoProblema({
     podeGerenciar ? (
       <label className="itil-campo">
         {rotulo}
-        <textarea maxLength={60000} value={rascunho[chave]} placeholder={placeholder} onChange={(e) => setRascunho({ ...rascunho, [chave]: e.target.value })} />
+        <textarea maxLength={5000} value={rascunho[chave]} placeholder={placeholder} onChange={(e) => setRascunho({ ...rascunho, [chave]: e.target.value })} />
       </label>
     ) : (
       <p className="itil-leitura">
@@ -540,7 +540,7 @@ function CartaoMudanca({
       {podeGerenciar && m.status === 'em_execucao' && (
         <label className="itil-campo">
           Resultado da execução
-          <textarea maxLength={60000} value={resultado} onChange={(e) => setResultado(e.target.value)} placeholder="O que aconteceu? A rede voltou? Precisou do plano de retorno?" />
+          <textarea maxLength={5000} value={resultado} onChange={(e) => setResultado(e.target.value)} placeholder="O que aconteceu? A rede voltou? Precisou do plano de retorno?" />
         </label>
       )}
       {erro && (
@@ -631,7 +631,7 @@ function EditorMudanca({
         </label>
         <label>
           Plano de retorno (como desfazer se der errado)
-          <textarea maxLength={60000} value={planoRetorno} onChange={(e) => setPlanoRetorno(e.target.value)} placeholder="Ex.: manter o equipamento antigo configurado ao lado e religar os cabos" />
+          <textarea maxLength={5000} value={planoRetorno} onChange={(e) => setPlanoRetorno(e.target.value)} placeholder="Ex.: manter o equipamento antigo configurado ao lado e religar os cabos" />
         </label>
         <div className="grade-form grade-form-2">
           <label>

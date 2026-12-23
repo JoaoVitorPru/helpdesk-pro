@@ -223,13 +223,13 @@ export function Dashboard({
         <CartaoMetrica
           i={2}
           rotulo="Tempo médio de resolução"
-          rodape={<small>{m.resolvidos + m.fechados} chamados encerrados</small>}
+          rodape={<small>média dos {m.resolvidos + m.fechados} chamados encerrados</small>}
         >
           <strong>
             {m.tempoMedioResolucaoHoras !== null ? formatarDuracao(m.tempoMedioResolucaoHoras) : '—'}
           </strong>
         </CartaoMetrica>
-        <CartaoMetrica i={3} rotulo="SLA cumprido" rodape={<small>dos chamados encerrados no prazo</small>}>
+        <CartaoMetrica i={3} rotulo="SLA cumprido" rodape={<small>encerrados no prazo ÷ {m.resolvidos + m.fechados} encerrados</small>}>
           <strong>
             {m.percentualSlaCumprido !== null ? (
               <Contagem valor={m.percentualSlaCumprido} formatar={(n) => `${Math.round(n)}%`} />

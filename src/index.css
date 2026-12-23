@@ -4582,43 +4582,72 @@ button.estrela:disabled {
   }
 }
 @media print {
-  /* Só a folha imprime (dashboard E relatórios personalizados); o resto
-     some do fluxo para não gerar páginas em branco no fim. */
-  body * {
-    visibility: hidden;
+  /* Impressão de verdade (rodada 3 nº 39): folha em FLUXO NORMAL pagina
+     (a técnica visibility+absolute repetia a folha sobreposta da pág. 2);
+     Ctrl+P em qualquer tela imprime o conteúdo, nunca páginas em branco. */
+  @page { margin: 14mm; }
+  :root {
+    --fundo: #ffffff; --painel: #ffffff; --texto: #16202e; --texto-suave: #45536a;
+    --borda: #c9d2de; --superficie-2: #f6f8fb; --campo: #ffffff; --trilha: #e6ebf1;
+    color-scheme: light;
   }
-  html, body, #root, .layout, .conteudo, .relatorio-fundo {
-    height: 0 !important;
+  html, body, #root, .layout, .conteudo, .ajuda-conteudo, .login-fundo {
+    height: auto !important;
     min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #16202e;
+  }
+  .layout { display: block !important; }
+  .conteudo, .ajuda-conteudo { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .sidebar, .nav-inferior, .barra-topo, .toasts, .relatorio-barra,
+  .pular-conteudo, .botao-instalar { display: none !important; }
+  .tela-entrada { animation: none !important; }
+  section, .painel, .cartao { box-shadow: none !important; }
+  h1, h2, h3 { break-after: avoid; }
+  tr { break-inside: avoid; }
+  .tabela-wrap { overflow: visible !important; }
+  table { width: 100%; }
+
+  /* Com folha de relatório aberta, imprime SÓ a folha (em fluxo, multipágina). */
+  body:has(.relatorio-folha) .conteudo > *:not(:has(.relatorio-folha)),
+  body:has(.relatorio-folha) .tela-entrada > *:not(:has(.relatorio-folha)),
+  body:has(.folha-imprimivel) .conteudo > *:not(:has(.folha-imprimivel)),
+  body:has(.folha-imprimivel) .tela-entrada > *:not(:has(.folha-imprimivel)),
+  body:has(.folha-imprimivel) .relatorios-layout > *:not(.folha-imprimivel),
+  body:has(.folha-imprimivel) .cabecalho,
+  body:has(.folha-imprimivel) .aviso-simulacao {
+    display: none !important;
+  }
+  .relatorios-layout { display: block !important; }
+  .relatorio-fundo {
+    position: static !important;
     overflow: visible !important;
     background: none !important;
     padding: 0 !important;
-    margin: 0 !important;
-  }
-  .relatorio-barra, .sidebar, .nav-inferior, .cabecalho, .toasts {
-    display: none !important;
-  }
-  .relatorio-folha, .relatorio-folha *,
-  .folha-imprimivel, .folha-imprimivel * {
-    visibility: visible;
   }
   .relatorio-folha, .folha-imprimivel {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    box-shadow: none;
-    border: none;
-    border-radius: 0;
-    max-width: none;
-    padding: 8px 4px;
-    background: #fff;
-    color: #16233a;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #16233a !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .relatorio-folha section, .folha-imprimivel section {
-    break-inside: avoid;
+  .relatorio-folha section, .folha-imprimivel section { break-inside: auto; }
+
+  /* Ctrl+P sem folha: conteúdo principal legível, sem controles de tela. */
+  body:not(:has(.relatorio-folha)):not(:has(.folha-imprimivel)) button,
+  body:not(:has(.relatorio-folha)):not(:has(.folha-imprimivel)) select,
+  body:not(:has(.relatorio-folha)):not(:has(.folha-imprimivel)) input,
+  body:not(:has(.relatorio-folha)):not(:has(.folha-imprimivel)) textarea {
+    display: none !important;
   }
 }
 

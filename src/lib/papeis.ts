@@ -128,10 +128,12 @@ export function resumoSolicitante(chamados: Chamado[]): {
   let emAndamento = 0;
   let aguardandoAvaliacao = 0;
   let concluidos = 0;
+  // Categorias mutuamente exclusivas: os três cartões somam o total
+  // (concluído aguardando avaliação não conta duas vezes).
   for (const c of chamados) {
     if (chamadoAtivo(c)) emAndamento++;
-    if (FINALIZADOS.includes(c.status)) concluidos++;
-    if (aguardaAvaliacao(c)) aguardandoAvaliacao++;
+    else if (aguardaAvaliacao(c)) aguardandoAvaliacao++;
+    else if (FINALIZADOS.includes(c.status)) concluidos++;
   }
   return { emAndamento, aguardandoAvaliacao, concluidos, total: chamados.length };
 }
