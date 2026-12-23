@@ -154,9 +154,17 @@ function ler<T>(chave: string): T | undefined {
 export function valido(parte: ParteOperacao, valor: unknown): boolean {
   if (parte === 'politica') {
     const p = valor as PoliticaSla | undefined;
-    return Boolean(p && (p.modo === 'corrido' || p.modo === 'comercial') && p.expediente && Array.isArray(p.expediente.dias));
+    return Boolean(
+      p &&
+        (p.modo === 'corrido' || p.modo === 'comercial') &&
+        p.expediente &&
+        Array.isArray(p.expediente.dias) &&
+        Array.isArray(p.expediente.feriados),
+    );
   }
-  return Array.isArray(valor);
+  // Lista com null/primitivo (backup adulterado, storage corrompido) derruba
+  // a renderização e persiste: exige itens-objeto.
+  return Array.isArray(valor) && valor.every((i) => i !== null && typeof i === 'object');
 }
 
 /** Lê uma parte só (ex.: conversas, na central de ajuda pública, que não tem o estado do app). */

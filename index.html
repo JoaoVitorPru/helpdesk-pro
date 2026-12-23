@@ -2,6 +2,9 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
+    <!-- CSP logo no início: recurso antes da meta não é governado por ela.
+         GitHub Pages não permite cabeçalhos; connect/img só o projeto Supabase. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xpgdnzollhgmyqzergpo.supabase.co; font-src 'self' data:; connect-src 'self' https://xpgdnzollhgmyqzergpo.supabase.co wss://xpgdnzollhgmyqzergpo.supabase.co; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#101c2c" />
     <meta name="description" content="HelpDesk Pro — sistema de chamados de suporte de TI com SLA, dashboard, quadro kanban e base de conhecimento." />
@@ -26,9 +29,6 @@
     <meta name="twitter:title" content="HelpDesk Pro — Central de chamados" />
     <meta name="twitter:description" content="Sistema de chamados de suporte de TI com SLA, dashboard e base de conhecimento. Demo sem cadastro." />
     <script src="./tema.js"></script>
-    <!-- CSP: GitHub Pages não permite cabeçalhos, então a política vai em meta.
-         script-src sem inline; connect-src só o próprio domínio e o Supabase. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>HelpDesk Pro — Central de chamados</title>
   </head>

@@ -375,7 +375,13 @@ create policy "anexos_leitura" on public.anexos
 drop policy if exists "anexos_criacao" on public.anexos;
 create policy "anexos_criacao" on public.anexos
   for insert to authenticated
-  with check (public.eh_tecnico() or public.eh_solicitante_do_chamado(chamado_id));
+  with check (
+    (public.eh_tecnico() or public.eh_solicitante_do_chamado(chamado_id))
+    and (comentario_id is null or exists (
+      select 1 from public.comentarios cm
+       where cm.id = comentario_id and cm.chamado_id = anexos.chamado_id))
+    and (public.eh_tecnico() or url like auth.uid()::text || '/%')
+  );
 
 -- artigos: todos leem; só técnico escreve
 drop policy if exists "artigos_leitura" on public.artigos;
@@ -408,9 +414,25 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
+-- Leitura só do dono da pasta, técnico ou solicitante do chamado do anexo
+-- (policy só por bucket permitia listar/baixar anexos de todo mundo).
 drop policy if exists "anexos_storage_leitura" on storage.objects;
 create policy "anexos_storage_leitura" on storage.objects
-  for select to authenticated using (bucket_id = 'anexos');
+  for select to authenticated
+  using (
+    bucket_id = 'anexos' and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.eh_tecnico()
+      or exists (
+        select 1 from public.anexos a
+          join public.chamados c on c.id = a.chamado_id
+         where a.url = storage.objects.name
+           and c.solicitante_id = auth.uid()
+      )
+    )
+  );
+-- Triggers de blindagem INSERT/UPDATE, histórico com autor, tetos de texto
+-- e privilégios: ver seção 5 de supabase/v8-seguranca.sql (rode depois).
 
 drop policy if exists "anexos_storage_upload" on storage.objects;
 create policy "anexos_storage_upload" on storage.objects

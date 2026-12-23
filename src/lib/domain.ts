@@ -1020,9 +1020,16 @@ export function validarImagem(arquivo: { type: string; size: number; name?: stri
   return null;
 }
 
-/** URL de anexo só pode ser https, blob ou data:image — nunca javascript:/data:text. */
+/** URL de anexo: blob/data:image (demo) ou https do Storage do Supabase
+ *  (URL assinada). https arbitrário viraria pixel de rastreio no chamado. */
 export function urlImagemSegura(url: string): string {
-  return /^(https:\/\/|blob:|data:image\/(png|jpeg|gif|webp);)/i.test(url) ? url : '';
+  if (/^(blob:|data:image\/(png|jpeg|gif|webp);)/i.test(url)) return url;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname.endsWith('.supabase.co') ? url : '';
+  } catch {
+    return '';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1035,7 +1042,7 @@ function escaparCelula(valor: CelulaCsv, separador: string): string {
   if (valor === null || valor === undefined) return '';
   let texto = String(valor);
   // Evita "injeção de fórmula" ao abrir no Excel/Planilhas (texto começando com = + - @).
-  if (typeof valor === 'string' && /^[=+\-@\t\r]/.test(texto)) texto = `'${texto}`;
+  if (typeof valor === 'string' && (/^[=+\-@|\t\r]/.test(texto.trimStart()) || /^%0[ad]/i.test(texto.trimStart()))) texto = `'${texto}`;
   if (texto.includes(separador) || /["\n\r]/.test(texto)) {
     return `"${texto.replace(/"/g, '""')}"`;
   }

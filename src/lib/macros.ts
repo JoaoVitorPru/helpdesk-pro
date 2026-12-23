@@ -85,7 +85,7 @@ export function substituirVariaveis(
     titulo: chamado.titulo,
     tecnico,
   };
-  return texto.replace(/\{(\w+)\}/g, (inteiro, chave: string) => valores[chave] ?? inteiro);
+  return texto.replace(/\{(\w+)\}/g, (inteiro, chave: string) => (Object.hasOwn(valores, chave) ? valores[chave] : inteiro));
 }
 
 /** Rótulo curto de cada variável, mostrado no lugar do {código} na lista de macros. */

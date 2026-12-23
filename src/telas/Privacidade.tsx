@@ -38,7 +38,14 @@ export function Privacidade({
       modo: modo === 'demo' ? 'demo' : 'supabase',
       preferencias: Object.fromEntries(
         chavesDaDemo()
-          .filter((k) => k.includes(usuario.nome) || k === 'helpdesk-pro-tema' || k === 'helpdesk-pro-visao-chamados')
+          // Allowlist exata: substring do nome vazaria cadastros de terceiros
+          // (nome "conta" casaria com todas as chaves da conta real).
+          .filter(
+            (k) =>
+              k === 'helpdesk-pro-tema' ||
+              k === 'helpdesk-pro-visao-chamados' ||
+              (usuario.id !== undefined && k === `helpdesk-pro-notificacoes-lidas:${usuario.id}`),
+          )
           .map((k) => [k, localStorage.getItem(k)]),
       ),
     });

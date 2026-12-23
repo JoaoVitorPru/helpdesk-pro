@@ -132,12 +132,40 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
     return { ok: false, erro: 'Backup sem a lista de chamados.' };
   if (p.chamados.length > LIMITE_CHAMADOS_BACKUP)
     return { ok: false, erro: `Backup com chamados demais (${p.chamados.length}). Nada foi alterado.` };
-  for (const c of p.chamados) {
-    if (!c || typeof c !== 'object' || typeof (c as Chamado).codigo !== 'string' || typeof (c as Chamado).titulo !== 'string')
-      return { ok: false, erro: 'Backup com chamado inválido (sem código ou título). Nada foi alterado.' };
+  const STATUS = ['aberto', 'em_atendimento', 'resolvido', 'fechado'];
+  const PRIORIDADES = ['baixa', 'media', 'alta', 'critica'];
+  const codigos = new Set<string>();
+  for (const brutoC of p.chamados) {
+    const c = brutoC as Chamado;
+    if (
+      !c || typeof c !== 'object' || typeof c.codigo !== 'string' || typeof c.titulo !== 'string' ||
+      c.titulo.length > 500 || !STATUS.includes(c.status) || !PRIORIDADES.includes(c.prioridade) ||
+      (c.comentarios !== undefined && !Array.isArray(c.comentarios)) ||
+      (c.anexos !== undefined && !Array.isArray(c.anexos)) ||
+      (Array.isArray(c.comentarios) && c.comentarios.length > 1000) ||
+      (Array.isArray(c.anexos) && c.anexos.length > 50)
+    )
+      return { ok: false, erro: 'Backup com chamado inválido. Nada foi alterado.' };
+    if (codigos.has(c.codigo))
+      return { ok: false, erro: 'Backup com código de chamado duplicado. Nada foi alterado.' };
+    codigos.add(c.codigo);
   }
   if (!p.operacao || typeof p.operacao !== 'object' || Array.isArray(p.operacao))
     return { ok: false, erro: 'Backup sem os cadastros de operação.' };
+  // Cada cadastro é lista de objetos (ou a política, objeto): item null/
+  // primitivo derrubaria a tela a cada abertura depois de restaurado.
+  for (const [parte, valor] of Object.entries(p.operacao as unknown as Record<string, unknown>)) {
+    if (parte === 'politica') {
+      const pol = valor as { expediente?: { feriados?: unknown } } | null;
+      if (!pol || typeof pol !== 'object' || !Array.isArray(pol.expediente?.feriados))
+        return { ok: false, erro: 'Backup com política de SLA inválida. Nada foi alterado.' };
+    } else if (
+      !Array.isArray(valor) || valor.length > 5000 ||
+      valor.some((i) => i === null || typeof i !== 'object' || Array.isArray(i))
+    ) {
+      return { ok: false, erro: `Backup com cadastro inválido (${parte}). Nada foi alterado.` };
+    }
+  }
   return {
     ok: true,
     pacote: {

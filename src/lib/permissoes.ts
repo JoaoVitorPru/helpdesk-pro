@@ -159,6 +159,9 @@ export const CARGOS_PADRAO: Cargo[] = [
 /** Cargo de cada pessoa conhecida (demonstração). Editável na tela de cargos. */
 export interface AtribuicaoCargo {
   nome: string;
+  /** Id do usuário (conta real). Nome sozinho NÃO identifica ninguém:
+      atribuição só por nome vale apenas na demonstração (sem id). */
+  usuarioId?: string;
   cargoId: CargoId;
 }
 
@@ -176,10 +179,14 @@ export const ATRIBUICOES_CARGO_PADRAO: AtribuicaoCargo[] = [
  * sessão (perfil de demonstração/conta real); por fim o padrão do papel.
  */
 export function cargoEfetivo(
-  usuario: Pick<Usuario, 'nome' | 'papel' | 'cargo'>,
+  usuario: Pick<Usuario, 'id' | 'nome' | 'papel' | 'cargo'>,
   atribuicoes: AtribuicaoCargo[] = [],
 ): CargoId {
-  const atribuido = atribuicoes.find((a) => a.nome === usuario.nome)?.cargoId;
+  // Conta real (com id): só atribuição amarrada ao id. Casar por nome
+  // deixaria qualquer cadastro com o nome do admin herdar o cargo dele.
+  const atribuido = usuario.id
+    ? atribuicoes.find((a) => a.usuarioId === usuario.id)?.cargoId
+    : atribuicoes.find((a) => !a.usuarioId && a.nome === usuario.nome)?.cargoId;
   if (atribuido) return atribuido;
   if (usuario.cargo) return usuario.cargo;
   return usuario.papel === 'tecnico' ? 'tecnico' : 'solicitante';

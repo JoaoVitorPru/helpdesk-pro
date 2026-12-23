@@ -1,7 +1,8 @@
 # Segurança — HelpDesk Pro
 
-Última auditoria: **23/12/2026** (código, SQL, histórico do git, dependências
-e o projeto Supabase publicado). Este arquivo registra o modelo de segurança,
+Última auditoria: **23/12/2026**, em duas varreduras no mesmo dia (a segunda
+guiada por 5 skills de segurança: Claude Security/Anthropic, OWASP, Supabase
+official, Cloudflare security-audit e Trail of Bits supply-chain). Este arquivo registra o modelo de segurança,
 o que foi encontrado e corrigido, e o que continua dependendo de quem
 administra. Sem maquiagem: defeito conhecido fica escrito aqui.
 
@@ -37,6 +38,11 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
 | 7 | Baixa | Anexo aceitava qualquer `image/*` (inclusive SVG) | Lista fechada PNG/JPG/GIF/WebP |
 | 8 | Baixa | Restauração de backup sem teto de tamanho | Teto de 10 MB / 5.000 chamados |
 | 9 | Baixa | Senha mínima de 6 caracteres | 8 na interface; reforçar também no painel do Supabase |
+| 10 | Alta | Storage: qualquer conta logada listava e baixava todos os anexos | Policy por dono/técnico/solicitante do chamado na v8 §5; **falta executar a v8** |
+| 11 | Alta | INSERT de chamado sem restrição: já resolvido, nota 5, técnico e código forjados | Trigger de blindagem na v8 §5 |
+| 12 | Média | UPDATE reescrevia solicitante/satisfação; anexo injetável em comentário alheio com URL externa; histórico sem autor | Triggers/policies na v8 §5 |
+| 13 | Média | Backup adulterado derrubava a tela para sempre; ReDoS no `.eml`; cargo herdado por nome na conta real; exportação LGPD por substring; salvar filtrado por empresa apagava as outras | Corrigido no app (v7.0.2) com testes |
+| 14 | Média | Headers do nginx nunca emitidos (herança de `add_header`); SW cacheava navegação sem checar status; `.env.*` fora do `.gitignore` | Corrigido (v7.0.2) |
 
 Verificado e **ok** na auditoria: nenhum segredo no histórico do git (só a
 chave `anon`, pública); sem XSS por HTML cru; sessão do Supabase com refresh
@@ -61,11 +67,10 @@ para acesso anônimo.
 
 ## Resíduos conhecidos (aceitos e documentados)
 
-- Qualquer conta logada que conheça o caminho exato de um anexo consegue
-  assinar a URL dele — mitigado pelo UUID imprevisível; o desenho ideal
-  (caminho por chamado + policy por dono) fica como evolução.
-- Solicitante pode registrar linhas de histórico no próprio chamado pela API
-  (a interface usa isso na abertura). Não afeta chamados de terceiros.
+- Depois da v8 §5, anexo só é legível pelo dono da pasta, técnico ou
+  solicitante do chamado. Antes de executá-la, vale o achado 10.
+- Histórico registrado pela API agora carrega autor e data do servidor
+  (v8 §5); a linha continua possível no próprio chamado, mas atribuível.
 - Cargos finos (auditor, atendente etc.) são aplicados na interface e, com a
   `v7.sql`, parcialmente no banco; a matriz completa no servidor exigiria
   policies por permissão.

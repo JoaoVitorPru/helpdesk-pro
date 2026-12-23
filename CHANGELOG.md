@@ -4,6 +4,37 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [7.0.2] — 2026-12-23
+
+Segunda varredura de segurança, guiada por 5 skills instaladas no Claude Code
+(Claude Security/Anthropic, OWASP, Supabase oficial, Cloudflare security-audit
+e Trail of Bits supply-chain) — frentes front-end, SQL/RLS e infra/deps/PWA.
+
+### Segurança
+- **Storage**: policy de leitura permitia a qualquer conta logada listar e
+  baixar TODOS os anexos (o UUID não protegia caminho enumerável). Agora só
+  dono da pasta, técnico ou solicitante do chamado do anexo (v8, seção 5).
+- **INSERT/UPDATE blindados por trigger**: solicitante não cria chamado já
+  resolvido/com nota 5/técnico/código escolhido; ninguém reescreve
+  solicitante/código/criação nem forja satisfação fora da RPC de avaliação.
+- Anexo amarrado ao comentário/chamado certos e à pasta do autor; histórico
+  com autor e data do servidor; comentário não finge canal automático;
+  tetos de texto; empresas só da própria conta; cargo auditor não escreve
+  pela API; privilégios revogados de `anon`.
+- Front: backup restaurado com validação estrutural (item null/status
+  forjado/duplicado recusados) + error boundary; ReDoS do parser `.eml`
+  removido (tempo linear) com tetos e limite de 20 arquivos; cargo por nome
+  não vale na conta real (só por id); exportação LGPD com allowlist exata;
+  salvar ativo/contrato filtrado por empresa não apaga as outras; anexo
+  https só do Storage (sem pixel de rastreio); catálogo/base respeitam a
+  permissão da matriz; webhook recusa destino interno/credencial.
+- Infra: headers do nginx agora saem de verdade (herança de `add_header`);
+  CSP no topo do HTML e estreitada para o projeto Supabase; service worker
+  só cacheia HTML válido e assets; `.gitignore` cobre `.env.*`;
+  `npm ci --ignore-scripts`; Dependabot também para Docker.
+- 382 testes unitários + 59 E2E. A v8 estendida continua precisando ser
+  executada no SQL Editor do projeto publicado.
+
 ## [7.0.1] — 2026-12-23
 
 Auditoria de código, documentação e cibersegurança (ver `SECURITY.md`).

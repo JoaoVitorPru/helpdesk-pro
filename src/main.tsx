@@ -7,6 +7,7 @@ import './onda2.css'
 import './onda3.css'
 import './onda4.css'
 import App from './App.tsx'
+import { ErroFatal } from './ErroFatal.tsx'
 
 // PWA: registra o service worker só em produção (em dev ele atrapalharia o HMR).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -17,6 +18,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErroFatal>
+      <App />
+    </ErroFatal>
   </StrictMode>,
 )

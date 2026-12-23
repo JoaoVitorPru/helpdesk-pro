@@ -150,6 +150,14 @@ export function validarWebhook(w: Pick<Webhook, 'nome' | 'url' | 'eventos'>): st
     return 'Informe uma URL completa, começando com https://';
   }
   if (url.protocol !== 'https:') return 'Use HTTPS: o payload leva dados de chamados.';
+  // SSRF: mesmo simulado hoje, não cadastrar destino interno/metadata nem
+  // credencial embutida (a URL fica guardada e vai no backup).
+  const host = url.hostname.toLowerCase();
+  if (
+    url.username || url.password || host === 'localhost' || host.endsWith('.local') ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')
+  )
+    return 'Use um endereço público (sem IP, localhost ou credencial na URL).';
   if (w.eventos.length === 0) return 'Escolha pelo menos um evento.';
   return null;
 }

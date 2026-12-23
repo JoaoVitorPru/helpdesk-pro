@@ -143,7 +143,12 @@ export const ROTA_AJUDA = '#/ajuda';
 export function lerRotaAjuda(hash: string): { artigoId?: string } | null {
   if (hash !== ROTA_AJUDA && !hash.startsWith(`${ROTA_AJUDA}/`) && !hash.startsWith(`${ROTA_AJUDA}?`)) return null;
   const resto = hash.slice(ROTA_AJUDA.length).replace(/^\//, '').split('?')[0];
-  return resto ? { artigoId: decodeURIComponent(resto) } : {};
+  if (!resto) return {};
+  try {
+    return { artigoId: decodeURIComponent(resto) };
+  } catch {
+    return {}; // hash malformado não derruba a central
+  }
 }
 
 export function hashDoArtigo(id?: string): string {

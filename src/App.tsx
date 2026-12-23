@@ -97,6 +97,7 @@ import { LIMITE_LOG, chavesDaDemo, restaurarEstatisticas, type Escopo } from './
 import { triar, registrarTriagem } from './lib/triagem';
 import {
   cadastrosDaEmpresa,
+  mesclarFiltrados,
   chamadosDaEmpresa,
   empresaDeChamado,
   empresaDoSolicitante,
@@ -1464,7 +1465,7 @@ function Aplicacao() {
         return (
           <BaseConhecimento
             artigos={artigos}
-            podeGerenciar={podeGerenciar}
+            podeGerenciar={pode('catalogo.gerenciar')}
             agora={agora}
             onAbrirArtigo={setArtigoAbertoId}
             onNovoChamado={() => irPara('novo')}
@@ -1500,7 +1501,7 @@ function Aplicacao() {
             key={servicoInicial ?? 'catalogo'}
             servicoInicialId={servicoInicial}
             servicos={op.servicos}
-            podeGerenciar={podeGerenciar}
+            podeGerenciar={pode('catalogo.gerenciar')}
             usuario={u}
             ativos={ativosSelecionaveis}
             onPedir={criarEAbrir}
@@ -1519,7 +1520,7 @@ function Aplicacao() {
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
             onSalvar={(lista, detalhe) => {
-              atualizarOp('ativos', lista);
+              atualizarOp('ativos', mesclarFiltrados(op.ativos, cadastrosDaEmpresa(op.ativos, empresaFiltro), lista));
               auditar('config.alterar', 'Ativos', detalhe);
             }}
           />
@@ -1639,7 +1640,7 @@ function Aplicacao() {
             agora={agora}
             modo={escopo}
             onSalvar={(lista, detalhe) => {
-              atualizarOp('contratos', lista);
+              atualizarOp('contratos', mesclarFiltrados(op.contratos, cadastrosDaEmpresa(op.contratos, empresaFiltro), lista));
               auditar('config.alterar', 'Contratos e horas', detalhe);
             }}
             onAbrirChamado={abrirPorCodigo}

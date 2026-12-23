@@ -139,3 +139,23 @@ export function validarEmpresa(
     return 'Já existe uma empresa com esse nome.';
   return null;
 }
+
+/**
+ * Salvar a partir de uma lista FILTRADA por empresa sem apagar as outras:
+ * a tela edita só o recorte; o merge preserva quem estava fora do filtro,
+ * aplica edições/criações do recorte e honra exclusões dentro dele.
+ * (Salvar o recorte como lista inteira apagava as demais empresas.)
+ */
+export function mesclarFiltrados<T extends { id: string }>(completa: T[], recorteAntes: T[], recorteDepois: T[]): T[] {
+  const idsRecorte = new Set(recorteAntes.map((i) => i.id));
+  const depoisPorId = new Map(recorteDepois.map((i) => [i.id, i]));
+  const resultado: T[] = [];
+  for (const item of completa) {
+    if (!idsRecorte.has(item.id)) resultado.push(item);
+    else if (depoisPorId.has(item.id)) resultado.push(depoisPorId.get(item.id)!);
+    // estava no recorte e sumiu = excluído na tela
+  }
+  const idsCompleta = new Set(completa.map((i) => i.id));
+  for (const item of recorteDepois) if (!idsCompleta.has(item.id)) resultado.push(item);
+  return resultado;
+}

@@ -188,6 +188,10 @@ export function CaixaEmail({
 
   async function importar(arquivos: FileList | null) {
     if (!arquivos?.length) return;
+    if (arquivos.length > 20) {
+      notificar('Importe no máximo 20 e-mails por vez.', 'erro');
+      return;
+    }
     const lidos: ItemCaixa[] = [];
     for (const arq of Array.from(arquivos)) {
       if (arq.size > LIMITE_EML_BYTES) {

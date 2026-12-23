@@ -641,8 +641,9 @@ describe('segurança de anexos (auditoria 23/12/2026)', () => {
     expect(validarImagem({ type: 'image/webp', size: 100, name: 'x.webp' })).toBeNull();
   });
 
-  it('urlImagemSegura só aceita https, blob e data:image da lista', () => {
-    expect(urlImagemSegura('https://exemplo.com/a.png')).toBe('https://exemplo.com/a.png');
+  it('urlImagemSegura só aceita https do Storage, blob e data:image da lista', () => {
+    expect(urlImagemSegura('https://exemplo.com/a.png')).toBe('');
+    expect(urlImagemSegura('https://x.supabase.co/a.png')).toBe('https://x.supabase.co/a.png');
     expect(urlImagemSegura('data:image/png;base64,AAA')).toContain('data:image/png');
     expect(urlImagemSegura('javascript:alert(1)')).toBe('');
     expect(urlImagemSegura('data:text/html;base64,PHNjcmlwdD4=')).toBe('');

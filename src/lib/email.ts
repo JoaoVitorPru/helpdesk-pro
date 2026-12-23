@@ -109,10 +109,33 @@ function decodificarCorpo(corpo: string, cabecalhos: Map<string, string>): strin
   return corpo;
 }
 
-/** HTML simples → texto legível (sem executar nada: só regex sobre a string). */
+/** Remove blocos <script>/<style> em tempo linear (a regex equivalente
+ *  tinha backtracking quadrático: .eml malicioso travava a aba). */
+function removerBlocosPerigosos(html: string): string {
+  const minusculo = html.toLowerCase();
+  let saida = '';
+  let i = 0;
+  while (i < html.length) {
+    const abreScript = minusculo.indexOf('<script', i);
+    const abreStyle = minusculo.indexOf('<style', i);
+    const abre =
+      abreScript === -1 ? abreStyle : abreStyle === -1 ? abreScript : Math.min(abreScript, abreStyle);
+    if (abre === -1) {
+      saida += html.slice(i);
+      break;
+    }
+    const tag = minusculo.startsWith('<script', abre) ? 'script' : 'style';
+    saida += html.slice(i, abre);
+    const fecha = minusculo.indexOf(`</${tag}>`, abre);
+    if (fecha === -1) break; // bloco sem fechamento: descarta o resto
+    i = fecha + tag.length + 3;
+  }
+  return saida;
+}
+
+/** HTML simples → texto legível (sem executar nada). */
 export function htmlParaTexto(html: string): string {
-  return html
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+  return removerBlocosPerigosos(html)
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h\d)>/gi, '\n')
     .replace(/<[^>]+>/g, '')
@@ -192,8 +215,13 @@ export function parsearEml(bruto: string, agora: Date = new Date()): EmailRecebi
   const { cabecalhos, corpo } = separarCabecalhos(bruto);
   const de = cabecalhos.get('from');
   if (!de) throw new Error('Arquivo sem remetente (cabeçalho From). Confira se é um .eml exportado do cliente de e-mail.');
-  const { nome, email } = parsearRemetente(de);
-  const assunto = decodificarCabecalho(cabecalhos.get('subject') ?? '').trim() || '(sem assunto)';
+  const brutoRemetente = parsearRemetente(de);
+  // CRLF fora de nome/e-mail/assunto (header injection se um dia enviar de
+  // verdade) e tetos: corpo/assunto gigantes não vão para o localStorage.
+  const semCrlf = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
+  const nome = semCrlf(brutoRemetente.nome).slice(0, 120);
+  const email = semCrlf(brutoRemetente.email).slice(0, 254);
+  const assunto = (semCrlf(decodificarCabecalho(cabecalhos.get('subject') ?? '')) || '(sem assunto)').slice(0, 300);
   const data = cabecalhos.get('date') ? new Date(cabecalhos.get('date')!) : agora;
   const texto = limparCorpo(extrairTexto(corpo, cabecalhos));
   return {
@@ -201,7 +229,7 @@ export function parsearEml(bruto: string, agora: Date = new Date()): EmailRecebi
     nome,
     email,
     assunto,
-    corpo: texto,
+    corpo: texto.slice(0, 50000),
     recebidoEm: Number.isNaN(data.getTime()) ? agora.toISOString() : data.toISOString(),
   };
 }

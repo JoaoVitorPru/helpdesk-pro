@@ -4,7 +4,7 @@
  * depois da primeira visita) e assets do próprio domínio com
  * stale-while-revalidate. Chamadas ao Supabase (outro domínio) nunca são
  * cacheadas: dado de chamado não pode ficar velho nem vazar para o cache. */
-const VERSAO = 'helpdesk-pro-v7';
+const VERSAO = 'helpdesk-pro-v7.0.2';
 const SHELL = [
   './',
   './index.html',
@@ -64,14 +64,23 @@ self.addEventListener('fetch', (evento) => {
     evento.respondWith(
       fetch(evento.request)
         .then((resposta) => {
-          const copia = resposta.clone();
-          caches.open(VERSAO).then((cache) => cache.put('./index.html', copia));
+          // Só HTML válido vira shell offline: 404/500/captive portal
+          // gravado aqui envenenava o PWA.
+          if (resposta.ok && (resposta.headers.get('content-type') || '').includes('text/html')) {
+            const copia = resposta.clone();
+            caches.open(VERSAO).then((cache) => cache.put('./index.html', copia));
+          }
           return resposta;
         })
         .catch(() => caches.match('./index.html')),
     );
     return;
   }
+
+  // Runtime cache restrito a assets do build e shell: qualquer outro GET
+  // same-origin (ex.: API proxiada um dia) não entra no cache.
+  const caminho = url.pathname;
+  if (!caminho.includes('/assets/') && !/\/(index\.html|manifest\.webmanifest|sw\.js)$/.test(caminho) && !caminho.includes('/icones/')) return;
 
   evento.respondWith(
     caches.match(evento.request).then((emCache) => {
