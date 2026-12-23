@@ -71,16 +71,16 @@ describe('transferência entre equipes', () => {
 describe('carga por equipe', () => {
   it('conta ativos, sem técnico, vencidos e distribui por técnico (membros sempre listados)', () => {
     const lista = [
-      chamadoTeste({ categoria: 'Windows', tecnico: 'João Prudencio', criadoEm: '2026-03-10T11:00:00.000Z' }),
+      chamadoTeste({ categoria: 'Windows', tecnico: 'Alex Ribeiro', criadoEm: '2026-03-10T11:00:00.000Z' }),
       // crítica aberta há 2 dias: vencida
       chamadoTeste({ categoria: 'Windows', prioridade: 'critica', tecnico: null, criadoEm: '2026-03-08T11:00:00.000Z' }),
-      chamadoTeste({ categoria: 'Windows', status: 'fechado', tecnico: 'João Prudencio' }),
+      chamadoTeste({ categoria: 'Windows', status: 'fechado', tecnico: 'Alex Ribeiro' }),
       chamadoTeste({ categoria: 'Rede', tecnico: 'Rafael Almeida', criadoEm: '2026-03-10T11:00:00.000Z' }),
     ];
     const [n1, infra, sist] = cargaPorEquipe(lista, eqs, [], agora);
     expect(n1).toMatchObject({ abertos: 2, semTecnico: 1, vencidos: 1 });
     expect(n1!.porTecnico).toEqual([
-      { tecnico: 'João Prudencio', abertos: 1, vencidos: 0 },
+      { tecnico: 'Alex Ribeiro', abertos: 1, vencidos: 0 },
       { tecnico: 'Beatriz Santos', abertos: 0, vencidos: 0 },
     ]);
     expect(infra).toMatchObject({ abertos: 1, vencidos: 0 });

@@ -152,10 +152,14 @@ export function validarWebhook(w: Pick<Webhook, 'nome' | 'url' | 'eventos'>): st
   if (url.protocol !== 'https:') return 'Use HTTPS: o payload leva dados de chamados.';
   // SSRF: mesmo simulado hoje, não cadastrar destino interno/metadata nem
   // credencial embutida (a URL fica guardada e vai no backup).
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (
-    url.username || url.password || host === 'localhost' || host.endsWith('.local') ||
-    /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')
+    url.username || url.password || host === 'localhost' || host.endsWith('.localhost') ||
+    host.endsWith('.local') || host.endsWith('.internal') || !host.includes('.') ||
+    host === 'metadata.google.internal' || host === 'instance-data' ||
+    /(^|\.)(127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+)\./.test(host) ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':') ||
+    (url.port !== '' && url.port !== '443')
   )
     return 'Use um endereço público (sem IP, localhost ou credencial na URL).';
   if (w.eventos.length === 0) return 'Escolha pelo menos um evento.';

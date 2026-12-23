@@ -96,7 +96,7 @@ export function TelaRelatorios({
           )}
           <label>
             Nome da visão
-            <input value={atual.nome} onChange={(e) => setAtual({ ...atual, nome: e.target.value })} placeholder="Ex.: Reunião de segunda" />
+            <input maxLength={200} value={atual.nome} onChange={(e) => setAtual({ ...atual, nome: e.target.value })} placeholder="Ex.: Reunião de segunda" />
           </label>
           <fieldset className="blocos-relatorio">
             <legend>Blocos</legend>

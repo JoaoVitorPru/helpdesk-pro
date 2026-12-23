@@ -181,8 +181,12 @@ function removerTags(html: string): string {
     // Tag válida: letra, '/' ou '!' logo depois do '<' e '>' em até 2048 chars.
     const prox = html[abre + 1] ?? '';
     if (!/[a-zA-Z/!]/.test(prox)) { partes.push('<'); i = abre + 1; continue; }
-    const fecha = html.indexOf('>', abre + 1);
-    if (fecha === -1 || fecha - abre > 2048) { partes.push('<'); i = abre + 1; continue; }
+    // Janela limitada: buscar '>' no documento inteiro era quadrático com
+    // '<a' repetido sem fechamento (medido na rodada 2).
+    const janela = html.slice(abre + 1, abre + 2049);
+    const fechaRel = janela.indexOf('>');
+    if (fechaRel === -1) { partes.push('<'); i = abre + 1; continue; }
+    const fecha = abre + 1 + fechaRel;
     i = fecha + 1;
   }
   return partes.join('');
@@ -357,10 +361,12 @@ export function montarEmailSaida(
   texto: string,
   tecnico: string,
 ): EmailSaida {
-  const para = chamado.emailRemetente || `${chamado.solicitante} (sem e-mail cadastrado)`;
+  // Cabeçalho nunca carrega CRLF vindo de dado restaurado (injeção de header).
+  const semQuebra = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
+  const para = semQuebra(chamado.emailRemetente || `${chamado.solicitante} (sem e-mail cadastrado)`);
   return {
     para,
-    assunto: `Re: [${chamado.codigo}] ${chamado.titulo}`,
+    assunto: semQuebra(`Re: [${chamado.codigo}] ${chamado.titulo}`),
     corpo: [
       texto.trim(),
       '',

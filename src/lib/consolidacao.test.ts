@@ -118,7 +118,8 @@ describe('backup profundo (item 2)', () => {
   });
 
   it('descarta campo desconhecido e aceita BOM no texto', () => {
-    const base = JSON.parse(JSON.stringify(pacoteValido())) as { chamados: Record<string, unknown>[] };
+    const base = JSON.parse(JSON.stringify(pacoteValido())) as { chamados: Record<string, unknown>[]; checksum?: string };
+    delete base.checksum; // arquivo antigo sem checksum: campo desconhecido é descartado
     base.chamados[0]!.campoInventado = 'x';
     const r = analisarTextoBackup('\uFEFF' + JSON.stringify(base));
     expect(r.ok).toBe(true);

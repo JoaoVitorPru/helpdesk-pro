@@ -58,7 +58,7 @@ function CampoFormulario({
         <label htmlFor={id}>
           {rotulo}
           {campo.tipo === 'texto_longo' ? (
-            <textarea {...comum} rows={3} value={valor} onChange={(e) => onChange(e.target.value)} />
+            <textarea maxLength={2000} {...comum} rows={3} value={valor} onChange={(e) => onChange(e.target.value)} />
           ) : campo.tipo === 'selecao' ? (
             <select {...comum} value={valor} onChange={(e) => onChange(e.target.value)}>
               <option value="">Escolha…</option>
@@ -67,7 +67,7 @@ function CampoFormulario({
               ))}
             </select>
           ) : (
-            <input {...comum} type={campo.tipo === 'data' ? 'date' : 'text'} value={valor} onChange={(e) => onChange(e.target.value)} />
+            <input maxLength={200} {...comum} type={campo.tipo === 'data' ? 'date' : 'text'} value={valor} onChange={(e) => onChange(e.target.value)} />
           )}
         </label>
       )}
@@ -195,7 +195,7 @@ function PedidoServico({
         </div>
         <label>
           Observação (opcional)
-          <textarea rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+          <textarea maxLength={2000} rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </label>
         {Object.keys(erros).length > 0 && (
           <p className="erro" role="alert">
@@ -278,7 +278,7 @@ function EditorServico({
         <div className="grade-form">
           <label>
             Nome
-            <input value={s.nome} onChange={(e) => setS({ ...s, nome: e.target.value })} />
+            <input maxLength={200} value={s.nome} onChange={(e) => setS({ ...s, nome: e.target.value })} />
           </label>
           <label>
             Ícone
@@ -291,7 +291,7 @@ function EditorServico({
         </div>
         <label>
           Descrição curta
-          <input value={s.descricao} onChange={(e) => setS({ ...s, descricao: e.target.value })} />
+          <input maxLength={200} value={s.descricao} onChange={(e) => setS({ ...s, descricao: e.target.value })} />
         </label>
         <div className="grade-form">
           <label>
@@ -341,7 +341,7 @@ function EditorServico({
           <ol>
             {s.campos.map((c, i) => (
               <li key={`${c.id}-${i}`} className="campo-editor">
-                <input aria-label={`Rótulo do campo ${i + 1}`} value={c.rotulo} onChange={(e) => mudarCampo(i, { rotulo: e.target.value })} placeholder="Rótulo" />
+                <input maxLength={200} aria-label={`Rótulo do campo ${i + 1}`} value={c.rotulo} onChange={(e) => mudarCampo(i, { rotulo: e.target.value })} placeholder="Rótulo" />
                 <select aria-label={`Tipo do campo ${i + 1}`} value={c.tipo} onChange={(e) => mudarCampo(i, { tipo: e.target.value as TipoCampo })}>
                   {(Object.keys(ROTULO_TIPO_CAMPO) as TipoCampo[]).map((t) => (
                     <option key={t} value={t}>
@@ -370,7 +370,7 @@ function EditorServico({
                   </button>
                 </span>
                 {c.tipo === 'selecao' && (
-                  <input
+                  <input maxLength={200}
                     className="campo-editor-opcoes"
                     aria-label={`Opções do campo ${c.rotulo || i + 1}`}
                     placeholder="Opções separadas por vírgula"
@@ -472,7 +472,7 @@ export function Catalogo({
       <section className="filtros">
         <label className="campo-busca">
           <Search size={16} aria-hidden="true" />
-          <input type="search" aria-label="Buscar serviço" placeholder="Buscar serviço…" value={termo} onChange={(e) => setTermo(e.target.value)} />
+          <input maxLength={120} type="search" aria-label="Buscar serviço" placeholder="Buscar serviço…" value={termo} onChange={(e) => setTermo(e.target.value)} />
         </label>
       </section>
 

@@ -184,12 +184,12 @@ function FormularioContaReal() {
         {modo === 'criar' && (
           <label>
             Nome completo
-            <input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
+            <input maxLength={200} value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
           </label>
         )}
         <label>
           E-mail
-          <input
+          <input maxLength={254}
             type="email"
             placeholder="voce@empresa.com.br"
             value={email}
@@ -200,7 +200,7 @@ function FormularioContaReal() {
         {modo !== 'recuperar' && (
           <label>
             Senha
-            <input
+            <input maxLength={128}
               type="password"
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
@@ -360,7 +360,7 @@ export function TelaLogin({
         <form onSubmit={enviarDemo} className="login-form login-form-demo">
           <label>
             Ou use um e-mail só para a demonstração (entra como solicitante)
-            <input
+            <input maxLength={254}
               type="email"
               placeholder="voce@empresa.com.br"
               value={emailDemo}

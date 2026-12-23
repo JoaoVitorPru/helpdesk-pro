@@ -267,7 +267,7 @@ export function TelaExpediente({
                 </label>
                 <label>
                   Nome
-                  <input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Ex.: Aniversário de Joinville" />
+                  <input maxLength={200} value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Ex.: Aniversário de Joinville" />
                 </label>
               </div>
               <button type="submit" className="botao-secundario botao-pequeno">

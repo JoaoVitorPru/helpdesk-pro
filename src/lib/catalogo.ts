@@ -150,7 +150,7 @@ export type ValoresFormulario = Record<string, string>;
 export function validarFormulario(servico: Servico, valores: ValoresFormulario): Record<string, string> {
   const erros: Record<string, string> = {};
   for (const campo of servico.campos) {
-    const v = (valores[campo.id] ?? '').trim();
+    const v = (typeof valores[campo.id] === 'string' ? valores[campo.id] : '').trim();
     if (campo.obrigatorio && !v) {
       erros[campo.id] = 'Campo obrigatório.';
       continue;
@@ -174,7 +174,7 @@ function formatarValor(campo: CampoServico, v: string): string {
 /** Campos preenchidos (rótulo + valor legível), na ordem do formulário. */
 export function camposPreenchidos(servico: Servico, valores: ValoresFormulario): CampoPreenchido[] {
   return servico.campos
-    .map((c) => ({ campo: c, v: (valores[c.id] ?? '').trim() }))
+    .map((c) => ({ campo: c, v: (typeof valores[c.id] === 'string' ? valores[c.id] : '').trim() }))
     .filter(({ v }) => v)
     .map(({ campo, v }) => ({ rotulo: campo.rotulo, valor: formatarValor(campo, v) }));
 }
@@ -243,7 +243,8 @@ export function idDoRotulo(rotulo: string, usados: string[] = []): string {
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_|_$/g, '')
       .slice(0, 30) || 'campo';
-  let id = base;
+  const RESERVADOS = ['constructor', '__proto__', 'prototype', 'toString', 'valueOf', 'hasOwnProperty'];
+  let id = RESERVADOS.includes(base) ? `${base}_campo` : base;
   for (let i = 2; usados.includes(id); i++) id = `${base}_${i}`;
   return id;
 }

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { DatabaseBackup, Download, History, Upload } from 'lucide-react';
 import {
   analisarTextoBackup,
+  idadeBackupDias,
   resumirBackup,
   type PacoteBackup,
   type RegistroBackup, LIMITE_BACKUP_BYTES } from '../lib/backup';
@@ -173,6 +174,9 @@ export function TelaBackup({
             Arquivo <strong>{pendente.arquivo}</strong>, gerado em {dataHora(resumo.geradoEm)} por{' '}
             {resumo.geradoPor} (app {resumo.app}, {resumo.escopo}).
           </p>
+          {(() => { const dias = idadeBackupDias(resumo.geradoEm); return dias !== null && dias > 90 ? (
+            <p className="aviso-simulacao" role="alert">Este backup tem {dias} dias. Restaurar volta os dados para aquela data — confira se é isso mesmo.</p>
+          ) : null; })()}
           <dl className="resumo-backup">
             <div>
               <dt>Chamados</dt>
@@ -252,7 +256,7 @@ export function TelaBackup({
           >
             <label>
               Digite RESTAURAR para confirmar
-              <input value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} autoComplete="off" />
+              <input maxLength={200} value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} autoComplete="off" />
             </label>
             <div className="acoes-form">
               <button type="button" className="botao-secundario" onClick={() => setPendente(null)}>

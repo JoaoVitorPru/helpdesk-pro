@@ -48,14 +48,14 @@ const APROVACAO_SERVICO_PADRAO: Record<string, TipoAprovacao> = {
 
 export function tipoAprovacaoDoServico(servico: Pick<Servico, 'id'> & { aprovacao?: TipoAprovacao | null }): TipoAprovacao | null {
   if (servico.aprovacao !== undefined) return servico.aprovacao;
-  return APROVACAO_SERVICO_PADRAO[servico.id] ?? null;
+  return Object.hasOwn(APROVACAO_SERVICO_PADRAO, servico.id) ? APROVACAO_SERVICO_PADRAO[servico.id] : null;
 }
 
 export function criarAprovacao(chamadoCodigo: string, tipo: TipoAprovacao, origem: string, agora: Date = new Date(), solicitante?: { nome: string; id?: string | null }): Aprovacao {
   return {
     chamadoCodigo,
     tipo,
-    etapas: ETAPAS_POR_TIPO[tipo].map((nome) => ({ nome, estado: 'pendente' })),
+    etapas: (Object.hasOwn(ETAPAS_POR_TIPO, tipo) ? ETAPAS_POR_TIPO[tipo] : []).map((nome) => ({ nome, estado: 'pendente' })),
     criadaEm: agora.toISOString(),
     origem,
     ...(solicitante ? { solicitante: solicitante.nome, solicitanteId: solicitante.id ?? null } : {}),

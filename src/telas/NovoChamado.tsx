@@ -59,7 +59,7 @@ export function NovoChamado({
 
   // Triagem automática: preenche categoria/prioridade até a pessoa escolher por conta própria.
   const textoSuficiente = `${titulo} ${descricao}`.trim().length >= MIN_TEXTO_TRIAGEM;
-  const sugestao = useMemo(() => triar({ titulo, descricao }), [titulo, descricao]);
+  const sugestao = useMemo(() => triar({ titulo: titulo.slice(0, 200), descricao: descricao.slice(0, 5000) }), [titulo, descricao]);
   const categoria: Categoria =
     categoriaEscolhida ?? (textoSuficiente && sugestao.categoria !== 'Outro' ? sugestao.categoria : 'Windows');
   const prioridade: Prioridade = prioridadeEscolhida ?? (textoSuficiente ? sugestao.prioridade : 'media');
@@ -67,7 +67,7 @@ export function NovoChamado({
   const prioridadeSugerida = !prioridadeEscolhida && textoSuficiente;
 
   const sugestoes = useMemo(
-    () => sugerirArtigos(artigos, { titulo, descricao, categoria }, 3),
+    () => sugerirArtigos(artigos, { titulo: titulo.slice(0, 200), descricao: descricao.slice(0, 5000), categoria }, 3),
     [artigos, titulo, descricao, categoria],
   );
   const marcaResolvido = resolvidoPeloArtigo && sugestoes.length > 0;
@@ -169,7 +169,7 @@ export function NovoChamado({
       <form className="painel form-novo" onSubmit={enviar}>
         <label>
           Título do problema
-          <input
+          <input maxLength={200}
             placeholder="Ex.: Outlook não sincroniza e pede senha toda hora"
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
@@ -177,7 +177,7 @@ export function NovoChamado({
         </label>
         <label>
           Descrição
-          <textarea
+          <textarea maxLength={20000}
             rows={5}
             placeholder="O que está acontecendo? Desde quando? Aparece alguma mensagem de erro? O que você já tentou?"
             value={descricao}

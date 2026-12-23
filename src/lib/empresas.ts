@@ -43,7 +43,7 @@ export const EMPRESA_CONTA_REAL: Empresa[] = [
 export const EMPRESA_POR_SOLICITANTE = EMPRESA_POR_SOLICITANTE_SEED;
 
 export function empresaDoSolicitante(nome: string): string {
-  return EMPRESA_POR_SOLICITANTE[nome] ?? EMPRESA_PADRAO_ID;
+  return Object.hasOwn(EMPRESA_POR_SOLICITANTE, nome) ? EMPRESA_POR_SOLICITANTE[nome] : EMPRESA_PADRAO_ID;
 }
 
 /** Empresa de um chamado: a gravada nele ou, nos dados antigos, a do solicitante. */

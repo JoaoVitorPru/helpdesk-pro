@@ -283,8 +283,8 @@ describe('ranking de técnicos', () => {
     resolvidoEm: resolvido.toISOString(),
   });
   const lista = [
-    resolvidoEm('a', 'João Prudencio', new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 10)),
-    resolvidoEm('b', 'João Prudencio', new Date(2026, 11, 10, 8), new Date(2026, 11, 10, 12)),
+    resolvidoEm('a', 'Alex Ribeiro', new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 10)),
+    resolvidoEm('b', 'Alex Ribeiro', new Date(2026, 11, 10, 8), new Date(2026, 11, 10, 12)),
     resolvidoEm('c', 'Marina Costa', new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 9)),
     resolvidoEm('d', 'Marina Costa', new Date(2026, 11, 22, 9), new Date(2026, 11, 22, 13)),
     resolvidoEm('e', null, new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 9)),
@@ -294,12 +294,12 @@ describe('ranking de técnicos', () => {
   it('conta resoluções do período pela data de resolução', () => {
     expect(rankingTecnicos(lista, 'hoje', agora)).toEqual([
       { tecnico: 'Marina Costa', resolvidos: 2, tempoMedioHoras: 2.5 },
-      { tecnico: 'João Prudencio', resolvidos: 1, tempoMedioHoras: 2 },
+      { tecnico: 'Alex Ribeiro', resolvidos: 1, tempoMedioHoras: 2 },
     ]);
     const tudo = rankingTecnicos(lista, 'tudo', agora);
     // empate em resolvidos: menor tempo médio vem primeiro
     expect(tudo[0]).toEqual({ tecnico: 'Marina Costa', resolvidos: 2, tempoMedioHoras: 2.5 });
-    expect(tudo[1]).toEqual({ tecnico: 'João Prudencio', resolvidos: 2, tempoMedioHoras: 3 });
+    expect(tudo[1]).toEqual({ tecnico: 'Alex Ribeiro', resolvidos: 2, tempoMedioHoras: 3 });
     expect(tudo).toHaveLength(2); // sem técnico e ativo ficam fora
   });
 });
@@ -455,7 +455,7 @@ describe('satisfação', () => {
 
   it('só o solicitante avalia, e só depois de encerrado', () => {
     expect(podeAvaliar(resolvido, 'Fernanda Rocha')).toBe(true);
-    expect(podeAvaliar(resolvido, 'João Prudencio')).toBe(false);
+    expect(podeAvaliar(resolvido, 'Alex Ribeiro')).toBe(false);
     expect(podeAvaliar(base, 'Fernanda Rocha')).toBe(false);
   });
 
@@ -473,8 +473,8 @@ describe('satisfação', () => {
 describe('filtros: semTecnico, urgentes e responsável', () => {
   const lista: Chamado[] = [
     { ...base, id: 'a', tecnico: null },
-    { ...base, id: 'b', tecnico: 'João Prudencio', prioridade: 'critica' },
-    { ...base, id: 'c', tecnico: 'João Prudencio', prioridade: 'baixa' },
+    { ...base, id: 'b', tecnico: 'Alex Ribeiro', prioridade: 'critica' },
+    { ...base, id: 'c', tecnico: 'Alex Ribeiro', prioridade: 'baixa' },
     { ...base, id: 'd', tecnico: null, status: 'fechado', resolvidoEm: '2026-12-22T09:00:00Z' },
   ];
   const ids = (f: Partial<typeof FILTROS_VAZIOS>) =>
@@ -493,7 +493,7 @@ describe('filtros: semTecnico, urgentes e responsável', () => {
   });
 
   it('"Meus urgentes" = ativos, alta/crítica, do responsável', () => {
-    const [meusUrgentes, semTecnico] = filtrosProntos('João Prudencio');
+    const [meusUrgentes, semTecnico] = filtrosProntos('Alex Ribeiro');
     expect(meusUrgentes.nome).toBe('Meus urgentes');
     expect(filtrarChamados(lista, meusUrgentes.filtros).map((c) => c.id)).toEqual(['b']);
     expect(semTecnico.nome).toBe('Sem técnico');

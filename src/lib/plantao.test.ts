@@ -86,7 +86,7 @@ describe('escala de plantão', () => {
     expect(destino?.equipeNome).toBe('Infraestrutura'); // categoria Rede
     expect(destino?.tecnico).toBe(plantonistaDaEquipe(turnos, 'eq-infra', NOITE)?.tecnico);
     expect(tecnicoDoPlantaoPara(chamadoUrgente({ prioridade: 'media' }), turnos, EQUIPES_PADRAO, [], NOITE)).toBeNull();
-    expect(tecnicoDoPlantaoPara(chamadoUrgente({ tecnico: 'João Prudencio' }), turnos, EQUIPES_PADRAO, [], NOITE)).toBeNull();
+    expect(tecnicoDoPlantaoPara(chamadoUrgente({ tecnico: 'Alex Ribeiro' }), turnos, EQUIPES_PADRAO, [], NOITE)).toBeNull();
     // De dia, sem plantonista, não inventa responsável.
     expect(tecnicoDoPlantaoPara(chamadoUrgente({}), turnos, EQUIPES_PADRAO, [], DIA)).toBeNull();
   });

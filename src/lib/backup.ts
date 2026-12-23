@@ -29,6 +29,22 @@ export interface PacoteBackup {
   escopo: 'demo' | 'conta';
   chamados: Chamado[];
   operacao: DadosOperacao;
+  /** Soma de verificação do conteúdo (detecta arquivo adulterado/corrompido). */
+  checksum?: string;
+}
+
+/** FNV-1a simples sobre o conteúdo — integridade, não assinatura. */
+export function checksumBackup(chamados: unknown, operacao: unknown, geradoEm: string): string {
+  const texto = JSON.stringify({ chamados, operacao, geradoEm });
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) { h ^= texto.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** Idade do backup em dias (null se a data não presta). */
+export function idadeBackupDias(geradoEm: string, agora: Date = new Date()): number | null {
+  const t = new Date(geradoEm).getTime();
+  return Number.isFinite(t) ? Math.floor((agora.getTime() - t) / 86_400_000) : null;
 }
 
 export interface RegistroBackup {
@@ -51,15 +67,17 @@ export function montarBackup(
   appVersao: string,
   agora: Date = new Date(),
 ): PacoteBackup {
+  const geradoEm = agora.toISOString();
   return {
     formato: FORMATO_BACKUP,
     versao: VERSAO_BACKUP,
     app: appVersao,
-    geradoEm: agora.toISOString(),
+    geradoEm,
     geradoPor: quem,
     escopo,
     chamados,
     operacao,
+    checksum: checksumBackup(chamados, operacao, geradoEm),
   };
 }
 
@@ -141,6 +159,14 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
       ok: false,
       erro: `Este backup é da versão ${p.versao} do formato e este app entende até a ${VERSAO_BACKUP}. Atualize o app antes de restaurar.`,
     };
+  if (typeof p.geradoEm === 'string') {
+    const idade = idadeBackupDias(p.geradoEm);
+    if (idade === null || idade < -1)
+      return { ok: false, erro: 'Backup com data de geração inválida ou no futuro. Nada foi alterado.' };
+  }
+  if (typeof p.checksum === 'string' && p.checksum &&
+      p.checksum !== checksumBackup(p.chamados, p.operacao, typeof p.geradoEm === 'string' ? p.geradoEm : ''))
+    return { ok: false, erro: 'A soma de verificação não confere: o arquivo foi alterado ou corrompido. Nada foi alterado.' };
   if (!Array.isArray(p.chamados))
     return { ok: false, erro: 'Backup sem a lista de chamados.' };
   if (p.chamados.length > LIMITE_CHAMADOS_BACKUP)
@@ -176,6 +202,7 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
       escopo: p.escopo === 'conta' ? 'conta' : 'demo',
       chamados: (chamadosLimpos.valor as unknown as Chamado[]).map(normalizarChamado),
       operacao: operacao as unknown as DadosOperacao,
+      checksum: typeof p.checksum === 'string' ? p.checksum : undefined,
     },
   };
 }

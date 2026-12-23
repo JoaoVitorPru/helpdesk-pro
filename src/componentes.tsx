@@ -251,20 +251,20 @@ export function ConfirmarModal({
   onConfirmar: () => void;
   onCancelar: () => void;
 }) {
-  const confirmar = useRef<HTMLButtonElement>(null);
+  const cancelar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    // Depois do foco inicial do Modal (efeitos do filho rodam antes dos do pai).
-    const t = setTimeout(() => confirmar.current?.focus(), 0);
+    // Foco inicial no Cancelar: Enter acidental não confirma ação destrutiva.
+    const t = setTimeout(() => cancelar.current?.focus(), 0);
     return () => clearTimeout(t);
   }, []);
   return (
     <Modal titulo={titulo} onFechar={onCancelar}>
       <div className="confirmar-corpo">{mensagem}</div>
       <footer className="acoes-form confirmar-acoes">
-        <button type="button" className="botao-secundario" onClick={onCancelar}>
+        <button ref={cancelar} type="button" className="botao-secundario" onClick={onCancelar}>
           Cancelar
         </button>
-        <button ref={confirmar} type="button" className="botao-primario" onClick={onConfirmar}>
+        <button type="button" className="botao-primario" onClick={onConfirmar}>
           {rotuloConfirmar}
         </button>
       </footer>
@@ -301,7 +301,12 @@ export function Modal({
     const anterior = document.activeElement as HTMLElement | null;
     const fechar = () => fecharRef.current();
     pilhaEsc.push(fechar);
-    caixa.current?.focus();
+    // Campo com autoFocus (ex.: busca Ctrl+K) mantém o foco; senão, a caixa.
+    const ativo = document.activeElement;
+    if (!caixa.current?.contains(ativo) || ativo === caixa.current) {
+      const alvo = caixa.current?.querySelector<HTMLElement>('[data-autofocus]');
+      (alvo ?? caixa.current)?.focus();
+    }
     return () => {
       const i = pilhaEsc.lastIndexOf(fechar);
       if (i >= 0) pilhaEsc.splice(i, 1);

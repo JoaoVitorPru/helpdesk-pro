@@ -75,9 +75,9 @@ describe('segurança — segunda varredura', () => {
   });
 
   it('cargo por nome não vale na conta real (só por id)', () => {
-    expect(cargoEfetivo({ nome: 'João Prudencio', papel: 'solicitante' }, ATRIBUICOES_CARGO_PADRAO)).toBe('admin');
+    expect(cargoEfetivo({ nome: 'Alex Ribeiro', papel: 'solicitante' }, ATRIBUICOES_CARGO_PADRAO)).toBe('admin');
     expect(
-      cargoEfetivo({ id: 'uid-outro', nome: 'João Prudencio', papel: 'solicitante' }, ATRIBUICOES_CARGO_PADRAO),
+      cargoEfetivo({ id: 'uid-outro', nome: 'Alex Ribeiro', papel: 'solicitante' }, ATRIBUICOES_CARGO_PADRAO),
     ).toBe('solicitante');
   });
 

@@ -1,5 +1,21 @@
 import { filtrosIguais, type FiltroSalvo } from './domain';
 
+/** Avisos de dado local corrompido guardado em quarentena (App exibe). */
+const avisos: string[] = [];
+export function avisosQuarentena(): string[] { return [...avisos]; }
+/**
+ * Dado salvo inválido não some em silêncio nem é sobrescrito pelo padrão:
+ * o conteúdo original vai para `<chave>:quarentena` e um aviso é registrado.
+ */
+export function quarentenar(chave: string, bruto: string): void {
+  try {
+    const destino = `${chave}:quarentena`;
+    if (localStorage.getItem(destino) !== bruto) localStorage.setItem(destino, bruto);
+  } catch { /* sem espaço: pelo menos avisa */ }
+  const aviso = `Um cadastro salvo neste navegador estava corrompido (${chave}) e foi guardado em quarentena em vez de ser apagado. Restaure um backup se faltar algo.`;
+  if (!avisos.includes(aviso)) avisos.push(aviso);
+}
+
 const CHAVE_FILTROS = 'helpdesk-pro-filtros-salvos-v1';
 const CHAVE_TEMA = 'helpdesk-pro-tema';
 
@@ -8,7 +24,11 @@ export type Tema = 'claro' | 'escuro';
 export function carregarFiltrosSalvos(): FiltroSalvo[] {
   try {
     const lista = JSON.parse(localStorage.getItem(CHAVE_FILTROS) ?? '[]') as FiltroSalvo[];
-    return Array.isArray(lista) ? lista.filter((f) => f && f.id && f.nome && f.filtros) : [];
+    return Array.isArray(lista)
+      ? lista.filter((f) => f && typeof f.id === 'string' && typeof f.nome === 'string' && f.filtros && typeof f.filtros === 'object')
+          .slice(0, 100)
+          .map((f) => ({ ...f, nome: f.nome.slice(0, 80) }))
+      : [];
   } catch {
     return [];
   }
@@ -86,4 +106,13 @@ export function gravarLidas(chave: string, ids: string[]): void {
   } catch {
     /* ignora */
   }
+}
+
+// ---- atalhos de uma tecla (WCAG 2.1.4: desligáveis) -------------------------
+const CHAVE_ATALHOS = 'helpdesk-pro-atalhos-tecla';
+export function atalhosTeclaAtivos(): boolean {
+  try { return localStorage.getItem(CHAVE_ATALHOS) !== 'desligados'; } catch { return true; }
+}
+export function salvarAtalhosTecla(ativos: boolean): void {
+  try { localStorage.setItem(CHAVE_ATALHOS, ativos ? 'ligados' : 'desligados'); } catch { /* ignora */ }
 }

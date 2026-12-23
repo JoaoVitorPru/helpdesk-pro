@@ -97,7 +97,7 @@ export function PainelTempo({
         </label>
         <label>
           O que foi feito
-          <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: troca do cabo de rede" />
+          <input maxLength={200} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: troca do cabo de rede" />
         </label>
         <button type="submit" className="botao-secundario">
           <Plus size={16} className="icone" /> Apontar
@@ -152,7 +152,7 @@ function EditorContrato({
       >
         <label>
           Cliente ou departamento
-          <input value={c.cliente} onChange={(e) => setC({ ...c, cliente: e.target.value })} list="clientes-contrato" />
+          <input maxLength={200} value={c.cliente} onChange={(e) => setC({ ...c, cliente: e.target.value })} list="clientes-contrato" />
           <datalist id="clientes-contrato">
             {sugestoes.map((s) => (
               <option key={s} value={s} />
@@ -161,7 +161,7 @@ function EditorContrato({
         </label>
         <label>
           Horas contratadas por mês
-          <input inputMode="decimal" value={horas} onChange={(e) => setHoras(e.target.value)} />
+          <input maxLength={200} inputMode="decimal" value={horas} onChange={(e) => setHoras(e.target.value)} />
         </label>
         {erro && (
           <p className="erro" role="alert">

@@ -50,7 +50,7 @@ export function TelaAuditoria({ registros, modo }: { registros: RegistroAuditori
       <section className="filtros filtros-auditoria">
         <label className="campo-busca">
           <Search size={16} aria-hidden="true" />
-          <input
+          <input maxLength={120}
             type="search"
             aria-label="Buscar na auditoria"
             placeholder="Chamado, pessoa, detalhe…"
@@ -96,7 +96,7 @@ export function TelaAuditoria({ registros, modo }: { registros: RegistroAuditori
                   <small className="texto-suave">{r.papel === 'sistema' ? 'sistema' : r.papel === 'tecnico' ? 'técnico' : 'solicitante'}</small>
                 </span>
                 <span className="trilha-acao">
-                  <strong>{ROTULO_ACAO[r.acao]}</strong> <span className="mono">{r.alvo}</span>
+                  <strong>{Object.hasOwn(ROTULO_ACAO, r.acao) ? ROTULO_ACAO[r.acao] : r.acao}</strong> <span className="mono">{r.alvo}</span>
                   {r.detalhe && <small className="texto-suave bloco">{r.detalhe}</small>}
                 </span>
               </li>

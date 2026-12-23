@@ -61,11 +61,11 @@ export function apontamentosExemplo(agora: Date = new Date()): Apontamento[] {
   const inicioMes = new Date(agora.getFullYear(), agora.getMonth(), 1, 9, 0).getTime();
   const quando = (horasAtras: number) => new Date(Math.max(inicioMes, agora.getTime() - horasAtras * 3_600_000)).toISOString();
   const base: Omit<Apontamento, 'id' | 'em'>[] = [
-    { chamadoCodigo: 'CH-1048', departamento: 'Financeiro', minutos: 240, tecnico: 'João Prudencio', descricao: 'Recriação do perfil do Outlook e testes' },
+    { chamadoCodigo: 'CH-1048', departamento: 'Financeiro', minutos: 240, tecnico: 'Alex Ribeiro', descricao: 'Recriação do perfil do Outlook e testes' },
     { chamadoCodigo: 'CH-1041', departamento: 'Financeiro', minutos: 270, tecnico: 'Marina Costa', descricao: 'Diagnóstico de desempenho e limpeza de inicialização' },
     { chamadoCodigo: 'CH-1035', departamento: 'Recursos Humanos', minutos: 200, tecnico: 'Marina Costa', descricao: 'Análise da comunicação do relógio de ponto' },
     { chamadoCodigo: 'CH-1046', departamento: 'Recursos Humanos', minutos: 60, tecnico: 'Marina Costa', descricao: 'Liberação de acesso ao sistema de vendas' },
-    { chamadoCodigo: 'CH-1043', departamento: 'Comercial', minutos: 45, tecnico: 'João Prudencio', descricao: 'Desbloqueio de conta e orientação' },
+    { chamadoCodigo: 'CH-1043', departamento: 'Comercial', minutos: 45, tecnico: 'Alex Ribeiro', descricao: 'Desbloqueio de conta e orientação' },
     { chamadoCodigo: 'CH-1042', departamento: 'Comercial', minutos: 90, tecnico: 'Beatriz Santos', descricao: 'Ajuste de dispositivos de áudio do Teams' },
     { chamadoCodigo: 'CH-1045', departamento: 'Expedição', minutos: 150, tecnico: 'Rafael Almeida', descricao: 'Troca de cabo e teste do switch' },
   ];

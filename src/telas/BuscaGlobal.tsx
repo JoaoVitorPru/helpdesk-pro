@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BookOpen, SearchX, Ticket } from 'lucide-react';
 import { buscaGlobal, type Artigo, type Chamado, type ResultadoBusca } from '../lib/domain';
 import { EstadoVazio, Modal } from '../componentes';
@@ -17,7 +17,11 @@ export function BuscaGlobal({
   const [termo, setTermo] = useState('');
   const [indice, setIndice] = useState(0);
   const idLista = useId();
-  const resultados = useMemo(() => buscaGlobal(chamados, artigos, termo), [chamados, artigos, termo]);
+  const [termoDebounced, setTermoDebounced] = useState('');
+  useEffect(() => { const t = setTimeout(() => setTermoDebounced(termo), 150); return () => clearTimeout(t); }, [termo]);
+  const resultados = useMemo(() => buscaGlobal(chamados, artigos, termoDebounced), [chamados, artigos, termoDebounced]);
+  const campo = useRef<HTMLInputElement>(null);
+  useEffect(() => { campo.current?.focus(); }, []);
   const ativo = Math.min(indice, Math.max(0, resultados.length - 1));
 
   function aoTeclar(e: React.KeyboardEvent) {
@@ -36,7 +40,10 @@ export function BuscaGlobal({
   return (
     <Modal titulo="Busca rápida" onFechar={onFechar}>
       <input
+        ref={campo}
+        data-autofocus
         autoFocus
+        maxLength={120}
         type="search"
         role="combobox"
         aria-expanded={resultados.length > 0}

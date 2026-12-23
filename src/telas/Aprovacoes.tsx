@@ -82,7 +82,7 @@ function Decisao({ onDecidir }: { onDecidir: (d: 'aprovada' | 'recusada', coment
     <div className="decisao-aprovacao">
       <label>
         Comentário <span className="texto-suave">(obrigatório para recusar)</span>
-        <textarea rows={2} value={comentario} onChange={(e) => setComentario(e.target.value)} />
+        <textarea maxLength={20000} rows={2} value={comentario} onChange={(e) => setComentario(e.target.value)} />
       </label>
       {erro && (
         <p className="erro" role="alert">

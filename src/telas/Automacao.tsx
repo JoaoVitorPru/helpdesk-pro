@@ -71,7 +71,7 @@ function EditorRegra({
       <form className="form-config editor-regra" onSubmit={salvar}>
         <label>
           Nome da regra
-          <input value={r.nome} onChange={(e) => setR({ ...r, nome: e.target.value })} placeholder="Ex.: Rede da Expedição vai para o Rafael" />
+          <input maxLength={200} value={r.nome} onChange={(e) => setR({ ...r, nome: e.target.value })} placeholder="Ex.: Rede da Expedição vai para o Rafael" />
         </label>
         <fieldset>
           <legend>Quando</legend>
@@ -130,7 +130,7 @@ function EditorRegra({
             </label>
             <label>
               Texto contém
-              <input value={r.condicoes.palavra ?? ''} onChange={(e) => setCond({ palavra: e.target.value })} placeholder="ex.: servidor" />
+              <input maxLength={200} value={r.condicoes.palavra ?? ''} onChange={(e) => setCond({ palavra: e.target.value })} placeholder="ex.: servidor" />
             </label>
           </div>
         </fieldset>
@@ -179,7 +179,7 @@ function EditorRegra({
                   </select>
                 )}
                 {a.tipo === 'notificar' && (
-                  <input aria-label="Mensagem da notificação" value={a.mensagem} onChange={(e) => setAcao(i, { ...a, mensagem: e.target.value })} placeholder="O que a equipe deve saber" />
+                  <input maxLength={200} aria-label="Mensagem da notificação" value={a.mensagem} onChange={(e) => setAcao(i, { ...a, mensagem: e.target.value })} placeholder="O que a equipe deve saber" />
                 )}
                 <button type="button" className="botao-icone-claro" aria-label={`Remover ação ${i + 1}`} onClick={() => setR((x) => ({ ...x, acoes: x.acoes.filter((_, j) => j !== i) }))}>
                   <Trash size={15} />

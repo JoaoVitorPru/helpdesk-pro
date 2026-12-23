@@ -6,6 +6,7 @@ export function formatarData(iso: string): string {
   return d.toLocaleString('pt-BR', {
     day: '2-digit',
     month: '2-digit',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -29,9 +30,24 @@ export function focarQuandoExistir(id: string, limiteMs = 2000): void {
   tentar();
 }
 
-/** Baixa um CSV (com BOM para o Excel reconhecer UTF-8). */
-export function baixarCsv(nomeArquivo: string, conteudo: string): void {
-  const blob = new Blob(['\uFEFF', conteudo], { type: 'text/csv;charset=utf-8' });
+/**
+ * Baixa um arquivo. No iPhone/PWA, `<a download>` de blob é pouco confiável:
+ * usa a folha de compartilhamento com arquivo ("Salvar em Arquivos") quando
+ * disponível; senão, o download clássico com revoke tardio.
+ */
+export function baixarArquivo(nomeArquivo: string, conteudo: BlobPart, tipo: string): void {
+  const blob = new Blob([conteudo], { type: tipo });
+  const nav = navigator as Navigator & {
+    canShare?: (d: { files: File[] }) => boolean;
+    share?: (d: { files: File[]; title?: string }) => Promise<void>;
+  };
+  try {
+    const arquivo = new File([blob], nomeArquivo, { type: tipo });
+    if (nav.canShare?.({ files: [arquivo] }) && nav.share) {
+      void nav.share({ files: [arquivo], title: nomeArquivo }).catch(() => undefined);
+      return;
+    }
+  } catch { /* cai no download clássico */ }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -39,7 +55,12 @@ export function baixarCsv(nomeArquivo: string, conteudo: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Baixa um CSV (com BOM para o Excel reconhecer UTF-8). */
+export function baixarCsv(nomeArquivo: string, conteudo: string): void {
+  baixarArquivo(nomeArquivo, `\uFEFF${conteudo}`, 'text/csv;charset=utf-8');
 }
 
 /** "agora", "há 5 min", "há 3 h", "há 2 dias" (ou "em …" para datas futuras). */
@@ -48,7 +69,8 @@ export function tempoRelativo(iso: string, agora: Date = new Date()): string {
   const futuro = diff < 0;
   const min = Math.round(Math.abs(diff) / 60_000);
   if (min < 1) return 'agora';
-  const texto = min < 60 ? `${min} min` : min < 48 * 60 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} dias`;
+  const dias = Math.round(min / 1440);
+  const texto = min < 60 ? `${min} min` : min < 48 * 60 ? `${Math.round(min / 60)} h` : dias === 1 ? '1 dia' : `${dias} dias`;
   return futuro ? `em ${texto}` : `há ${texto}`;
 }
 

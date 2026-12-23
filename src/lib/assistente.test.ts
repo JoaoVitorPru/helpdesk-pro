@@ -60,7 +60,7 @@ describe('chamados parecidos e sugestão com fontes', () => {
   });
 
   it('sugestão combina artigo e/ou caso parecido e declara as fontes', () => {
-    const sugestao = sugerirResposta(porCodigo('CH-1047'), ARTIGOS, seed, 'João Prudencio');
+    const sugestao = sugerirResposta(porCodigo('CH-1047'), ARTIGOS, seed, 'Alex Ribeiro');
     expect(sugestao).not.toBeNull();
     expect(sugestao!.fontes.length).toBeGreaterThan(0);
     expect(sugestao!.texto).toMatch(/Carlos/);

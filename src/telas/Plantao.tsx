@@ -262,7 +262,7 @@ function EditorTurno({
         </div>
         <label>
           Observação (opcional)
-          <input value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: plantão do feriado" />
+          <input maxLength={200} value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: plantão do feriado" />
         </label>
         {erro && (
           <p className="erro" role="alert">

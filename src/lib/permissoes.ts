@@ -166,7 +166,7 @@ export interface AtribuicaoCargo {
 }
 
 export const ATRIBUICOES_CARGO_PADRAO: AtribuicaoCargo[] = [
-  { nome: 'João Prudencio', cargoId: 'admin' },
+  { nome: 'Alex Ribeiro', cargoId: 'admin' },
   { nome: 'Marina Costa', cargoId: 'tecnico_senior' },
   { nome: 'Rafael Almeida', cargoId: 'tecnico' },
   { nome: 'Beatriz Santos', cargoId: 'atendente' },
@@ -184,16 +184,24 @@ export function cargoEfetivo(
 ): CargoId {
   // Conta real (com id): só atribuição amarrada ao id. Casar por nome
   // deixaria qualquer cadastro com o nome do admin herdar o cargo dele.
+  const VALIDOS: CargoId[] = ['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor'];
+  // Conta real: o cargo do servidor (perfis.cargo) manda sobre a atribuição
+  // local deste navegador — senão um cadastro local promovia a si mesmo.
+  if (usuario.id && usuario.cargo && VALIDOS.includes(usuario.cargo)) return usuario.cargo;
   const atribuido = usuario.id
     ? atribuicoes.find((a) => a.usuarioId === usuario.id)?.cargoId
     : atribuicoes.find((a) => !a.usuarioId && a.nome === usuario.nome)?.cargoId;
-  if (atribuido) return atribuido;
-  if (usuario.cargo) return usuario.cargo;
+  if (atribuido && VALIDOS.includes(atribuido)) return atribuido;
+  if (usuario.cargo && VALIDOS.includes(usuario.cargo)) return usuario.cargo;
+  // Cargo PRESENTE mas desconhecido NÃO cai para técnico (privilégio):
+  // entra como auditor somente-leitura. Cargo ausente (coluna ainda não
+  // existe no banco) usa o papel que o servidor já confirmou.
+  if (usuario.cargo) return 'auditor';
   return usuario.papel === 'tecnico' ? 'tecnico' : 'solicitante';
 }
 
 export function cargoPorId(cargos: Cargo[], id: CargoId): Cargo {
-  return cargos.find((c) => c.id === id) ?? CARGOS_PADRAO.find((c) => c.id === id) ?? CARGOS_PADRAO[2];
+  return cargos.find((c) => c.id === id) ?? CARGOS_PADRAO.find((c) => c.id === id) ?? CARGOS_PADRAO.find((c) => c.id === 'auditor')!;
 }
 
 /** A pergunta central: este cargo pode fazer isto nesta matriz? */
@@ -249,7 +257,7 @@ export const PERMISSAO_DA_TELA: Partial<Record<TelaApp, Permissao>> = {
 };
 
 export function podeVerTela(cargos: Cargo[], cargoId: CargoId, tela: TelaApp): boolean {
-  const exigida = PERMISSAO_DA_TELA[tela];
+  const exigida = Object.hasOwn(PERMISSAO_DA_TELA, tela) ? PERMISSAO_DA_TELA[tela] : undefined;
   return !exigida || pode(cargos, cargoId, exigida);
 }
 

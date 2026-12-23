@@ -42,7 +42,7 @@ describe('permissões por cargo', () => {
   });
 
   it('cargo efetivo: atribuição editável manda sobre a sessão e o papel', () => {
-    expect(cargoEfetivo({ nome: 'João Prudencio', papel: 'tecnico' }, ATRIBUICOES_CARGO_PADRAO)).toBe('admin');
+    expect(cargoEfetivo({ nome: 'Alex Ribeiro', papel: 'tecnico' }, ATRIBUICOES_CARGO_PADRAO)).toBe('admin');
     expect(cargoEfetivo({ nome: 'Clara Auditora', papel: 'tecnico', cargo: 'auditor' }, [])).toBe('auditor');
     expect(cargoEfetivo({ nome: 'Pessoa Nova', papel: 'tecnico' }, [])).toBe('tecnico');
     expect(cargoEfetivo({ nome: 'Pessoa Nova', papel: 'solicitante' }, [])).toBe('solicitante');

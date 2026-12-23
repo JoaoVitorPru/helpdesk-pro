@@ -39,16 +39,16 @@ function EditorEmpresa({
       <form className="form-config" onSubmit={salvar}>
         <label>
           Nome da empresa
-          <input value={e.nome} onChange={(ev) => setE({ ...e, nome: ev.target.value })} placeholder="Ex.: Vetor Contabilidade" />
+          <input maxLength={200} value={e.nome} onChange={(ev) => setE({ ...e, nome: ev.target.value })} placeholder="Ex.: Vetor Contabilidade" />
         </label>
         <div className="grade-form grade-form-2">
           <label>
             Segmento
-            <input value={e.segmento} onChange={(ev) => setE({ ...e, segmento: ev.target.value })} placeholder="Ex.: Saúde" />
+            <input maxLength={200} value={e.segmento} onChange={(ev) => setE({ ...e, segmento: ev.target.value })} placeholder="Ex.: Saúde" />
           </label>
           <label>
             Cidade
-            <input value={e.cidade} onChange={(ev) => setE({ ...e, cidade: ev.target.value })} placeholder="Ex.: Joinville/SC" />
+            <input maxLength={200} value={e.cidade} onChange={(ev) => setE({ ...e, cidade: ev.target.value })} placeholder="Ex.: Joinville/SC" />
           </label>
         </div>
         <label>

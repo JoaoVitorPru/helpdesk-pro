@@ -38,7 +38,7 @@ export const EQUIPES_PADRAO: Equipe[] = [
     nome: 'Suporte N1',
     descricao: 'Primeiro atendimento: Windows, Office, impressoras, senhas e dúvidas.',
     categorias: ['Windows', 'Microsoft 365', 'Impressora', 'Telefonia', 'Outro'],
-    membros: ['João Prudencio', 'Beatriz Santos'],
+    membros: ['Alex Ribeiro', 'Beatriz Santos'],
   },
   {
     id: 'eq-infra',

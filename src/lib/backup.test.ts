@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 function pacoteValido() {
-  return montarBackup(chamadosSeed(), carregarOperacao('demo', AGORA), 'João Prudencio', 'demo', '7.0.0', AGORA);
+  return montarBackup(chamadosSeed(), carregarOperacao('demo', AGORA), 'Alex Ribeiro', 'demo', '7.0.0', AGORA);
 }
 
 describe('backup e restauração', () => {
@@ -38,7 +38,7 @@ describe('backup e restauração', () => {
     expect(p.versao).toBe(1);
     const resumo = resumirBackup(p);
     expect(resumo.chamados).toBe(20);
-    expect(resumo.geradoPor).toBe('João Prudencio');
+    expect(resumo.geradoPor).toBe('Alex Ribeiro');
     expect(nomeArquivoBackup(AGORA)).toBe('helpdesk-pro-backup-20261223-1200.json');
   });
 

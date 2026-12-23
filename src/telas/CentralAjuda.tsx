@@ -171,7 +171,7 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
               <p>Soluções passo a passo para os problemas mais comuns de computador, e-mail, rede e impressora.</p>
               <label className="ajuda-busca">
                 <Search size={18} aria-hidden="true" />
-                <input
+                <input maxLength={120}
                   type="search"
                   aria-label="Buscar na central de ajuda"
                   placeholder="Ex.: impressora offline"

@@ -21,19 +21,10 @@ import {
 import { ROTULO_SENTIMENTO, triar } from '../lib/triagem';
 import type { Escopo } from '../lib/operacao';
 import { Avatar, EstadoVazio } from '../componentes';
-import { tempoRelativo } from '../lib/util';
+import { baixarArquivo, tempoRelativo } from '../lib/util';
 import { useToast } from '../toast';
 
-function baixarTexto(nome: string, conteudo: string, tipo: string) {
-  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nome;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const baixarTexto = baixarArquivo;
 
 function ItemEmail({
   item,

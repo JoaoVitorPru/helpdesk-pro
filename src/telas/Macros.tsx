@@ -50,11 +50,11 @@ function EditorMacro({
       <form className="form-config" onSubmit={salvar}>
         <label>
           Nome da macro
-          <input value={m.nome} onChange={(e) => setM({ ...m, nome: e.target.value })} placeholder="Ex.: Pedir print do erro" />
+          <input maxLength={200} value={m.nome} onChange={(e) => setM({ ...m, nome: e.target.value })} placeholder="Ex.: Pedir print do erro" />
         </label>
         <label>
           Texto da resposta
-          <textarea rows={6} value={m.texto} onChange={(e) => setM({ ...m, texto: e.target.value })} />
+          <textarea maxLength={60000} rows={6} value={m.texto} onChange={(e) => setM({ ...m, texto: e.target.value })} />
         </label>
         <div className="variaveis" role="group" aria-label="Inserir variável">
           <span className="texto-suave">Variáveis:</span>

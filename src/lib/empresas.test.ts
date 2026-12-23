@@ -32,7 +32,7 @@ describe('multi-empresa: seed distribuído e isolamento', () => {
   });
 
   it('técnico enxerga todas e o filtro por empresa recorta a fila', () => {
-    const joao = { nome: 'João Prudencio', papel: 'tecnico' as const, empresaId: null };
+    const joao = { nome: 'Alex Ribeiro', papel: 'tecnico' as const, empresaId: null };
     expect(isolarPorEmpresa(seed, joao)).toHaveLength(seed.length);
     expect(podeVerEmpresa(joao, 'emp-horizonte')).toBe(true);
     const vitta = filtrarChamados(seed, { ...FILTROS_VAZIOS, empresaId: 'emp-vitta' });

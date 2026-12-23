@@ -26,6 +26,7 @@ import { plantaoExemplo, type TurnoPlantao } from './plantao';
 import { ATRIBUICOES_CARGO_PADRAO, CARGOS_PADRAO, type AtribuicaoCargo, type Cargo } from './permissoes';
 import type { RegistroBackup } from './backup';
 import { limparParteOperacao } from './validacao';
+import { quarentenar } from './armazenamento';
 import { completarFeriados } from './expediente';
 
 /** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
@@ -86,7 +87,7 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
     case 'webhooks':
       return WEBHOOKS_PADRAO;
     case 'caixa':
-      return caixaExemplo(agora);
+      return escopo === 'demo' ? caixaExemplo(agora) : []; // conta real sem e-mail fictício
     case 'politica':
       return POLITICA_SLA_PADRAO;
     // Conta real: equipes sem membros fictícios, sem contratos/horas/conversas de exemplo.
@@ -170,8 +171,12 @@ export function limparParte<K extends ParteOperacao>(parte: K, valor: unknown): 
 
 /** Lê uma parte só (ex.: conversas, na central de ajuda pública, que não tem o estado do app). */
 export function carregarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, agora: Date = new Date()): DadosOperacao[K] {
-  const salvo = ler<unknown>(chaveOperacao(escopo, parte));
+  const chave = chaveOperacao(escopo, parte);
+  let bruto: string | null = null;
+  try { bruto = localStorage.getItem(chave); } catch { /* ignora */ }
+  const salvo = ler<unknown>(chave);
   const limpo = salvo === undefined ? undefined : limparParte(parte, salvo);
+  if (bruto && limpo === undefined) quarentenar(chave, bruto);
   const valor = (limpo ?? padrao(escopo, parte, agora)) as DadosOperacao[K];
   if (parte === 'politica') {
     const p = valor as PoliticaSla;
@@ -263,7 +268,7 @@ export function carregarEstatisticas(agora: Date = new Date()): EstatisticasArti
     for (const [id, v] of Object.entries(salvo).slice(0, 500)) {
       if (!v || typeof v !== 'object') continue;
       const e = v as Record<string, unknown>;
-      const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
+      const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(1_000_000, Math.floor(x)) : 0);
       limpo[id] = {
         visualizacoes: num(e.visualizacoes),
         util: num(e.util),

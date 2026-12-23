@@ -49,12 +49,12 @@ const base: Chamado = {
   historico: [],
 };
 
-const tecnico = { nome: 'João Prudencio', papel: 'tecnico' as const };
+const tecnico = { nome: 'Alex Ribeiro', papel: 'tecnico' as const };
 const solicitante = { nome: 'Fernanda Rocha', papel: 'solicitante' as const };
 
 describe('avatar', () => {
   it('usa a inicial do primeiro e do último nome', () => {
-    expect(iniciaisDoNome('João Vitor Prudencio')).toBe('JP');
+    expect(iniciaisDoNome('Maria Silva')).toBe('MS');
     expect(iniciaisDoNome('fernanda rocha')).toBe('FR');
     expect(iniciaisDoNome('  Marina  ')).toBe('M');
     expect(iniciaisDoNome('')).toBe('?');
@@ -62,8 +62,8 @@ describe('avatar', () => {
   });
 
   it('cor é determinística, dentro da paleta e ignora caixa/acentos/espaços', () => {
-    const i = indiceCorAvatar('João Prudencio');
-    expect(i).toBe(indiceCorAvatar('João Prudencio'));
+    const i = indiceCorAvatar('Alex Ribeiro');
+    expect(i).toBe(indiceCorAvatar('Alex Ribeiro'));
     expect(i).toBe(indiceCorAvatar('  joao   prudencio '));
     for (const nome of ['Ana', 'Bruno Lima', 'Carla', 'Rafael Almeida', 'Beatriz Santos', '']) {
       const x = indiceCorAvatar(nome);
@@ -112,23 +112,23 @@ describe('assumir chamado', () => {
   it('técnico pode assumir chamado ativo que não é dele', () => {
     expect(podeAssumir(base, tecnico)).toBe(true);
     expect(podeAssumir({ ...base, tecnico: 'Marina Costa' }, tecnico)).toBe(true);
-    expect(podeAssumir({ ...base, tecnico: 'João Prudencio' }, tecnico)).toBe(false);
+    expect(podeAssumir({ ...base, tecnico: 'Alex Ribeiro' }, tecnico)).toBe(false);
     expect(podeAssumir({ ...base, status: 'resolvido' }, tecnico)).toBe(false);
     expect(podeAssumir(base, solicitante)).toBe(false);
   });
 
   it('atribuir registra no histórico sem mutar o original', () => {
-    const novo = atribuirChamado(base, 'João Prudencio', AGORA);
-    expect(novo.tecnico).toBe('João Prudencio');
+    const novo = atribuirChamado(base, 'Alex Ribeiro', AGORA);
+    expect(novo.tecnico).toBe('Alex Ribeiro');
     expect(novo.atualizadoEm).toBe(AGORA.toISOString());
-    expect(novo.historico.at(-1)?.descricao).toBe('Atribuído para João Prudencio');
+    expect(novo.historico.at(-1)?.descricao).toBe('Atribuído para Alex Ribeiro');
     expect(base.tecnico).toBeNull();
     expect(base.historico).toHaveLength(0);
     expect(atribuirChamado(novo, null, AGORA).historico.at(-1)?.descricao).toBe('Atribuição removida');
   });
 
   it('assumirChamado é atalho para atribuir a si mesmo', () => {
-    expect(assumirChamado(base, tecnico, AGORA).tecnico).toBe('João Prudencio');
+    expect(assumirChamado(base, tecnico, AGORA).tecnico).toBe('Alex Ribeiro');
   });
 });
 
@@ -171,7 +171,7 @@ describe('quadro: validação do drop', () => {
 
 describe('notificações', () => {
   it('avisa atribuição ao usuário (inclusive via ação rápida)', () => {
-    const c = atribuirChamado(base, 'João Prudencio', new Date(AGORA.getTime() - 10 * 60_000));
+    const c = atribuirChamado(base, 'Alex Ribeiro', new Date(AGORA.getTime() - 10 * 60_000));
     const ns = gerarNotificacoes([c], tecnico, AGORA);
     const atr = ns.find((n) => n.tipo === 'atribuido');
     expect(atr).toMatchObject({ chamadoId: 'c1', codigo: 'CH-2001', texto: 'Chamado atribuído a você' });
@@ -182,17 +182,17 @@ describe('notificações', () => {
   it('avisa comentário de outra pessoa em chamado do usuário, nunca o próprio', () => {
     const c: Chamado = {
       ...base,
-      tecnico: 'João Prudencio',
+      tecnico: 'Alex Ribeiro',
       comentarios: [
         { id: 'm1', autor: 'Fernanda Rocha', papel: 'solicitante', texto: 'Voltou a cair', criadoEm: ha(0.5) },
-        { id: 'm2', autor: 'João Prudencio', papel: 'tecnico', texto: 'Verificando', criadoEm: ha(0.4) },
+        { id: 'm2', autor: 'Alex Ribeiro', papel: 'tecnico', texto: 'Verificando', criadoEm: ha(0.4) },
       ],
     };
     const doJoao = gerarNotificacoes([c], tecnico, AGORA).filter((n) => n.tipo === 'comentario');
     expect(doJoao).toHaveLength(1);
     expect(doJoao[0]).toMatchObject({ autor: 'Fernanda Rocha', texto: 'Novo comentário de Fernanda Rocha' });
     const daFernanda = gerarNotificacoes([c], solicitante, AGORA).filter((n) => n.tipo === 'comentario');
-    expect(daFernanda.map((n) => n.autor)).toEqual(['João Prudencio']);
+    expect(daFernanda.map((n) => n.autor)).toEqual(['Alex Ribeiro']);
     // Chamado de outras pessoas não interessa.
     expect(gerarNotificacoes([c], { nome: 'Rafael Almeida', papel: 'tecnico' }, AGORA).some((n) => n.tipo === 'comentario')).toBe(false);
   });
@@ -222,18 +222,18 @@ describe('notificações', () => {
   });
 
   it('avisa mudança de status em chamado do usuário (ex.: movido no quadro)', () => {
-    const movido = aplicarTransicao({ ...base, tecnico: 'João Prudencio' }, 'em_atendimento', new Date(AGORA.getTime() - 60_000));
+    const movido = aplicarTransicao({ ...base, tecnico: 'Alex Ribeiro' }, 'em_atendimento', new Date(AGORA.getTime() - 60_000));
     const daFernanda = gerarNotificacoes([movido], solicitante, AGORA).filter((n) => n.tipo === 'status');
     expect(daFernanda).toHaveLength(1);
     expect(daFernanda[0].texto).toBe('Status alterado para Em atendimento');
   });
 
   it('ignora eventos fora da janela, ordena do mais recente e limita a quantidade', () => {
-    const antigo = atribuirChamado(base, 'João Prudencio', new Date(AGORA.getTime() - 100 * H));
+    const antigo = atribuirChamado(base, 'Alex Ribeiro', new Date(AGORA.getTime() - 100 * H));
     expect(gerarNotificacoes([antigo], tecnico, AGORA).some((n) => n.tipo === 'atribuido')).toBe(false);
 
     const muitos = Array.from({ length: 50 }, (_, i) =>
-      atribuirChamado({ ...base, id: `x${i}`, codigo: `CH-${3000 + i}` }, 'João Prudencio', new Date(AGORA.getTime() - i * 60_000)),
+      atribuirChamado({ ...base, id: `x${i}`, codigo: `CH-${3000 + i}` }, 'Alex Ribeiro', new Date(AGORA.getTime() - i * 60_000)),
     );
     const ns = gerarNotificacoes(muitos, tecnico, AGORA);
     expect(ns).toHaveLength(MAX_NOTIFICACOES);
@@ -257,7 +257,7 @@ describe('notificações', () => {
   });
 
   it('contagem, marcar lida e marcar todas', () => {
-    const c = atribuirChamado({ ...base, criadoEm: ha(20) }, 'João Prudencio', AGORA);
+    const c = atribuirChamado({ ...base, criadoEm: ha(20) }, 'Alex Ribeiro', AGORA);
     const ns = gerarNotificacoes([c], tecnico, AGORA);
     expect(ns.length).toBeGreaterThanOrEqual(2);
     const vazio = new Set<string>();
@@ -274,7 +274,7 @@ describe('notificações', () => {
     expect(rotuloContador(0)).toBe('');
     expect(rotuloContador(3)).toBe('3');
     expect(rotuloContador(12)).toBe('9+');
-    expect(chaveLidas({ nome: 'João Prudencio' })).not.toBe(chaveLidas({ nome: 'Fernanda Rocha' }));
+    expect(chaveLidas({ nome: 'Alex Ribeiro' })).not.toBe(chaveLidas({ nome: 'Fernanda Rocha' }));
     expect(chaveLidas({ id: 'uuid-1', nome: 'João' })).toContain('uuid-1');
     const ids = new Set(Array.from({ length: 10 }, (_, i) => `n${i}`));
     expect(podarLidas(ids, 3)).toEqual(['n7', 'n8', 'n9']);

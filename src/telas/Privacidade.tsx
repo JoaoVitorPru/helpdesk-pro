@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, FileJson2, ShieldCheck, Trash } from 'lucide-react';
 import type { Chamado, Usuario } from '../lib/domain';
-import { FRASE_CONFIRMACAO, montarPacoteDados, type PacoteDados } from '../lib/lgpd';
+import { FRASE_CONFIRMACAO, montarPacoteDados, type PacoteDados, type ResiduosOperacao } from '../lib/lgpd';
 import type { Ativo } from '../lib/ativos';
 import type { RegistroAuditoria } from '../lib/auditoria';
 import { chavesDaDemo, type Escopo } from '../lib/operacao';
@@ -14,6 +14,7 @@ export function Privacidade({
   chamados,
   ativos,
   auditoria,
+  residuos,
   onExportar,
   onApagar,
   onPedirExclusao,
@@ -23,6 +24,7 @@ export function Privacidade({
   chamados: Chamado[];
   ativos: Ativo[];
   auditoria: RegistroAuditoria[];
+  residuos?: ResiduosOperacao;
   onExportar: (pacote: PacoteDados) => void;
   onApagar: () => Promise<void>;
   onPedirExclusao: () => Promise<void>;
@@ -36,6 +38,7 @@ export function Privacidade({
       chamados,
       ativos,
       auditoria,
+      residuos,
       modo: modo === 'demo' ? 'demo' : 'supabase',
       preferencias: Object.fromEntries(
         chavesDaDemo()
@@ -98,7 +101,7 @@ export function Privacidade({
           <h2>
             <FileJson2 size={16} className="icone" aria-hidden="true" /> Exportar meus dados
           </h2>
-          <p>Um arquivo JSON legível com tudo acima — portabilidade (art. 18, V).</p>
+          <p>Um arquivo JSON legível com tudo acima e os resíduos dos cadastros deste navegador (caixa de e-mail, aprovações, apontamentos, plantão, equipes e cargo) — portabilidade (art. 18, V). Backups que você já baixou continuam com você: apague-os se quiser eliminar também essas cópias.</p>
           <button type="button" className="botao-primario" onClick={() => onExportar(pacote())}>
             <Download size={16} className="icone" /> Baixar JSON
           </button>
@@ -111,9 +114,10 @@ export function Privacidade({
           {modo === 'demo' ? (
             <>
               <p>
-                Remove os chamados que você abriu, anonimiza seus comentários e a sua autoria na auditoria, devolve seus
-                equipamentos ao estoque e limpa suas preferências. <strong>Não dá para desfazer</strong> (só restaurando os
-                dados de exemplo).
+                Remove os chamados que você abriu, anonimiza seus comentários e a sua autoria na auditoria, limpa caixa de
+                e-mail, aprovações, apontamentos, plantão, equipes e cargo deste navegador, devolve seus equipamentos ao
+                estoque e limpa suas preferências. Arquivos de backup já baixados não são alcançados. <strong>Não dá para
+                desfazer</strong> (só restaurando os dados de exemplo).
               </p>
               <button type="button" className="botao-perigo" onClick={() => setConfirmando(true)}>
                 Apagar meus dados da demonstração
@@ -165,7 +169,7 @@ export function Privacidade({
             </p>
             <label>
               Digite <strong>{FRASE_CONFIRMACAO}</strong> para confirmar
-              <input value={frase} onChange={(e) => setFrase(e.target.value)} autoComplete="off" />
+              <input maxLength={200} value={frase} onChange={(e) => setFrase(e.target.value)} autoComplete="off" />
             </label>
             <div className="acoes-form">
               <button type="button" className="botao-secundario" onClick={() => setConfirmando(false)}>

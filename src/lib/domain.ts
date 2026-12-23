@@ -134,7 +134,7 @@ export const EMPRESA_POR_SOLICITANTE_SEED: Record<string, string> = {
 
 /** Empresa do chamado, com o critério dos dados antigos (empresa do solicitante). */
 export function empresaIdDoChamado(c: Pick<Chamado, 'empresaId' | 'solicitante'>): string {
-  return c.empresaId || EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] || 'emp-vetor';
+  return c.empresaId || (Object.hasOwn(EMPRESA_POR_SOLICITANTE_SEED, c.solicitante) ? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] : undefined) || 'emp-vetor';
 }
 
 export interface CampoPreenchido {
@@ -584,7 +584,9 @@ export function rankingTecnicos(
     if (!c.tecnico) continue;
     const horas = horasResolucao(c);
     if (horas === null) continue;
-    if (corte !== null && new Date(c.resolvidoEm!).getTime() < corte) continue;
+    const resolvidoEm = new Date(c.resolvidoEm!).getTime();
+    if (resolvidoEm > agora.getTime()) continue; // resolução no futuro não conta
+    if (corte !== null && resolvidoEm < corte) continue;
     const acc = porTecnico.get(c.tecnico) ?? { soma: 0, qtd: 0 };
     acc.soma += horas;
     acc.qtd += 1;
@@ -1110,7 +1112,14 @@ export function gerarCsv(linhas: CelulaCsv[][], separador = ';'): string {
   return linhas.map((l) => l.map((c) => escaparCelula(c, separador)).join(separador)).join('\r\n');
 }
 
-export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date()): string {
+export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date(), nomeEmpresa?: (id: string) => string | undefined): string {
+  const dataLegivel = (iso: string | null | undefined) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return Number.isFinite(d.getTime())
+      ? d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : iso;
+  };
   const cabecalho = [
     'Código',
     'Título',
@@ -1135,11 +1144,11 @@ export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date()): 
     ROTULO_STATUS[c.status],
     ROTULO_SLA[estadoSla(c, agora)],
     c.solicitante,
-    empresaIdDoChamado(c),
+    nomeEmpresa?.(empresaIdDoChamado(c)) ?? empresaIdDoChamado(c),
     c.departamento,
     c.tecnico ?? '',
-    c.criadoEm,
-    c.resolvidoEm ?? '',
+    dataLegivel(c.criadoEm),
+    dataLegivel(c.resolvidoEm),
     c.reaberturas ?? 0,
     c.satisfacao ?? '',
   ]);

@@ -53,7 +53,10 @@ import {
 } from './lib/domain';
 import { aoMudarSessao, definirNovaSenha, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
 import {
+  atalhosTeclaAtivos,
+  avisosQuarentena,
   carregarVisao,
+  salvarAtalhosTecla,
   salvarTema,
   salvarVisao,
   temaInicial,
@@ -122,8 +125,8 @@ import {
 import { alertaAoApontar, contratoDoCliente, formatarMinutos, novoApontamento } from './lib/contratos';
 import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa } from './lib/chat';
 import { pendentesDeAprovacao } from './lib/aprovacoes';
-import { ArtigoModal, Avatar, Esqueleto, MarcaIcone, Modal } from './componentes';
-import { focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
+import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, MarcaIcone, Modal } from './componentes';
+import { baixarArquivo, focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
 import { ProvedorToast, useToast } from './toast';
@@ -296,15 +299,7 @@ function comEvento(c: Chamado, descricao: string): Chamado {
 }
 
 function baixarJson(nome: string, dados: unknown): void {
-  const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nome;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  baixarArquivo(nome, JSON.stringify(dados, null, 2), 'application/json');
 }
 
 export default function App() {
@@ -371,6 +366,8 @@ function Aplicacao() {
   const chamadosRef = useRef(chamados);
   useEffect(() => { chamadosRef.current = chamados; }, [chamados]);
   const [carregando, setCarregando] = useState(true);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
+  const [tentativaCarga, setTentativaCarga] = useState(0);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [artigos, setArtigos] = useState<Artigo[]>([]);
   const [tela, setTela] = useState<Tela>(() => {
@@ -385,7 +382,9 @@ function Aplicacao() {
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [atalhosAbertos, setAtalhosAbertos] = useState(false);
+  const [atalhosTecla, setAtalhosTecla] = useState(atalhosTeclaAtivos);
   const [maisAberto, setMaisAberto] = useState(false);
+  const [confirmarExemplos, setConfirmarExemplos] = useState(false);
   /** Serviço pré-escolhido ao entrar no catálogo por um atalho (ex.: tela inicial do solicitante). */
   const [servicoInicial, setServicoInicial] = useState<string | null>(null);
   const [grupoAberto, setGrupoAberto] = useState(() => localStorage.getItem(CHAVE_GRUPO_NAV) !== 'fechado');
@@ -453,9 +452,18 @@ function Aplicacao() {
       setBuscaAberta(false);
       setTela('dashboard');
     };
-    const aplicar = async (sessao: Awaited<ReturnType<typeof obterSessao>>) => {
+    // Dedupe: refresh de token / sessão inicial do MESMO usuário não reaplica
+    // (antes zerava chamados/tela a cada ~1h e nada recarregava, porque
+    // idUsuario não mudava). Só troca de usuário ou login novo reaplica.
+    let usuarioAplicado: string | null = null;
+    const aplicar = async (sessao: Awaited<ReturnType<typeof obterSessao>>, evento?: string) => {
       const geracao = geracaoSessao.current;
+      if (sessao && usuarioAplicado === sessao.user.id && modoAcessoRef.current === 'supabase' &&
+          (evento === 'TOKEN_REFRESHED' || evento === 'INITIAL_SESSION' || evento === undefined)) {
+        return;
+      }
       if (!sessao) {
+        usuarioAplicado = null;
         if (ativo && modoAcessoRef.current === 'supabase') {
           limparDados();
           setModoAcesso(null);
@@ -477,6 +485,7 @@ function Aplicacao() {
       ) {
         return;
       }
+      usuarioAplicado = sessao.user.id;
       localStorage.removeItem(CHAVE_USUARIO);
       sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
       limparEscopo(escopoDaConta('legado')); // apaga chaves genéricas antigas
@@ -492,7 +501,7 @@ function Aplicacao() {
     const cancelar = aoMudarSessao((s, evento) => {
       if (evento === 'PASSWORD_RECOVERY') setRecuperandoSenha(true);
       // Fora do callback do Supabase para evitar deadlock com chamadas ao cliente.
-      setTimeout(() => void aplicar(s).catch(() => undefined), 0);
+      setTimeout(() => void aplicar(s, evento).catch(() => undefined), 0);
     });
     return () => {
       ativo = false;
@@ -508,19 +517,25 @@ function Aplicacao() {
     if (!idUsuario) return;
     let ativo = true;
     setCarregando(true);
+    setErroCarga(null);
     Promise.all([repositorio.listarChamados(), repositorio.listarTecnicos(), repositorio.listarArtigos()])
       .then(([c, t, a]) => {
         if (!ativo) return;
         setChamados(c);
         setTecnicos(t);
         setArtigos(a);
+        for (const aviso of avisosQuarentena()) notificar(aviso, 'erro');
       })
-      .catch((e) => ativo && notificar(mensagemErro(e), 'erro'))
+      .catch((e) => {
+        if (!ativo) return;
+        setErroCarga(mensagemErro(e));
+        notificar(mensagemErro(e), 'erro');
+      })
       .finally(() => ativo && setCarregando(false));
     return () => {
       ativo = false;
     };
-  }, [idUsuario, modoAcesso, notificar, repositorio]);
+  }, [idUsuario, modoAcesso, notificar, repositorio, tentativaCarga]);
 
   // Tempo real: Supabase Realtime ou evento 'storage' entre abas (demo)
   useEffect(() => {
@@ -731,17 +746,23 @@ function Aplicacao() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chamados, agora, usuario, carregando, op.regras]);
 
+  // Filtro de empresa órfão (demo → conta real, empresa apagada) vale "todas".
+  const empresaFiltroEfetivo: FiltroEmpresa =
+    empresaFiltro !== 'todas' && op.empresas.length && !op.empresas.some((e) => e.id === empresaFiltro)
+      ? 'todas'
+      : empresaFiltro;
+
   const chamadosVisiveis = useMemo(() => {
     if (!usuario) return [];
     // Isolamento multi-empresa primeiro (solicitante só a própria empresa),
     // depois o filtro que o técnico escolheu no seletor.
     const isolados = isolarPorEmpresa(chamadosVisiveisPara(chamados, usuario), usuario);
-    return usuario.papel === 'tecnico' ? chamadosDaEmpresa(isolados, empresaFiltro) : isolados;
-  }, [chamados, usuario, empresaFiltro]);
+    return usuario.papel === 'tecnico' ? chamadosDaEmpresa(isolados, empresaFiltroEfetivo) : isolados;
+  }, [chamados, usuario, empresaFiltroEfetivo]);
   /** Chamados da empresa selecionada, para as telas de operação do técnico. */
   const chamadosOperacao = useMemo(
-    () => (usuario?.papel === 'tecnico' ? chamadosDaEmpresa(chamados, empresaFiltro) : chamados),
-    [chamados, usuario, empresaFiltro],
+    () => (usuario?.papel === 'tecnico' ? chamadosDaEmpresa(chamados, empresaFiltroEfetivo) : chamados),
+    [chamados, usuario, empresaFiltroEfetivo],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
@@ -817,6 +838,7 @@ function Aplicacao() {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || ehCampoDeTexto(e.target) || pilhaEsc.length > 0) return;
+      if (!atalhosTeclaAtivos()) return; // WCAG 2.1.4: preferência do usuário
       const tecnico = papelUsuario === 'tecnico';
       switch (e.key) {
         case '/':
@@ -892,8 +914,10 @@ function Aplicacao() {
   async function sair() {
     geracaoSessao.current += 1;
     const eraSupabase = modoAcesso === 'supabase';
-    // Cadastros locais da conta real não ficam para o próximo usuário.
-    if (eraSupabase && usuario?.id) limparEscopo(escopoDaConta(usuario.id));
+    // Decisão (rodada 2): sair NÃO apaga os cadastros locais do próprio
+    // usuário — o escopo já é por id (conta:<uid>), então o próximo usuário
+    // não enxerga nada; apagar destruía macros/catálogo a cada logout.
+    // Sessão expirada idem: limpa a tela, preserva o cadastro do dono.
     sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
     if (eraSupabase) await sairSupabase().catch(() => undefined);
     localStorage.removeItem(CHAVE_USUARIO);
@@ -975,11 +999,14 @@ function Aplicacao() {
       const empresaId =
         dados.empresaId ??
         usuario.empresaId ??
-        (empresaFiltro !== 'todas'
-          ? empresaFiltro
+        (empresaFiltroEfetivo !== 'todas'
+          ? empresaFiltroEfetivo
           : empresaDoSolicitante(dados.solicitante?.trim() || usuario.nome));
       let novo = await repositorio.criarChamado({ ...dados, triagem, empresaId }, usuario);
       marcarMeu(novo.id);
+      // Daqui em diante o chamado EXISTE: falha no pós-processamento avisa,
+      // mas retorna o chamado (retornar null fazia o retry duplicar).
+      try {
       // Serviço do catálogo que exige aprovação: nasce aguardando (antes das regras rodarem).
       const servico = dados.servicoId ? opRef.current.servicos.find((x) => x.id === dados.servicoId) : undefined;
       const tipoAprov = servico ? tipoAprovacaoDoServico(servico) : null;
@@ -994,7 +1021,7 @@ function Aplicacao() {
       auditar(
         dados.origem === 'email' ? 'email.importar' : 'chamado.criar',
         novo.codigo,
-        `${novo.titulo}${dados.servicoNome ? ` · serviço ${dados.servicoNome}` : ''}`,
+        dados.servicoNome ? `serviço ${dados.servicoNome}` : 'chamado aberto', // sem título na trilha
       );
       novo = await aposMudanca(null, novo, 'chamado_criado');
       // Plantão (onda 4): urgente sem técnico vai para o plantonista da equipe.
@@ -1015,6 +1042,11 @@ function Aplicacao() {
         notificar(`Chamado urgente: ${destino.tecnico} está de plantão (${destino.equipeNome}) e já assumiu ${novo.codigo}.`, 'info');
       }
       return novo;
+      } catch (ePos) {
+        setChamados((l) => inserirOuSubstituir(l, novo));
+        notificar(`Chamado ${novo.codigo} criado, mas uma etapa seguinte falhou: ${mensagemErro(ePos)} Não crie de novo.`, 'erro');
+        return novo;
+      }
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
       return null;
@@ -1074,7 +1106,7 @@ function Aplicacao() {
         salvo = await enfileirar(() => repositorio.atualizarChamado(comHistorico, base));
         auditar('email.responder', salvo.codigo, `para ${saida.para}`);
       } else {
-        auditar('chamado.comentar', salvo.codigo, texto.slice(0, 80));
+        auditar('chamado.comentar', salvo.codigo, 'comentário publicado'); // sem trecho do texto na trilha
       }
       setChamados((l) => inserirOuSubstituir(l, salvo));
       notificar(canal === 'email' ? 'Resposta registrada e e-mail de saída gerado (simulado).' : 'Comentário enviado.');
@@ -1206,16 +1238,27 @@ function Aplicacao() {
 
   async function apagarMeusDados() {
     if (!usuario || modoAcesso !== 'demo' || !repositorio.substituirTodos) return;
-    const r = apagarDadosDoTitular(usuario.nome, {
+    const r = apagarDadosDoTitular({ id: usuario.id, nome: usuario.nome }, {
       chamados: await repositorio.listarChamados(),
       ativos: op.ativos,
       auditoria: op.auditoria,
+      residuos: {
+        caixa: op.caixa, aprovacoes: op.aprovacoes, apontamentos: op.apontamentos,
+        plantoes: op.plantoes, equipes: op.equipes, atribuicoesCargo: op.atribuicoesCargo,
+        conversas: op.conversas,
+      },
     });
     await repositorio.substituirTodos(r.chamados);
     atualizarOp('ativos', r.ativos);
     atualizarOp('auditoria', r.auditoria);
-    // Conversas de chat do titular também saem.
-    atualizarOp('conversas', (l) => l.filter((c) => c.visitante !== usuario.nome));
+    // Resíduos principais dos cadastros locais também saem/anonimizam.
+    if (r.residuos.caixa) atualizarOp('caixa', r.residuos.caixa as typeof op.caixa);
+    if (r.residuos.aprovacoes) atualizarOp('aprovacoes', r.residuos.aprovacoes as typeof op.aprovacoes);
+    if (r.residuos.apontamentos) atualizarOp('apontamentos', r.residuos.apontamentos as typeof op.apontamentos);
+    if (r.residuos.plantoes) atualizarOp('plantoes', r.residuos.plantoes as typeof op.plantoes);
+    if (r.residuos.equipes) atualizarOp('equipes', r.residuos.equipes as typeof op.equipes);
+    if (r.residuos.atribuicoesCargo) atualizarOp('atribuicoesCargo', r.residuos.atribuicoesCargo as typeof op.atribuicoesCargo);
+    if (r.residuos.conversas) atualizarOp('conversas', r.residuos.conversas as typeof op.conversas);
     // Preferências pessoais da demo (lidas, filtros salvos).
     for (const k of chavesDaDemo()) {
       if (k.includes(`notificacoes-lidas:${usuario.nome}`) || k === 'helpdesk-pro-filtros-salvos-v1') localStorage.removeItem(k);
@@ -1381,9 +1424,12 @@ function Aplicacao() {
     if (!pode('backup.gerenciar')) return 'Seu cargo não restaura backup.';
     if (modoAcesso !== 'demo' || !repositorio.substituirTodos)
       return 'Na conta real, restaurar não escreve no Supabase: use o backup do próprio Supabase (painel do projeto). Aqui, o arquivo cobre a demonstração e os cadastros deste navegador.';
+    // Atômico: snapshot prévio; qualquer falha de gravação faz rollback
+    // completo (chamados + cadastros) em vez de estado híbrido persistido.
+    const snapshotChamados = chamadosRef.current;
+    const snapshotOp = structuredClone(opRef.current);
     try {
       const lista = await repositorio.substituirTodos(pacote.chamados);
-      setChamados(lista);
       const opPacote = pacote.operacao as unknown as Record<string, unknown>;
       const falhas: string[] = [];
       for (const parte of Object.keys(opRef.current) as (keyof typeof opRef.current)[]) {
@@ -1393,8 +1439,14 @@ function Aplicacao() {
           if (!atualizarOp(parte, valor as never)) falhas.push(parte);
         }
       }
-      if (falhas.length)
-        return `Backup restaurado em memória, mas não coube no armazenamento do navegador (${falhas.join(', ')}). Libere espaço e restaure de novo para persistir.`;
+      if (falhas.length) {
+        await repositorio.substituirTodos(snapshotChamados).catch(() => undefined);
+        for (const parte of Object.keys(snapshotOp) as (keyof typeof snapshotOp)[])
+          atualizarOp(parte, snapshotOp[parte] as never);
+        setChamados(snapshotChamados);
+        return `Restauração cancelada e dados anteriores mantidos: não coube no armazenamento (${falhas.join(', ')}). Libere espaço e tente de novo.`;
+      }
+      setChamados(lista);
       atualizarOp('backups', (l) =>
         anexarRegistroBackup(l, novoRegistroBackup('restaurado', usuario.nome, arquivo, lista.length, tamanho)),
       );
@@ -1443,7 +1495,7 @@ function Aplicacao() {
           >
             <label>
               Nova senha (mínimo 8 caracteres)
-              <input type="password" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} autoComplete="new-password" />
+              <input maxLength={128} type="password" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} autoComplete="new-password" />
             </label>
             <button type="submit" className="botao-primario">Salvar nova senha</button>
             <button type="button" className="link-sair" onClick={() => { setRecuperandoSenha(false); void sair(); }}>
@@ -1492,7 +1544,7 @@ function Aplicacao() {
         ? 'Voltar para meus chamados'
         : `Voltar para ${META_TELA[telaEfetiva]?.rotulo.toLowerCase() ?? 'a tela anterior'}`;
   const ativosSelecionaveis = tecnico
-    ? cadastrosDaEmpresa(op.ativos, empresaFiltro).filter((a) => a.situacao !== 'baixado')
+    ? cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo).filter((a) => a.situacao !== 'baixado')
     : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
   const abrirDetalhe = (id: string) => setSelecionadoId(id);
   const aprovacaoSel = selecionado ? aprovacaoDoChamado(op.aprovacoes, selecionado.codigo) : null;
@@ -1648,12 +1700,12 @@ function Aplicacao() {
       case 'ativos':
         return (
           <TelaAtivos
-            ativos={cadastrosDaEmpresa(op.ativos, empresaFiltro)}
+            ativos={cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo)}
             chamados={chamadosOperacao}
             agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
-            onSalvar={(lista, detalhe) => salvarGuardado('ativos.gerenciar', 'ativos', mesclarFiltrados(op.ativos, cadastrosDaEmpresa(op.ativos, empresaFiltro), lista), 'config.alterar', 'Ativos', detalhe)}
+            onSalvar={(lista, detalhe) => salvarGuardado('ativos.gerenciar', 'ativos', mesclarFiltrados(op.ativos, cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo), lista), 'config.alterar', 'Ativos', detalhe)}
           />
         );
       case 'equipamentos':
@@ -1750,12 +1802,12 @@ function Aplicacao() {
       case 'contratos':
         return (
           <TelaContratos
-            contratos={cadastrosDaEmpresa(op.contratos, empresaFiltro)}
+            contratos={cadastrosDaEmpresa(op.contratos, empresaFiltroEfetivo)}
             apontamentos={op.apontamentos}
             chamados={chamadosOperacao}
             agora={agora}
             modo={escopo}
-            onSalvar={(lista, detalhe) => salvarGuardado('contratos.gerenciar', 'contratos', mesclarFiltrados(op.contratos, cadastrosDaEmpresa(op.contratos, empresaFiltro), lista), 'config.alterar', 'Contratos e horas', detalhe)}
+            onSalvar={(lista, detalhe) => salvarGuardado('contratos.gerenciar', 'contratos', mesclarFiltrados(op.contratos, cadastrosDaEmpresa(op.contratos, empresaFiltroEfetivo), lista), 'config.alterar', 'Contratos e horas', detalhe)}
             onAbrirChamado={abrirPorCodigo}
           />
         );
@@ -1766,7 +1818,7 @@ function Aplicacao() {
               chamados: chamadosOperacao,
               equipes: op.equipes,
               atribuicoes: op.atribuicoes,
-              contratos: cadastrosDaEmpresa(op.contratos, empresaFiltro),
+              contratos: cadastrosDaEmpresa(op.contratos, empresaFiltroEfetivo),
               apontamentos: op.apontamentos,
               aprovacoes: op.aprovacoes,
               conversas: op.conversas,
@@ -1783,7 +1835,7 @@ function Aplicacao() {
           <TelaEmpresas
             empresas={op.empresas}
             chamados={chamados}
-            filtro={empresaFiltro}
+            filtro={empresaFiltroEfetivo}
             modo={escopo}
             agora={agora}
             onFiltrar={filtrarEmpresa}
@@ -1858,6 +1910,7 @@ function Aplicacao() {
             chamados={chamados}
             ativos={op.ativos}
             auditoria={op.auditoria}
+            residuos={{ caixa: op.caixa, aprovacoes: op.aprovacoes, apontamentos: op.apontamentos, plantoes: op.plantoes, equipes: op.equipes, atribuicoesCargo: op.atribuicoesCargo, conversas: op.conversas }}
             onExportar={(pacote) => {
               baixarJson(`meus-dados-helpdesk-pro-${new Date().toISOString().slice(0, 10)}.json`, pacote);
               auditar('lgpd.exportar', 'titular', 'pacote JSON gerado');
@@ -1906,7 +1959,7 @@ function Aplicacao() {
             <select
               id="seletor-empresa"
               aria-label="Filtrar por empresa"
-              value={empresaFiltro}
+              value={empresaFiltroEfetivo}
               onChange={(e) => filtrarEmpresa(e.target.value)}
             >
               <option value="todas">Todas as empresas</option>
@@ -2007,7 +2060,7 @@ function Aplicacao() {
             </button>
           )}
           {modoAcesso === 'demo' && (
-            <button className="link-sair" onClick={() => void restaurarDemo()}>
+            <button className="link-sair" onClick={() => setConfirmarExemplos(true)}>
               <RotateCcw size={13} className="icone" />
               Restaurar dados de exemplo
             </button>
@@ -2022,7 +2075,7 @@ function Aplicacao() {
             <select
               className="seletor-empresa-topo"
               aria-label="Filtrar por empresa"
-              value={empresaFiltro}
+              value={empresaFiltroEfetivo}
               onChange={(e) => filtrarEmpresa(e.target.value)}
             >
               <option value="todas">Todas as empresas</option>
@@ -2042,6 +2095,14 @@ function Aplicacao() {
           />
         </div>
         <Suspense fallback={<Esqueleto tipo={tipoEsqueleto} />}>
+        {erroCarga && !carregando && (
+          <div className="aviso-erro" role="alert">
+            <p>Não consegui carregar os dados: {erroCarga}</p>
+            <button type="button" className="botao-primario" onClick={() => setTentativaCarga((n) => n + 1)}>
+              Tentar de novo
+            </button>
+          </div>
+        )}
         {mostrarEsqueleto ? (
           <Esqueleto tipo={tipoEsqueleto} />
         ) : selecionado ? (
@@ -2187,7 +2248,7 @@ function Aplicacao() {
               </li>
             </ul>
             {modoAcesso === 'demo' && (
-              <button type="button" className="botao-secundario folha-mais-restaurar" onClick={() => void restaurarDemo()}>
+              <button type="button" className="botao-secundario folha-mais-restaurar" onClick={() => setConfirmarExemplos(true)}>
                 <RotateCcw size={16} className="icone" />
                 Restaurar dados de exemplo
               </button>
@@ -2234,9 +2295,26 @@ function Aplicacao() {
           </ol>
         </Modal>
       )}
+      {confirmarExemplos && (
+        <ConfirmarModal
+          titulo="Restaurar dados de exemplo?"
+          mensagem="Isso apaga os chamados e cadastros atuais desta demonstração e volta aos dados de exemplo. Não tem volta — exporte um backup antes se quiser guardar."
+          rotuloConfirmar="Restaurar exemplos"
+          onCancelar={() => setConfirmarExemplos(false)}
+          onConfirmar={() => { setConfirmarExemplos(false); void restaurarDemo(); }}
+        />
+      )}
       {atalhosAbertos && (
         <Modal titulo="Atalhos de teclado" onFechar={() => setAtalhosAbertos(false)}>
           <p className="texto-suave">Os atalhos de uma tecla não funcionam enquanto você digita em um campo.</p>
+          <label className="campo-checkbox">
+            <input
+              type="checkbox"
+              checked={atalhosTecla}
+              onChange={(e) => { setAtalhosTecla(e.target.checked); salvarAtalhosTecla(e.target.checked); }}
+            />
+            Ativar atalhos de uma tecla (n, d, c…; Ctrl+K continua sempre)
+          </label>
           <dl className="lista-atalhos">
             {(tecnico ? ATALHOS_TECNICO : ATALHOS_SOLICITANTE).map(([tecla, descricao]) => (
               <div key={tecla}>

@@ -194,11 +194,11 @@ function EditorWebhook({ inicial, onSalvar, onFechar }: { inicial: Webhook; onSa
       <form className="form-config" onSubmit={salvar}>
         <label>
           Nome
-          <input value={w.nome} onChange={(e) => setW({ ...w, nome: e.target.value })} placeholder="Ex.: Planilha de indicadores" />
+          <input maxLength={200} value={w.nome} onChange={(e) => setW({ ...w, nome: e.target.value })} placeholder="Ex.: Planilha de indicadores" />
         </label>
         <label>
           URL (HTTPS)
-          <input className="mono" value={w.url} onChange={(e) => setW({ ...w, url: e.target.value })} placeholder="https://…" />
+          <input maxLength={2000} className="mono" value={w.url} onChange={(e) => setW({ ...w, url: e.target.value })} placeholder="https://…" />
         </label>
         <fieldset>
           <legend>Eventos</legend>

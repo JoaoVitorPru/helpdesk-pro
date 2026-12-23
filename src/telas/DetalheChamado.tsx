@@ -475,7 +475,7 @@ export function DetalheChamado({
             )}
             {!somenteLeitura && (
             <form onSubmit={enviarComentario} className="form-comentario">
-              <textarea
+              <textarea maxLength={20000}
                 rows={3}
                 aria-label="Escrever comentário"
                 placeholder={`Responder como ${usuario.nome}…`}

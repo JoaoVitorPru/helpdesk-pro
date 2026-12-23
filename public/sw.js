@@ -4,7 +4,7 @@
  * depois da primeira visita) e assets do próprio domínio com
  * stale-while-revalidate. Chamadas ao Supabase (outro domínio) nunca são
  * cacheadas: dado de chamado não pode ficar velho nem vazar para o cache. */
-const VERSAO = 'helpdesk-pro-v7.1.0';
+const VERSAO = 'helpdesk-pro-v7.2.0';
 const PREFIXO_CACHE = 'helpdesk-pro-';
 const SHELL = [
   './',
@@ -45,23 +45,35 @@ async function precachearBuild(cache) {
 
 self.addEventListener('install', (evento) => {
   evento.waitUntil(
-    caches
-      .open(VERSAO)
-      .then(async (cache) => {
-        // addAll resiliente: um ícone faltando não derruba a instalação.
-        await Promise.allSettled(SHELL.map((u) => cache.add(u)));
-        await precachearBuild(cache);
-      })
-      .then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(VERSAO);
+      const resultados = await Promise.allSettled(SHELL.map((u) => cache.add(u)));
+      await precachearBuild(cache);
+      const chaves = await cache.keys();
+      const temShell = chaves.some((r) => r.url.endsWith('/index.html') || r.url.endsWith('/'));
+      // Pré-cache vazio/sem shell NÃO assume: mantém o SW e o cache bons
+      // anteriores (antes apagava tudo e o PWA abria em branco offline).
+      if (!temShell || resultados.every((r) => r.status === 'rejected')) {
+        await caches.delete(VERSAO);
+        throw new Error('pré-cache vazio: instalação cancelada, versão anterior mantida');
+      }
+      await self.skipWaiting();
+    })(),
   );
 });
 
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(
-    caches
-      .keys()
-      .then((chaves) => Promise.all(chaves.filter((c) => c.startsWith(PREFIXO_CACHE) && c !== VERSAO).map((c) => caches.delete(c))))
-      .then(() => self.clients.claim()),
+    (async () => {
+      const atual = await caches.open(VERSAO);
+      const chavesAtual = await atual.keys();
+      // Só apaga caches antigos se o novo tem shell de verdade.
+      if (chavesAtual.length > 0) {
+        const chaves = await caches.keys();
+        await Promise.all(chaves.filter((c) => c.startsWith(PREFIXO_CACHE) && c !== VERSAO).map((c) => caches.delete(c)));
+      }
+      await self.clients.claim();
+    })(),
   );
 });
 

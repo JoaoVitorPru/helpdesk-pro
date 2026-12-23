@@ -26,7 +26,7 @@ function SeloGarantia({ ativo, agora }: { ativo: Ativo; agora: Date }) {
   const estado = estadoGarantia(ativo, agora);
   const dias = diasDeGarantia(ativo, agora);
   const titulo =
-    dias === null ? 'Sem data de garantia' : dias >= 0 ? `Garantia até ${ativo.garantiaAte.split('-').reverse().join('/')} (${dias} dias)` : `Venceu há ${-dias} dias`;
+    dias === null ? 'Sem data de garantia' : dias >= 0 ? `Garantia até ${ativo.garantiaAte.split('-').reverse().join('/')} (${dias} ${dias === 1 ? 'dia' : 'dias'})` : `Venceu há ${-dias} ${-dias === 1 ? 'dia' : 'dias'}`;
   return (
     <span className={`badge garantia-${estado}`} title={titulo}>
       {ROTULO_GARANTIA[estado]}
@@ -81,7 +81,7 @@ function EditorAtivo({
         <div className="grade-form">
           <label>
             Patrimônio
-            <input className="mono" value={a.patrimonio} onChange={(e) => setA({ ...a, patrimonio: e.target.value })} />
+            <input maxLength={200} className="mono" value={a.patrimonio} onChange={(e) => setA({ ...a, patrimonio: e.target.value })} />
           </label>
           <label>
             Tipo
@@ -105,17 +105,17 @@ function EditorAtivo({
         <div className="grade-form">
           <label>
             Marca e modelo
-            <input value={a.modelo} onChange={(e) => setA({ ...a, modelo: e.target.value })} placeholder="Ex.: Dell Latitude 5440" />
+            <input maxLength={200} value={a.modelo} onChange={(e) => setA({ ...a, modelo: e.target.value })} placeholder="Ex.: Dell Latitude 5440" />
           </label>
           <label>
             Número de série
-            <input className="mono" value={a.numeroSerie} onChange={(e) => setA({ ...a, numeroSerie: e.target.value })} />
+            <input maxLength={200} className="mono" value={a.numeroSerie} onChange={(e) => setA({ ...a, numeroSerie: e.target.value })} />
           </label>
         </div>
         <div className="grade-form">
           <label>
             Responsável (pessoa ou setor)
-            <input value={a.responsavel} onChange={(e) => setA({ ...a, responsavel: e.target.value })} />
+            <input maxLength={200} value={a.responsavel} onChange={(e) => setA({ ...a, responsavel: e.target.value })} />
           </label>
           <label>
             Departamento
@@ -132,7 +132,7 @@ function EditorAtivo({
         </div>
         <label>
           Observação
-          <textarea rows={2} value={a.observacao} onChange={(e) => setA({ ...a, observacao: e.target.value })} />
+          <textarea maxLength={60000} rows={2} value={a.observacao} onChange={(e) => setA({ ...a, observacao: e.target.value })} />
         </label>
         {erro && (
           <p className="erro" role="alert">
@@ -234,7 +234,7 @@ export function TelaAtivos({
       <section className="filtros">
         <label className="campo-busca">
           <Search size={16} aria-hidden="true" />
-          <input
+          <input maxLength={120}
             type="search"
             aria-label="Buscar ativo"
             placeholder="Patrimônio, modelo ou pessoa"

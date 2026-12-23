@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { ArrowRight, Award, CalendarClock, CircleCheck, Download, FileText, Pause, Play, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
@@ -105,9 +105,10 @@ export function Dashboard({
   const maxRanking = Math.max(1, ...ranking.map((r) => r.resolvidos));
   const primeira = politica ? resumoPrimeiraResposta(doPeriodo, agora, politica.expediente) : null;
   // Onda 3: previsões simples sobre todos os chamados visíveis (não só o período).
-  const riscos = preverEstouroSla(chamados, agora);
-  const volume = preverVolume(chamados, agora);
-  const qualidade = medirQualidadeParecidos(chamados);
+  const riscos = useMemo(() => preverEstouroSla(chamados, agora), [chamados, agora]);
+  const volume = useMemo(() => preverVolume(chamados, agora), [chamados, agora]);
+  // Memoizado: sem isso, o tick de 60s recalculava TF-IDF O(n²) a cada render.
+  const qualidade = useMemo(() => medirQualidadeParecidos(chamados), [chamados]);
   const noExpediente = politica ? ehHorarioUtil(agora, politica.expediente) : true;
   const feriadoHoje = politica ? feriadoDoDia(agora, politica.expediente) : null;
 

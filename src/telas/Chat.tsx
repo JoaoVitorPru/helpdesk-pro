@@ -194,17 +194,17 @@ export function WidgetChat({
           <div className="grade-form-2">
             <label>
               Seu nome
-              <input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
+              <input maxLength={200} value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
             </label>
             <label>
               E-mail <span className="texto-suave">(opcional)</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+              <input maxLength={254} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </label>
           </div>
         )}
         <label>
           Como podemos ajudar?
-          <textarea rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: o Wi-Fi da sala 3 não conecta" />
+          <textarea maxLength={60000} rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: o Wi-Fi da sala 3 não conecta" />
         </label>
         {erro && (
           <p className="erro" role="alert">

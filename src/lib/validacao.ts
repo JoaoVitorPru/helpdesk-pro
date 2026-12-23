@@ -6,6 +6,9 @@
 // (operacao.valido) e ao restaurar backup — nada entra sem passar por aqui.
 
 import { CATEGORIAS, PRIORIDADES, STATUS_LIST, dataCalendarioValida, dataIsoValida } from './domain';
+import { validarWebhook } from './webhooks';
+const validarWebhookImportado = (w: { nome: string; url: string; eventos: string[] }) =>
+  validarWebhook(w as Parameters<typeof validarWebhook>[0]);
 
 export const MAX_PROFUNDIDADE = 12;
 export const MAX_NOS_TOTAL = 400_000;
@@ -25,6 +28,7 @@ type Spec =
   | 'nn' // número | null
   | 'dn' // data ISO | null
   | { e: readonly string[]; anulavel?: boolean }
+  | { faixa: readonly [number, number]; inteiro?: boolean; anulavel?: boolean }
   | { arr: Spec }
   | { obj: Record<string, Spec>; obrigatorios?: string[]; anulavel?: boolean };
 
@@ -60,6 +64,12 @@ function validar(valor: unknown, spec: Spec, ctx: Ctx, onde: string, profundidad
   if (spec === 'nn')
     return valor === null || (typeof valor === 'number' && Number.isFinite(valor)) ? valor : falhar(ctx, onde);
   if (spec === 'dn') return valor === null || dataIsoValida(valor) ? valor : falhar(ctx, onde);
+  if ('faixa' in spec) {
+    if (valor === null && spec.anulavel) return null;
+    const [min, max] = spec.faixa;
+    return typeof valor === 'number' && Number.isFinite(valor) && valor >= min && valor <= max && (!spec.inteiro || Number.isInteger(valor))
+      ? valor : falhar(ctx, onde);
+  }
   if ('e' in spec) {
     if (valor === null && spec.anulavel) return null;
     return typeof valor === 'string' && spec.e.includes(valor) ? valor : falhar(ctx, onde);
@@ -99,6 +109,8 @@ const obj = (campos: Record<string, Spec>, obrigatorios?: string[]): Spec => ({
 const arr = (spec: Spec): Spec => ({ arr: spec });
 const en = (valores: readonly string[]): Spec => ({ e: valores });
 const enN = (valores: readonly string[]): Spec => ({ e: valores, anulavel: true });
+const faixa = (min: number, max: number, inteiro = false): Spec => ({ faixa: [min, max], inteiro });
+const faixaN = (min: number, max: number): Spec => ({ faixa: [min, max], anulavel: true });
 
 const ANEXO = obj({ id: 's', nome: 's', url: 'url' });
 const COMENTARIO = obj(
@@ -121,7 +133,7 @@ export const SPEC_CHAMADO: Spec = obj(
     satisfacao: 'nn', origem: en(['portal', 'email', 'catalogo']), emailRemetente: 'sn',
     servicoId: 'sn', servicoNome: 'sn',
     camposServico: arr(obj({ rotulo: 's', valor: 's' })),
-    slaHoras: 'nn', ativoId: 'sn',
+    slaHoras: faixaN(1, 720), ativoId: 'sn',
     triagem: {
       obj: {
         categoria: en(CATEGORIAS), prioridade: en(PRIORIDADES),
@@ -138,7 +150,7 @@ export const SPEC_CHAMADO: Spec = obj(
 const FERIADO = obj({ data: 'dc', nome: 's', tipo: en(['nacional', 'facultativo', 'personalizado']), ativo: 'b' });
 export const SPEC_POLITICA: Spec = obj({
   modo: en(['corrido', 'comercial']),
-  expediente: obj({ dias: arr('ni'), inicio: 'n0', fim: 'n0', feriados: arr(FERIADO) }),
+  expediente: obj({ dias: arr(faixa(0, 6, true)), inicio: faixa(0, 1439, true), fim: faixa(1, 1440, true), feriados: arr(FERIADO) }),
 });
 
 const ACAO_REGRA: Spec = obj(
@@ -159,7 +171,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
   servicos: arr(obj(
     {
       id: 's', nome: 's', descricao: 's', categoria: en(CATEGORIAS), prioridade: en(PRIORIDADES),
-      slaHoras: 'n0', icone: 's', ativo: 'b', aprovacao: enN(['compra', 'acesso']),
+      slaHoras: faixa(1, 720), icone: 's', ativo: 'b', aprovacao: enN(['compra', 'acesso']),
       campos: arr(obj(
         { id: 's', rotulo: 's', tipo: en(['texto', 'texto_longo', 'selecao', 'data', 'sim_nao']), obrigatorio: 'b', opcoes: arr('s'), ajuda: 's' },
         ['id', 'rotulo', 'tipo', 'obrigatorio'],
@@ -179,7 +191,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     {
       id: 's', nome: 's', ativa: 'b',
       gatilho: en(['chamado_criado', 'comentario_adicionado', 'status_alterado', 'sem_resposta']),
-      horas: 'n0',
+      horas: faixa(1, 720),
       condicoes: obj(
         { categoria: enN(CATEGORIAS), prioridade: enN(PRIORIDADES), status: enN(STATUS_LIST), palavra: 's' },
         [],
@@ -215,7 +227,8 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
   )),
   auditoria: arr(obj({
     id: 's', em: 'd', ator: 's', papel: en(['tecnico', 'solicitante', 'sistema']),
-    acao: 's', alvo: 's', detalhe: 's',
+    acao: en(['sessao.entrar','sessao.sair','chamado.criar','chamado.alterar','chamado.comentar','chamado.avaliar','email.importar','email.responder','macro.aplicar','config.alterar','automacao.executar','lgpd.exportar','lgpd.apagar','demo.restaurar','chamado.transferir','aprovacao.decidir','tempo.apontar','chat.converter','relatorio.exportar','itil.alterar','plantao.alterar','cargos.alterar','backup.exportar','backup.restaurar']),
+    alvo: 's', detalhe: 's',
   })),
   caixa: arr(obj(
     {
@@ -232,13 +245,13 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     historico: arr(obj({ de: 'sn', para: 's', por: 's', em: 'd', motivo: 's' })),
   })),
   contratos: arr(obj(
-    { id: 's', cliente: 's', horasMes: 'n0', observacao: 's', empresaId: 'sn' },
+    { id: 's', cliente: 's', horasMes: faixa(0.5, 744), observacao: 's', empresaId: 'sn' },
     ['id', 'cliente', 'horasMes'],
   )),
   apontamentos: arr(obj(
     {
       id: 's', contratoId: 'sn', empresaId: 'sn', chamadoCodigo: 's', departamento: 's',
-      minutos: 'ni', tecnico: 's', em: 'd', descricao: 's',
+      minutos: faixa(1, 720, true), tecnico: 's', em: 'd', descricao: 's',
     },
     ['id', 'chamadoCodigo', 'departamento', 'minutos', 'tecnico', 'em', 'descricao'],
   )),
@@ -258,7 +271,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
       id: 's', visitante: 's', email: 's', origem: en(['central', 'portal', 'simulada']),
       estado: en(['aguardando', 'em_atendimento', 'encerrada']), tecnico: 'sn',
       mensagens: arr(MENSAGEM_CHAT), criadaEm: 'd', atualizadaEm: 'd', encerradaEm: 'd',
-      chamadoCodigo: 's', pedidoChamado: 'b', passoRoteiro: 'ni',
+      chamadoCodigo: 's', pedidoChamado: 'b', passoRoteiro: faixa(0, 50, true),
     },
     ['id', 'visitante', 'origem', 'estado', 'tecnico', 'mensagens', 'criadaEm', 'atualizadaEm'],
   )),
@@ -298,7 +311,8 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     {
       id: en(['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor']),
       nome: 's', descricao: 's', papel: en(['tecnico', 'solicitante']),
-      permissoes: arr('s'), sistema: 'b',
+      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar'])),
+      sistema: 'b',
     },
     ['id', 'nome', 'descricao', 'papel', 'permissoes'],
   )),
@@ -338,8 +352,35 @@ export function limparParteOperacao<T>(parte: string, valor: unknown): Resultado
   }
   if (parte === 'politica') {
     const p = limpo as { expediente: { dias: number[]; inicio: number; fim: number } };
-    if (p.expediente.dias.some((d) => d > 6) || p.expediente.inicio >= p.expediente.fim || p.expediente.fim > 1440)
+    if (p.expediente.dias.length === 0 || new Set(p.expediente.dias).size !== p.expediente.dias.length ||
+        p.expediente.inicio >= p.expediente.fim)
       return { ok: false, erro: 'politica.expediente fora da faixa' };
+  }
+  if (parte === 'servicos' && Array.isArray(limpo)) {
+    for (const s of limpo as { campos?: { id: string }[] }[]) {
+      const ids = (s.campos ?? []).map((c) => c.id);
+      if (new Set(ids).size !== ids.length) return { ok: false, erro: 'servicos: campo com id duplicado' };
+      if (ids.some((id) => ['__proto__', 'constructor', 'prototype'].includes(id)))
+        return { ok: false, erro: 'servicos: campo com id reservado' };
+    }
+  }
+  if (parte === 'aprovacoes' && Array.isArray(limpo)) {
+    for (const a of limpo as { etapas?: unknown[] }[])
+      if (!a.etapas?.length) return { ok: false, erro: 'aprovacoes: etapas vazias' };
+  }
+  if (parte === 'webhooks' && Array.isArray(limpo)) {
+    for (const w of limpo as { nome: string; url: string; eventos: string[] }[]) {
+      const erro = validarWebhookImportado(w);
+      if (erro) return { ok: false, erro: `webhooks: ${erro}` };
+    }
+  }
+  if (parte === 'cargos' && Array.isArray(limpo)) {
+    for (const c of limpo as { id: string; papel: string; permissoes: string[] }[]) {
+      if (new Set(c.permissoes).size !== c.permissoes.length)
+        return { ok: false, erro: 'cargos: permissão duplicada' };
+      if (c.papel === 'solicitante' && c.permissoes.some((x) => x !== 'chamados.abrir' && x !== 'chamados.comentar'))
+        return { ok: false, erro: 'cargos: solicitante com permissão de gestão' };
+    }
   }
   return { ok: true, valor: limpo as T };
 }

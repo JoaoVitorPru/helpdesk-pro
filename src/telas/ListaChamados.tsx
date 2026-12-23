@@ -68,7 +68,17 @@ export function ListaChamados({
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
   const [salvos, setSalvos] = useState<FiltroSalvo[]>(carregarFiltrosSalvos);
   const [nomeNovo, setNomeNovo] = useState<string | null>(null);
+  const [buscaDigitada, setBuscaDigitada] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setFiltros((f) => (f.busca === buscaDigitada ? f : { ...f, busca: buscaDigitada })), 250);
+    return () => clearTimeout(t);
+  }, [buscaDigitada]);
   const lista = filtrarChamados(chamados, filtros);
+  const [limiteGuardado, setLimiteGuardado] = useState<{ filtros: Filtros; limite: number }>({ filtros, limite: 100 });
+  const limiteExibicao = limiteGuardado.filtros === filtros ? limiteGuardado.limite : 100;
+  const setLimiteExibicao = (fn: (n: number) => number) =>
+    setLimiteGuardado({ filtros, limite: fn(limiteExibicao) });
+  const listaExibida = lista.slice(0, limiteExibicao);
   const prontos = filtrosProntos(nomeUsuario);
   const atalhos = [...prontos, ...salvos];
   const semFiltro = filtrosIguais(filtros, FILTROS_VAZIOS);
@@ -260,7 +270,7 @@ export function ListaChamados({
           </form>
         )}
         {!semFiltro && (
-          <button type="button" className="link-limpar" onClick={() => setFiltros(FILTROS_VAZIOS)}>
+          <button type="button" className="link-limpar" onClick={() => { setBuscaDigitada(''); setFiltros(FILTROS_VAZIOS); }}>
             Limpar filtros
           </button>
         )}
@@ -272,8 +282,9 @@ export function ListaChamados({
           type="search"
           aria-label="Buscar chamados"
           placeholder="Buscar por código, título, solicitante ou técnico…  ( / )"
-          value={filtros.busca}
-          onChange={(e) => setFiltros({ ...filtros, busca: e.target.value })}
+          maxLength={120}
+          value={buscaDigitada}
+          onChange={(e) => setBuscaDigitada(e.target.value)}
         />
         <button
           ref={botaoFiltrar}
@@ -410,7 +421,7 @@ export function ListaChamados({
             acao={
               semFiltro
                 ? { rotulo: 'Abrir um chamado', onClick: onNovo, icone: Plus }
-                : { rotulo: 'Limpar filtros', onClick: () => setFiltros(FILTROS_VAZIOS), icone: FilterX }
+                : { rotulo: 'Limpar filtros', onClick: () => { setBuscaDigitada(''); setFiltros(FILTROS_VAZIOS); }, icone: FilterX }
             }
           />
         </section>
@@ -442,7 +453,7 @@ export function ListaChamados({
                 </tr>
               </thead>
               <tbody>
-                {lista.map((c, i) => {
+                {listaExibida.map((c, i) => {
                   const acao = podeGerenciar ? proximaAcao(c) : null;
                   const IcAcao = acao ? ICONE_STATUS[acao.para] : null;
                   const assume = podeGerenciar && podeAssumir(c, usuario);
@@ -534,6 +545,14 @@ export function ListaChamados({
               </tbody>
             </table>
           </div>
+          {lista.length > limiteExibicao && (
+            <div className="tabela-rodape">
+              <span>Mostrando {limiteExibicao} de {lista.length} chamados.</span>
+              <button type="button" className="botao-secundario botao-pequeno" onClick={() => setLimiteExibicao((n) => n + 100)}>
+                Mostrar mais 100
+              </button>
+            </div>
+          )}
         </section>
       )}
 

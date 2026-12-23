@@ -16,6 +16,7 @@ import {
 } from './domain';
 import { comprimirImagem } from './imagem';
 import { limparChamados } from './validacao';
+import { quarentenar } from './armazenamento';
 import { TECNICOS, chamadosSeed } from './seed';
 import { supabase } from './supabase';
 import { criarRepositorioSupabase } from './repositorioSupabase';
@@ -94,9 +95,10 @@ function lerLocal(): Chamado[] {
     if (salvo) {
       const limpo = limparChamados(JSON.parse(salvo) as unknown);
       if (limpo.ok) return (limpo.valor as unknown as Chamado[]).map(normalizarChamado);
+      quarentenar(CHAVE_STORAGE, salvo);
     }
   } catch {
-    /* dados corrompidos: usa o seed */
+    try { const s = localStorage.getItem(CHAVE_STORAGE); if (s) quarentenar(CHAVE_STORAGE, s); } catch { /* ignora */ }
   }
   return chamadosSeed().map(normalizarChamado);
 }

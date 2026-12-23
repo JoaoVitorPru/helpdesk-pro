@@ -33,6 +33,7 @@ export function QuadroKanban({
   const grupos = agruparPorStatus(chamados);
   /** Coluna em foco no mobile (o quadro rola na horizontal, uma coluna por vez). */
   const [colunaAtual, setColunaAtual] = useState<Status>(STATUS_LIST[0]);
+  const [limites, setLimites] = useState<Partial<Record<Status, number>>>({});
   const quadro = useRef<HTMLDivElement>(null);
   const seletor = useRef<HTMLDivElement>(null);
 
@@ -153,7 +154,7 @@ export function QuadroKanban({
               />
             ) : (
               <ul className="kanban-lista">
-                {lista.map((c, i) => (
+                {lista.slice(0, limites[status] ?? 50).map((c, i) => (
                   <li key={c.id} style={{ '--i': Math.min(i, 10) } as CSSProperties}>
                     <CartaoKanban
                       chamado={c}
@@ -177,6 +178,13 @@ export function QuadroKanban({
                     />
                   </li>
                 ))}
+                {lista.length > (limites[status] ?? 50) && (
+                  <li>
+                    <button type="button" className="botao-secundario botao-pequeno" onClick={() => setLimites((l) => ({ ...l, [status]: (l[status] ?? 50) + 50 }))}>
+                      Mostrar mais ({lista.length - (limites[status] ?? 50)} restantes)
+                    </button>
+                  </li>
+                )}
               </ul>
             )}
           </section>

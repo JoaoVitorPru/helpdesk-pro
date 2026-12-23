@@ -25,7 +25,6 @@ function traduzirErroAuth(mensagem: string): string {
 }
 
 /** Monta o Usuario a partir da sessão, preferindo a linha de `perfis`. */
-const CARGOS_VALIDOS: CargoId[] = ['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor'];
 
 /** Domínios corporativos permitidos (VITE_DOMINIOS_PERMITIDOS, separados por vírgula). Vazio = qualquer um. */
 export function dominiosPermitidos(): string[] {
@@ -55,7 +54,7 @@ export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
     data = basico.data ? { ...basico.data, cargo: null, empresa_id: null } : null;
   }
   const meta = (sessao.user.user_metadata ?? {}) as Record<string, string | undefined>;
-  const cargo = CARGOS_VALIDOS.includes(data?.cargo as CargoId) ? (data!.cargo as CargoId) : undefined;
+  const cargo = data?.cargo ? (data.cargo as CargoId) : undefined; // inválido é preservado p/ falhar fechado (auditor)
   return {
     id: sessao.user.id,
     nome: data?.nome ?? meta.nome ?? sessao.user.email?.split('@')[0] ?? 'Usuário',

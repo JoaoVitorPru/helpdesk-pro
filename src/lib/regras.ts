@@ -115,8 +115,11 @@ const PREFIXO_AVISO = 'Aviso da automação “';
 /** A regra já atuou neste chamado? (marca no histórico, persiste também no Supabase) */
 export function jaAplicada(chamado: Chamado, regra: Pick<Regra, 'nome'> & { id?: string }): boolean {
   return chamado.historico.some((h) => {
-    // Idempotência por ID da regra (renomear não reaplica); nome é legado.
-    if (regra.id && h.descricao.includes(`[regra:${regra.id}]`)) return true;
+    // Marcador só conta em evento de automação: "oi [regra:x]" forjado pelo
+    // solicitante (histórico via API) não bloqueia a regra. O SQL v8 também
+    // prefixa "Solicitante: " nesses casos.
+    const deAutomacao = h.descricao.startsWith('Automação') || h.descricao.startsWith('Aviso da automação');
+    if (deAutomacao && regra.id && h.descricao.includes(`[regra:${regra.id}]`)) return true;
     return h.descricao.startsWith(`${PREFIXO}${regra.nome}”`) || h.descricao.startsWith(`${PREFIXO_AVISO}${regra.nome}”`);
   });
 }

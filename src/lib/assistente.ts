@@ -30,7 +30,7 @@ const PALAVRAS_VAZIAS = new Set([
 
 /** Palavras úteis do texto (sem acento, sem palavras vazias), com repetição. */
 export function palavrasUteis(texto: string): string[] {
-  return normalizarTexto(texto)
+  return normalizarTexto(texto.slice(0, 20000))
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 3 && !PALAVRAS_VAZIAS.has(t));
 }
@@ -214,15 +214,34 @@ export function chamadosParecidos(chamado: Chamado, todos: Chamado[], max = 3): 
  * (sem ele mesmo) era da mesma categoria? É o número exibido na interface —
  * medido nos dados atuais, sem promessa.
  */
+export const LIMITE_AVALIADOS_PARECIDOS = 120;
+
+/**
+ * Qualidade medida da memória: para cada chamado resolvido, o parecido nº 1
+ * (sem ele mesmo) era da mesma categoria? Amostra limitada aos resolvidos
+ * mais recentes e TF-IDF calculado uma vez — antes era O(n²) com
+ * retokenização a cada render (rodada 2: 400 resolvidos = 7,2 s).
+ */
 export function medirQualidadeParecidos(todos: Chamado[]): { avaliados: number; acertos: number; percentual: number | null } {
-  const resolvidos = todos.filter((c) => c.status === 'resolvido' || c.status === 'fechado');
+  const resolvidos = todos
+    .filter((c) => c.status === 'resolvido' || c.status === 'fechado')
+    .sort((a, b) => (b.resolvidoEm ?? b.atualizadoEm).localeCompare(a.resolvidoEm ?? a.atualizadoEm))
+    .slice(0, LIMITE_AVALIADOS_PARECIDOS);
+  if (resolvidos.length < 2) return { avaliados: 0, acertos: 0, percentual: null };
+  const vetores = vetorTfIdf(resolvidos.map(textoDoChamado));
   let avaliados = 0;
   let acertos = 0;
-  for (const c of resolvidos) {
-    const [topo] = chamadosParecidos(c, todos, 1);
-    if (!topo) continue;
+  for (let i = 0; i < resolvidos.length; i++) {
+    let melhor = -1;
+    let melhorSim = 0.08;
+    for (let j = 0; j < resolvidos.length; j++) {
+      if (j === i) continue;
+      const sim = cosseno(vetores[i], vetores[j]);
+      if (sim >= melhorSim) { melhorSim = sim; melhor = j; }
+    }
+    if (melhor < 0) continue;
     avaliados += 1;
-    if (topo.chamado.categoria === c.categoria) acertos += 1;
+    if (resolvidos[melhor].categoria === resolvidos[i].categoria) acertos += 1;
   }
   return { avaliados, acertos, percentual: avaliados ? Math.round((acertos / avaliados) * 100) : null };
 }
@@ -367,7 +386,7 @@ export function buscarArtigosAproximado(
       } else if (doConteudo.has(palavra)) {
         pontos += 2;
       } else {
-        const sinonimo = (SINONIMOS[palavra] ?? []).find(
+        const sinonimo = (Object.hasOwn(SINONIMOS, palavra) ? SINONIMOS[palavra] : []).find(
           (s) => doTitulo.has(s) || dasChaves.has(s) || doConteudo.has(s),
         );
         if (sinonimo) {
@@ -461,15 +480,16 @@ export function preverVolume(chamados: Chamado[], agora: Date = new Date(), dias
     if (idadeDias < 7) ultimos7 += 1;
     else if (idadeDias < 14) anteriores7 += 1;
   }
-  for (let d = 1; d <= 28; d++) {
+  for (let d = 0; d < 28; d++) {
     porDiaSemana[new Date(inicioHoje - d * DIA).getDay()].ocorrencias += 1;
   }
   const mediaDiaria = total28 / 28;
   const porDia = Array.from({ length: dias }, (_, i) => {
-    const data = new Date(inicioHoje + (i + 1) * DIA);
+    const data = new Date(inicioHoje + i * DIA); // inclui hoje
     const stats = porDiaSemana[data.getDay()];
     const esperado = stats.ocorrencias > 0 && total28 > 0 ? stats.soma / stats.ocorrencias : mediaDiaria;
-    return { data: data.toISOString().slice(0, 10), esperado: Math.round(esperado * 10) / 10 };
+    const ymd = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
+    return { data: ymd, esperado: Math.round(esperado * 10) / 10 };
   });
   return {
     porDia,

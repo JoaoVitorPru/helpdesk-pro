@@ -70,7 +70,7 @@ export function TransferirEquipe({
         </label>
         <label>
           Motivo
-          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: é problema de rede" />
+          <input maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: é problema de rede" />
         </label>
         <button type="submit" className="botao-secundario" disabled={!para}>
           <ArrowRightLeft size={16} className="icone" /> Transferir
@@ -126,11 +126,11 @@ function EditorEquipe({
       >
         <label>
           Nome
-          <input value={e.nome} onChange={(ev) => setE({ ...e, nome: ev.target.value })} />
+          <input maxLength={200} value={e.nome} onChange={(ev) => setE({ ...e, nome: ev.target.value })} />
         </label>
         <label>
           Descrição
-          <input value={e.descricao} onChange={(ev) => setE({ ...e, descricao: ev.target.value })} />
+          <input maxLength={200} value={e.descricao} onChange={(ev) => setE({ ...e, descricao: ev.target.value })} />
         </label>
         <fieldset className="grupo-checks">
           <legend>Categorias que caem nesta fila</legend>

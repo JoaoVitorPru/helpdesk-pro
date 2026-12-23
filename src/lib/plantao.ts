@@ -165,8 +165,8 @@ export function horasPlantaoPorTecnico(turnos: TurnoPlantao[], agora: Date = new
  */
 export function plantaoExemplo(agora: Date = new Date()): TurnoPlantao[] {
   const rodizio: Record<string, string[]> = {
-    'eq-n1': ['João Prudencio', 'Beatriz Santos'],
-    'eq-infra': ['Rafael Almeida', 'João Prudencio'],
+    'eq-n1': ['Alex Ribeiro', 'Beatriz Santos'],
+    'eq-infra': ['Rafael Almeida', 'Alex Ribeiro'],
     'eq-sistemas': ['Marina Costa', 'Beatriz Santos'],
   };
   const turnos: TurnoPlantao[] = [];

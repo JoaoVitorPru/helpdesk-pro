@@ -15,7 +15,42 @@ import {
 } from './domain';
 import { eventoAbertura, type NovoChamadoDados, type Repositorio, type Tecnico } from './repositorio';
 import { supabase } from './supabase';
-import { inspecionarImagem } from './imagem';
+import { comprimirImagem } from './imagem';
+
+/** Timeout das chamadas ao Supabase: lento vira erro com retry, não tela travada. */
+export function comTimeout<T>(promessa: PromiseLike<T>, ms = 20_000, contexto = 'O servidor demorou demais'): Promise<T> {
+  return Promise.race([
+    Promise.resolve(promessa),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${contexto}. Confira a conexão e tente de novo.`)), ms)),
+  ]);
+}
+
+/** jsonb do banco não é confiável: valida forma/tetos antes de mapear. */
+export function validarCamposServicoJson(valor: unknown): CampoPreenchido[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.slice(0, 50).flatMap((x) => {
+    const o = x as { rotulo?: unknown; valor?: unknown };
+    return typeof o?.rotulo === 'string' && typeof o?.valor === 'string'
+      ? [{ rotulo: o.rotulo.slice(0, 200), valor: o.valor.slice(0, 2000) }] : [];
+  });
+}
+export function validarTriagemJson(valor: unknown): RegistroTriagem | null {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return null;
+  const o = valor as Record<string, unknown>;
+  const cats = CATEGORIAS as readonly string[];
+  if (!cats.includes(String(o.categoria)) || !['baixa','media','alta','critica'].includes(String(o.prioridade)) ||
+      !['negativo','neutro','positivo'].includes(String(o.sentimento)) || !['alta','normal','baixa'].includes(String(o.urgencia)))
+    return null;
+  return {
+    categoria: o.categoria as RegistroTriagem['categoria'],
+    prioridade: o.prioridade as RegistroTriagem['prioridade'],
+    sentimento: o.sentimento as RegistroTriagem['sentimento'],
+    urgencia: o.urgencia as RegistroTriagem['urgencia'],
+    motivos: Array.isArray(o.motivos) ? o.motivos.filter((m): m is string => typeof m === 'string').slice(0, 20).map((m) => m.slice(0, 300)) : [],
+    categoriaAceita: o.categoriaAceita === true,
+    prioridadeAceita: o.prioridadeAceita === true,
+  };
+}
 
 interface LinhaAnexo {
   id: string;
@@ -100,7 +135,8 @@ export function caminhoDoAnexo(url: string): string | null {
     // public/anexos/<caminho> ou sign/anexos/<caminho>
     return partes.length >= 3 && partes[1] === 'anexos' ? partes.slice(2).join('/') : null;
   }
-  return /^https?:\/\//i.test(url) || url.startsWith('data:') ? null : url;
+  // Caminho válido é só `<uid>/<arquivo>` — sem traversal, esquema ou barra inicial.
+  return /^[\w-]+\/[\w.\- ]+$/.test(url) && !url.includes('..') ? url : null;
 }
 
 function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Chamado {
@@ -131,10 +167,10 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
     emailRemetente: l.email_remetente ?? null,
     servicoId: l.servico_id ?? null,
     servicoNome: l.servico_nome ?? null,
-    camposServico: l.campos_servico ?? [],
+    camposServico: validarCamposServicoJson(l.campos_servico),
     slaHoras: l.sla_horas ?? null,
     ativoId: l.ativo_id ?? null,
-    triagem: l.triagem ?? null,
+    triagem: validarTriagemJson(l.triagem),
     empresaId: l.empresa_id ?? null,
     anexos: (l.anexos ?? []).filter((a) => !a.comentario_id).map(paraAnexo),
     comentarios: [...(l.comentarios ?? [])]
@@ -163,13 +199,14 @@ export function criarRepositorioSupabase(): Repositorio {
   const cliente = supabase;
   if (!cliente) throw new Error('Supabase não configurado.');
   let tecnicos: Tecnico[] = [];
-  let estendido: Promise<boolean> | null = null;
-  let multiEmpresa: Promise<boolean> | null = null;
+  let estendido: { em: number; valor: Promise<boolean> } | null = null;
+  let multiEmpresa: { em: number; valor: Promise<boolean> } | null = null;
+  const SONDA_VALIDADE_MS = 60_000; // erro transitório não rebaixa a sessão para sempre
 
   /** Detecta supabase/v6.sql (coluna empresa_id). Sem ela, nada quebra. */
   function temMultiEmpresa(): Promise<boolean> {
-    if (!multiEmpresa) {
-      multiEmpresa = (async () => {
+    if (!multiEmpresa || Date.now() - multiEmpresa.em > SONDA_VALIDADE_MS) {
+      const valor = (async () => {
         try {
           const { error } = await cliente!.from('chamados').select('empresa_id').limit(1);
           return !error;
@@ -177,8 +214,9 @@ export function criarRepositorioSupabase(): Repositorio {
           return false;
         }
       })();
+      multiEmpresa = { em: Date.now(), valor };
     }
-    return multiEmpresa;
+    return multiEmpresa.valor;
   }
 
   /**
@@ -187,15 +225,16 @@ export function criarRepositorioSupabase(): Repositorio {
    * esquema original — nada quebra no projeto já publicado.
    */
   function temRecursosEstendidos(): Promise<boolean> {
-    if (!estendido) {
-      estendido = Promise.all([
+    if (!estendido || Date.now() - estendido.em > SONDA_VALIDADE_MS) {
+      const valor = Promise.all([
         cliente!.from('chamados').select('origem, ativo_id, triagem').limit(1),
         cliente!.from('comentarios').select('canal, automatico').limit(1),
       ])
         .then(([a, b]) => !a.error && !b.error)
         .catch(() => false);
+      estendido = { em: Date.now(), valor };
     }
-    return estendido;
+    return estendido.valor;
   }
 
   /** Assina (1h) os caminhos de anexo de um lote de chamados. */
@@ -216,7 +255,7 @@ export function criarRepositorioSupabase(): Repositorio {
 
   async function buscar(id: string): Promise<Chamado> {
     const sel = selectChamado(await temRecursosEstendidos());
-    const { data, error } = await cliente!.from('chamados').select(sel).eq('id', id).single();
+    const { data, error } = await comTimeout(cliente!.from('chamados').select(sel).eq('id', id).single(), 20_000, 'Não foi possível carregar o chamado');
     falhou(error, 'Não foi possível carregar o chamado');
     const linha = data as unknown as LinhaChamado;
     return mapear(linha, await assinarAnexos([linha]));
@@ -238,9 +277,19 @@ export function criarRepositorioSupabase(): Repositorio {
 
     listarChamados: async () => {
       const sel = selectChamado(await temRecursosEstendidos());
-      const { data, error } = await cliente.from('chamados').select(sel).order('criado_em', { ascending: false });
-      falhou(error, 'Não foi possível carregar os chamados');
-      const linhas = (data ?? []) as unknown as LinhaChamado[];
+      // Paginado: o PostgREST corta em 1.000 linhas em silêncio sem range.
+      const linhas: LinhaChamado[] = [];
+      const PAGINA = 500;
+      for (let de = 0; ; de += PAGINA) {
+        const { data, error } = await comTimeout(
+          cliente.from('chamados').select(sel).order('criado_em', { ascending: false }).range(de, de + PAGINA - 1),
+          30_000, 'Não foi possível carregar os chamados',
+        );
+        falhou(error, 'Não foi possível carregar os chamados');
+        const lote = (data ?? []) as unknown as LinhaChamado[];
+        linhas.push(...lote);
+        if (lote.length < PAGINA) break;
+      }
       const assinadas = await assinarAnexos(linhas);
       return linhas.map((l) => mapear(l, assinadas));
     },
@@ -297,16 +346,13 @@ export function criarRepositorioSupabase(): Repositorio {
         .single();
       falhou(error, 'Não foi possível criar o chamado');
       const id = (data as { id: string }).id;
-      const eventos = await cliente
-        .from('historico')
-        .insert({ chamado_id: id, descricao: eventoAbertura(dados, quem) });
-      falhou(eventos.error, 'Não foi possível registrar o histórico');
-      if (dados.anexos.length > 0) {
-        const anexos = await cliente
-          .from('anexos')
-          .insert(dados.anexos.map((a) => ({ chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url })));
-        falhou(anexos.error, 'Não foi possível salvar os anexos');
-      }
+      // Pós-insert: o chamado já existe — falha aqui não vira "criação falhou"
+      // (retry duplicaria). Registra o que der e devolve o chamado criado.
+      try {
+        await cliente.from('historico').insert({ chamado_id: id, descricao: eventoAbertura(dados, quem) });
+        if (dados.anexos.length > 0)
+          await cliente.from('anexos').insert(dados.anexos.map((a) => ({ chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url })));
+      } catch { /* chamado criado vale mais que o registro auxiliar */ }
       return buscar(id);
     },
 
@@ -315,17 +361,30 @@ export function criarRepositorioSupabase(): Repositorio {
       // Atribuição por id; nome sem técnico cadastrado é erro, nunca null silencioso.
       let tecnicoId: string | null = null;
       if (novo.tecnico) {
-        tecnicoId = novo.tecnicoId ?? tecnicos.find((t) => t.nome === novo.tecnico)?.id ?? null;
+        // Nome manda: tecnicoId velho de outro técnico não sobrevive à troca.
+        tecnicoId = tecnicos.find((t) => t.nome === novo.tecnico)?.id ??
+          (tecnicos.some((t) => t.id === novo.tecnicoId) ? novo.tecnicoId ?? null : null);
         if (!tecnicoId)
           throw new Error(`“${novo.tecnico}” não está cadastrado como técnico na conta real; atribuição não gravada.`);
       }
       const { data: linhas, error } = await cliente
         .from('chamados')
         .update({
+          titulo: novo.titulo,
+          descricao: novo.descricao,
+          departamento: novo.departamento,
           status: novo.status,
           prioridade: novo.prioridade,
           categoria: novo.categoria,
-          ...((await temRecursosEstendidos()) ? { ativo_id: novo.ativoId ?? null, triagem: novo.triagem ?? null } : {}),
+          ...((await temRecursosEstendidos())
+            ? {
+                ativo_id: novo.ativoId ?? null, triagem: novo.triagem ?? null,
+                origem: novo.origem ?? 'portal', email_remetente: novo.emailRemetente ?? null,
+                servico_id: novo.servicoId ?? null, servico_nome: novo.servicoNome ?? null,
+                campos_servico: novo.camposServico ?? [], sla_horas: novo.slaHoras ?? null,
+              }
+            : {}),
+          ...((await temMultiEmpresa()) ? { empresa_id: novo.empresaId ?? null } : {}),
           tecnico_id: tecnicoId,
           atualizado_em: novo.atualizadoEm,
           resolvido_em: novo.resolvidoEm,
@@ -386,18 +445,21 @@ export function criarRepositorioSupabase(): Repositorio {
     },
 
     enviarAnexo: async (arquivo, usuario) => {
-      // Magic bytes + teto de pixels antes de subir qualquer coisa.
-      const inspecao = inspecionarImagem(new Uint8Array(await arquivo.arrayBuffer()));
-      const seguro = arquivo.name.replace(/[^\w.-]+/g, '_').slice(-80);
-      // UUID aleatório: caminho imprevisível (bucket privado + URL assinada).
-      const caminho = `${usuario.id ?? 'anonimo'}/${crypto.randomUUID()}-${seguro}`;
-      const { error } = await cliente.storage.from('anexos').upload(caminho, arquivo, {
-        contentType: `image/${inspecao.tipo === 'jpeg' ? 'jpeg' : inspecao.tipo}`,
-        upsert: false,
-      });
+      // Reencoda para JPEG como na demo: EXIF/GPS do original não sobe.
+      const dataUrl = await comprimirImagem(arquivo);
+      const blob = await (await fetch(dataUrl)).blob();
+      const seguro = arquivo.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').slice(-60) || 'imagem';
+      const uuid = typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      const caminho = `${usuario.id ?? 'anonimo'}/${uuid}-${seguro}.jpg`;
+      const { error } = await comTimeout(
+        cliente.storage.from('anexos').upload(caminho, blob, { contentType: 'image/jpeg', upsert: false }),
+        60_000, 'Não foi possível enviar a imagem',
+      );
       falhou(error, 'Não foi possível enviar a imagem');
       const { data } = await cliente.storage.from('anexos').createSignedUrl(caminho, 3600);
-      return { id: `an-${Date.now()}`, nome: arquivo.name, url: data?.signedUrl ?? caminho };
+      return { id: `an-${Date.now()}`, nome: `${seguro}.jpg`, url: data?.signedUrl ?? caminho };
     },
 
     recursosEstendidos: temRecursosEstendidos,

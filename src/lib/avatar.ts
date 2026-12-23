@@ -4,7 +4,7 @@
 export const TOTAL_CORES_AVATAR = 8;
 
 /**
- * Iniciais de um nome: primeira letra do primeiro e do último nome ("João Vitor Prudencio" → "JP").
+ * Iniciais de um nome: primeira letra do primeiro e do último nome ("Maria Silva" → "MS").
  * Nome de uma palavra usa só a inicial; nome vazio vira "?".
  */
 export function iniciaisDoNome(nome: string): string {
@@ -17,7 +17,7 @@ export function iniciaisDoNome(nome: string): string {
 
 /**
  * Índice de cor estável para um nome (0 … TOTAL_CORES_AVATAR - 1).
- * Ignora maiúsculas/acentos/espaços extras, então "joão  prudencio" e "João Prudencio" têm a mesma cor.
+ * Ignora maiúsculas/acentos/espaços extras, então "joão  prudencio" e "Alex Ribeiro" têm a mesma cor.
  */
 export function indiceCorAvatar(nome: string, total = TOTAL_CORES_AVATAR): number {
   const chave = nome

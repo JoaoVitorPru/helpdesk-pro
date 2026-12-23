@@ -187,7 +187,7 @@ function CartaoProblema({
     podeGerenciar ? (
       <label className="itil-campo">
         {rotulo}
-        <textarea value={rascunho[chave]} placeholder={placeholder} onChange={(e) => setRascunho({ ...rascunho, [chave]: e.target.value })} />
+        <textarea maxLength={60000} value={rascunho[chave]} placeholder={placeholder} onChange={(e) => setRascunho({ ...rascunho, [chave]: e.target.value })} />
       </label>
     ) : (
       <p className="itil-leitura">
@@ -320,11 +320,11 @@ function EditorProblema({
       >
         <label>
           Título do problema
-          <input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Internet caindo repetidamente na Expedição" />
+          <input maxLength={200} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Internet caindo repetidamente na Expedição" />
         </label>
         <label>
           Descrição
-          <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="O que se repete, onde e com que frequência?" />
+          <textarea maxLength={20000} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="O que se repete, onde e com que frequência?" />
         </label>
         <div className="grade-form grade-form-2">
           <label>
@@ -534,13 +534,13 @@ function CartaoMudanca({
       {podeGerenciar && m.status === 'aguardando_aprovacao' && (
         <label className="itil-campo">
           Comentário da aprovação
-          <input value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Ex.: aprovado fora do expediente" />
+          <input maxLength={200} value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Ex.: aprovado fora do expediente" />
         </label>
       )}
       {podeGerenciar && m.status === 'em_execucao' && (
         <label className="itil-campo">
           Resultado da execução
-          <textarea value={resultado} onChange={(e) => setResultado(e.target.value)} placeholder="O que aconteceu? A rede voltou? Precisou do plano de retorno?" />
+          <textarea maxLength={60000} value={resultado} onChange={(e) => setResultado(e.target.value)} placeholder="O que aconteceu? A rede voltou? Precisou do plano de retorno?" />
         </label>
       )}
       {erro && (
@@ -623,15 +623,15 @@ function EditorMudanca({
       >
         <label>
           Título da mudança
-          <input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Trocar o switch do rack da Expedição" />
+          <input maxLength={200} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Trocar o switch do rack da Expedição" />
         </label>
         <label>
           O que vai ser feito
-          <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} />
+          <textarea maxLength={20000} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
         </label>
         <label>
           Plano de retorno (como desfazer se der errado)
-          <textarea value={planoRetorno} onChange={(e) => setPlanoRetorno(e.target.value)} placeholder="Ex.: manter o equipamento antigo configurado ao lado e religar os cabos" />
+          <textarea maxLength={60000} value={planoRetorno} onChange={(e) => setPlanoRetorno(e.target.value)} placeholder="Ex.: manter o equipamento antigo configurado ao lado e religar os cabos" />
         </label>
         <div className="grade-form grade-form-2">
           <label>

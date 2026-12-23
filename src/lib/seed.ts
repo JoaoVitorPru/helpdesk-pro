@@ -1,7 +1,7 @@
 import { EMPRESA_POR_SOLICITANTE_SEED, type Chamado } from './domain';
 import { VINCULOS_SEED } from './ativos';
 
-export const TECNICOS = ['João Prudencio', 'Marina Costa', 'Rafael Almeida', 'Beatriz Santos'];
+export const TECNICOS = ['Alex Ribeiro', 'Marina Costa', 'Rafael Almeida', 'Beatriz Santos'];
 
 const H = 60 * 60 * 1000;
 const agora = Date.now();
@@ -45,7 +45,7 @@ function listaSeed(): Chamado[] {
       status: 'em_atendimento',
       solicitante: 'Fernanda Rocha',
       departamento: 'Financeiro',
-      tecnico: 'João Prudencio',
+      tecnico: 'Alex Ribeiro',
       criadoEm: ha(3),
       atualizadoEm: ha(1),
       resolvidoEm: null,
@@ -54,7 +54,7 @@ function listaSeed(): Chamado[] {
       comentarios: [
         {
           id: id(),
-          autor: 'João Prudencio',
+          autor: 'Alex Ribeiro',
           papel: 'tecnico',
           texto:
             'Oi, Fernanda! Suspeito de credencial antiga salva no Windows. Vou acessar sua máquina remotamente em 10 minutos para limpar o cofre de credenciais e reconfigurar a conta.',
@@ -70,7 +70,7 @@ function listaSeed(): Chamado[] {
       ],
       historico: [
         { id: id(), descricao: 'Chamado aberto por Fernanda Rocha', criadoEm: ha(3) },
-        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(2.5) },
+        { id: id(), descricao: 'Atribuído para Alex Ribeiro', criadoEm: ha(2.5) },
         {
           id: id(),
           descricao: 'Status alterado de Aberto para Em atendimento',
@@ -203,7 +203,7 @@ function listaSeed(): Chamado[] {
       status: 'resolvido',
       solicitante: 'Mariana Duarte',
       departamento: 'Comercial',
-      tecnico: 'João Prudencio',
+      tecnico: 'Alex Ribeiro',
       criadoEm: ha(26),
       atualizadoEm: ha(25),
       resolvidoEm: ha(25),
@@ -212,7 +212,7 @@ function listaSeed(): Chamado[] {
       comentarios: [
         {
           id: id(),
-          autor: 'João Prudencio',
+          autor: 'Alex Ribeiro',
           papel: 'tecnico',
           texto:
             'Conta desbloqueada no AD e senha temporária gerada. No próximo login o Windows vai pedir para você criar uma nova senha com pelo menos 10 caracteres.',
@@ -228,7 +228,7 @@ function listaSeed(): Chamado[] {
       ],
       historico: [
         { id: id(), descricao: 'Chamado aberto por Mariana Duarte', criadoEm: ha(26) },
-        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(25.8) },
+        { id: id(), descricao: 'Atribuído para Alex Ribeiro', criadoEm: ha(25.8) },
         {
           id: id(),
           descricao: 'Status alterado de Aberto para Em atendimento',
@@ -485,7 +485,7 @@ function listaSeed(): Chamado[] {
       status: 'fechado',
       solicitante: 'Juliana Prado',
       departamento: 'Comercial',
-      tecnico: 'João Prudencio',
+      tecnico: 'Alex Ribeiro',
       criadoEm: ha(200),
       atualizadoEm: ha(190),
       resolvidoEm: ha(192),
@@ -494,7 +494,7 @@ function listaSeed(): Chamado[] {
       comentarios: [
         {
           id: id(),
-          autor: 'João Prudencio',
+          autor: 'Alex Ribeiro',
           papel: 'tecnico',
           texto:
             'Teste em outra máquina confirmou defeito no botão do mouse. Substituído por um novo do estoque e o antigo foi para descarte.',
@@ -503,7 +503,7 @@ function listaSeed(): Chamado[] {
       ],
       historico: [
         { id: id(), descricao: 'Chamado aberto por Juliana Prado', criadoEm: ha(200) },
-        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(198) },
+        { id: id(), descricao: 'Atribuído para Alex Ribeiro', criadoEm: ha(198) },
         {
           id: id(),
           descricao: 'Status alterado de Aberto para Em atendimento',
@@ -603,7 +603,7 @@ function listaSeed(): Chamado[] {
       status: 'fechado',
       solicitante: 'Renata Alves',
       departamento: 'Financeiro',
-      tecnico: 'João Prudencio',
+      tecnico: 'Alex Ribeiro',
       criadoEm: ha(291),
       atualizadoEm: ha(268),
       resolvidoEm: ha(271),
@@ -612,7 +612,7 @@ function listaSeed(): Chamado[] {
       comentarios: [
         {
           id: id(),
-          autor: 'João Prudencio',
+          autor: 'Alex Ribeiro',
           papel: 'tecnico',
           texto:
             'Teste de memória apontou um módulo com defeito. Substituí o pente, rodei o diagnóstico completo e a máquina ficou estável.',
@@ -621,7 +621,7 @@ function listaSeed(): Chamado[] {
       ],
       historico: [
         { id: id(), descricao: 'Chamado aberto por Renata Alves', criadoEm: ha(291) },
-        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(290) },
+        { id: id(), descricao: 'Atribuído para Alex Ribeiro', criadoEm: ha(290) },
         { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(290) },
         { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(271) },
         { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(268) },
@@ -742,7 +742,7 @@ function listaSeed(): Chamado[] {
       status: 'fechado',
       solicitante: 'Fernanda Rocha',
       departamento: 'Administrativo',
-      tecnico: 'João Prudencio',
+      tecnico: 'Alex Ribeiro',
       criadoEm: ha(603),
       atualizadoEm: ha(540),
       resolvidoEm: ha(543),
@@ -751,7 +751,7 @@ function listaSeed(): Chamado[] {
       comentarios: [
         {
           id: id(),
-          autor: 'João Prudencio',
+          autor: 'Alex Ribeiro',
           papel: 'tecnico',
           texto:
             'Porta do switch de voz desativada após manutenção. Reativei a porta, testei ligações internas e externas e o ramal voltou.',
@@ -760,7 +760,7 @@ function listaSeed(): Chamado[] {
       ],
       historico: [
         { id: id(), descricao: 'Chamado aberto por Fernanda Rocha', criadoEm: ha(603) },
-        { id: id(), descricao: 'Atribuído para João Prudencio', criadoEm: ha(600) },
+        { id: id(), descricao: 'Atribuído para Alex Ribeiro', criadoEm: ha(600) },
         { id: id(), descricao: 'Status alterado de Aberto para Em atendimento', criadoEm: ha(600) },
         { id: id(), descricao: 'Status alterado de Em atendimento para Resolvido', criadoEm: ha(543) },
         { id: id(), descricao: 'Status alterado de Resolvido para Fechado', criadoEm: ha(540) },

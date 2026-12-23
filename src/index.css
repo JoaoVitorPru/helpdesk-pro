@@ -4582,32 +4582,61 @@ button.estrela:disabled {
   }
 }
 @media print {
+  /* Só a folha imprime (dashboard E relatórios personalizados); o resto
+     some do fluxo para não gerar páginas em branco no fim. */
   body * {
     visibility: hidden;
   }
-  .relatorio-fundo {
-    position: absolute;
-    inset: 0;
-    overflow: visible;
-    background: none;
-    padding: 0;
+  html, body, #root, .layout, .conteudo, .relatorio-fundo {
+    height: 0 !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
-  .relatorio-barra {
-    display: none;
+  .relatorio-barra, .sidebar, .nav-inferior, .cabecalho, .toasts {
+    display: none !important;
   }
-  .relatorio-folha,
-  .relatorio-folha * {
+  .relatorio-folha, .relatorio-folha *,
+  .folha-imprimivel, .folha-imprimivel * {
     visibility: visible;
   }
-  .relatorio-folha {
+  .relatorio-folha, .folha-imprimivel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
     box-shadow: none;
+    border: none;
     border-radius: 0;
     max-width: none;
     padding: 8px 4px;
+    background: #fff;
+    color: #16233a;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
-  .relatorio-folha section {
+  .relatorio-folha section, .folha-imprimivel section {
     break-inside: avoid;
   }
+}
+
+/* iOS: campo com fonte <16px dispara zoom automático ao focar. */
+@media (max-width: 820px) {
+  input, select, textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/* Contraste do selo "simulado" nos dois temas. */
+.selo-simulado {
+  background: var(--b-roxo-fg);
+  color: #fff;
+}
+[data-tema='escuro'] .selo-simulado {
+  background: #cfbfff;
+  color: #241547;
 }
 
 /* ------------------------------------------------------------------ */

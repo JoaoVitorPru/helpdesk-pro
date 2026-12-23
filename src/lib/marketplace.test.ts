@@ -25,9 +25,9 @@ describe('marketplace de integrações', () => {
 
   it('simulada conecta e desconecta registrando quem e quando', () => {
     const agora = new Date('2026-12-23T12:00:00Z');
-    const conectadas = alternarConexao([], item('slack'), 'João Prudencio', agora);
+    const conectadas = alternarConexao([], item('slack'), 'Alex Ribeiro', agora);
     expect(conectadas).toEqual([
-      { integracaoId: 'slack', conectadaEm: agora.toISOString(), porQuem: 'João Prudencio' },
+      { integracaoId: 'slack', conectadaEm: agora.toISOString(), porQuem: 'Alex Ribeiro' },
     ]);
     expect(estadoIntegracao(item('slack'), conectadas)).toBe('conectada-simulada');
     expect(alternarConexao(conectadas, item('slack'), 'João')).toEqual([]);

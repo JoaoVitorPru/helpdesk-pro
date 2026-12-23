@@ -113,7 +113,7 @@ export function BaseConhecimento({
       <>
 
       <section className="filtros">
-        <input
+        <input maxLength={120}
           id="busca-artigos"
           type="search"
           aria-label="Buscar artigos"
