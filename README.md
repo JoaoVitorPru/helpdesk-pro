@@ -17,7 +17,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ## Funcionalidades
 
 - **Login com dois caminhos claros**: demonstração local sem cadastro (perfis de técnico/solicitante) e conta real no Supabase, lado a lado na mesma tela; marca, proposta de valor e números do sistema completam a primeira impressão
-- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (dashboard, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação, botão grande de abrir chamado, resumo simples (em andamento / aguardando avaliação / concluídos), **Meus chamados** com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem dashboard, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco **depois de executar `supabase/v8-seguranca.sql`** (ordem: schema → v4 → v6 → v7 → v8 por último; a v8 ainda não foi executada no projeto publicado — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
+- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (dashboard, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação, botão grande de abrir chamado, resumo simples (em andamento / aguardando avaliação / concluídos), **Meus chamados** com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem dashboard, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco **depois de executar `supabase/v8-seguranca.sql` e `supabase/v9-seguranca.sql`** (ordem: schema → v4 → v6 → v7 → v8 → v9 por último; v8 e v9 ainda não foram executadas no projeto publicado — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -179,8 +179,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 422 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
-- **Playwright** — 63 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 452 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
+- **Playwright** — 69 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
@@ -203,7 +203,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (422)
+npm test         # testes das regras de negócio (452)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -263,7 +263,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode na **ordem obrigatória**: `supabase/schema.sql` → `supabase/seed.sql` → `supabase/v4.sql` (colunas da 4.0 e auditoria por trigger) → `supabase/v6.sql` (multi-empresa) → `supabase/v7.sql` (ITIL/plantão/cargos) → **`supabase/v8-seguranca.sql` por último, obrigatório para a conta real** (conta nova nasce solicitante, leitura restrita ao dono, bucket privado, blindagens de INSERT/UPDATE, auditor sem escrita, DELETE fechado). Rodar a v8 antes das outras deixa furos. No projeto publicado, a v8 **ainda não foi executada** — é o passo manual pendente do administrador (ver `SECURITY.md`).
+2. No SQL Editor, rode na **ordem obrigatória**: `supabase/schema.sql` → `supabase/seed.sql` → `supabase/v4.sql` (colunas da 4.0 e auditoria por trigger) → `supabase/v6.sql` (multi-empresa) → `supabase/v7.sql` (ITIL/plantão/cargos) → `supabase/v8-seguranca.sql` (conta nova nasce solicitante, leitura restrita ao dono, bucket privado, blindagens, auditor sem escrita) → **`supabase/v9-seguranca.sql` por último, obrigatório para a conta real** (coerência papel⇄cargo, policies por cargo, quotas, auditoria mascarada). Rodar v8/v9 antes das outras deixa furos. No projeto publicado, v8 e v9 **ainda não foram executadas** — passo manual pendente do administrador (runbook completo em [`docs/backend.md`](docs/backend.md); ver `SECURITY.md`).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -292,7 +292,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-422 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+452 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no dashboard e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -300,9 +300,9 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 422 testes (33 arquivos em src/lib)
+# ✓ 452 testes (35 arquivos em src/lib; cobertura de linhas de src/lib: 82,7%)
 npm run test:e2e
-# ✓ 63 testes no navegador (59 anteriores + 4 da rodada 2: impressão, Ctrl+K, confirmação)
+# ✓ 69 testes no navegador (63 anteriores + 6 da rodada 3: rota/hash, resolver com solução, erro com foco, impressão, backlog)
 ```
 
 ## Estrutura
@@ -363,7 +363,8 @@ supabase/
   v4.sql               colunas da 4.0 e auditoria por trigger (opcional)
   v6.sql               multi-empresa: tabela, empresa_id e RLS (opcional, não executado)
   v7.sql               ITIL, plantão e cargo fino: tabelas e RLS (opcional, não executado)
-  v8-seguranca.sql     endurecimento da auditoria de segurança (executar no projeto publicado)
+  v8-seguranca.sql     endurecimento das rodadas 1–2 (executar no projeto publicado)
+  v9-seguranca.sql     segurança da rodada 3: cargo, quotas, auditoria (idem)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 2, 3 e 4, completude)
@@ -380,25 +381,44 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 422 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 452 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
 tem. Até lá, a suíte roda localmente antes de cada release — os números deste
 README são dessa execução local.
 
-**Licença:** o código do HelpDesk Pro ainda não tem licença definida pelo
-autor (todos os direitos reservados por padrão). As licenças das dependências
+**Licença:** MIT — ver [`LICENSE`](LICENSE). As licenças das dependências
 diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+
+## Galeria
+
+![aplicativo mobile](docs/screenshots/aplicativo-mobile.png)
+![ativos](docs/screenshots/ativos.png)
+![auditora somente leitura](docs/screenshots/auditora-somente-leitura.png)
+![automacao](docs/screenshots/automacao.png)
+![caixa email](docs/screenshots/caixa-email.png)
+![catalogo](docs/screenshots/catalogo.png)
+![central ajuda](docs/screenshots/central-ajuda.png)
+![chat](docs/screenshots/chat.png)
+![dashboard escuro](docs/screenshots/dashboard-escuro.png)
+![empresas mobile](docs/screenshots/empresas-mobile.png)
+![equipes](docs/screenshots/equipes.png)
+![integracoes](docs/screenshots/integracoes.png)
+![itil escuro](docs/screenshots/itil-escuro.png)
+![itil mobile](docs/screenshots/itil-mobile.png)
+![marketplace escuro](docs/screenshots/marketplace-escuro.png)
+![novo chamado](docs/screenshots/novo-chamado.png)
+![permissoes mobile](docs/screenshots/permissoes-mobile.png)
+![relatorios mobile](docs/screenshots/relatorios-mobile.png)
 
 ## Próximos passos
 
 - Provedor de e-mail real (entrada e saída) via Edge Function — o núcleo puro já está em `src/lib/email.ts`
 - Levar macros, catálogo, ativos, regras e expediente para tabelas no Supabase (hoje ficam no navegador do técnico na conta real)
 - Motor de regras rodando no servidor (Edge Function + Database Webhook/cron) em vez do navegador do técnico
-- Executar `supabase/v8-seguranca.sql` no projeto publicado (passo manual do administrador; sem ele, as policies antigas continuam valendo no banco real)
+- Executar `supabase/v8-seguranca.sql` e `supabase/v9-seguranca.sql` no projeto publicado, nesta ordem (passo manual do administrador; sem elas, as policies antigas continuam valendo no banco real)
 - CI no GitHub Actions: o workflow está pronto localmente (lint, typecheck incluindo E2E, unitários, `npm audit`, build e Playwright), mas **não está rodando no repositório** — o token atual não tem o escopo `workflow` para subir `.github/workflows/ci.yml`. Hoje a verificação é local, antes de cada release
-- Definir a licença do código (hoje sem licença definida; dependências em `THIRD_PARTY_LICENSES.md`)
 
 ---
 

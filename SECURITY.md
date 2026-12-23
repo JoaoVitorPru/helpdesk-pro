@@ -18,7 +18,8 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
   código, no build nem no histórico do git (varredura feita na auditoria).
 - **Papel**: conta nova nasce **solicitante**. Técnico só por promoção manual
   do administrador no banco:
-  `update public.perfis set papel = 'tecnico' where id = '<uuid>';`
+  `update public.perfis set papel = 'tecnico', cargo = 'tecnico' where id = '<uuid>';`
+  (papel **e** cargo; a v9 mantém os dois coerentes por trigger)
 - **Anexos**: bucket privado, caminho com UUID imprevisível, leitura por URL
   assinada de 1 hora. Só PNG/JPG/GIF/WebP, até 5 MB (validado no app e no bucket).
 - **Interface**: React escapa texto por padrão; não há
@@ -53,6 +54,20 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
 
 | 21 | Alta | Refresh de token zerava a tela e nada recarregava; PDF de relatórios personalizados saía em branco; dashboard O(n²) a cada render; `removerTags` quadrático com `<a` repetido | Dedupe de sessão, CSS print corrigido com E2E, amostra+TF-IDF único+memo, janela limitada (v7.2.0) |
 | 22 | Média | Schema de backup não espelhava limites de domínio; chave `constructor` derrubava telas; LGPD por nome/substring; cargo local vencia o servidor; marcador `[regra:]` forjável; anexo real com EXIF; `listarChamados` truncava em 1.000 | Faixas/enums no schema, `hasOwn`, LGPD por id + resíduos, precedência do servidor, prefixos barrados no SQL, anexo reencodado, paginação por `range` (v7.2.0) |
+| 23 | Alta | SW aceitava HTML qualquer da origem como shell offline (cache poisoning); papel×cargo dessincronizavam pela promoção oficial; atendente N1 era quase admin no banco; auditoria vazava por jsonb o e-mail revogado por coluna | SW confere URL/content-type; trigger de coerência + policies por cargo + auditoria mascarada/restrita na **v9** (v7.3.0); **falta executar v8 e v9 no projeto publicado** |
+| 24 | Média | Sub-recursos ignoravam a empresa; `ativo=false` não desligava técnico; upload/comentário/histórico sem quota; anexo impossível de apagar; técnico gravava código/datas/contadores/empresa/nota; excluir usuário impossível sem cirurgia; clickjacking na demo (GitHub Pages sem header) | `pode_ver_chamado` com empresa, quotas, DELETE de anexo, blindagem do técnico e `on delete` na v9; paliativo anti-frame no app — defesa completa exige host com headers (nginx já manda DENY) |
+| 25 | Média | Fuzz/DoS: campo de 60k via backup travava macro/CSV/render; bidi/zero-width fora do e-mail; `.eml` adversarial congelava a aba; aba velha revertia resolução; Supabase lento sem timeout na maioria das chamadas | Tetos alinhados à UI com truncamento, limpeza de texto em todo caminho, parser linear, merge por campo entre abas, timeout/abort central (v7.3.0, com testes) |
+
+Resíduos honestos da v7.3.0: **v8 e v9 não executadas no banco real** (a
+conta real publicada continua com o desenho anterior até o administrador
+rodar schema→v4→v6→v7→v8→v9 — runbook em `docs/backend.md`); CI fora do
+repositório por escopo `workflow` do dono; clickjacking residual na demo
+do GitHub Pages apesar do paliativo; webhook continua **simulado** —
+disparo real exige resolver o destino no remetente e conectar no IP
+validado (anti-SSRF de verdade), além de segredo por webhook; troca de
+senha sem reautenticação depende de ligar "Secure password change" no
+painel; anon key legada (JWT até 2036) deve migrar para publishable key
+quando o painel oferecer.
 
 Verificado e **ok** na auditoria: nenhum segredo no histórico do git (só a
 chave `anon`, pública); sem XSS por HTML cru; sessão do Supabase com refresh

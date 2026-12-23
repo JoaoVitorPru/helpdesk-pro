@@ -4,6 +4,93 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [7.3.0] — 2026-12-23
+
+Rodada 3 de auditoria: 50 varreduras em 5 frentes (ataque web, dados/auth/SQL,
+fuzz/DoS, usuário e defesa/processo), com teste de regressão para cada
+correção de segurança/erro (`src/lib/rodada3.test.ts`, `e2e/rodada3.spec.ts`).
+452 testes unitários (35 arquivos, cobertura de linhas de `src/lib` medida:
+82,7% via `npm run test:coverage`) + 69 E2E.
+
+### Segurança (app)
+- Service worker não aceita mais HTML qualquer da origem como shell offline
+  nem grava asset com content-type trocado (cache poisoning fechado);
+  `404.html` com CSP e redirect só dentro da origem; paliativo anti-clickjacking
+  no app (a demo no GitHub Pages não manda `X-Frame-Options` — resíduo
+  documentado no `SECURITY.md`; nginx/Docker já mandam DENY).
+- `urlImagemSegura`: `data:` só raster base64, `blob:` só da própria origem,
+  HTTPS só host exato do projeto sem credencial/porta/`%2f`.
+- Erro cru do PostgREST/Auth não chega mais à tela (mensagem genérica em
+  português); login não distingue "e-mail não confirmado" (oráculo fechado);
+  `redirectTo` sem query herdada; recuperação respeita domínio permitido.
+- Webhook simulado recusa domínios que resolvem para loopback
+  (`lvh.me`, `localtest.me`, `nip.io`, `sslip.io`, rótulo `localhost`).
+
+### Segurança (SQL — `supabase/v9-seguranca.sql`, ordem schema→v4→v6→v7→v8→v9)
+- Coerência papel⇄cargo por trigger + saneamento; `eh_tecnico`/`eh_auditor`
+  respeitam `ativo = false`; promoção documentada com os dois campos.
+- Policies por cargo espelhando a matriz: empresas e ITIL sem atendente,
+  aprovação de mudança só admin/sênior carimbada pelo servidor, artigos sem
+  atendente/auditor e com coluna `publico`, auditoria só admin/sênior/auditor.
+- Auditoria mascarada (sem `email`/`email_remetente`), `registro_ref`,
+  ator textual sem sessão e expurgo manual de retenção.
+- `pode_ver_chamado(uuid)` com empresa nos sub-recursos; quotas de
+  comentários/histórico (200/dia) e uploads (50/dia); DELETE de anexo e do
+  objeto para dono/técnico; blindagem de INSERT/UPDATE também para técnico
+  (código/datas/contadores/`resolvido_em` do servidor, empresa só admin,
+  nota só resolvido/fechado pelo solicitante); `on delete` para eliminação
+  LGPD funcionar; `search_path = ''` nas funções legadas; grants explícitos;
+  tetos que faltavam; nome reservado no cadastro.
+- **v8 e v9 ainda não executadas no banco publicado** — passo manual do
+  administrador (runbook em `docs/backend.md`).
+
+### Robustez (fuzz/DoS)
+- Tetos por campo no backup/storage alinhados à UI (excesso trunca, não
+  recusa tudo nem estoura memória); macro/CSV com teto de saída; bidi e
+  zero-width limpos em todo caminho (preservando ZWJ/ZWNJ); `removerTags`
+  linear de verdade; `validarBackup` nunca lança (ciclo/getter hostil);
+  CSV anti-fórmula atrás de invisível e sem NaN/Infinity; feriados
+  validados uma vez; escrita no `localStorage` com teto e leitura tolerante;
+  datas inválidas/NaN tratados (SLA "inválido", contrato NaN não parece
+  saudável); aba velha não reverte resolução nem ressuscita anexo (merge por
+  campo); timeout/abort nas chamadas Supabase sem duplicar em retry;
+  artigos do banco validados linha a linha.
+
+### Usuário
+- PDF do relatório legível em várias páginas e Ctrl+P fora dos relatórios
+  não sai mais em branco; rota por hash (`#/chamados`, `#/chamado/CH-1048`):
+  voltar/recarregar mantém tela e chamado, link colável no chat.
+- Motor de escalonamento em lote após a pintura: backlog de 500 vencidos
+  abre em ~2 s (antes ~7 s; 1.000 era ~58 s).
+- Triagem não troca a categoria sozinha depois da primeira classificação
+  confiante; resolver pede a solução (vira comentário) na fila, no quadro e
+  no detalhe; assumir de outro técnico confirma nomeando o dono; iniciar
+  atendimento atribui a quem iniciou; Desfazer por 10 s no toast.
+- Comentário em chamado encerrado oferece reabrir; avaliação confirma antes
+  de registrar (motivo opcional vira comentário); rascunho de comentário e
+  de novo chamado preservados; erro de formulário junto ao campo com foco e
+  `aria-invalid`; estrelas com padrão de radio group (setas).
+- Contadores da home somam o total; CSV da fila com nome da empresa;
+  percentual da central nunca negativo; notificações sem corte, sem
+  `[regra:…]`, agrupadas e com badge igual ao leitor de tela; denominadores
+  rotulados no dashboard; selo "números da demonstração" no login.
+
+### Processo
+- `LICENSE` MIT; `docker-compose.yml` na versão atual; screenshots órfãos
+  linkados na galeria do README; runbook de recriar o backend
+  (`docs/backend.md`); cobertura de testes medida; `tsconfig.node` strict;
+  exports mortos removidos. CI continua fora do repositório (escopo
+  `workflow` do dono) — lint/typecheck/testes rodam localmente.
+
+### Adiado (com motivo)
+- Nota interna completa: exige modelo/RLS/CSV/LGPD novos e exclusão da
+  visão do solicitante — redesenho, não correção; fica para uma onda própria.
+- Code-split do bundle pré-login (~802 kB, 243 kB gzip): mexer no grafo de
+  imports do Supabase/artigos arrisca demo e conta real; registrado como
+  dívida de performance, sem impacto funcional.
+- Barra de ações fixa no detalhe mobile e skeleton sob medida: a versão
+  atual já não trava nem esconde ação; redesenho visual fica para depois.
+
 ## [7.2.0] — 2026-12-23
 
 Rodada 2 de auditoria: 10 varreduras novas (adversarial, linha a linha,
