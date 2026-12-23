@@ -74,3 +74,12 @@ describe('backup e restauração', () => {
     expect(lista[0].tamanhoKb).toBe(49);
   });
 });
+
+describe('tetos de restauração (auditoria 23/12/2026)', () => {
+  it('recusa texto de backup acima de 10 MB sem tentar ler', () => {
+    const gigante = 'x'.repeat(10 * 1024 * 1024 + 1);
+    const r = analisarTextoBackup(gigante);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erro).toMatch(/10 MB/);
+  });
+});

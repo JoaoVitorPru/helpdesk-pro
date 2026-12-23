@@ -26,6 +26,7 @@ import {
   resumoParaCsv,
   sugerirArtigos,
   transicaoValida,
+  urlImagemSegura,
   validarImagem,
   type Chamado,
 } from './domain';
@@ -629,5 +630,23 @@ describe('compatibilidade com dados antigos', () => {
     });
     expect(n.satisfacao).toBeNull();
     expect(n.comentarios[0].anexos).toEqual([]);
+  });
+});
+
+describe('segurança de anexos (auditoria 23/12/2026)', () => {
+  it('recusa SVG e tipos fora da lista fechada', () => {
+    expect(validarImagem({ type: 'image/svg+xml', size: 100, name: 'x.svg' })).not.toBeNull();
+    expect(validarImagem({ type: 'text/html', size: 100, name: 'x.html' })).not.toBeNull();
+    expect(validarImagem({ type: 'image/png', size: 100, name: 'x.png' })).toBeNull();
+    expect(validarImagem({ type: 'image/webp', size: 100, name: 'x.webp' })).toBeNull();
+  });
+
+  it('urlImagemSegura só aceita https, blob e data:image da lista', () => {
+    expect(urlImagemSegura('https://exemplo.com/a.png')).toBe('https://exemplo.com/a.png');
+    expect(urlImagemSegura('data:image/png;base64,AAA')).toContain('data:image/png');
+    expect(urlImagemSegura('javascript:alert(1)')).toBe('');
+    expect(urlImagemSegura('data:text/html;base64,PHNjcmlwdD4=')).toBe('');
+    expect(urlImagemSegura('data:image/svg+xml;base64,AAA')).toBe('');
+    expect(urlImagemSegura('http://exemplo.com/a.png')).toBe('');
   });
 });

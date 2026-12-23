@@ -1006,14 +1006,23 @@ export function parsearConteudo(conteudo: string): BlocoArtigo[] {
 export const LIMITE_ANEXO_BYTES = 5 * 1024 * 1024;
 
 /** Valida um arquivo candidato a anexo: só imagens, até 5 MB. Retorna a mensagem de erro ou null. */
+const TIPOS_IMAGEM_ACEITOS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
 export function validarImagem(arquivo: { type: string; size: number; name?: string }): string | null {
-  if (!arquivo.type.startsWith('image/')) {
+  // Lista fechada (sem SVG: é XML e pode carregar script; o bucket do
+  // Supabase aceita exatamente estes quatro tipos).
+  if (!TIPOS_IMAGEM_ACEITOS.includes(arquivo.type)) {
     return `“${arquivo.name ?? 'Arquivo'}” não é uma imagem. Anexe apenas imagens (PNG, JPG, WebP…).`;
   }
   if (arquivo.size > LIMITE_ANEXO_BYTES) {
     return `“${arquivo.name ?? 'Imagem'}” passa de 5 MB. Escolha uma imagem menor.`;
   }
   return null;
+}
+
+/** URL de anexo só pode ser https, blob ou data:image — nunca javascript:/data:text. */
+export function urlImagemSegura(url: string): string {
+  return /^(https:\/\/|blob:|data:image\/(png|jpeg|gif|webp);)/i.test(url) ? url : '';
 }
 
 // ---------------------------------------------------------------------------

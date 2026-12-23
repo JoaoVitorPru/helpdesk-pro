@@ -4,8 +4,7 @@ import {
   analisarTextoBackup,
   resumirBackup,
   type PacoteBackup,
-  type RegistroBackup,
-} from '../lib/backup';
+  type RegistroBackup, LIMITE_BACKUP_BYTES } from '../lib/backup';
 import type { Escopo } from '../lib/operacao';
 import { EstadoVazio, Modal } from '../componentes';
 
@@ -35,6 +34,10 @@ export function TelaBackup({
   async function escolherArquivo(arquivo: File | undefined) {
     setErro('');
     if (!arquivo) return;
+    if (arquivo.size > LIMITE_BACKUP_BYTES) {
+      setErro('Arquivo de backup grande demais (máx. 10 MB). Nada foi alterado.');
+      return;
+    }
     const texto = await arquivo.text();
     const resultado = analisarTextoBackup(texto);
     if (!resultado.ok) {

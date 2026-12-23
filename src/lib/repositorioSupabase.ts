@@ -83,9 +83,28 @@ function descricaoCompleta(dados: NovoChamadoDados, quem: string): string {
   return partes.join('\n\n');
 }
 
-const paraAnexo = (a: LinhaAnexo): Anexo => ({ id: a.id, nome: a.nome, url: a.url });
+/**
+ * Bucket de anexos é privado (auditoria 23/12/2026): o banco guarda o
+ * CAMINHO no storage e a tela recebe URL assinada temporária. Linhas antigas
+ * guardavam a URL pública — o caminho é extraído dela.
+ */
+export function caminhoDoAnexo(url: string): string | null {
+  const marcador = '/storage/v1/object/';
+  const i = url.indexOf(marcador);
+  if (i >= 0) {
+    const resto = url.slice(i + marcador.length).split('?')[0];
+    const partes = resto.split('/');
+    // public/anexos/<caminho> ou sign/anexos/<caminho>
+    return partes.length >= 3 && partes[1] === 'anexos' ? partes.slice(2).join('/') : null;
+  }
+  return /^https?:\/\//i.test(url) || url.startsWith('data:') ? null : url;
+}
 
-function mapear(l: LinhaChamado): Chamado {
+function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Chamado {
+  const paraAnexo = (a: LinhaAnexo): Anexo => {
+    const caminho = caminhoDoAnexo(a.url);
+    return { id: a.id, nome: a.nome, url: (caminho && assinadas.get(caminho)) || a.url };
+  };
   return normalizarChamado({
     id: l.id,
     codigo: l.codigo,
@@ -174,11 +193,28 @@ export function criarRepositorioSupabase(): Repositorio {
     return estendido;
   }
 
+  /** Assina (1h) os caminhos de anexo de um lote de chamados. */
+  async function assinarAnexos(linhas: LinhaChamado[]): Promise<Map<string, string>> {
+    const caminhos = new Set<string>();
+    for (const l of linhas) {
+      for (const a of l.anexos ?? []) { const c = caminhoDoAnexo(a.url); if (c) caminhos.add(c); }
+      for (const com of l.comentarios ?? [])
+        for (const a of com.anexos ?? []) { const c = caminhoDoAnexo(a.url); if (c) caminhos.add(c); }
+    }
+    const mapa = new Map<string, string>();
+    if (caminhos.size === 0) return mapa;
+    const { data } = await cliente!.storage.from('anexos').createSignedUrls([...caminhos], 3600);
+    for (const item of data ?? [])
+      if (item.signedUrl && item.path) mapa.set(item.path, item.signedUrl);
+    return mapa;
+  }
+
   async function buscar(id: string): Promise<Chamado> {
     const sel = selectChamado(await temRecursosEstendidos());
     const { data, error } = await cliente!.from('chamados').select(sel).eq('id', id).single();
     falhou(error, 'Não foi possível carregar o chamado');
-    return mapear(data as unknown as LinhaChamado);
+    const linha = data as unknown as LinhaChamado;
+    return mapear(linha, await assinarAnexos([linha]));
   }
 
   async function carregarTecnicos(): Promise<Tecnico[]> {
@@ -199,7 +235,9 @@ export function criarRepositorioSupabase(): Repositorio {
       const sel = selectChamado(await temRecursosEstendidos());
       const { data, error } = await cliente.from('chamados').select(sel).order('criado_em', { ascending: false });
       falhou(error, 'Não foi possível carregar os chamados');
-      return ((data ?? []) as unknown as LinhaChamado[]).map(mapear);
+      const linhas = (data ?? []) as unknown as LinhaChamado[];
+      const assinadas = await assinarAnexos(linhas);
+      return linhas.map((l) => mapear(l, assinadas));
     },
 
     listarTecnicos: carregarTecnicos,
@@ -261,7 +299,7 @@ export function criarRepositorioSupabase(): Repositorio {
       if (dados.anexos.length > 0) {
         const anexos = await cliente
           .from('anexos')
-          .insert(dados.anexos.map((a) => ({ chamado_id: id, nome: a.nome, url: a.url })));
+          .insert(dados.anexos.map((a) => ({ chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url })));
         falhou(anexos.error, 'Não foi possível salvar os anexos');
       }
       return buscar(id);
@@ -317,7 +355,7 @@ export function criarRepositorioSupabase(): Repositorio {
             chamado_id: chamado.id,
             comentario_id: (data as { id: string }).id,
             nome: a.nome,
-            url: a.url,
+            url: caminhoDoAnexo(a.url) ?? a.url,
           })),
         );
         falhou(anexos.error, 'Não foi possível salvar os anexos');
@@ -333,14 +371,15 @@ export function criarRepositorioSupabase(): Repositorio {
 
     enviarAnexo: async (arquivo, usuario) => {
       const seguro = arquivo.name.replace(/[^\w.-]+/g, '_').slice(-80);
-      const caminho = `${usuario.id ?? 'anonimo'}/${Date.now()}-${seguro}`;
+      // UUID aleatório: caminho imprevisível (bucket privado + URL assinada).
+      const caminho = `${usuario.id ?? 'anonimo'}/${crypto.randomUUID()}-${seguro}`;
       const { error } = await cliente.storage.from('anexos').upload(caminho, arquivo, {
         contentType: arquivo.type,
         upsert: false,
       });
       falhou(error, 'Não foi possível enviar a imagem');
-      const { data } = cliente.storage.from('anexos').getPublicUrl(caminho);
-      return { id: `an-${Date.now()}`, nome: arquivo.name, url: data.publicUrl };
+      const { data } = await cliente.storage.from('anexos').createSignedUrl(caminho, 3600);
+      return { id: `an-${Date.now()}`, nome: arquivo.name, url: data?.signedUrl ?? caminho };
     },
 
     recursosEstendidos: temRecursosEstendidos,

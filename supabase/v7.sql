@@ -28,6 +28,9 @@ as $$
   select cargo from public.perfis where id = auth.uid()
 $$;
 
+revoke all on function public.meu_cargo() from public, anon;
+grant execute on function public.meu_cargo() to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 2) Problemas (ITIL): agrupam chamados recorrentes
 -- ---------------------------------------------------------------------------
@@ -101,27 +104,27 @@ alter table public.plantoes enable row level security;
 
 drop policy if exists problemas_tecnico_le on public.problemas;
 create policy problemas_tecnico_le on public.problemas
-  for select using (public.eh_tecnico());
+  for select to authenticated using (public.eh_tecnico());
 
 drop policy if exists problemas_tecnico_escreve on public.problemas;
 create policy problemas_tecnico_escreve on public.problemas
-  for all using (public.eh_tecnico() and public.meu_cargo() <> 'auditor')
+  for all to authenticated using (public.eh_tecnico() and public.meu_cargo() <> 'auditor')
   with check (public.eh_tecnico() and public.meu_cargo() <> 'auditor');
 
 drop policy if exists mudancas_tecnico_le on public.mudancas;
 create policy mudancas_tecnico_le on public.mudancas
-  for select using (public.eh_tecnico());
+  for select to authenticated using (public.eh_tecnico());
 
 drop policy if exists mudancas_tecnico_escreve on public.mudancas;
 create policy mudancas_tecnico_escreve on public.mudancas
-  for all using (public.eh_tecnico() and public.meu_cargo() <> 'auditor')
+  for all to authenticated using (public.eh_tecnico() and public.meu_cargo() <> 'auditor')
   with check (public.eh_tecnico() and public.meu_cargo() <> 'auditor');
 
 drop policy if exists plantoes_tecnico_le on public.plantoes;
 create policy plantoes_tecnico_le on public.plantoes
-  for select using (public.eh_tecnico());
+  for select to authenticated using (public.eh_tecnico());
 
 drop policy if exists plantoes_tecnico_escreve on public.plantoes;
 create policy plantoes_tecnico_escreve on public.plantoes
-  for all using (public.eh_tecnico() and public.meu_cargo() in ('admin', 'tecnico_senior'))
+  for all to authenticated using (public.eh_tecnico() and public.meu_cargo() in ('admin', 'tecnico_senior'))
   with check (public.eh_tecnico() and public.meu_cargo() in ('admin', 'tecnico_senior'));

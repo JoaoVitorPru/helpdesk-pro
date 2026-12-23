@@ -8,6 +8,7 @@ import {
   estadoSla,
   parsearConteudo,
   tempoRestanteSla,
+  urlImagemSegura,
   validarImagem,
   type Anexo,
   type Artigo,
@@ -523,7 +524,7 @@ export function SeletorImagens({
           ref={entrada}
           id={idEntrada}
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/gif,image/webp"
           multiple
           className="anexador-input"
           onChange={escolher}
@@ -542,7 +543,7 @@ export function SeletorImagens({
         <ul className="miniaturas">
           {anexos.map((a) => (
             <li key={a.id}>
-              <img src={a.url} alt={`Pré-visualização de ${a.nome}`} />
+              <img src={urlImagemSegura(a.url)} alt={`Pré-visualização de ${a.nome}`} />
               <button
                 type="button"
                 aria-label={`Remover ${a.nome}`}
@@ -567,14 +568,14 @@ export function GaleriaAnexos({ anexos }: { anexos: Anexo[] | undefined }) {
         {anexos.map((a) => (
           <li key={a.id}>
             <button type="button" className="miniatura-botao" onClick={() => setAberto(a)} aria-label={`Ampliar imagem ${a.nome}`}>
-              <img src={a.url} alt={a.nome} loading="lazy" />
+              <img src={urlImagemSegura(a.url)} alt={a.nome} loading="lazy" />
             </button>
           </li>
         ))}
       </ul>
       {aberto && (
         <Modal titulo={aberto.nome} onFechar={() => setAberto(null)} largo>
-          <img className="imagem-ampliada" src={aberto.url} alt={aberto.nome} />
+          <img className="imagem-ampliada" src={urlImagemSegura(aberto.url)} alt={aberto.nome} />
         </Modal>
       )}
     </>

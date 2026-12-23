@@ -179,7 +179,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 369 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
+- **Vitest** — 374 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
 - **Playwright** — 59 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
@@ -190,7 +190,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (369)
+npm test         # testes das regras de negócio (374)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -250,7 +250,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode `supabase/schema.sql`, depois `supabase/seed.sql` e, para os recursos da 4.0, `supabase/v4.sql` (idempotente; adiciona colunas de origem/serviço/equipamento/triagem/canal e a trilha de auditoria por trigger) para multi-empresa no banco, `supabase/v6.sql` e, para ITIL/plantão/cargos no banco, `supabase/v7.sql` (ambas opcionais e não executadas no projeto publicado).
+2. No SQL Editor, rode `supabase/schema.sql`, depois `supabase/seed.sql` e, para os recursos da 4.0, `supabase/v4.sql` (idempotente; adiciona colunas de origem/serviço/equipamento/triagem/canal e a trilha de auditoria por trigger) para multi-empresa no banco, `supabase/v6.sql` e, para ITIL/plantão/cargos no banco, `supabase/v7.sql` (opcionais e não executadas no projeto publicado) e, **obrigatório para a conta real**, `supabase/v8-seguranca.sql` — endurecimento da auditoria de 23/12/2026 (conta nova nasce solicitante, leitura restrita ao dono, bucket de anexos privado).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -279,7 +279,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-369 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+374 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no dashboard e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -287,7 +287,7 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 369 testes (31 arquivos em src/lib)
+# ✓ 374 testes (32 arquivos em src/lib)
 npm run test:e2e
 # ✓ 59 testes no navegador (51 anteriores + 8 da onda 4)
 ```
@@ -346,11 +346,19 @@ supabase/
   v4.sql               colunas da 4.0 e auditoria por trigger (opcional)
   v6.sql               multi-empresa: tabela, empresa_id e RLS (opcional, não executado)
   v7.sql               ITIL, plantão e cargo fino: tabelas e RLS (opcional, não executado)
+  v8-seguranca.sql     endurecimento da auditoria de segurança (executar no projeto publicado)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 2 e 3)
 docs/screenshots/      capturas das telas para este README
 ```
+
+## Segurança
+
+Auditoria de 23/12/2026 registrada em [`SECURITY.md`](SECURITY.md), com
+achados por severidade e o que falta executar no banco
+(`supabase/v8-seguranca.sql`). Histórico de versões em
+[`CHANGELOG.md`](CHANGELOG.md); cada versão tem tag e release no GitHub.
 
 ## Próximos passos
 

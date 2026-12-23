@@ -14,6 +14,9 @@ import type { DadosOperacao } from './operacao';
 
 export const FORMATO_BACKUP = 'helpdesk-pro-backup';
 export const VERSAO_BACKUP = 1;
+/** Tetos de restauração: arquivo gigante não pode travar nem estourar o navegador. */
+export const LIMITE_BACKUP_BYTES = 10 * 1024 * 1024;
+export const LIMITE_CHAMADOS_BACKUP = 5000;
 
 export interface PacoteBackup {
   formato: typeof FORMATO_BACKUP;
@@ -127,6 +130,8 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
     };
   if (!Array.isArray(p.chamados))
     return { ok: false, erro: 'Backup sem a lista de chamados.' };
+  if (p.chamados.length > LIMITE_CHAMADOS_BACKUP)
+    return { ok: false, erro: `Backup com chamados demais (${p.chamados.length}). Nada foi alterado.` };
   for (const c of p.chamados) {
     if (!c || typeof c !== 'object' || typeof (c as Chamado).codigo !== 'string' || typeof (c as Chamado).titulo !== 'string')
       return { ok: false, erro: 'Backup com chamado inválido (sem código ou título). Nada foi alterado.' };
@@ -149,6 +154,8 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
 }
 
 export function analisarTextoBackup(texto: string): ResultadoValidacao {
+  if (texto.length > LIMITE_BACKUP_BYTES)
+    return { ok: false, erro: 'Arquivo de backup grande demais (máx. 10 MB). Nada foi alterado.' };
   try {
     return validarBackup(JSON.parse(texto) as unknown);
   } catch {

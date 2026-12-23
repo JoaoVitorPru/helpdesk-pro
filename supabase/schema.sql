@@ -3,10 +3,11 @@
 -- em um projeto novo; os `if not exists` evitam erro ao reexecutar, mas policies/triggers
 -- são recriados com `drop ... if exists`.
 --
--- ATENÇÃO (segurança): o papel (técnico/solicitante) é escolhido pela própria pessoa ao criar
--- a conta, para facilitar a demonstração. Em produção, defina o papel apenas no servidor
--- (ex.: remova a leitura de raw_user_meta_data->>'papel' em handle_new_user e promova
--- técnicos manualmente com UPDATE em public.perfis).
+-- SEGURANÇA (auditoria 23/12/2026, ver SECURITY.md e supabase/v8-seguranca.sql):
+-- conta nova nasce SEMPRE solicitante — ninguém se promove a técnico no cadastro.
+-- Para promover: update public.perfis set papel = 'tecnico' where id = '<uuid>';
+-- Leitura é restrita por dono (solicitante só vê os próprios chamados e o que
+-- pertence a eles) e o bucket de anexos é privado (URL assinada temporária).
 --
 -- Os FKs de chamados usam os nomes padrão (chamados_solicitante_id_fkey, chamados_tecnico_id_fkey),
 -- referenciados pelo cliente em src/lib/repositorioSupabase.ts.
@@ -214,9 +215,7 @@ begin
   values (
     new.id,
     coalesce(nullif(trim(new.raw_user_meta_data ->> 'nome'), ''), split_part(new.email, '@', 1)),
-    case when new.raw_user_meta_data ->> 'papel' = 'tecnico'
-         then 'tecnico'::public.papel_usuario
-         else 'solicitante'::public.papel_usuario end,
+    'solicitante'::public.papel_usuario,
     coalesce(nullif(trim(new.raw_user_meta_data ->> 'departamento'), ''), 'Administrativo')
   )
   on conflict (id) do nothing;
@@ -317,15 +316,17 @@ alter table public.historico   enable row level security;
 alter table public.artigos     enable row level security;
 alter table public.anexos      enable row level security;
 
--- perfis: autenticados leem (nomes aparecem nos chamados). Sem UPDATE pelo cliente.
+-- perfis: solicitante lê o próprio e os de técnicos; técnico lê todos.
 drop policy if exists "perfis_leitura" on public.perfis;
 create policy "perfis_leitura" on public.perfis
-  for select to authenticated using (true);
+  for select to authenticated
+  using (id = auth.uid() or papel = 'tecnico' or public.eh_tecnico());
 
 -- chamados
 drop policy if exists "chamados_leitura" on public.chamados;
 create policy "chamados_leitura" on public.chamados
-  for select to authenticated using (true);
+  for select to authenticated
+  using (public.eh_tecnico() or solicitante_id = auth.uid());
 
 drop policy if exists "chamados_criacao_solicitante" on public.chamados;
 create policy "chamados_criacao_solicitante" on public.chamados
@@ -340,7 +341,8 @@ create policy "chamados_atualizacao_tecnico" on public.chamados
 -- comentarios
 drop policy if exists "comentarios_leitura" on public.comentarios;
 create policy "comentarios_leitura" on public.comentarios
-  for select to authenticated using (true);
+  for select to authenticated
+  using (public.eh_tecnico() or public.eh_solicitante_do_chamado(chamado_id));
 
 drop policy if exists "comentarios_criacao" on public.comentarios;
 create policy "comentarios_criacao" on public.comentarios
@@ -350,15 +352,14 @@ create policy "comentarios_criacao" on public.comentarios
     and (public.eh_tecnico() or public.eh_solicitante_do_chamado(chamado_id))
   );
 
+-- Comentário não se edita pela API (auditoria 23/12/2026).
 drop policy if exists "comentarios_edicao_autor" on public.comentarios;
-create policy "comentarios_edicao_autor" on public.comentarios
-  for update to authenticated
-  using (autor_id = auth.uid()) with check (autor_id = auth.uid());
 
 -- historico: leitura geral; registro por técnico ou pelo solicitante do chamado
 drop policy if exists "historico_leitura" on public.historico;
 create policy "historico_leitura" on public.historico
-  for select to authenticated using (true);
+  for select to authenticated
+  using (public.eh_tecnico() or public.eh_solicitante_do_chamado(chamado_id));
 
 drop policy if exists "historico_criacao" on public.historico;
 create policy "historico_criacao" on public.historico
@@ -368,7 +369,8 @@ create policy "historico_criacao" on public.historico
 -- anexos
 drop policy if exists "anexos_leitura" on public.anexos;
 create policy "anexos_leitura" on public.anexos
-  for select to authenticated using (true);
+  for select to authenticated
+  using (public.eh_tecnico() or public.eh_solicitante_do_chamado(chamado_id));
 
 drop policy if exists "anexos_criacao" on public.anexos;
 create policy "anexos_criacao" on public.anexos
@@ -397,20 +399,26 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 -- ---------------------------------------------------------------------------
--- Storage: bucket público para leitura 'anexos'; upload só para autenticados
+-- Storage: bucket PRIVADO 'anexos'; leitura autenticada via URL assinada
 -- ---------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('anexos', 'anexos', true, 5242880, array['image/png','image/jpeg','image/gif','image/webp'])
+values ('anexos', 'anexos', false, 5242880, array['image/png','image/jpeg','image/gif','image/webp'])
 on conflict (id) do update
-  set public = true,
+  set public = false,
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "anexos_storage_leitura" on storage.objects;
 create policy "anexos_storage_leitura" on storage.objects
-  for select using (bucket_id = 'anexos');
+  for select to authenticated using (bucket_id = 'anexos');
 
 drop policy if exists "anexos_storage_upload" on storage.objects;
 create policy "anexos_storage_upload" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'anexos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Funções auxiliares sem execução para anon/public.
+revoke all on function public.eh_tecnico() from public, anon;
+grant execute on function public.eh_tecnico() to authenticated;
+revoke all on function public.eh_solicitante_do_chamado(uuid) from public, anon;
+grant execute on function public.eh_solicitante_do_chamado(uuid) to authenticated;

@@ -117,7 +117,6 @@ function FormularioContaReal() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [nome, setNome] = useState('');
-  const [papel, setPapel] = useState<'solicitante' | 'tecnico'>('solicitante');
   const [departamento, setDepartamento] = useState('Administrativo');
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -128,7 +127,7 @@ function FormularioContaReal() {
     setErro('');
     setAviso('');
     if (!email.includes('@')) return setErro('Informe um e-mail válido.');
-    if (senha.length < 6) return setErro('A senha deve ter pelo menos 6 caracteres.');
+    if (modo === 'criar' && senha.length < 8) return setErro('A senha deve ter pelo menos 8 caracteres.');
     if (modo === 'criar' && nome.trim().length < 3) return setErro('Informe seu nome completo.');
     setCarregando(true);
     try {
@@ -139,7 +138,6 @@ function FormularioContaReal() {
           email: email.trim(),
           senha,
           nome: nome.trim(),
-          papel,
           departamento,
         });
         if (!logado) {
@@ -206,17 +204,7 @@ function FormularioContaReal() {
           />
         </label>
         {modo === 'criar' && (
-          <div className="grade-form grade-form-2">
-            <label>
-              Papel
-              <select
-                value={papel}
-                onChange={(e) => setPapel(e.target.value as 'solicitante' | 'tecnico')}
-              >
-                <option value="solicitante">Solicitante</option>
-                <option value="tecnico">Técnico de suporte</option>
-              </select>
-            </label>
+          <>
             <label>
               Departamento
               <select value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
@@ -225,7 +213,11 @@ function FormularioContaReal() {
                 ))}
               </select>
             </label>
-          </div>
+            <p className="texto-suave">
+              Conta nova entra como solicitante. Acesso de técnico é liberado pelo
+              administrador depois do cadastro — ninguém se promove sozinho.
+            </p>
+          </>
         )}
         {erro && (
           <p className="erro" role="alert">

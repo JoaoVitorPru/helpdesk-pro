@@ -16,7 +16,7 @@ function traduzirErroAuth(mensagem: string): string {
   if (m.includes('user already registered') || m.includes('already been registered'))
     return 'Este e-mail já tem conta. Use a aba Entrar ou recupere o acesso pelo e-mail cadastrado.';
   if (m.includes('password should be at least'))
-    return 'A senha deve ter pelo menos 6 caracteres.';
+    return 'A senha deve ter pelo menos 8 caracteres.';
   if (m.includes('rate limit') || m.includes('too many requests'))
     return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos ou use a demonstração sem cadastro.';
   return mensagem;
@@ -33,7 +33,9 @@ export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
   return {
     id: sessao.user.id,
     nome: data?.nome ?? meta.nome ?? sessao.user.email?.split('@')[0] ?? 'Usuário',
-    papel: (data?.papel ?? meta.papel) === 'tecnico' ? 'tecnico' : 'solicitante',
+    // Papel vem SÓ da tabela perfis (controlada pelo servidor). Metadado do
+    // cadastro é editável pelo usuário e nunca pode promover ninguém.
+    papel: data?.papel === 'tecnico' ? 'tecnico' : 'solicitante',
     departamento: data?.departamento ?? meta.departamento,
   };
 }
@@ -58,14 +60,15 @@ export async function criarConta(dados: {
   email: string;
   senha: string;
   nome: string;
-  papel: 'tecnico' | 'solicitante';
   departamento: string;
 }): Promise<boolean> {
+  // Conta nova nasce solicitante (trigger no banco ignora qualquer papel
+  // vindo do cliente). Técnico só por promoção manual do administrador.
   const { data, error } = await cliente().auth.signUp({
     email: dados.email,
     password: dados.senha,
     options: {
-      data: { nome: dados.nome, papel: dados.papel, departamento: dados.departamento },
+      data: { nome: dados.nome, departamento: dados.departamento },
       emailRedirectTo: window.location.href.split('#')[0],
     },
   });
