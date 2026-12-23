@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, Ban, Inbox, UserPlus } from 'lucide-react';
-import { ROTULO_STATUS, STATUS_LIST, tempoRestanteSla, type Chamado, type Status, type Usuario } from '../lib/domain';
+import { ArrowLeft, ArrowRight, Ban, ChevronLeft, ChevronRight, Inbox, UserPlus } from 'lucide-react';
+import { ROTULO_STATUS, STATUS_LIST, type Chamado, type Status, type Usuario } from '../lib/domain';
 import { acoesDisponiveis, agruparPorStatus, podeAssumir, proximaAcao, validarDrop } from '../lib/fluxo';
-import { Avatar, BadgePrioridade, BadgeSla, EstadoVazio, RotuloCategoria } from '../componentes';
+import { EstadoVazio, MarcadorPrioridade, TextoSla } from '../componentes';
 import { ICONE_STATUS } from '../icones';
 import { prefereMenosMovimento } from '../lib/util';
 import { useToast } from '../toast';
@@ -16,6 +16,7 @@ export function QuadroKanban({
   onAbrir,
   onMover,
   onAssumir,
+  onVerNaLista,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -26,6 +27,8 @@ export function QuadroKanban({
   /** Pede a mudança de status (quem chama decide se precisa confirmar). */
   onMover: (c: Chamado, para: Status) => void;
   onAssumir: (c: Chamado) => void;
+  /** Abre a lista filtrada por esse status (resumo das colunas recolhidas). */
+  onVerNaLista?: (status: Status) => void;
 }) {
   const notificar = useToast();
   const [arrastando, setArrastando] = useState<Chamado | null>(null);
@@ -34,7 +37,18 @@ export function QuadroKanban({
   /** Coluna em foco no mobile (o quadro rola na horizontal, uma coluna por vez). */
   const [colunaAtual, setColunaAtual] = useState<Status>(STATUS_LIST[0]);
   const [limites, setLimites] = useState<Partial<Record<Status, number>>>({});
+  const [recolhidas, setRecolhidas] = useState<Status[]>(lerRecolhidas);
   const quadro = useRef<HTMLDivElement>(null);
+
+  function alternarColuna(status: Status) {
+    const novas = recolhidas.includes(status) ? recolhidas.filter((s) => s !== status) : [...recolhidas, status];
+    setRecolhidas(novas);
+    try {
+      localStorage.setItem(CHAVE_RECOLHIDAS, JSON.stringify(novas));
+    } catch {
+      /* sem armazenamento: só não lembra */
+    }
+  }
   const seletor = useRef<HTMLDivElement>(null);
 
   // Mantém o chip da coluna atual à vista na faixa de chips (só rola a faixa, nunca a página).
@@ -100,14 +114,22 @@ export function QuadroKanban({
         );
       })}
     </div>
-    <div className="kanban" aria-label="Quadro de chamados por status" role="group" ref={quadro} onScroll={aoRolar}>
+    <div
+      className="kanban"
+      aria-label="Quadro de chamados por status"
+      role="group"
+      ref={quadro}
+      onScroll={aoRolar}
+      style={{ '--colunas-kanban': STATUS_LIST.map((s) => (recolhidas.includes(s) ? 'minmax(170px, 200px)' : 'minmax(240px, 1fr)')).join(' ') } as CSSProperties}
+    >
       {STATUS_LIST.map((status) => {
         const lista = grupos[status];
-        const IcStatus = ICONE_STATUS[status];
         const validacao = arrastando ? validarDrop(arrastando.status, status) : null;
         const possivel = validacao?.ok ?? false;
         const invalido = sobre === status && validacao !== null && !validacao.ok && validacao.motivo === 'transicao_invalida';
         const idTitulo = `kanban-titulo-${status}`;
+        const recolhivel = status === 'resolvido' || status === 'fechado';
+        const recolhida = recolhivel && recolhidas.includes(status);
         return (
           <section
             key={status}
@@ -117,6 +139,7 @@ export function QuadroKanban({
               possivel ? 'drop-possivel' : '',
               sobre === status && possivel ? 'drop-sobre' : '',
               invalido ? 'drop-invalido' : '',
+              recolhida ? 'recolhida' : '',
             ].join(' ')}
             aria-labelledby={idTitulo}
             onDragOver={(e) => {
@@ -132,12 +155,23 @@ export function QuadroKanban({
           >
             <header className="kanban-topo">
               <h2 id={idTitulo}>
-                <IcStatus size={16} className="icone" />
-                {ROTULO_STATUS[status]}
+                <span className={`marcador marcador-status-${status}`}>{ROTULO_STATUS[status]}</span>
                 <span className="kanban-contador" aria-label={`${lista.length} ${lista.length === 1 ? 'chamado' : 'chamados'}`}>
                   {lista.length}
                 </span>
               </h2>
+              {recolhivel && (
+                <button
+                  type="button"
+                  className="kanban-recolher"
+                  aria-expanded={!recolhida}
+                  aria-label={recolhida ? `Mostrar cartões de ${ROTULO_STATUS[status]}` : `Recolher ${ROTULO_STATUS[status]}`}
+                  title={recolhida ? 'Mostrar cartões' : 'Recolher coluna'}
+                  onClick={() => alternarColuna(status)}
+                >
+                  {recolhida ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                </button>
+              )}
               {invalido && (
                 <span className="kanban-proibido" role="img" aria-label="Movimento não permitido" title="Movimento não permitido">
                   <Ban size={16} />
@@ -145,6 +179,22 @@ export function QuadroKanban({
               )}
             </header>
 
+            {recolhida && (
+              <div className="kanban-resumo">
+                <p>
+                  {possivel
+                    ? 'Solte o cartão aqui.'
+                    : lista.length === 0
+                      ? 'Nenhum chamado.'
+                      : `${lista.length} ${lista.length === 1 ? 'chamado' : 'chamados'} recolhidos.`}
+                </p>
+                {onVerNaLista && lista.length > 0 && (
+                  <button type="button" className="link-acao" onClick={() => onVerNaLista(status)}>
+                    Ver na lista
+                  </button>
+                )}
+              </div>
+            )}
             {lista.length === 0 ? (
               <EstadoVazio
                 compacto
@@ -234,10 +284,6 @@ function CartaoKanban({
       onClick={() => onAbrir(c.id)}
       aria-label={`${c.codigo}: ${c.titulo}`}
     >
-      <div className="kanban-cartao-topo">
-        <span className="codigo">{c.codigo}</span>
-        <BadgePrioridade prioridade={c.prioridade} />
-      </div>
       <button
         type="button"
         className="kanban-titulo"
@@ -250,26 +296,12 @@ function CartaoKanban({
         {c.titulo}
       </button>
       <div className="kanban-meta">
-        <RotuloCategoria categoria={c.categoria} />
-        <span title={tempoRestanteSla(c, agora)}>
-          <BadgeSla chamado={c} agora={agora} />
-        </span>
+        <MarcadorPrioridade prioridade={c.prioridade} soPonto />
+        <span className="kanban-solicitante">{c.solicitante}</span>
+        <TextoSla chamado={c} agora={agora} />
       </div>
-      <div className="kanban-pessoas">
-        <span className="kanban-pessoa" title={`Solicitante: ${c.solicitante}`}>
-          <Avatar nome={c.solicitante} tamanho="p" />
-          <span>{c.solicitante}</span>
-        </span>
-        {c.tecnico ? (
-          <span className="kanban-pessoa" title={`Técnico: ${c.tecnico}`}>
-            <Avatar nome={c.tecnico} tamanho="p" rotulo />
-          </span>
-        ) : (
-          <span className="avatar avatar-p avatar-vazio" title="Sem técnico" role="img" aria-label="Sem técnico">
-            ?
-          </span>
-        )}
-      </div>
+      {/* Mover e assumir: escondidos à vista, aparecem ao navegar por teclado (Tab) e
+          continuam no leitor de tela. Com mouse, arraste ou abra o chamado. */}
       {(acoes.length > 0 || assumir) && (
         <div className="kanban-acoes" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           {assumir && (
@@ -314,4 +346,18 @@ function CartaoKanban({
       )}
     </article>
   );
+}
+
+const CHAVE_RECOLHIDAS = 'helpdesk-pro-quadro-recolhidas-v8';
+
+/** Resolvido e Fechado começam recolhidas: o quadro é para o que ainda está andando. */
+function lerRecolhidas(): Status[] {
+  try {
+    const bruto = localStorage.getItem(CHAVE_RECOLHIDAS);
+    if (bruto === null) return ['resolvido', 'fechado'];
+    const lista = JSON.parse(bruto) as unknown;
+    return Array.isArray(lista) ? lista.filter((s): s is Status => s === 'resolvido' || s === 'fechado') : [];
+  } catch {
+    return ['resolvido', 'fechado'];
+  }
 }

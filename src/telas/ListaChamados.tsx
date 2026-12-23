@@ -12,7 +12,6 @@ import {
   filtrosIguais,
   filtrosProntos,
   aplicarTransicao,
-  tempoRestanteSla,
   type Chamado,
   type Filtros,
   type FiltroSalvo,
@@ -21,17 +20,9 @@ import {
 } from '../lib/domain';
 import { carregarFiltrosSalvos, filtroJaSalvo, gravarFiltrosSalvos, type VisaoChamados } from '../lib/armazenamento';
 import { assumirChamado, exigeConfirmacao, podeAssumir, proximaAcao } from '../lib/fluxo';
-import {
-  Avatar,
-  BadgePrioridade,
-  BadgeSla,
-  BadgeStatus,
-  ConfirmarModal,
-  EstadoVazio,
-  RotuloCategoria,
-} from '../componentes';
+import { ConfirmarModal, EstadoVazio, MarcadorPrioridade, MarcadorStatus, TextoSla } from '../componentes';
 import { ICONE_STATUS } from '../icones';
-import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc, prenderFocoTab } from '../lib/util';
+import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc, prenderFocoTab, tempoRelativo } from '../lib/util';
 import { useToast } from '../toast';
 import { QuadroKanban } from './QuadroKanban';
 
@@ -91,7 +82,7 @@ export function ListaChamados({
   const prontos = filtrosProntos(nomeUsuario);
   const atalhos = [...prontos, ...salvos];
   const semFiltro = filtrosIguais(filtros, FILTROS_VAZIOS);
-  /** Gaveta de filtros (bottom sheet): só tem efeito visual no mobile; no desktop os filtros ficam sempre à vista. */
+  /** Gaveta de filtros: painel lateral no computador, folha de baixo no celular (v8: em todos os tamanhos). */
   const [gavetaAberta, setGavetaAberta] = useState(false);
   const botaoFiltrar = useRef<HTMLButtonElement>(null);
   const gaveta = useRef<HTMLDivElement>(null);
@@ -104,7 +95,7 @@ export function ListaChamados({
       botaoFiltrar.current?.focus();
     };
     pilhaEsc.push(fechar);
-    gaveta.current?.querySelector<HTMLElement>('select')?.focus();
+    gaveta.current?.querySelector<HTMLElement>('.chip-aplicar, select')?.focus();
     return () => {
       const i = pilhaEsc.lastIndexOf(fechar);
       if (i >= 0) pilhaEsc.splice(i, 1);
@@ -178,14 +169,27 @@ export function ListaChamados({
     notificar(`${lista.length} ${lista.length === 1 ? 'chamado exportado' : 'chamados exportados'} em CSV.`);
   }
 
+  const total = chamados.length;
+  function limparTudo() {
+    setBuscaDigitada('');
+    setFiltros(FILTROS_VAZIOS);
+  }
+
   return (
     <>
       <header className="cabecalho">
         <div>
           <h1>Chamados</h1>
-          <p className="texto-suave">
-            <strong className="contagem-fila">{lista.length}</strong> de {chamados.length} chamados · ativos e mais
-            urgentes primeiro
+          <p className="texto-suave fila-contagem">
+            {semFiltro ? (
+              <>
+                <strong className="contagem-fila">{total}</strong> {total === 1 ? 'chamado' : 'chamados'}
+              </>
+            ) : (
+              <>
+                <strong className="contagem-fila">{lista.length}</strong> de {total} {total === 1 ? 'chamado' : 'chamados'}
+              </>
+            )}
           </p>
         </div>
         <div className="cabecalho-acoes">
@@ -211,18 +215,6 @@ export function ListaChamados({
               Quadro
             </button>
           </div>
-          {podeExportarCsv && (
-          <button
-            className="botao-secundario botao-exportar"
-            onClick={exportar}
-            disabled={lista.length === 0}
-            title="Exporta os chamados filtrados"
-            aria-label="Exportar CSV"
-          >
-            <Download size={16} className="icone" />
-            <span className="rotulo-opcional">Exportar CSV</span>
-          </button>
-          )}
           <button className="botao-primario cabecalho-novo" onClick={onNovo} title="Novo chamado (atalho: n)">
             <Plus size={16} className="icone" />
             Novo chamado
@@ -231,83 +223,12 @@ export function ListaChamados({
       </header>
 
       <div className="fila-controles">
-      <section className={`filtros-salvos ${nomeNovo !== null ? 'editando' : ''}`} aria-label="Filtros salvos">
-        <span className="texto-suave filtros-salvos-rotulo">Filtros rápidos:</span>
-        {atalhos.map((f) => {
-          const ativo = filtrosIguais(filtros, f.filtros);
-          const qtd = filtrarChamados(chamados, { ...FILTROS_VAZIOS, ...f.filtros }).length;
-          return (
-            <span key={f.id} className={`chip ${ativo ? 'ativo' : ''}`}>
-              <button
-                type="button"
-                className="chip-aplicar"
-                aria-pressed={ativo}
-                onClick={() => setFiltros({ ...FILTROS_VAZIOS, ...f.filtros })}
-                title={`${qtd} ${qtd === 1 ? 'chamado' : 'chamados'}`}
-              >
-                {f.nome}
-                <span className="chip-contador">{qtd}</span>
-              </button>
-              {!f.pronto && (
-                <button
-                  type="button"
-                  className="chip-excluir"
-                  aria-label={`Excluir filtro ${f.nome}`}
-                  onClick={() => excluir(f)}
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </span>
-          );
-        })}
-        {nomeNovo === null ? (
-          <button
-            type="button"
-            className="botao-secundario botao-pequeno"
-            onClick={() => setNomeNovo('')}
-            disabled={semFiltro}
-            title={semFiltro ? 'Defina algum filtro para poder salvá-lo' : undefined}
-          >
-            Salvar filtro atual
-          </button>
-        ) : (
-          <form className="salvar-filtro" onSubmit={salvarFiltroAtual}>
-            <input
-              autoFocus
-              aria-label="Nome do filtro"
-              placeholder="Nome do filtro"
-              maxLength={40}
-              value={nomeNovo}
-              onChange={(e) => setNomeNovo(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  setNomeNovo(null);
-                }
-              }}
-            />
-            <button type="submit" className="botao-primario botao-pequeno" disabled={!nomeNovo.trim()}>
-              Salvar
-            </button>
-            <button type="button" className="botao-secundario botao-pequeno" onClick={() => setNomeNovo(null)}>
-              Cancelar
-            </button>
-          </form>
-        )}
-        {!semFiltro && (
-          <button type="button" className="link-limpar" onClick={() => { setBuscaDigitada(''); setFiltros(FILTROS_VAZIOS); }}>
-            Limpar filtros
-          </button>
-        )}
-      </section>
-
-      <section className="filtros">
+      <section className="filtros" aria-label="Busca e filtros">
         <input
           id="busca-fila"
           type="search"
           aria-label="Buscar chamados"
-          placeholder="Buscar por código, título, solicitante ou técnico…  ( / )"
+          placeholder="Buscar por código, título ou pessoa  ( / )"
           maxLength={120}
           value={buscaDigitada}
           onChange={(e) => setBuscaDigitada(e.target.value)}
@@ -328,6 +249,29 @@ export function ListaChamados({
             </span>
           )}
         </button>
+        {(!semFiltro || podeExportarCsv) && (
+          <span className="filtros-extras">
+            {!semFiltro && (
+              <button type="button" className="link-acao" onClick={limparTudo}>
+                <FilterX size={15} className="icone" />
+                Limpar filtros
+              </button>
+            )}
+            {podeExportarCsv && (
+              <button
+                type="button"
+                className="link-acao"
+                onClick={exportar}
+                disabled={lista.length === 0}
+                title="Exporta os chamados filtrados"
+                aria-label="Exportar CSV"
+              >
+                <Download size={15} className="icone" />
+                Exportar CSV
+              </button>
+            )}
+          </span>
+        )}
         {gavetaAberta && <div className="gaveta-fundo" onClick={fecharGaveta} aria-hidden="true" />}
         <div
           ref={gaveta}
@@ -337,6 +281,7 @@ export function ListaChamados({
           aria-modal={gavetaAberta ? true : undefined}
           aria-labelledby={gavetaAberta ? 'gaveta-filtros-titulo' : undefined}
           onKeyDown={gavetaAberta ? prenderFocoTab : undefined}
+          hidden={!gavetaAberta}
         >
           <header className="gaveta-topo">
             <span className="gaveta-alca" aria-hidden="true" />
@@ -348,6 +293,76 @@ export function ListaChamados({
               <X size={20} />
             </button>
           </header>
+
+          <section className={`filtros-salvos ${nomeNovo !== null ? 'editando' : ''}`} aria-label="Filtros salvos">
+            <h3 className="gaveta-subtitulo">Filtros rápidos</h3>
+            <div className="filtros-salvos-chips">
+            {atalhos.map((f) => {
+              const ativo = filtrosIguais(filtros, f.filtros);
+              const qtd = filtrarChamados(chamados, { ...FILTROS_VAZIOS, ...f.filtros }).length;
+              return (
+                <span key={f.id} className={`chip ${ativo ? 'ativo' : ''}`}>
+                  <button
+                    type="button"
+                    className="chip-aplicar"
+                    aria-pressed={ativo}
+                    onClick={() => setFiltros({ ...FILTROS_VAZIOS, ...f.filtros })}
+                    title={`${qtd} ${qtd === 1 ? 'chamado' : 'chamados'}`}
+                  >
+                    {f.nome}
+                    <span className="chip-contador">{qtd}</span>
+                  </button>
+                  {!f.pronto && (
+                    <button
+                      type="button"
+                      className="chip-excluir"
+                      aria-label={`Excluir filtro ${f.nome}`}
+                      onClick={() => excluir(f)}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+            </div>
+            {nomeNovo === null ? (
+              <button
+                type="button"
+                className="link-acao"
+                onClick={() => setNomeNovo('')}
+                disabled={semFiltro}
+                title={semFiltro ? 'Defina algum filtro para poder salvá-lo' : undefined}
+              >
+                Salvar filtro atual
+              </button>
+            ) : (
+              <form className="salvar-filtro" onSubmit={salvarFiltroAtual}>
+                <input
+                  autoFocus
+                  aria-label="Nome do filtro"
+                  placeholder="Nome do filtro"
+                  maxLength={40}
+                  value={nomeNovo}
+                  onChange={(e) => setNomeNovo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setNomeNovo(null);
+                    }
+                  }}
+                />
+                <button type="submit" className="botao-secundario botao-pequeno" disabled={!nomeNovo.trim()}>
+                  Salvar
+                </button>
+                <button type="button" className="link-acao" onClick={() => setNomeNovo(null)}>
+                  Cancelar
+                </button>
+              </form>
+            )}
+          </section>
+
+          <h3 className="gaveta-subtitulo">Mostrar só</h3>
           <select
             aria-label="Filtrar por status"
             value={filtros.status}
@@ -416,6 +431,18 @@ export function ListaChamados({
             />
             Só meus
           </label>
+          {podeExportarCsv && (
+            <button
+              type="button"
+              className="link-acao gaveta-exportar"
+              onClick={exportar}
+              disabled={lista.length === 0}
+              aria-label="Exportar CSV"
+            >
+              <Download size={16} className="icone" />
+              Exportar estes {lista.length} em CSV
+            </button>
+          )}
           <footer className="gaveta-rodape">
             <button
               type="button"
@@ -447,7 +474,7 @@ export function ListaChamados({
             acao={
               semFiltro
                 ? { rotulo: 'Abrir um chamado', onClick: onNovo, icone: Plus }
-                : { rotulo: 'Limpar filtros', onClick: () => { setBuscaDigitada(''); setFiltros(FILTROS_VAZIOS); }, icone: FilterX }
+                : { rotulo: 'Limpar filtros', onClick: limparTudo, icone: FilterX }
             }
           />
         </section>
@@ -461,28 +488,36 @@ export function ListaChamados({
           onAbrir={onAbrir}
           onMover={pedirMudanca}
           onAssumir={assumir}
+          onVerNaLista={(status) => {
+            setFiltros({ ...filtros, status });
+            onMudarVisao('lista');
+          }}
         />
       ) : (
         <section className="painel sem-padding">
           <div className="tabela-wrap">
-            <table className="tabela tabela-cartoes">
+            <table className="tabela tabela-fila">
               <thead>
                 <tr>
-                  <th scope="col">Chamado</th>
-                  <th scope="col">Categoria</th>
-                  <th scope="col">Prioridade</th>
+                  <th scope="col" className="coluna-chamado">Chamado</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Prioridade</th>
                   <th scope="col">SLA</th>
-                  <th scope="col">Técnico</th>
-                  <th scope="col">Aberto em</th>
-                  {podeGerenciar && <th className="coluna-acoes">Ações</th>}
+                  <th scope="col">Responsável</th>
+                  {podeGerenciar && (
+                    <th scope="col" className="coluna-acoes">
+                      <span className="visualmente-oculto">Ação</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {listaExibida.map((c, i) => {
-                  const acao = podeGerenciar ? proximaAcao(c) : null;
+                  // Uma ação por linha: sem responsável, Assumir; com responsável, o próximo passo
+                  // do fluxo (Iniciar, Resolver, Fechar). Assumir de outra pessoa fica no detalhe.
+                  const assume = podeGerenciar && !c.tecnico && podeAssumir(c, usuario);
+                  const acao = podeGerenciar && !assume ? proximaAcao(c) : null;
                   const IcAcao = acao ? ICONE_STATUS[acao.para] : null;
-                  const assume = podeGerenciar && podeAssumir(c, usuario);
                   return (
                     <tr
                       key={c.id}
@@ -500,69 +535,61 @@ export function ListaChamados({
                       style={{ '--i': Math.min(i, 12) } as CSSProperties}
                     >
                       <td className="celula-principal">
-                        <strong className="codigo">{c.codigo}</strong>
                         <span className="titulo-chamado">{c.titulo}</span>
-                        <small className="texto-suave">
-                          {c.solicitante} · {c.departamento}
+                        <small className="fila-meta">
+                          <span className="codigo">{c.codigo}</span>
+                          {' · '}
+                          {c.solicitante}
+                          {' · '}
+                          {c.categoria}
+                          {' · '}
+                          <time dateTime={c.criadoEm} title={`Aberto em ${formatarData(c.criadoEm)}`}>
+                            {tempoRelativo(c.criadoEm, agora)}
+                          </time>
                         </small>
                       </td>
-                      <td data-label="Categoria">
-                        <RotuloCategoria categoria={c.categoria} />
+                      <td data-label="Status">
+                        <MarcadorStatus status={c.status} />
                       </td>
                       <td data-label="Prioridade">
-                        <BadgePrioridade prioridade={c.prioridade} />
-                      </td>
-                      <td data-label="Status">
-                        <BadgeStatus status={c.status} />
+                        <MarcadorPrioridade prioridade={c.prioridade} />
                       </td>
                       <td data-label="SLA">
-                        <BadgeSla chamado={c} agora={agora} />
-                        <small className="texto-suave bloco">{tempoRestanteSla(c, agora)}</small>
+                        <TextoSla chamado={c} agora={agora} />
                       </td>
-                      <td data-label="Técnico">
-                        {c.tecnico ? (
-                          <span className="pessoa">
-                            <Avatar nome={c.tecnico} tamanho="p" />
-                            {c.tecnico}
-                          </span>
-                        ) : (
-                          <span className="texto-suave">Não atribuído</span>
-                        )}
+                      <td data-label="Responsável" className="celula-responsavel">
+                        {c.tecnico ? c.tecnico : <span className="texto-suave">Ninguém ainda</span>}
                       </td>
-                      <td data-label="Aberto em">{formatarData(c.criadoEm)}</td>
                       {podeGerenciar && (
                         <td
-                          data-label="Ações"
                           className="celula-acoes"
                           onClick={(e) => e.stopPropagation()}
                           onKeyDown={(e) => e.stopPropagation()}
                         >
-                          <span className="acoes-rapidas">
-                            {assume && (
-                              <button
-                                type="button"
-                                className="botao-acao"
-                                onClick={() => assumir(c)}
-                                aria-label={`Assumir chamado ${c.codigo}`}
-                                title="Atribuir a mim"
-                              >
-                                <UserPlus size={14} className="icone" />
-                                Assumir
-                              </button>
-                            )}
-                            {acao && IcAcao && (
-                              <button
-                                type="button"
-                                className="botao-acao botao-acao-principal"
-                                onClick={() => pedirMudanca(c, acao.para)}
-                                aria-label={`${acao.descricao}: ${c.codigo}`}
-                                title={acao.descricao}
-                              >
-                                <IcAcao size={14} className="icone" />
-                                {acao.rotulo}
-                              </button>
-                            )}
-                          </span>
+                          {assume && (
+                            <button
+                              type="button"
+                              className="botao-acao"
+                              onClick={() => assumir(c)}
+                              aria-label={`Assumir chamado ${c.codigo}`}
+                              title="Atribuir a mim"
+                            >
+                              <UserPlus size={14} className="icone" />
+                              Assumir
+                            </button>
+                          )}
+                          {acao && IcAcao && (
+                            <button
+                              type="button"
+                              className="botao-acao"
+                              onClick={() => pedirMudanca(c, acao.para)}
+                              aria-label={`${acao.descricao}: ${c.codigo}`}
+                              title={acao.descricao}
+                            >
+                              <IcAcao size={14} className="icone" />
+                              {acao.rotulo}
+                            </button>
+                          )}
                         </td>
                       )}
                     </tr>

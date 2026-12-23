@@ -142,6 +142,8 @@ test('ativos: histórico por equipamento e “meus equipamentos” do solicitant
 
 test('expediente: SLA em horário comercial aparece no dashboard', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
+  // v8: expediente detalhado fica em "Ver números e gráficos" (a escolha fica lembrada).
+  await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
   await expect(page.getByText('24×7 corrido')).toBeVisible();
   await irPara(page, 'Expediente e SLA');
   await page.getByRole('radio', { name: /Só horário comercial/ }).check();
@@ -225,10 +227,10 @@ test.describe('mobile', () => {
 
   test('ferramentas ficam na folha “Mais”, sem poluir a barra inferior', async ({ page }) => {
     await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Ativos', exact: true })).toBeHidden();
 
-    await page.getByRole('button', { name: 'Mais' }).tap();
+    await nav(page).getByRole('button', { name: 'Mais', exact: true }).tap();
     const folha = page.getByRole('dialog', { name: 'Mais' });
     // Agrupada por hub, com a conta no fim.
     for (const secao of ['Operação', 'Gestão', 'Configuração', 'Conta']) {
@@ -247,7 +249,7 @@ test.describe('mobile', () => {
     await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
     await page.getByRole('button', { name: /Serviços/ }).tap();
     await expect(page.getByRole('heading', { name: 'Catálogo de serviços' })).toBeVisible();
-    await page.getByRole('button', { name: 'Mais' }).tap();
+    await nav(page).getByRole('button', { name: 'Mais', exact: true }).tap();
     await page.getByRole('dialog').getByRole('button', { name: /Meus equipamentos/ }).tap();
     await expect(page.getByTestId('meu-equipamento')).toHaveCount(2);
   });

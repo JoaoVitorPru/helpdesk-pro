@@ -9,9 +9,14 @@ test.beforeEach(async ({ page }) => {
 
 test('login demo abre o dashboard com métricas e satisfação', async ({ page }) => {
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(page.getByText('Chamados ativos')).toBeVisible();
-  await expect(page.getByText('Satisfação média')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
+  // v8: até 3 números em faixa de texto; o resto atrás de "Ver números e gráficos".
+  const numeros = page.getByRole('region', { name: 'Números do período' });
+  await expect(numeros).toContainText(/\d+\s*ativos?/);
+  await expect(numeros).toContainText(/SLA cumprido/);
+  await expect(numeros.locator('dd')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
+  await expect(page.getByTestId('cartao-satisfacao')).toContainText('Satisfação média');
   // Selo de modo discreto e único.
   await expect(page.getByTitle(/Modo demonstração/)).toHaveText('Demo');
   await expect(page.getByTitle(/Modo demonstração/)).toBeVisible();

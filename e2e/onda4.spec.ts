@@ -55,7 +55,7 @@ test('plantão: escala visível com próximo turno e carga semanal', async ({ pa
 
 test('cargos: auditora só lê — sem Novo, sem comentar, matriz travada', async ({ page }) => {
   await entrarComo(page, 'Clara Auditora');
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   // Navegação recortada pelo cargo (hubs abertos para conferir o que há dentro).
   await expect(page.getByRole('button', { name: /Novo chamado/ })).toHaveCount(0);
   await abrirTodosOsHubs(page);

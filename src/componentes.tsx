@@ -84,6 +84,36 @@ export function BadgeSla({ chamado, agora }: { chamado: Chamado; agora: Date }) 
 }
 
 // ---------------------------------------------------------------------------
+// Marcadores v8: ponto de cor + texto, sem pill. Usados na fila, no quadro e em Hoje.
+// Só a prioridade crítica ganha fundo (a exceção vermelha do DESIGN.md).
+// ---------------------------------------------------------------------------
+
+export function MarcadorStatus({ status }: { status: Status }) {
+  return <span className={`marcador marcador-status-${status}`}>{ROTULO_STATUS[status]}</span>;
+}
+
+/** `soPonto`: só o ponto à vista (cartão do quadro); o texto fica para leitor de tela e dica. */
+export function MarcadorPrioridade({ prioridade, soPonto = false }: { prioridade: Prioridade; soPonto?: boolean }) {
+  const rotulo = `Prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}`;
+  return (
+    <span className={`marcador marcador-prio-${prioridade} ${soPonto ? 'marcador-so-ponto' : ''}`} title={rotulo}>
+      {soPonto ? <span className="visualmente-oculto">{rotulo}</span> : ROTULO_PRIORIDADE[prioridade]}
+    </span>
+  );
+}
+
+/** SLA em texto: vermelho só quando vencido, âmbar só em risco, o resto em tinta suave. */
+export function TextoSla({ chamado, agora }: { chamado: Chamado; agora: Date }) {
+  const estado = estadoSla(chamado, agora);
+  const tom = estado === 'vencido' ? 'vencido' : estado === 'risco' ? 'risco' : 'normal';
+  return (
+    <span className={`sla-texto sla-texto-${tom}`} title={ROTULO_SLA[estado]}>
+      {tempoRestanteSla(chamado, agora)}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Avatar com iniciais e cor determinística
 // ---------------------------------------------------------------------------
 

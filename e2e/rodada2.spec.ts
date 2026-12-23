@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });
 
 test('impressão: relatórios personalizados visíveis no modo print (não sai em branco)', async ({ page }) => {
@@ -34,6 +34,8 @@ test('impressão: relatórios personalizados visíveis no modo print (não sai e
 });
 
 test('impressão: folha do dashboard visível no modo print', async ({ page }) => {
+  // v8: gráficos, exportar e relatório moram na seção recolhida de Hoje.
+  await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
   await page.getByRole('button', { name: 'Relatório do período' }).click();
   const folha = page.locator('.relatorio-folha');
   await expect(folha).toBeVisible();
@@ -55,5 +57,5 @@ test('restaurar exemplos pede confirmação e o foco não cai no confirmar', asy
   await expect(page.getByRole('dialog', { name: /Restaurar dados de exemplo/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
   await page.getByRole('button', { name: 'Cancelar' }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });

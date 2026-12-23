@@ -75,7 +75,7 @@ test('solicitante abre chamado novo e ele aparece em Meus chamados', async ({ pa
 
 test('técnico continua vendo a operação completa', async ({ page }) => {
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Chamados/ }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toHaveCount(0);
 
@@ -91,5 +91,5 @@ test('trocar de perfil na demo mostra a outra experiência', async ({ page }) =>
   await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
 
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });

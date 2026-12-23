@@ -25,7 +25,9 @@ test('PWA: manifest, ícones e service worker publicados', async ({ page, reques
 
 test('relatório do período abre a folha imprimível com indicadores', async ({ page }) => {
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
+  // v8: gráficos, exportar e relatório moram na seção recolhida de Hoje.
+  await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
   await page.getByRole('button', { name: 'Relatório do período' }).click();
 
   await expect(page.getByRole('dialog', { name: /Relatório/ })).toBeVisible();

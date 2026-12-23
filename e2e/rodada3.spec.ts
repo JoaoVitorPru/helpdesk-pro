@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });
 
 test('rota: recarregar mantém a tela e voltar do navegador navega no app', async ({ page }) => {
@@ -19,7 +19,7 @@ test('rota: recarregar mantém a tela e voltar do navegador navega no app', asyn
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Chamados' })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole('heading', { name: 'Chamados' })).toBeVisible();
 });
@@ -105,6 +105,6 @@ test('backlog vencido: 500 chamados vencidos não travam a abertura', async ({ p
   });
   const inicio = Date.now();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible({ timeout: 20_000 });
   expect(Date.now() - inicio).toBeLessThan(15_000);
 });

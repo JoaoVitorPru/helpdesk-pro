@@ -1,5 +1,5 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { ArrowRight, Award, CalendarClock, CircleCheck, Download, FileText, Pause, Play, Plus, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowRight, Award, CalendarClock, ChevronDown, CircleCheck, Download, FileText, Plus, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
   DIAS_SEMANA,
@@ -9,70 +9,51 @@ import {
   ROTULO_PRIORIDADE,
   SLA_HORAS,
   calcularMetricas,
-  estadoSla,
-  filtrarChamados,
   filtrarPorPeriodo,
   formatarDuracao,
-  prazoSla,
   rankingTecnicos,
   rodapeSlaVencido,
   resumoParaCsv,
-  tempoRestanteSla,
   resumoPrimeiraResposta,
-  FILTROS_VAZIOS,
   type Chamado,
   type Periodo,
   type PoliticaSla,
 } from '../lib/domain';
 import { descreverExpediente, ehHorarioUtil, feriadoDoDia, proximoInicioExpediente, rotuloRetomada } from '../lib/expediente';
-import { Avatar, BadgePrioridade, BadgeSla, EstadoVazio, Estrelas } from '../componentes';
+import { Avatar, EstadoVazio, Estrelas, MarcadorPrioridade, TextoSla } from '../componentes';
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { useToast } from '../toast';
-import { useContagem } from '../hooks';
 import { Relatorio } from './Relatorio';
 import { medirQualidadeParecidos, preverEstouroSla, preverVolume } from '../lib/assistente';
-
-/** Número que "conta" até o valor (respeita prefers-reduced-motion via useContagem). */
-function Contagem({ valor, formatar = (n) => String(Math.round(n)) }: { valor: number; formatar?: (n: number) => string }) {
-  const v = useContagem(valor);
-  return <>{formatar(v)}</>;
-}
+import { precisaDeVoce } from '../lib/hoje';
 
 const virgula = (n: number, casas = 1) => n.toFixed(casas).replace('.', ',');
 
-function CartaoMetrica({
-  i,
-  rotulo,
-  children,
-  rodape,
-  testId,
-}: {
-  i: number;
-  rotulo: string;
-  children: React.ReactNode;
-  rodape: React.ReactNode;
-  testId?: string;
-}) {
-  return (
-    <div className="cartao-metrica entrada-escalonada" style={{ '--i': i } as CSSProperties} data-testid={testId}>
-      <span>{rotulo}</span>
-      {children}
-      {rodape}
-    </div>
-  );
-}
+/** Quantos itens a lista "Precisa de você agora" mostra antes do link para a fila. */
+const LIMITE_FILA = 6;
+const CHAVE_NUMEROS_ABERTOS = 'helpdesk-pro-hoje-numeros-v8';
 
 function SemDados({ icone, texto }: { icone: LucideIcon; texto: string }) {
   return <EstadoVazio compacto icone={icone} titulo={texto} />;
+}
+
+function lerAberto(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_NUMEROS_ABERTOS) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function Dashboard({
   chamados,
   agora,
   politica,
+  nomeUsuario,
   onAbrir,
   onVerChamados,
   onVerExpediente,
+  onVerRelatorios,
   podeExportarCsv = true,
   onExportado,
   onNovo,
@@ -80,9 +61,13 @@ export function Dashboard({
   chamados: Chamado[];
   agora: Date;
   politica?: PoliticaSla;
+  /** Quem está usando: define "minha fila" na lista de Hoje. */
+  nomeUsuario?: string;
   onAbrir: (id: string) => void;
   onVerChamados: () => void;
   onVerExpediente?: () => void;
+  /** Relatórios personalizados; ausente = cargo sem acesso à tela. */
+  onVerRelatorios?: () => void;
   podeExportarCsv?: boolean;
   onExportado?: (nome: string) => void;
   /** Novo chamado saiu da navegação (v8): vira ação no topo de Hoje. Ausente = cargo sem permissão. */
@@ -91,13 +76,194 @@ export function Dashboard({
   const notificar = useToast();
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
   const [relatorioAberto, setRelatorioAberto] = useState(false);
+  const [numerosAbertos, setNumerosAbertos] = useState(lerAberto);
   const doPeriodo = filtrarPorPeriodo(chamados, periodo, agora);
   const m = calcularMetricas(doPeriodo, agora);
+  const fila = useMemo(() => precisaDeVoce(chamados, agora, nomeUsuario), [chamados, agora, nomeUsuario]);
+  const filaVisivel = fila.slice(0, LIMITE_FILA);
+  const maisUrgente = fila[0]?.chamado;
+
+  function alternarNumeros() {
+    const novo = !numerosAbertos;
+    setNumerosAbertos(novo);
+    try {
+      localStorage.setItem(CHAVE_NUMEROS_ABERTOS, novo ? '1' : '0');
+    } catch {
+      /* armazenamento indisponível: só não lembra a escolha */
+    }
+  }
+
+  function exportar() {
+    if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
+    const nome = `resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`;
+    baixarCsv(nome, resumoParaCsv(m));
+    onExportado?.(nome);
+    notificar('Resumo do dashboard exportado em CSV.');
+  }
+
+  return (
+    <>
+      <header className="cabecalho">
+        <h1>Hoje</h1>
+        <div className="cabecalho-acoes">
+          {onNovo && (
+            <button className="botao-secundario cabecalho-novo" onClick={onNovo} title="Novo chamado (atalho: n)">
+              <Plus size={16} className="icone" />
+              Novo chamado
+            </button>
+          )}
+          {maisUrgente && (
+            <button
+              className="botao-primario"
+              onClick={() => onAbrir(maisUrgente.id)}
+              aria-label={`Abrir o mais urgente: ${maisUrgente.codigo}`}
+            >
+              Abrir o mais urgente
+              <ArrowRight size={16} className="icone" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <section className="painel sem-padding hoje-fila" aria-labelledby="titulo-hoje-fila">
+        <header className="hoje-fila-topo">
+          <h2 id="titulo-hoje-fila">Precisa de você agora</h2>
+          {fila.length > 0 && <span className="texto-suave hoje-fila-total">{fila.length}</span>}
+        </header>
+        {fila.length === 0 ? (
+          <EstadoVazio
+            compacto
+            icone={CircleCheck}
+            titulo="Nada precisa de você agora"
+            texto="Nenhum chamado vencido, em risco ou na sua fila."
+          />
+        ) : (
+          <ol className="hoje-lista">
+            {filaVisivel.map(({ chamado: c, motivo }) => (
+              <li key={c.id}>
+                <button type="button" className="hoje-item" onClick={() => onAbrir(c.id)}>
+                  <span className="hoje-item-texto">
+                    <span className="hoje-item-titulo">{c.titulo}</span>
+                    <small>
+                      <span className="codigo">{c.codigo}</span> · {c.solicitante} ·{' '}
+                      {motivo === 'meu' ? 'na sua fila' : c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}
+                    </small>
+                  </span>
+                  <MarcadorPrioridade prioridade={c.prioridade} />
+                  <TextoSla chamado={c} agora={agora} />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <footer className="hoje-fila-rodape">
+          <button type="button" className="link-acao" onClick={onVerChamados}>
+            {fila.length > LIMITE_FILA ? `Ver os outros ${fila.length - LIMITE_FILA} na fila de chamados` : 'Ver todos os chamados'}
+            <ArrowRight size={14} className="icone" />
+          </button>
+        </footer>
+      </section>
+
+      <section className="hoje-numeros" aria-label="Números do período">
+        <dl>
+          <div>
+            <dd>{m.ativos}</dd>
+            <dt>{m.ativos === 1 ? 'ativo' : 'ativos'}</dt>
+          </div>
+          <div title={rodapeSlaVencido(m.slaVencidos, m.slaEmRisco)}>
+            <dd className={m.slaVencidos > 0 ? 'texto-perigo' : ''}>{m.slaVencidos}</dd>
+            <dt>{m.slaVencidos === 1 ? 'vencido' : 'vencidos'}</dt>
+          </div>
+          <div title={`encerrados no prazo ÷ ${m.resolvidos + m.fechados} encerrados`}>
+            <dd>{m.percentualSlaCumprido !== null ? `${Math.round(m.percentualSlaCumprido)}%` : '—'}</dd>
+            <dt>SLA cumprido</dt>
+          </div>
+        </dl>
+        <label className="hoje-periodo">
+          <span className="texto-suave">Período</span>
+          <select value={periodo} onChange={(e) => setPeriodo(e.target.value as Periodo)}>
+            {PERIODOS.map((p) => (
+              <option key={p} value={p}>
+                {ROTULO_PERIODO[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <div className="hoje-mais">
+        <button
+          type="button"
+          className="hoje-mais-alternar"
+          aria-expanded={numerosAbertos}
+          aria-controls="hoje-mais-conteudo"
+          onClick={alternarNumeros}
+        >
+          <ChevronDown size={16} className="icone" aria-hidden="true" />
+          {numerosAbertos ? 'Esconder números e gráficos' : 'Ver números e gráficos'}
+        </button>
+        {onVerRelatorios && (
+          <button type="button" className="link-acao" onClick={onVerRelatorios}>
+            Relatórios personalizados
+          </button>
+        )}
+      </div>
+
+      {numerosAbertos && (
+        <div id="hoje-mais-conteudo" className="hoje-mais-conteudo">
+          <NumerosEGraficos
+            chamados={chamados}
+            doPeriodo={doPeriodo}
+            periodo={periodo}
+            agora={agora}
+            politica={politica}
+            podeExportarCsv={podeExportarCsv}
+            onExportar={exportar}
+            onRelatorio={() => setRelatorioAberto(true)}
+            onAbrir={onAbrir}
+            onVerExpediente={onVerExpediente}
+          />
+        </div>
+      )}
+
+      {relatorioAberto && (
+        <Relatorio
+          chamados={chamados}
+          periodo={periodo}
+          agora={agora}
+          onFechar={() => setRelatorioAberto(false)}
+        />
+      )}
+    </>
+  );
+}
+
+/** Tudo o que era a primeira dobra do dashboard v7: continua aqui, recolhido. */
+function NumerosEGraficos({
+  chamados,
+  doPeriodo,
+  periodo,
+  agora,
+  politica,
+  podeExportarCsv,
+  onExportar,
+  onRelatorio,
+  onAbrir,
+  onVerExpediente,
+}: {
+  chamados: Chamado[];
+  doPeriodo: Chamado[];
+  periodo: Periodo;
+  agora: Date;
+  politica?: PoliticaSla;
+  podeExportarCsv: boolean;
+  onExportar: () => void;
+  onRelatorio: () => void;
+  onAbrir: (id: string) => void;
+  onVerExpediente?: () => void;
+}) {
+  const m = calcularMetricas(doPeriodo, agora);
   const ranking = rankingTecnicos(chamados, periodo, agora);
-  const vencidos = doPeriodo
-    .filter((c) => estadoSla(c, agora) === 'vencido')
-    .sort((a, b) => prazoSla(a).getTime() - prazoSla(b).getTime());
-  const urgentes = filtrarChamados(doPeriodo, { ...FILTROS_VAZIOS, apenasAtivos: true }).slice(0, 5);
   const maxPrioridade = Math.max(1, ...Object.values(m.porPrioridade));
   const categoriasOrdenadas = CATEGORIAS.map((c) => [c, m.porCategoria[c]] as const)
     .filter(([, q]) => q > 0)
@@ -115,192 +281,92 @@ export function Dashboard({
   const noExpediente = politica ? ehHorarioUtil(agora, politica.expediente) : true;
   const feriadoHoje = politica ? feriadoDoDia(agora, politica.expediente) : null;
 
-  function exportar() {
-    if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
-    const nome = `resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`;
-    baixarCsv(nome, resumoParaCsv(m));
-    onExportado?.(nome);
-    notificar('Resumo do dashboard exportado em CSV.');
-  }
-
   return (
     <>
-      <header className="cabecalho">
-        <div>
-          <h1>Dashboard</h1>
-          <p className="texto-suave">
-            Visão geral da fila de suporte e dos prazos de SLA
-            {periodo !== 'tudo' ? ' — chamados abertos no período selecionado' : ''}.
-          </p>
-        </div>
-        <div className="cabecalho-acoes">
-          <div className="seletor-periodo" role="group" aria-label="Período do dashboard">
-            {PERIODOS.map((p) => (
-              <button
-                key={p}
-                className={periodo === p ? 'ativo' : ''}
-                aria-pressed={periodo === p}
-                onClick={() => setPeriodo(p)}
-              >
-                {ROTULO_PERIODO[p]}
-              </button>
-            ))}
-          </div>
-          {podeExportarCsv && (<>
-          <button
-            className="botao-secundario botao-exportar"
-            onClick={exportar}
-            title="Baixa o resumo do período em CSV"
-            aria-label="Exportar CSV"
-          >
-            <Download size={16} className="icone" />
-            <span className="rotulo-opcional">Exportar CSV</span>
-          </button>
-          <button
-            className="botao-secundario botao-exportar"
-            onClick={() => setRelatorioAberto(true)}
-            title="Abre o relatório do período para imprimir ou salvar em PDF"
-            aria-label="Relatório do período"
-          >
-            <FileText size={16} className="icone" />
-            <span className="rotulo-opcional">Relatório</span>
-          </button>
-          </>)}
-          {onNovo && (
-            <button className="botao-secundario" onClick={onNovo} title="Novo chamado (atalho: n)">
-              <Plus size={16} className="icone" />
-              Novo chamado
+      <div className="hoje-mais-topo">
+        <p className="texto-suave">
+          Período: {ROTULO_PERIODO[periodo].toLowerCase()}
+          {periodo !== 'tudo' ? ' · chamados abertos no período' : ''}
+        </p>
+        {podeExportarCsv && (
+          <div className="hoje-mais-acoes">
+            <button
+              type="button"
+              className="botao-secundario botao-pequeno"
+              onClick={onExportar}
+              title="Baixa o resumo do período em CSV"
+              aria-label="Exportar CSV"
+            >
+              <Download size={15} className="icone" />
+              Exportar CSV
             </button>
-          )}
-          <button className="botao-primario" onClick={onVerChamados}>
-            Ver chamados
-            <ArrowRight size={16} className="icone" />
-          </button>
-        </div>
-      </header>
-
-      {vencidos.length > 0 && (
-        <section className="alerta-sla" role="alert">
-          <span className="alerta-icone" aria-hidden="true">
-            <TriangleAlert size={17} />
-          </span>
-          <div className="alerta-conteudo">
-            <strong>
-              {vencidos.length}{' '}
-              {vencidos.length === 1 ? 'chamado com SLA vencido' : 'chamados com SLA vencido'}
-            </strong>
-            <ul>
-              {vencidos.slice(0, 3).map((c) => (
-                <li key={c.id}>
-                  <button onClick={() => onAbrir(c.id)}>
-                    {c.codigo} · {c.titulo}
-                    <small>
-                      {' '}
-                      — {tempoRestanteSla(c, agora).toLowerCase()}
-                      {c.tecnico ? ` · com ${c.tecnico}` : ' · sem técnico'}
-                    </small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {vencidos.length > 3 && (
-              <small className="texto-suave">e mais {vencidos.length - 3} na fila de chamados.</small>
-            )}
+            <button
+              type="button"
+              className="botao-secundario botao-pequeno"
+              onClick={onRelatorio}
+              title="Abre o relatório do período para imprimir ou salvar em PDF"
+              aria-label="Relatório do período"
+            >
+              <FileText size={15} className="icone" />
+              Relatório
+            </button>
           </div>
-        </section>
-      )}
+        )}
+      </div>
 
-      <section className="cartoes">
-        <CartaoMetrica
-          i={0}
-          rotulo="Chamados ativos"
-          rodape={
-            <small>
-              {m.abertos} abertos · {m.emAtendimento} em atendimento
+      <dl className="hoje-outros-numeros">
+        <div>
+          <dt>Em fila</dt>
+          <dd>
+            {m.abertos} abertos · {m.emAtendimento} em atendimento
+          </dd>
+        </div>
+        <div>
+          <dt>SLA</dt>
+          <dd>
+            {m.slaVencidos} {m.slaVencidos === 1 ? 'vencido' : 'vencidos'} · {m.slaEmRisco} em risco de vencer
+          </dd>
+        </div>
+        <div>
+          <dt>Tempo médio de resolução</dt>
+          <dd>
+            {m.tempoMedioResolucaoHoras !== null ? formatarDuracao(m.tempoMedioResolucaoHoras) : '—'}{' '}
+            <small className="texto-suave">({m.resolvidos + m.fechados} encerrados)</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Taxa de reabertura</dt>
+          <dd>
+            {m.taxaReaberturaPercentual !== null ? `${Math.round(m.taxaReaberturaPercentual)}%` : '—'}{' '}
+            <small className="texto-suave">
+              ({m.reaberturas} {m.reaberturas === 1 ? 'reabertura' : 'reaberturas'} em {m.resolucoes}{' '}
+              {m.resolucoes === 1 ? 'resolução' : 'resoluções'})
             </small>
-          }
-        >
-          <strong>
-            <Contagem valor={m.ativos} />
-          </strong>
-        </CartaoMetrica>
-        <CartaoMetrica i={1} rotulo="SLA vencido" rodape={<small>{rodapeSlaVencido(m.slaVencidos, m.slaEmRisco)}</small>}>
-          <strong className={m.slaVencidos > 0 ? 'texto-perigo' : ''}>
-            <Contagem valor={m.slaVencidos} />
-          </strong>
-        </CartaoMetrica>
-        <CartaoMetrica
-          i={2}
-          rotulo="Tempo médio de resolução"
-          rodape={<small>média dos {m.resolvidos + m.fechados} chamados encerrados</small>}
-        >
-          <strong>
-            {m.tempoMedioResolucaoHoras !== null ? formatarDuracao(m.tempoMedioResolucaoHoras) : '—'}
-          </strong>
-        </CartaoMetrica>
-        <CartaoMetrica i={3} rotulo="SLA cumprido" rodape={<small>encerrados no prazo ÷ {m.resolvidos + m.fechados} encerrados</small>}>
-          <strong>
-            {m.percentualSlaCumprido !== null ? (
-              <Contagem valor={m.percentualSlaCumprido} formatar={(n) => `${Math.round(n)}%`} />
-            ) : (
-              '—'
-            )}
-          </strong>
-        </CartaoMetrica>
-        <CartaoMetrica
-          i={4}
-          rotulo="Taxa de reabertura"
-          rodape={
-            <small>
-              {m.reaberturas} {m.reaberturas === 1 ? 'reabertura' : 'reaberturas'} em {m.resolucoes}{' '}
-              {m.resolucoes === 1 ? 'resolução' : 'resoluções'}
+          </dd>
+        </div>
+        <div data-testid="cartao-satisfacao">
+          <dt>Satisfação média</dt>
+          <dd>
+            {m.satisfacaoMedia !== null ? `${virgula(m.satisfacaoMedia)} / 5` : '—'}
+            {m.satisfacaoMedia !== null && <Estrelas nota={Math.round(m.satisfacaoMedia)} />}
+            <small className="texto-suave">
+              {m.avaliacoes} {m.avaliacoes === 1 ? 'avaliação' : 'avaliações'}
             </small>
-          }
-        >
-          <strong>
-            {m.taxaReaberturaPercentual !== null ? (
-              <Contagem valor={m.taxaReaberturaPercentual} formatar={(n) => `${Math.round(n)}%`} />
-            ) : (
-              '—'
-            )}
-          </strong>
-        </CartaoMetrica>
-        <CartaoMetrica
-          i={5}
-          rotulo="Satisfação média"
-          testId="cartao-satisfacao"
-          rodape={
-            <>
-              {m.satisfacaoMedia !== null && <Estrelas nota={Math.round(m.satisfacaoMedia)} />}
-              <small>
-                {m.avaliacoes} {m.avaliacoes === 1 ? 'avaliação' : 'avaliações'}
-              </small>
-            </>
-          }
-        >
-          <strong>
-            {m.satisfacaoMedia !== null ? (
-              <Contagem valor={m.satisfacaoMedia} formatar={(n) => `${virgula(n)} / 5`} />
-            ) : (
-              '—'
-            )}
-          </strong>
-        </CartaoMetrica>
-      </section>
+          </dd>
+        </div>
+      </dl>
 
       {politica && primeira && (
-        <section className="faixa-sla" aria-label="Primeira resposta e expediente">
-          <div className="faixa-sla-relogio">
-            <span className={`faixa-sla-estado ${noExpediente ? 'correndo' : 'pausado'}`}>
-              {noExpediente ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-              {noExpediente ? 'No expediente' : 'Fora do expediente'}
-            </span>
+        <section className="hoje-expediente" aria-label="Primeira resposta e expediente">
+          <p>
+            <strong>{noExpediente ? 'No expediente' : 'Fora do expediente'}</strong>
             <span className="texto-suave">
+              {' · '}
               {descreverExpediente(politica.expediente)}
               {feriadoHoje ? ` · hoje é feriado (${feriadoHoje.nome})` : ''}
               {!noExpediente && ` · relógio volta ${rotuloRetomada(proximoInicioExpediente(agora, politica.expediente), agora)}`}
             </span>
-          </div>
+          </p>
           <dl className="faixa-sla-numeros">
             <div>
               <dt>1ª resposta no prazo</dt>
@@ -322,7 +388,7 @@ export function Dashboard({
             </div>
           </dl>
           {onVerExpediente && (
-            <button type="button" className="botao-secundario botao-pequeno" onClick={onVerExpediente}>
+            <button type="button" className="link-acao" onClick={onVerExpediente}>
               <CalendarClock size={15} className="icone" />
               Expediente e feriados
             </button>
@@ -332,40 +398,6 @@ export function Dashboard({
 
       <div className="grade-2">
         <div className="coluna">
-          <section className="painel">
-            <h2>Prioridade na fila</h2>
-            {urgentes.length === 0 ? (
-              <EstadoVazio
-                compacto
-                icone={CircleCheck}
-                titulo="Fila limpa"
-                texto="Nenhum chamado ativo no período."
-              />
-            ) : (
-              <ul className="lista-urgentes">
-                {urgentes.map((c) => (
-                  <li key={c.id}>
-                    <button onClick={() => onAbrir(c.id)}>
-                      <span className="urgente-info">
-                        <strong>
-                          {c.codigo} · {c.titulo}
-                        </strong>
-                        <small className="pessoa">
-                          {c.tecnico && <Avatar nome={c.tecnico} tamanho="p" />}
-                          {c.solicitante} · {c.departamento} · {c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}
-                        </small>
-                      </span>
-                      <span className="urgente-badges">
-                        <BadgePrioridade prioridade={c.prioridade} />
-                        <BadgeSla chamado={c} agora={agora} />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
           <section className="painel">
             <h2>Chamados abertos por dia da semana</h2>
             <div className="grafico-semana">
@@ -382,6 +414,30 @@ export function Dashboard({
                 </div>
               ))}
             </div>
+          </section>
+          <section className="painel">
+            <h2>Tempo médio de resolução por categoria</h2>
+            {m.tempoMedioPorCategoria.length === 0 ? (
+              <SemDados icone={CircleCheck} texto="Nenhum chamado encerrado no período." />
+            ) : (
+              m.tempoMedioPorCategoria.map((t) => (
+                <div key={t.categoria} className="barra-linha barra-linha-larga">
+                  <span>
+                    {t.categoria}{' '}
+                    <small>
+                      ({t.quantidade} {t.quantidade === 1 ? 'chamado' : 'chamados'})
+                    </small>
+                  </span>
+                  <div className="barra-trilha">
+                    <div
+                      className="barra-preenchimento tempo-bg"
+                      style={{ width: `${(t.mediaHoras / maxTempoCategoria) * 100}%` }}
+                    />
+                  </div>
+                  <strong>{formatarDuracao(t.mediaHoras)}</strong>
+                </div>
+              ))
+            )}
           </section>
         </div>
 
@@ -427,31 +483,6 @@ export function Dashboard({
 
       <div className="grade-2 grade-inferior">
         <section className="painel">
-          <h2>Tempo médio de resolução por categoria</h2>
-          {m.tempoMedioPorCategoria.length === 0 ? (
-            <SemDados icone={CircleCheck} texto="Nenhum chamado encerrado no período." />
-          ) : (
-            m.tempoMedioPorCategoria.map((t) => (
-              <div key={t.categoria} className="barra-linha barra-linha-larga">
-                <span>
-                  {t.categoria}{' '}
-                  <small>
-                    ({t.quantidade} {t.quantidade === 1 ? 'chamado' : 'chamados'})
-                  </small>
-                </span>
-                <div className="barra-trilha">
-                  <div
-                    className="barra-preenchimento tempo-bg"
-                    style={{ width: `${(t.mediaHoras / maxTempoCategoria) * 100}%` }}
-                  />
-                </div>
-                <strong>{formatarDuracao(t.mediaHoras)}</strong>
-              </div>
-            ))
-          )}
-        </section>
-
-        <section className="painel">
           <h2>Ranking de técnicos</h2>
           <p className="texto-suave painel-sub">
             Chamados resolvidos {periodo === 'tudo' ? 'no total' : 'no período'}.
@@ -483,8 +514,7 @@ export function Dashboard({
             </ol>
           )}
         </section>
-      </div>
-      <div className="grade-previsoes">
+
         <section className="painel" aria-labelledby="titulo-risco-sla">
           <h2 id="titulo-risco-sla">Quem tende a estourar o SLA</h2>
           <p className="texto-suave painel-sub">
@@ -512,42 +542,33 @@ export function Dashboard({
             </ul>
           )}
         </section>
-
-        <section className="painel" aria-labelledby="titulo-volume">
-          <h2 id="titulo-volume">Volume esperado</h2>
-          <p className="texto-suave painel-sub">
-            Média de {virgula(volume.mediaDiaria)} chamados por dia
-            {volume.tendenciaPct !== null &&
-              ` · ${volume.tendenciaPct >= 0 ? 'alta' : 'queda'} de ${Math.abs(volume.tendenciaPct)}% na última semana`}
-            . {volume.base}
-          </p>
-          <ul className="volume-dias">
-            {volume.porDia.map((d) => (
-              <li key={d.data}>
-                <span>
-                  {new Date(`${d.data}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })}
-                </span>
-                <strong>{virgula(d.esperado)} esperados</strong>
-              </li>
-            ))}
-          </ul>
-          {qualidade.percentual !== null && (
-            <p className="texto-suave volume-memoria">
-              Memória de casos: nos {qualidade.avaliados} chamados resolvidos, o caso parecido nº 1
-              era da mesma categoria em {qualidade.percentual}% das vezes (medido nestes dados).
-            </p>
-          )}
-        </section>
       </div>
 
-      {relatorioAberto && (
-        <Relatorio
-          chamados={chamados}
-          periodo={periodo}
-          agora={agora}
-          onFechar={() => setRelatorioAberto(false)}
-        />
-      )}
+      <section className="painel hoje-volume" aria-labelledby="titulo-volume">
+        <h2 id="titulo-volume">Volume esperado</h2>
+        <p className="texto-suave painel-sub">
+          Média de {virgula(volume.mediaDiaria)} chamados por dia
+          {volume.tendenciaPct !== null &&
+            ` · ${volume.tendenciaPct >= 0 ? 'alta' : 'queda'} de ${Math.abs(volume.tendenciaPct)}% na última semana`}
+          . {volume.base}
+        </p>
+        <ul className="volume-dias">
+          {volume.porDia.map((d) => (
+            <li key={d.data}>
+              <span>
+                {new Date(`${d.data}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' })}
+              </span>
+              <strong>{virgula(d.esperado)} esperados</strong>
+            </li>
+          ))}
+        </ul>
+        {qualidade.percentual !== null && (
+          <p className="texto-suave volume-memoria">
+            Memória de casos: nos {qualidade.avaliados} chamados resolvidos, o caso parecido nº 1
+            era da mesma categoria em {qualidade.percentual}% das vezes (medido nestes dados).
+          </p>
+        )}
+      </section>
     </>
   );
 }

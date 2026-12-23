@@ -1928,9 +1928,11 @@ function Aplicacao() {
             chamados={chamadosVisiveis}
             agora={agora}
             politica={op.politica}
+            nomeUsuario={u.nome}
             onAbrir={abrirDetalhe}
             onVerChamados={() => setTela('chamados')}
-            onVerExpediente={() => irPara('expediente')}
+            onVerExpediente={ver('expediente') ? () => irPara('expediente') : undefined}
+            onVerRelatorios={ver('relatorios') ? () => irPara('relatorios') : undefined}
             podeExportarCsv={pode('relatorios.ver')}
             onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV do dashboard')}
             onNovo={ver('novo') ? () => irPara('novo') : undefined}

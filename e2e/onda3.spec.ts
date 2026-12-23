@@ -21,9 +21,15 @@ test('SSO na demonstração é simulado e rotulado, sem chamar provedor', async 
 
 test('dashboard mostra previsões de estouro e volume', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
+  // v8: recolhido por padrão; a escolha fica lembrada.
+  await expect(page.getByRole('heading', { name: 'Quem tende a estourar o SLA' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
+  await expect(page.getByRole('button', { name: 'Esconder números e gráficos' })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('heading', { name: 'Quem tende a estourar o SLA' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Volume esperado' })).toBeVisible();
   await expect(page.getByText(/Memória de casos/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Volume esperado' })).toBeVisible();
 });
 
 test('detalhe tem resumo automático, casos parecidos e sugestão com fontes', async ({ page }) => {

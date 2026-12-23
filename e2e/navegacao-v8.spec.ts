@@ -23,7 +23,7 @@ test('técnico: 5 destinos, hubs fechados por padrão e rodapé visível em 1440
   // Quem tinha o grupo antigo "Ferramentas" aberto também começa com os hubs fechados.
   await page.evaluate(() => localStorage.setItem('helpdesk-pro-nav-ferramentas', 'aberto'));
   await entrarComo(page, 'Alex Ribeiro');
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 
   await expect(botoesDaNav(page)).toHaveText(
     [/^Hoje$/, /^Chamados$/, /^Entrada\s*\d*$/, /^Base de conhecimento$/, /^Busca rápida/, /^Operação$/, /^Gestão$/, /^Configuração$/],
@@ -57,7 +57,7 @@ test('técnico: abrir hub, navegar e lembrar o estado por hub', async ({ page })
   // Voltar para Hoje não fecha o hub; recarregar mantém Operação aberto e Gestão fechado.
   await irPara(page, 'Hoje');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   await expect(tituloDoHub(page, 'Operação')).toHaveAttribute('aria-expanded', 'true');
   await expect(tituloDoHub(page, 'Gestão')).toHaveAttribute('aria-expanded', 'false');
 
@@ -69,7 +69,7 @@ test('técnico: abrir hub, navegar e lembrar o estado por hub', async ({ page })
 
 test('técnico: o hub da tela ativa abre sozinho (link direto)', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   await page.goto('/#/auditoria');
   await expect(page.getByRole('heading', { name: 'Auditoria' })).toBeVisible();
   await expect(tituloDoHub(page, 'Configuração')).toHaveAttribute('aria-expanded', 'true');
@@ -112,7 +112,7 @@ test('técnico: menu da conta é acessível (abre, setas, Esc devolve o foco)', 
   await expect(botao).toHaveAttribute('aria-expanded', 'false');
   await expect(botao).toBeFocused();
   // Esc do menu não vaza para a tela (continua em Hoje).
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 
   // Atalhos de teclado pelo menu, com os rótulos novos.
   await (await abrirConta(page)).getByRole('menuitem', { name: 'Atalhos de teclado' }).click();
@@ -168,7 +168,7 @@ test.describe('celular', () => {
 
   test('técnico: barra inferior enxuta, topo mínimo e filtro de empresa sem truncar', async ({ page }) => {
     await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
     for (const destino of ['Hoje', 'Chamados', 'Novo', /^Entrada/, 'Mais']) {
       await expect(nav(page).getByRole('button', { name: destino })).toBeVisible();
     }
