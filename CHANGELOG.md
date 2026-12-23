@@ -4,6 +4,57 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [7.2.0] — 2026-12-23
+
+Rodada 2 de auditoria: 10 varreduras novas (adversarial, linha a linha,
+concorrência, acessibilidade, performance, texto/datas, desastre, LGPD,
+compatibilidade e revisão das correções anteriores), com teste de regressão
+para cada correção relevante (`src/lib/rodada2.test.ts`, `e2e/rodada2.spec.ts`).
+422 testes unitários + 63 E2E.
+
+### Corrigido
+- **Auth**: refresh de token/sessão inicial do mesmo usuário não reaplica a
+  sessão (não zera mais a tela a cada ~1h); carga com erro tem retry visível.
+- **Impressão**: relatórios personalizados imprimem (antes PDF 100% em
+  branco) e a folha do dashboard não gera páginas em branco; E2E de print.
+- **Performance**: dashboard com amostra limitada + TF-IDF único + memo
+  (antes O(n²) a cada render/tick); `removerTags` com janela limitada
+  (`<a`×500k linear); fila/kanban com exibição paginada e debounce de busca.
+- **Dados**: tetos `maxLength` em todos os campos coerentes com
+  banco/validadores; dado local corrompido vai para quarentena com aviso em
+  vez de cair no seed em silêncio; schema de backup espelha limites de
+  domínio (slaHoras, horasMes, minutos, regras, política, etapas, ids,
+  webhook validado, checksum e idade); restauração atômica com snapshot e
+  rollback; "restaurar exemplos" pede confirmação.
+- **Segurança**: lookups `constructor`/`__proto__` com `hasOwn`; cargo do
+  servidor vence atribuição local e cargo desconhecido vira auditor;
+  marcador `[regra:]` e prefixos de automação só de técnico (app + SQL v8);
+  webhook recusa destinos internos também na restauração; CRLF fora de
+  cabeçalho de e-mail; caminho de anexo só `uid/arquivo`.
+- **Conta real**: `listarChamados` paginado (sem truncar em 1.000);
+  pós-insert não retorna `null` (retry não duplica); `tecnicoId` sincronizado
+  com o técnico; UPDATE grava título/descrição/departamento/empresa/serviço/
+  SLA; filtro de empresa órfão validado; timeout nas chamadas; anexo
+  reencodado sem EXIF; jsonb validado no mapeamento.
+- **LGPD**: exportar/apagar por id (não nome/substring), cobrindo caixa,
+  aprovações, apontamentos, plantão, equipes e cargos; auditoria sem trecho
+  de comentário/título; nome real fora do seed (Alex Ribeiro, fictício).
+- **Acessibilidade/iOS**: Ctrl+K foca o campo; confirmação não foca o botão
+  destrutivo; contraste do selo "simulado"; atalhos de uma tecla desligáveis
+  (preferência persistida); inputs com 16px no mobile; download via
+  `navigator.share({files})` quando disponível.
+- **Datas/texto**: previsão de volume inclui hoje; ranking ignora resolução
+  futura; CSV com data legível e nome da empresa; pluralizações residuais.
+- **Infra**: service worker com pré-cache vazio não apaga o cache bom nem
+  assume cego; SQL v8 e seed transacionais (`BEGIN`/`COMMIT`), ordem
+  obrigatória documentada. **SQL remoto continua sem executar** (manual).
+- **Logout**: sair não apaga mais os cadastros locais do próprio usuário
+  (escopo por id já isola) — decisão registrada no SECURITY.md.
+
+### Limitação conhecida
+- Expediente/SLA usam o fuso do navegador, não America/Sao_Paulo fixo da
+  empresa (documentado no README).
+
 ## [7.1.0] — 2026-12-23
 
 Consolidação das 10 varreduras de auditoria (segurança, lógica, infra,

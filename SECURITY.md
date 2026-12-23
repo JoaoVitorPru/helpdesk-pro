@@ -1,6 +1,6 @@
 # Segurança — HelpDesk Pro
 
-Última auditoria: **23/12/2026**, em dez varreduras consolidadas na v7.1.0
+Última auditoria: **23/12/2026**, em duas rodadas de dez varreduras (v7.1.0 e v7.2.0)
 (as duas primeiras guiadas por 5 skills de segurança: Claude
 Security/Anthropic, OWASP, Supabase official, Cloudflare security-audit e
 Trail of Bits supply-chain). Este arquivo registra o modelo de segurança,
@@ -44,12 +44,15 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
 | 12 | Média | UPDATE reescrevia solicitante/satisfação; anexo injetável em comentário alheio com URL externa; histórico sem autor | Triggers/policies na v8 §5 |
 | 13 | Média | Backup adulterado derrubava a tela para sempre; ReDoS no `.eml`; cargo herdado por nome na conta real; exportação LGPD por substring; salvar filtrado por empresa apagava as outras | Corrigido no app (v7.0.2) com testes |
 | 14 | Média | Headers do nginx nunca emitidos (herança de `add_header`); SW cacheava navegação sem checar status; `.env.*` fora do `.gitignore` | Corrigido (v7.0.2) |
-| 15 | Alta | Cadastros da conta real no navegador eram por escopo genérico: outro usuário no mesmo navegador herdava dados; logout não limpava | Chave por `usuario.id` + limpeza no sair (v7.1.0) |
+| 15 | Alta | Cadastros da conta real no navegador eram por escopo genérico: outro usuário no mesmo navegador herdava dados | Chave por `usuario.id` (v7.1.0). Decisão v7.2.0: sair **não** apaga os cadastros do próprio usuário — o escopo por id já isola; apagar destruía macros/catálogo a cada logout |
 | 16 | Média | Backup/storage com validação rasa (enum, data inexistente, contador negativo, id duplicado, parcial) | Schema profundo único para backup e storage; parcial recusado (v7.1.0) |
 | 17 | Média | `.eml` com regex quadráticas residuais e caracteres bidi/controle em nome/assunto | Parser linear com tetos e limpeza (v7.1.0) |
 | 18 | Média | Anexo confiava no tipo declarado; imagem de qualquer host do Storage renderizava | Magic bytes + teto de pixels antes de decodificar; host exato do projeto (v7.1.0) |
 | 19 | Média | Sem recuperação de senha; domínio permitido era código morto; cadastro enumerava e-mail | `resetPasswordForEmail` + tela, PKCE, `VITE_DOMINIOS_PERMITIDOS` ligado, erro genérico (v7.1.0) |
 | 20 | Alta | SQL: auditor escrevia por INSERT/empresas/storage, DELETE aberto nas policies `for all`, código do chamado gerável pelo cliente, colunas v4 forjáveis no INSERT, histórico "Automação" forjável, anexo em comentário alheio | v8 §6 (ordem obrigatória schema → v4 → v6 → v7 → v8); **falta executar a v8** |
+
+| 21 | Alta | Refresh de token zerava a tela e nada recarregava; PDF de relatórios personalizados saía em branco; dashboard O(n²) a cada render; `removerTags` quadrático com `<a` repetido | Dedupe de sessão, CSS print corrigido com E2E, amostra+TF-IDF único+memo, janela limitada (v7.2.0) |
+| 22 | Média | Schema de backup não espelhava limites de domínio; chave `constructor` derrubava telas; LGPD por nome/substring; cargo local vencia o servidor; marcador `[regra:]` forjável; anexo real com EXIF; `listarChamados` truncava em 1.000 | Faixas/enums no schema, `hasOwn`, LGPD por id + resíduos, precedência do servidor, prefixos barrados no SQL, anexo reencodado, paginação por `range` (v7.2.0) |
 
 Verificado e **ok** na auditoria: nenhum segredo no histórico do git (só a
 chave `anon`, pública); sem XSS por HTML cru; sessão do Supabase com refresh
