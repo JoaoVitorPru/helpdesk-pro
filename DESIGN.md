@@ -154,6 +154,20 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
 - **Sidebar:** clara no tema claro. Item ativo com fundo `--sidebar-ativo`, barra esquerda
   petróleo de 3px e ícone petróleo (essa barra lateral é a única permitida). No escuro, a
   borda direita separa a sidebar do fundo.
+- **Navegação (v8):** técnico tem 5 destinos sempre visíveis (Hoje, Chamados, Entrada, Base,
+  Busca rápida) e 3 hubs em acordeão (Operação, Gestão, Configuração), fechados por padrão;
+  o hub da tela ativa abre sozinho e o estado fica em `helpdesk-pro-nav-hubs-v8`. Solicitante:
+  Início, Serviços, Novo chamado (botão primário no topo da nav) e Ajuda. Telas pessoais,
+  tema, atalhos e sair ficam no menu da conta do rodapé (sempre visível em 1440×900).
+  Contador na nav só para exceção acionável (e-mail novo + chat aguardando na Entrada;
+  aprovações pendentes, que sobem para o título do hub quando ele está fechado).
+  Seletor de empresa só no topo das telas que ele filtra. Estrutura em `src/lib/papeis.ts`
+  (`HUBS_TECNICO`, `CONTA_*`, `TELAS_COM_FILTRO_EMPRESA`); estilos em `design.css`.
+- **Selo de modo** (`.selo-modo`): "Demo" ou "Conta real", um só, ao lado da conta no rodapé
+  (no celular, na barra superior). Mesmo desenho do selo Demo, sem ponto colorido.
+- **Celular:** barra inferior com Hoje/Início · Chamados/Serviços · Novo (central) ·
+  Entrada/Ajuda · Mais. A folha "Mais" é agrupada por hub + Conta, sem descrição por item.
+  Topo mínimo: nome da tela (via `data-titulo`, sem duplicar o h1) + selo + sino.
 - **Foco:** `outline: 2px solid var(--foco)` com offset de 2px em tudo. Em campos, o
   offset é 1px e a borda também fica petróleo. `accent-color` petróleo em checkbox e rádio.
 - **Toast:** tinta sobre papel (no escuro, o inverso). O de erro usa fundo `--perigo`.

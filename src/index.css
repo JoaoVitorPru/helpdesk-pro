@@ -3386,9 +3386,10 @@ button.estrela:disabled {
   .sidebar .marca span {
     display: none;
   }
+  /* Topo mínimo (v8): nome da tela + selo de modo + sino. A conta vai para a folha "Mais". */
   .sidebar-rodape {
     background: none;
-    margin: 0;
+    margin: 0 52px 0 0; /* espaço do sininho, fixado à direita */
     padding: 0;
     border: none;
     flex-direction: row;
@@ -3396,29 +3397,11 @@ button.estrela:disabled {
     align-items: center;
     gap: 2px;
   }
-  .sidebar-rodape .selo-modo,
-  .sidebar-rodape .usuario,
-  .sidebar-rodape .link-sair,
-  .rodape-acoes .botao-icone[aria-label='Atalhos de teclado'] {
+  .sidebar-rodape .conta {
     display: none;
   }
-  .rodape-acoes {
-    gap: 2px;
-    /* espaço reservado para o sininho, fixado à esquerda do tema */
-    padding-left: 46px;
-  }
-  .rodape-acoes .botao-icone {
-    width: 44px;
-    height: 44px;
-    background: transparent;
-    border-radius: var(--raio);
-  }
-  .rodape-acoes .botao-icone:hover,
-  .rodape-acoes .botao-icone:active {
-    background: var(--sidebar-hover);
-  }
 
-  /* Data some no mobile; o sininho vai para a barra superior. */
+  /* A trilha do detalhe some (o código vai para a barra superior); o sininho também sobe. */
   .barra-topo {
     display: block;
     margin: 0;
@@ -3430,7 +3413,7 @@ button.estrela:disabled {
   .barra-topo .notificacoes {
     position: fixed;
     top: calc(env(safe-area-inset-top) + 6px);
-    right: calc(max(8px, env(safe-area-inset-right)) + 92px);
+    right: max(8px, env(safe-area-inset-right));
     z-index: 86;
   }
   .botao-sino {

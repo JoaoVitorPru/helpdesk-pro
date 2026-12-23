@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { STATUS_LIST, type Chamado } from './domain';
 import {
+  CONTA_SOLICITANTE,
+  CONTA_TECNICO,
   EXPLICACAO_STATUS_SIMPLES,
+  EXTRAS_SOLICITANTE,
+  FERRAMENTAS_TECNICO,
+  HUBS_TECNICO,
+  TELAS_ENTRADA,
+  hubDaTela,
   ROTULO_STATUS_SIMPLES,
   chamadosVisiveisPara,
   ehTecnico,
@@ -152,5 +159,25 @@ describe('rótulos simples', () => {
       expect(EXPLICACAO_STATUS_SIMPLES[s].trim().length).toBeGreaterThan(10);
       expect(EXPLICACAO_STATUS_SIMPLES[s]).not.toMatch(/SLA|fila|ranking/i);
     }
+  });
+});
+
+describe('navegação v8 (hubs + conta)', () => {
+  it('toda ferramenta do técnico mora em exatamente um lugar: Entrada, um hub ou a conta', () => {
+    const lugares = [...TELAS_ENTRADA, ...HUBS_TECNICO.flatMap((h) => h.telas), ...CONTA_TECNICO];
+    expect([...lugares].sort()).toEqual([...FERRAMENTAS_TECNICO].sort());
+    expect(new Set(lugares).size).toBe(lugares.length);
+  });
+
+  it('extras do solicitante ficam todos na conta', () => {
+    expect([...CONTA_SOLICITANTE].sort()).toEqual([...EXTRAS_SOLICITANTE].sort());
+  });
+
+  it('hubDaTela acha o hub e devolve null fora deles', () => {
+    expect(hubDaTela('itil')).toBe('operacao');
+    expect(hubDaTela('macros')).toBe('gestao');
+    expect(hubDaTela('auditoria')).toBe('configuracao');
+    expect(hubDaTela('caixa')).toBeNull();
+    expect(hubDaTela('dashboard')).toBeNull();
   });
 });

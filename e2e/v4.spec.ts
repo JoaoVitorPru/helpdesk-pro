@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { irPara, nav, sair } from './apoio-nav';
 
 // Fluxos principais da versão 4 (tudo na demonstração local, sem rede).
 test.beforeEach(async ({ page }) => {
@@ -7,17 +8,11 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
 
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
 }
 
-async function irPara(page: Page, rotulo: string) {
-  // O nome acessível pode trazer um contador ("Caixa de e-mail 5").
-  const escapado = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await nav(page).getByRole('button', { name: new RegExp(`^${escapado}( \\d+)?$`) }).click();
-}
 
 const EML = [
   'From: =?UTF-8?Q?Patr=C3=ADcia_Lima?= <patricia.lima@empresa.example>',
@@ -31,7 +26,8 @@ const EML = [
 
 test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado)', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
-  await irPara(page, 'Caixa de e-mail');
+  await irPara(page, 'Entrada');
+  await expect(page.getByRole('heading', { name: 'Caixa de e-mail' })).toBeVisible();
   await expect(page.getByText(/Na demonstração, os e-mails são exemplos fictícios/)).toBeVisible();
 
   const scanner = page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' });
@@ -69,7 +65,8 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
 
 test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml importa', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
-  await irPara(page, 'Caixa de e-mail');
+  await irPara(page, 'Entrada');
+  await expect(page.getByRole('heading', { name: 'Caixa de e-mail' })).toBeVisible();
 
   await page
     .getByTestId('email-item')
@@ -112,7 +109,7 @@ test('triagem sugere categoria no novo chamado e a automação registra no log',
 
 test('solicitante pede pelo catálogo e o chamado nasce com o formulário do serviço', async ({ page }) => {
   await entrarComo(page, 'Fernanda Rocha');
-  await irPara(page, 'Catálogo de serviços');
+  await irPara(page, 'Serviços');
   await page.getByRole('button', { name: /Redefinir senha ou MFA/ }).click();
 
   await page.getByRole('button', { name: 'Enviar pedido' }).click();
@@ -136,7 +133,7 @@ test('ativos: histórico por equipamento e “meus equipamentos” do solicitant
   await expect(notebook.getByText('Histórico de chamados')).toBeVisible();
   await expect(notebook.getByText(/Outlook não sincroniza/)).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await sair(page);
   await entrarComo(page, 'Fernanda Rocha');
   await irPara(page, 'Meus equipamentos');
   await expect(page.getByTestId('meu-equipamento')).toHaveCount(2);
@@ -150,7 +147,7 @@ test('expediente: SLA em horário comercial aparece no dashboard', async ({ page
   await page.getByRole('radio', { name: /Só horário comercial/ }).check();
   await page.getByRole('button', { name: 'Salvar' }).click();
 
-  await irPara(page, 'Dashboard');
+  await irPara(page, 'Hoje');
   await expect(page.getByText('Horário comercial', { exact: true })).toBeVisible();
 
   await irPara(page, 'Auditoria');
@@ -232,8 +229,12 @@ test.describe('mobile', () => {
     await expect(nav(page).getByRole('button', { name: 'Ativos', exact: true })).toBeHidden();
 
     await page.getByRole('button', { name: 'Mais' }).tap();
-    const folha = page.getByRole('dialog', { name: 'Ferramentas' });
-    await folha.getByRole('button', { name: /Ativos/ }).tap();
+    const folha = page.getByRole('dialog', { name: 'Mais' });
+    // Agrupada por hub, com a conta no fim.
+    for (const secao of ['Operação', 'Gestão', 'Configuração', 'Conta']) {
+      await expect(folha.getByRole('heading', { name: secao })).toBeVisible();
+    }
+    await folha.getByRole('region', { name: 'Gestão' }).getByRole('button', { name: /^Ativos/ }).tap();
     await expect(page.getByRole('heading', { name: 'Ativos' })).toBeVisible();
 
     const rolagemLateral = await page.evaluate(

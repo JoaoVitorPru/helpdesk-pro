@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { irPara } from './apoio-nav';
 
 // Onda 3: assistente (resumo/sugestão/previsões), multi-empresa, SSO e marketplace.
 test.beforeEach(async ({ page }) => {
@@ -7,13 +8,8 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
-}
-async function irPara(page: Page, rotulo: string) {
-  const escapado = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await nav(page).getByRole('button', { name: new RegExp(`^${escapado}( \\d+)?$`) }).click();
 }
 
 test('SSO na demonstração é simulado e rotulado, sem chamar provedor', async ({ page }) => {
@@ -85,7 +81,7 @@ test('marketplace: conectar simulado, nativa conectada e WhatsApp exige custo', 
 
 test('busca aproximada na base entende sinônimo e erro de digitação', async ({ page }) => {
   await entrarComo(page, 'Fernanda Rocha');
-  await irPara(page, 'Base de conhecimento');
+  await irPara(page, 'Ajuda');
   await page.getByLabel('Buscar artigos').fill('impresora atolando');
   await expect(page.getByText(/Busca aproximada/)).toBeVisible();
   await expect(page.locator('.cartao-artigo').first()).toBeVisible();

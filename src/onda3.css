@@ -1,11 +1,6 @@
 /* Onda 3 — assistente, multi-empresa, SSO e marketplace.
    Reaproveita as variáveis e componentes existentes (claro/escuro). */
 
-/* Seletor de empresa na barra lateral (técnico) */
-.seletor-empresa { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 2px; }
-.seletor-empresa label { font-size: var(--fs-apoio); font-weight: 700; color: var(--texto-suave); display: flex; align-items: center; gap: 6px; }
-.seletor-empresa select { width: 100%; min-height: 44px; }
-.empresa-do-usuario { display: block; }
 
 /* Empresas */
 .grade-empresas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
@@ -65,12 +60,4 @@
   .grade-empresas, .grade-marketplace, .grade-previsoes { grid-template-columns: 1fr; }
   .login-sso-botoes { grid-template-columns: 1fr; }
   .empresa-numeros { grid-template-columns: repeat(2, 1fr); }
-  .seletor-empresa { padding: 8px 10px 0; }
-}
-
-/* Seletor de empresa compacto: só no celular (no desktop fica na barra lateral) */
-.seletor-empresa-topo { display: none; }
-@media (max-width: 720px) {
-  .seletor-empresa { display: none; }
-  .seletor-empresa-topo { display: block; max-width: 46vw; min-height: 40px; margin-left: auto; }
 }

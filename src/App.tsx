@@ -18,7 +18,6 @@ import {
   ChevronDown,
   Download,
   Ellipsis,
-  ExternalLink,
   House,
   Inbox,
   Keyboard,
@@ -42,7 +41,6 @@ import {
 } from 'lucide-react';
 import {
   ROTULO_PRIORIDADE,
-  calcularMetricas,
   type Anexo,
   type Artigo,
   type Categoria,
@@ -65,9 +63,14 @@ import {
 } from './lib/armazenamento';
 import { gerarNotificacoes } from './lib/notificacoes';
 import {
-  EXTRAS_SOLICITANTE,
-  FERRAMENTAS_TECNICO,
+  CONTA_SOLICITANTE,
+  CONTA_TECNICO,
+  HUBS_TECNICO,
+  TELAS_COM_FILTRO_EMPRESA,
+  TELAS_ENTRADA,
   chamadosVisiveisPara,
+  hubDaTela,
+  type IdHub,
   podeGerenciar as podeGerenciarPapel,
   telaInicial,
   telasPermitidas,
@@ -131,6 +134,7 @@ import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, MarcaIcone, Modal } fro
 import { baixarArquivo, focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
+import { ListaContaFolha, MenuConta, type ItemConta } from './telas/MenuConta';
 import { ProvedorToast, useToast } from './toast';
 import { TelaLogin } from './telas/Login';
 import { useOperacao } from './useOperacao';
@@ -207,7 +211,8 @@ const TelaAplicativo = lazy(() => import('./telas/Aplicativo').then((m) => ({ de
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
-const CHAVE_GRUPO_NAV = 'helpdesk-pro-nav-ferramentas';
+/** v8: acordeões por hub. Chave nova: quem tinha o grupo antigo aberto começa fechado. */
+const CHAVE_HUBS_NAV = 'helpdesk-pro-nav-hubs-v8';
 const CHAVE_EMPRESA_FILTRO = 'helpdesk-pro-empresa-filtro';
 const DESTAQUE_MS = 3000;
 
@@ -225,6 +230,34 @@ interface ItemNav {
   icone: LucideIcon;
   atalho?: string;
   descricao?: string;
+  /** Outras telas em que o item fica marcado (ex.: Entrada em e-mail e chat). */
+  ativoEm?: Tela[];
+  /** Exceção acionável (e-mail novo, chat aguardando, aprovação pendente). */
+  contador?: number;
+  classe?: string;
+}
+
+function lerHubsSalvos(): Partial<Record<IdHub, boolean>> {
+  try {
+    const bruto: unknown = JSON.parse(localStorage.getItem(CHAVE_HUBS_NAV) ?? '{}');
+    if (!bruto || typeof bruto !== 'object') return {};
+    const saida: Partial<Record<IdHub, boolean>> = {};
+    for (const h of HUBS_TECNICO) {
+      const v = (bruto as Record<string, unknown>)[h.id];
+      if (typeof v === 'boolean') saida[h.id] = v;
+    }
+    return saida;
+  } catch {
+    return {};
+  }
+}
+
+function salvarHub(id: IdHub, aberto: boolean): void {
+  try {
+    localStorage.setItem(CHAVE_HUBS_NAV, JSON.stringify({ ...lerHubsSalvos(), [id]: aberto }));
+  } catch {
+    /* armazenamento cheio ou bloqueado: o acordeão só não lembra */
+  }
 }
 
 /** Ferramentas: rótulo, ícone e uma linha do que fazem (menu "Mais" no celular). */
@@ -256,10 +289,10 @@ const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
 const ATALHOS_TECNICO: [string, string][] = [
   ['/', 'Focar a busca da fila de chamados'],
   ['n', 'Novo chamado'],
-  ['d', 'Dashboard'],
+  ['d', 'Hoje (painel do dia)'],
   ['c', 'Chamados'],
+  ['e', 'Entrada (e-mail e chat)'],
   ['k', 'Base de conhecimento'],
-  ['e', 'Caixa de e-mail'],
   ['1', 'Chamados em lista'],
   ['2', 'Chamados em quadro (kanban)'],
   ['Ctrl + K', 'Busca rápida (chamados e artigos)'],
@@ -269,8 +302,8 @@ const ATALHOS_TECNICO: [string, string][] = [
 
 const ATALHOS_SOLICITANTE: [string, string][] = [
   ['n', 'Novo chamado'],
-  ['m', 'Meus chamados'],
-  ['k', 'Base de conhecimento'],
+  ['m', 'Início (meus chamados)'],
+  ['k', 'Ajuda (base de conhecimento)'],
   ['Ctrl + K', 'Busca rápida (meus chamados e artigos)'],
   ['?', 'Abrir esta ajuda'],
   ['Esc', 'Fechar janela / voltar'],
@@ -399,7 +432,9 @@ function Aplicacao() {
   const [confirmarExemplos, setConfirmarExemplos] = useState(false);
   /** Serviço pré-escolhido ao entrar no catálogo por um atalho (ex.: tela inicial do solicitante). */
   const [servicoInicial, setServicoInicial] = useState<string | null>(null);
-  const [grupoAberto, setGrupoAberto] = useState(() => localStorage.getItem(CHAVE_GRUPO_NAV) !== 'fechado');
+  /** Acordeões da barra lateral: fechados por padrão; o hub da tela ativa abre sozinho. */
+  const [hubsAbertos, setHubsAbertos] = useState<Partial<Record<IdHub, boolean>>>(lerHubsSalvos);
+  const [hubAutoAberto, setHubAutoAberto] = useState<IdHub | null>(null);
   /** Multi-empresa: empresa selecionada pelo técnico ('todas' = operação inteira). */
   const [empresaFiltro, setEmpresaFiltro] = useState<FiltroEmpresa>(
     () => localStorage.getItem(CHAVE_EMPRESA_FILTRO) || 'todas',
@@ -860,12 +895,6 @@ function Aplicacao() {
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
-  // op.politica entra na dependência: mudar o expediente recalcula o SLA.
-  const metricas = useMemo(
-    () => calcularMetricas(chamadosVisiveis, agora),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chamadosVisiveis, agora, op.politica],
-  );
 
   const irPara = useCallback((nova: Tela) => {
     setTela(nova);
@@ -899,6 +928,13 @@ function Aplicacao() {
     usuario && !telasPermitidasCargo.includes(tela)
       ? (telasPermitidasCargo[0] ?? telaInicial(usuario.papel))
       : tela;
+
+  // Entrar numa tela de hub abre o acordeão dele (sem gravar: a escolha salva é a do clique).
+  const hubDaTelaAtiva = usuario?.papel === 'tecnico' ? hubDaTela(telaEfetiva) : null;
+  if (hubDaTelaAtiva !== hubAutoAberto) {
+    setHubAutoAberto(hubDaTelaAtiva);
+    if (hubDaTelaAtiva && !hubsAbertos[hubDaTelaAtiva]) setHubsAbertos((m) => ({ ...m, [hubDaTelaAtiva]: true }));
+  }
 
   useEffect(() => () => clearTimeout(timerDestaque.current), []);
 
@@ -992,7 +1028,8 @@ function Aplicacao() {
           if (tecnico) irPara('chamados');
           break;
         case 'e':
-          if (tecnico) irPara('caixa');
+          // Entrada: e-mail se o cargo vê; senão, o chat.
+          if (tecnico) irPara(podeVerTela(op.cargos, cargoAtual, 'caixa') ? 'caixa' : 'chat');
           break;
         case 'm':
           if (!tecnico) irPara('inicio');
@@ -1013,7 +1050,7 @@ function Aplicacao() {
     }
     document.addEventListener('keydown', aoTeclar);
     return () => document.removeEventListener('keydown', aoTeclar);
-  }, [usuario, selecionadoId, tela, irPara, focarBuscaFila, mudarVisao]);
+  }, [usuario, selecionadoId, tela, irPara, focarBuscaFila, mudarVisao, op.cargos, cargoAtual]);
 
   // ---- ações ---------------------------------------------------------------
 
@@ -1688,35 +1725,65 @@ function Aplicacao() {
   if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
 
   const tecnico = usuario.papel === 'tecnico';
-  const itensNav: ItemNav[] = tecnico
+  const ver = (t: Tela) => podeVerTela(op.cargos, cargoAtual, t);
+  const chatAguardando = contarAguardando(op.conversas);
+  const aprovacoesPendentes = pendentesDeAprovacao(op.aprovacoes).length;
+  const emailsNovos = op.caixa.filter((x) => x.estado === 'novo').length;
+  // Entrada = e-mail + chat; o contador soma só o que o cargo enxerga.
+  const telasEntrada = TELAS_ENTRADA.filter(ver);
+  const contadorEntrada = (ver('caixa') ? emailsNovos : 0) + (ver('chat') ? chatAguardando : 0);
+  const contadorAprovacoes = ver('aprovacoes') ? aprovacoesPendentes : 0;
+
+  const itemDaTela = (t: Tela): ItemNav => ({
+    tela: t,
+    ...META_TELA[t]!,
+    contador: t === 'aprovacoes' ? contadorAprovacoes : undefined,
+  });
+
+  // Destinos diários. "Novo" do técnico só aparece no celular (botão central);
+  // no computador ele é ação no topo de Hoje e de Chamados.
+  const navTecnico: ItemNav[] = tecnico
     ? [
-        { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
+        { tela: 'dashboard', rotulo: 'Hoje', curto: 'Hoje', icone: LayoutDashboard, atalho: 'd' },
         { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
-        { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
-        { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
+        { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n', classe: 'nav-novo nav-so-celular' },
+        ...(telasEntrada.length
+          ? [{ tela: telasEntrada[0], rotulo: 'Entrada', curto: 'Entrada', icone: Inbox, atalho: 'e', ativoEm: TELAS_ENTRADA, contador: contadorEntrada }]
+          : []),
+        { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k', classe: 'nav-so-computador' },
       ]
-    : [
-        { tela: 'inicio', rotulo: 'Meus chamados', curto: 'Início', icone: House, atalho: 'm' },
-        { tela: 'catalogo', rotulo: 'Catálogo de serviços', curto: 'Serviços', icone: LayoutGrid },
-        { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
-        { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
-      ];
-  const itensNavVisiveis = itensNav.filter((i) => podeVerTela(op.cargos, cargoAtual, i.tela));
-  const itensGrupo: ItemNav[] = (tecnico ? FERRAMENTAS_TECNICO : EXTRAS_SOLICITANTE)
-    .filter((t) => podeVerTela(op.cargos, cargoAtual, t))
-    .map((t) => ({
-      tela: t,
-      ...META_TELA[t]!,
-    }));
+    : [];
+  const navSolicitante: ItemNav[] = [
+    { tela: 'inicio', rotulo: 'Início', curto: 'Início', icone: House, atalho: 'm' },
+    { tela: 'catalogo', rotulo: 'Serviços', curto: 'Serviços', icone: LayoutGrid },
+    { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n', classe: 'nav-novo nav-acao' },
+    { tela: 'conhecimento', rotulo: 'Ajuda', curto: 'Ajuda', icone: BookOpen, atalho: 'k', ativoEm: ['conhecimento', 'conversa'] },
+  ];
+  const itensNav = (tecnico ? navTecnico : navSolicitante).filter((i) => ver(i.tela));
+  const hubs = tecnico
+    ? HUBS_TECNICO.map((h) => ({ ...h, itens: h.telas.filter(ver).map(itemDaTela) })).filter((h) => h.itens.length > 0)
+    : [];
   const ativoNaNav = (t: Tela) => telaEfetiva === t && !selecionado;
-  const grupoTemAtivo = itensGrupo.some((i) => ativoNaNav(i.tela));
+  const itemAtivo = (i: ItemNav) => !selecionado && (i.ativoEm ?? [i.tela]).includes(telaEfetiva);
+  const telasConta = (tecnico ? CONTA_TECNICO : CONTA_SOLICITANTE).filter(ver);
+  const maisTemAtivo =
+    !selecionado &&
+    (hubs.some((h) => h.itens.some((i) => ativoNaNav(i.tela))) ||
+      telasConta.includes(telaEfetiva) ||
+      (tecnico && telaEfetiva === 'conhecimento'));
 
   const tipoEsqueleto =
     telaEfetiva === 'dashboard' ? 'dashboard' : telaEfetiva === 'conhecimento' ? 'artigos' : visao === 'quadro' && telaEfetiva === 'chamados' ? 'quadro' : 'lista';
   const mostrarEsqueleto = carregando || (!selecionado && telaEfetiva !== 'novo' && esqueletoTela);
-  const tituloTela = selecionado
-    ? `${tecnico ? 'Chamados' : 'Meus chamados'} / ${selecionado.codigo}`
-    : agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  /** Trilha do detalhe no topo do conteúdo (no computador). A data longa saiu daqui. */
+  const trilhaDetalhe = selecionado ? `${tecnico ? 'Chamados' : 'Meus chamados'} / ${selecionado.codigo}` : null;
+  /** Título curto da barra superior do celular. */
+  const tituloCurto = selecionado
+    ? selecionado.codigo
+    : TELAS_ENTRADA.includes(telaEfetiva)
+      ? 'Entrada'
+      : (itensNav.find((i) => i.tela === telaEfetiva)?.rotulo ??
+        (telaEfetiva === 'dashboard' ? 'Hoje' : telaEfetiva === 'novo' ? 'Novo chamado' : telaEfetiva === 'conhecimento' ? 'Base de conhecimento' : META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro'));
   const rotuloVoltar =
     telaEfetiva === 'chamados' || telaEfetiva === 'dashboard'
       ? 'Voltar para chamados'
@@ -1728,23 +1795,82 @@ function Aplicacao() {
     : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
   const abrirDetalhe = (id: string) => setSelecionadoId(id);
   const aprovacaoSel = selecionado ? aprovacaoDoChamado(op.aprovacoes, selecionado.codigo) : null;
-  const chatAguardando = contarAguardando(op.conversas);
-  const aprovacoesPendentes = pendentesDeAprovacao(op.aprovacoes).length;
+  // Seletor de empresa só onde ele filtra; some se não há empresa (a não ser que um filtro antigo precise ser desfeito).
+  const mostrarFiltroEmpresa =
+    tecnico && !selecionado && TELAS_COM_FILTRO_EMPRESA.includes(telaEfetiva) && (op.empresas.length > 0 || empresaFiltroEfetivo !== 'todas');
+  const mostrarAbasEntrada = tecnico && !selecionado && TELAS_ENTRADA.includes(telaEfetiva) && telasEntrada.length > 1;
+  const nomeCargo = tecnico
+    ? cargoPorId(op.cargos, cargoAtual).nome
+    : usuario.empresaId
+      ? nomeEmpresa(op.empresas, usuario.empresaId)
+      : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`;
+  const seloModo =
+    modoAcesso === 'supabase'
+      ? { texto: 'Conta real', titulo: 'Conta real: os dados ficam no Supabase', classe: 'selo-conectado' }
+      : { texto: 'Demo', titulo: 'Modo demonstração: dados de exemplo, só neste navegador', classe: '' };
 
-  function alternarGrupo() {
-    setGrupoAberto((v) => {
-      localStorage.setItem(CHAVE_GRUPO_NAV, v ? 'fechado' : 'aberto');
-      return !v;
-    });
+  function alternarHub(id: IdHub) {
+    const aberto = !hubsAbertos[id];
+    setHubsAbertos((m) => ({ ...m, [id]: aberto }));
+    salvarHub(id, aberto);
+  }
+
+  function abrirAtalhos() {
+    setMaisAberto(false);
+    setAtalhosAbertos(true);
+  }
+
+  // Conta: telas pessoais + preferências + sair. Mesma lista no menu do rodapé e na folha "Mais".
+  const itensConta: ItemConta[] = [
+    ...telasConta.map((t) => ({
+      id: t,
+      rotulo: META_TELA[t]!.rotulo,
+      icone: META_TELA[t]!.icone,
+      grupo: 1,
+      ativo: ativoNaNav(t),
+      onSelecionar: () => irPara(t),
+    })),
+    ...(instalacao.estado === 'pronto' || instalacao.estado === 'ios'
+      ? [
+          {
+            id: 'instalar',
+            rotulo: 'Instalar o app neste aparelho',
+            icone: Download,
+            grupo: 1,
+            onSelecionar: () =>
+              instalacao.estado === 'pronto'
+                ? void instalacao.instalar().then((ok) => ok && notificar('HelpDesk Pro instalado. Bom trabalho!'))
+                : setInstalarIosAberto(true),
+          },
+        ]
+      : []),
+    { id: 'ajuda-publica', rotulo: 'Central de ajuda pública', icone: LifeBuoy, grupo: 1, href: ROTA_AJUDA },
+    {
+      id: 'tema',
+      rotulo: tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro',
+      icone: tema === 'escuro' ? Sun : Moon,
+      grupo: 2,
+      onSelecionar: () => setTema(tema === 'escuro' ? 'claro' : 'escuro'),
+    },
+    { id: 'atalhos', rotulo: 'Atalhos de teclado', icone: Keyboard, grupo: 2, onSelecionar: abrirAtalhos },
+    ...(modoAcesso === 'demo'
+      ? [{ id: 'restaurar', rotulo: 'Restaurar dados de exemplo', icone: RotateCcw, grupo: 3, onSelecionar: () => setConfirmarExemplos(true) }]
+      : []),
+    { id: 'sair', rotulo: 'Sair', icone: LogOut, grupo: 3, onSelecionar: () => void sair() },
+  ];
+
+  function contadorNav(n: number | undefined) {
+    return n ? <span className="contador">{n}</span> : null;
   }
 
   function botaoNav(item: ItemNav, extraClasse = '') {
     const Ic = item.icone;
-    const ativo = ativoNaNav(item.tela);
+    const ativo = itemAtivo(item);
     return (
       <button
-        key={item.tela}
-        className={[ativo ? 'ativo' : '', item.tela === 'novo' ? 'nav-novo' : '', extraClasse].join(' ')}
+        key={item.rotulo}
+        type="button"
+        className={[ativo ? 'ativo' : '', item.classe ?? '', extraClasse].join(' ').trim() || undefined}
         aria-current={ativo ? 'page' : undefined}
         onClick={() => irPara(item.tela)}
         title={item.atalho ? `${item.rotulo} (atalho: ${item.atalho})` : item.rotulo}
@@ -1752,14 +1878,7 @@ function Aplicacao() {
         <Ic size={18} className="icone" />
         <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
         <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
-        {(item.tela === 'chamados' || item.tela === 'inicio') && metricas.ativos > 0 && (
-          <span className="contador">{metricas.ativos}</span>
-        )}
-        {item.tela === 'caixa' && op.caixa.filter((x) => x.estado === 'novo').length > 0 && (
-          <span className="contador">{op.caixa.filter((x) => x.estado === 'novo').length}</span>
-        )}
-        {item.tela === 'chat' && chatAguardando > 0 && <span className="contador">{chatAguardando}</span>}
-        {item.tela === 'aprovacoes' && aprovacoesPendentes > 0 && <span className="contador">{aprovacoesPendentes}</span>}
+        {contadorNav(item.contador)}
       </button>
     );
   }
@@ -1814,6 +1933,7 @@ function Aplicacao() {
             onVerExpediente={() => irPara('expediente')}
             podeExportarCsv={pode('relatorios.ver')}
             onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV do dashboard')}
+            onNovo={ver('novo') ? () => irPara('novo') : undefined}
           />
         );
       case 'chamados':
@@ -2132,60 +2252,53 @@ function Aplicacao() {
             <strong>HelpDesk Pro</strong>
             <span>Suporte de TI</span>
           </div>
+          {/* Celular: a barra superior mostra só o nome da tela (o sino fica à direita).
+              Texto via CSS (data-titulo): não duplica o h1 para leitor de tela nem nas buscas por texto. */}
+          <span className="marca-tela" data-titulo={tituloCurto} aria-hidden="true" />
         </div>
-        {tecnico && (
-          <div className="seletor-empresa">
-            <label htmlFor="seletor-empresa">
-              <Building2 size={14} aria-hidden="true" /> Empresa
-            </label>
-            <select
-              id="seletor-empresa"
-              aria-label="Filtrar por empresa"
-              value={empresaFiltroEfetivo}
-              onChange={(e) => filtrarEmpresa(e.target.value)}
-            >
-              <option value="todas">Todas as empresas</option>
-              {op.empresas.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         <nav aria-label="Navegação principal">
-          {itensNavVisiveis.map((item) => botaoNav(item))}
-          <button className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
+          {itensNav.map((item) => botaoNav(item))}
+          <button type="button" className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
             <Search size={18} className="icone" />
             <span className="nav-rotulo nav-rotulo-longo">Busca rápida</span>
             <span className="nav-rotulo nav-rotulo-curto">Buscar</span>
             <kbd>Ctrl K</kbd>
           </button>
-          <div className={`nav-grupo${grupoTemAtivo ? ' nav-grupo-com-ativo' : ''}`}>
-            <button
-              type="button"
-              className="nav-grupo-titulo"
-              aria-expanded={grupoAberto}
-              aria-controls="nav-grupo-itens"
-              onClick={alternarGrupo}
-            >
-              <span>{tecnico ? 'Ferramentas' : 'Minha conta'}</span>
-              <ChevronDown size={15} className="icone nav-grupo-seta" aria-hidden="true" />
-            </button>
-            {(grupoAberto || grupoTemAtivo) && (
-              <div id="nav-grupo-itens" className="nav-grupo-itens">
-                {itensGrupo.map((item) => botaoNav(item, 'nav-item-grupo'))}
-                <a className="nav-externo" href={ROTA_AJUDA} target="_blank" rel="noreferrer">
-                  <LifeBuoy size={18} className="icone" />
-                  <span>Central de ajuda pública</span>
-                  <ExternalLink size={13} className="nav-externo-seta" aria-hidden="true" />
-                </a>
-              </div>
-            )}
-          </div>
+          {hubs.length > 0 && (
+            <div className="nav-hubs">
+              {hubs.map((h) => {
+                const aberto = !!hubsAbertos[h.id];
+                const temAtivo = h.itens.some((i) => ativoNaNav(i.tela));
+                const pendentesFechado = !aberto ? h.itens.reduce((n, i) => n + (i.contador ?? 0), 0) : 0;
+                return (
+                  <div key={h.id} className={`nav-hub${temAtivo ? ' nav-hub-com-ativo' : ''}`}>
+                    <button
+                      type="button"
+                      className="nav-hub-titulo"
+                      aria-expanded={aberto}
+                      aria-controls={`nav-hub-${h.id}`}
+                      onClick={() => alternarHub(h.id)}
+                    >
+                      <ChevronDown size={15} className="icone nav-hub-seta" aria-hidden="true" />
+                      <span className="nav-hub-rotulo">{h.rotulo}</span>
+                      {pendentesFechado > 0 && (
+                        <span className="contador">
+                          {pendentesFechado}
+                          <span className="visualmente-oculto"> pendentes</span>
+                        </span>
+                      )}
+                    </button>
+                    <div id={`nav-hub-${h.id}`} className="nav-hub-itens" role="group" aria-label={h.rotulo} hidden={!aberto}>
+                      {h.itens.map((item) => botaoNav(item, 'nav-item-hub'))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
-            className={`nav-mais${maisAberto || grupoTemAtivo ? ' ativo' : ''}`}
+            className={`nav-mais${maisAberto || maisTemAtivo ? ' ativo' : ''}`}
             onClick={() => setMaisAberto(true)}
             aria-haspopup="dialog"
           >
@@ -2194,79 +2307,59 @@ function Aplicacao() {
           </button>
         </nav>
         <div className="sidebar-rodape">
-          <span className={`selo-modo ${modoAcesso === 'supabase' ? 'selo-conectado' : ''}`}>
-            <span className="selo-ponto" aria-hidden="true" />
-            {modoAcesso === 'supabase' ? 'Conta real · Supabase' : 'Modo demonstração'}
+          <MenuConta
+            rotuloBotao="Conta:"
+            conteudoBotao={
+              <>
+                <Avatar nome={usuario.nome} />
+                <span className="conta-texto">
+                  <strong>{usuario.nome}</strong>
+                  <span>{nomeCargo}</span>
+                </span>
+              </>
+            }
+            cabecalho={
+              <>
+                <strong>{usuario.nome}</strong>
+                <span>
+                  {tecnico
+                    ? cargoPorId(op.cargos, cargoAtual).nome
+                    : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
+                </span>
+                {!tecnico && usuario.empresaId && <span>{nomeEmpresa(op.empresas, usuario.empresaId)}</span>}
+              </>
+            }
+            itens={itensConta}
+          />
+          <span className={`selo-modo ${seloModo.classe}`.trim()} title={seloModo.titulo}>
+            {seloModo.texto}
           </span>
-          <div className="usuario">
-            <Avatar nome={usuario.nome} />
-            <div>
-              <strong>{usuario.nome}</strong>
-              <span>
-                {tecnico
-                  ? cargoPorId(op.cargos, cargoAtual).nome
-                  : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
-                {!tecnico && usuario.empresaId && (
-                  <span className="empresa-do-usuario">{nomeEmpresa(op.empresas, usuario.empresaId)}</span>
-                )}
-              </span>
-            </div>
-          </div>
-          <div className="rodape-acoes">
-            <button
-              className="botao-icone"
-              onClick={() => setTema(tema === 'escuro' ? 'claro' : 'escuro')}
-              aria-label={tema === 'escuro' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
-              title={tema === 'escuro' ? 'Tema claro' : 'Tema escuro'}
-            >
-              {tema === 'escuro' ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-            <button className="botao-icone" onClick={() => setAtalhosAbertos(true)} aria-label="Atalhos de teclado" title="Atalhos de teclado (?)">
-              <Keyboard size={18} />
-            </button>
-            <button className="botao-icone" onClick={() => void sair()} aria-label="Sair" title="Sair">
-              <LogOut size={18} />
-            </button>
-          </div>
-          {(instalacao.estado === 'pronto' || instalacao.estado === 'ios') && (
-            <button
-              className="botao-instalar"
-              onClick={() =>
-                instalacao.estado === 'pronto'
-                  ? void instalacao.instalar().then((ok) => ok && notificar('HelpDesk Pro instalado. Bom trabalho!'))
-                  : setInstalarIosAberto(true)
-              }
-            >
-              <Download size={14} className="icone" />
-              Instalar app
-            </button>
-          )}
-          {modoAcesso === 'demo' && (
-            <button className="link-sair" onClick={() => setConfirmarExemplos(true)}>
-              <RotateCcw size={13} className="icone" />
-              Restaurar dados de exemplo
-            </button>
-          )}
         </div>
       </aside>
 
       <main className="conteudo" id="conteudo" tabIndex={-1}>
-        <div className="barra-topo">
-          <span className="barra-topo-titulo">{tituloTela}</span>
-          {tecnico && (
-            <select
-              className="seletor-empresa-topo"
-              aria-label="Filtrar por empresa"
-              value={empresaFiltroEfetivo}
-              onChange={(e) => filtrarEmpresa(e.target.value)}
-            >
-              <option value="todas">Todas as empresas</option>
-              {op.empresas.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.nome}
-                </option>
-              ))}
-            </select>
+        <div className={`barra-topo${mostrarFiltroEmpresa ? ' barra-topo-com-filtro' : ''}`}>
+          {trilhaDetalhe ? (
+            <span className="barra-topo-titulo">{trilhaDetalhe}</span>
+          ) : mostrarFiltroEmpresa ? (
+            <label className="filtro-empresa">
+              <Building2 size={15} className="icone" aria-hidden="true" />
+              <span className="filtro-empresa-rotulo">Empresa</span>
+              <select
+                aria-label="Filtrar por empresa"
+                value={empresaFiltroEfetivo}
+                onChange={(e) => filtrarEmpresa(e.target.value)}
+              >
+                <option value="todas">Todas as empresas</option>
+                {op.empresas.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span />
           )}
           <CentralNotificacoes
             key={usuario.id ?? usuario.nome}
@@ -2276,6 +2369,40 @@ function Aplicacao() {
             onAbrir={abrirChamado}
           />
         </div>
+        {mostrarAbasEntrada && (
+          <nav className="abas abas-entrada" aria-label="Entrada">
+            <button
+              type="button"
+              className={telaEfetiva === 'caixa' ? 'ativo' : undefined}
+              aria-current={telaEfetiva === 'caixa' ? 'page' : undefined}
+              onClick={() => irPara('caixa')}
+            >
+              <Inbox size={16} className="icone" aria-hidden="true" />
+              E-mail
+              {emailsNovos > 0 && (
+                <span className="contador-aba">
+                  {emailsNovos}
+                  <span className="visualmente-oculto"> novos</span>
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className={telaEfetiva === 'chat' ? 'ativo' : undefined}
+              aria-current={telaEfetiva === 'chat' ? 'page' : undefined}
+              onClick={() => irPara('chat')}
+            >
+              <MessagesSquare size={16} className="icone" aria-hidden="true" />
+              Chat
+              {chatAguardando > 0 && (
+                <span className="contador-aba">
+                  {chatAguardando}
+                  <span className="visualmente-oculto"> aguardando</span>
+                </span>
+              )}
+            </button>
+          </nav>
+        )}
         <Suspense fallback={<Esqueleto tipo={tipoEsqueleto} />}>
         {erroCarga && !carregando && (
           <div className="aviso-erro" role="alert">
@@ -2376,30 +2503,22 @@ function Aplicacao() {
       )}
 
       {maisAberto && (
-        <Modal titulo={tecnico ? 'Ferramentas' : 'Mais opções'} onFechar={() => setMaisAberto(false)}>
+        <Modal titulo="Mais" onFechar={() => setMaisAberto(false)}>
           <div className="folha-mais">
             <ul className="folha-mais-lista">
-              {itensGrupo.map((item) => {
-                const Ic = item.icone;
-                return (
-                  <li key={item.tela}>
-                    <button
-                      type="button"
-                      className={ativoNaNav(item.tela) ? 'ativo' : ''}
-                      aria-current={ativoNaNav(item.tela) ? 'page' : undefined}
-                      onClick={() => irPara(item.tela)}
-                    >
-                      <span className="folha-mais-icone" aria-hidden="true">
-                        <Ic size={20} />
-                      </span>
-                      <span>
-                        <strong>{item.rotulo}</strong>
-                        {item.descricao && <small>{item.descricao}</small>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
+              {tecnico && ver('conhecimento') && (
+                <li>
+                  <button
+                    type="button"
+                    className={ativoNaNav('conhecimento') ? 'ativo' : ''}
+                    aria-current={ativoNaNav('conhecimento') ? 'page' : undefined}
+                    onClick={() => irPara('conhecimento')}
+                  >
+                    <BookOpen size={18} className="icone" aria-hidden="true" />
+                    <span>Base de conhecimento</span>
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"
@@ -2408,33 +2527,47 @@ function Aplicacao() {
                     setBuscaAberta(true);
                   }}
                 >
-                  <span className="folha-mais-icone" aria-hidden="true">
-                    <Search size={20} />
-                  </span>
-                  <span>
-                    <strong>Busca rápida</strong>
-                    <small>Chamados e artigos</small>
-                  </span>
+                  <Search size={18} className="icone" aria-hidden="true" />
+                  <span>Busca rápida</span>
                 </button>
               </li>
-              <li>
-                <a href={ROTA_AJUDA} target="_blank" rel="noreferrer">
-                  <span className="folha-mais-icone" aria-hidden="true">
-                    <LifeBuoy size={20} />
-                  </span>
-                  <span>
-                    <strong>Central de ajuda pública</strong>
-                    <small>Abre sem login, em outra aba</small>
-                  </span>
-                </a>
-              </li>
             </ul>
-            {modoAcesso === 'demo' && (
-              <button type="button" className="botao-secundario folha-mais-restaurar" onClick={() => setConfirmarExemplos(true)}>
-                <RotateCcw size={16} className="icone" />
-                Restaurar dados de exemplo
-              </button>
-            )}
+            {hubs.map((h) => (
+              <section key={h.id} className="folha-mais-secao" aria-labelledby={`folha-${h.id}`}>
+                <h3 id={`folha-${h.id}`}>{h.rotulo}</h3>
+                <ul className="folha-mais-lista">
+                  {h.itens.map((item) => {
+                    const Ic = item.icone;
+                    const ativo = ativoNaNav(item.tela);
+                    return (
+                      <li key={item.tela}>
+                        <button
+                          type="button"
+                          className={ativo ? 'ativo' : ''}
+                          aria-current={ativo ? 'page' : undefined}
+                          onClick={() => irPara(item.tela)}
+                        >
+                          <Ic size={18} className="icone" aria-hidden="true" />
+                          <span>{item.rotulo}</span>
+                          {contadorNav(item.contador)}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+            <section className="folha-mais-secao" aria-labelledby="folha-conta">
+              <h3 id="folha-conta">Conta</h3>
+              <p className="folha-mais-conta">
+                <Avatar nome={usuario.nome} />
+                <span>
+                  <strong>{usuario.nome}</strong>
+                  <span>{nomeCargo}</span>
+                </span>
+              </p>
+              <ListaContaFolha itens={itensConta} onFechar={() => setMaisAberto(false)} />
+            </section>
           </div>
         </Modal>
       )}

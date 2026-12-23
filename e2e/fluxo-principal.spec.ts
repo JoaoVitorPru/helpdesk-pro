@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { abrirConta, nav } from './apoio-nav';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -11,7 +12,9 @@ test('login demo abre o dashboard com métricas e satisfação', async ({ page }
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(page.getByText('Chamados ativos')).toBeVisible();
   await expect(page.getByText('Satisfação média')).toBeVisible();
-  await expect(page.getByText('Modo demonstração')).toBeVisible();
+  // Selo de modo discreto e único.
+  await expect(page.getByTitle(/Modo demonstração/)).toHaveText('Demo');
+  await expect(page.getByTitle(/Modo demonstração/)).toBeVisible();
 });
 
 test('login oferece demonstração sem cadastro e conta real no Supabase', async ({ page }) => {
@@ -23,7 +26,8 @@ test('login oferece demonstração sem cadastro e conta real no Supabase', async
   await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
   // Solicitante cai na tela dela, não no dashboard de gestão.
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
-  await expect(page.getByText('Modo demonstração')).toBeVisible();
+  await expect(page.getByTitle(/Modo demonstração/)).toHaveText('Demo');
+  await expect(page.getByTitle(/Modo demonstração/)).toBeVisible();
 });
 
 test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ page }) => {
@@ -48,7 +52,7 @@ test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ pag
 
 test('base de conhecimento é pesquisável e sugere artigo no novo chamado', async ({ page }) => {
   await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
-  await page.getByRole('button', { name: 'Base de conhecimento' }).first().click();
+  await nav(page).getByRole('button', { name: /^Ajuda/ }).click();
   await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
   await page.getByPlaceholder(/Buscar/).fill('impressora');
   await expect(page.getByText('Impressora aparece como offline')).toBeVisible();
@@ -62,7 +66,8 @@ test('base de conhecimento é pesquisável e sugere artigo no novo chamado', asy
 test('modo escuro alterna e persiste', async ({ page }) => {
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
   const temaAntes = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
-  await page.getByRole('button', { name: /tema|escuro|claro/i }).first().click();
+  const menu = await abrirConta(page);
+  await menu.getByRole('menuitem', { name: /tema (claro|escuro)/i }).click();
   const temaDepois = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
   expect(temaDepois).not.toBe(temaAntes);
   await page.reload();

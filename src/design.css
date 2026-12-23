@@ -506,3 +506,483 @@ textarea:focus {
     transform: none;
   }
 }
+
+/* ==================================================================
+   Navegação v8: 5 destinos diários, hubs em acordeão, conta no rodapé.
+   Celular: barra inferior (4 destinos + Novo central) e folha "Mais".
+   ================================================================== */
+
+/* hidden precisa vencer o display:flex dos contêineres abaixo */
+.nav-hub-itens[hidden],
+.conta-popover[hidden] {
+  display: none;
+}
+
+.marca-tela,
+.sidebar nav .nav-mais,
+.sidebar nav .nav-so-celular {
+  display: none;
+}
+
+@media (min-width: 721px) {
+  /* Rodapé sempre visível: quem rola é só a lista da navegação. */
+  .sidebar {
+    z-index: 20;
+    padding: 20px 12px 12px;
+    overflow: visible;
+  }
+  .sidebar .marca {
+    margin-bottom: 22px;
+    padding: 0 6px;
+  }
+  .sidebar nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 2px;
+    margin: 0 -4px;
+    padding: 2px 4px 8px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sidebar-borda) transparent;
+  }
+  .sidebar nav button {
+    flex: none;
+  }
+
+  /* Solicitante: "Novo chamado" é a ação da navegação, não um item comum. */
+  .sidebar nav .nav-acao {
+    order: -1;
+    justify-content: center;
+    margin-bottom: 12px;
+    min-height: 40px;
+    background: var(--primaria);
+    color: var(--sobre-primaria);
+    font-weight: 650;
+  }
+  .sidebar nav .nav-acao .nav-rotulo-longo {
+    flex: none;
+  }
+  .sidebar nav .nav-acao:hover,
+  .sidebar nav .nav-acao.ativo {
+    background: var(--primaria-escura);
+    color: var(--sobre-primaria);
+    box-shadow: none;
+  }
+  .sidebar nav .nav-acao .icone,
+  .sidebar nav .nav-acao.ativo .icone {
+    color: var(--sobre-primaria);
+  }
+  .sidebar nav .nav-acao:active {
+    transform: scale(0.98);
+  }
+}
+
+/* ---------- Hubs (acordeões) ---------- */
+.nav-hubs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sidebar-borda);
+}
+
+.sidebar nav .nav-hub-titulo {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  font-weight: 600;
+  color: var(--sidebar-texto);
+}
+
+.nav-hub-rotulo {
+  flex: 1;
+}
+
+.nav-hub-seta {
+  flex: none;
+  color: var(--sidebar-suave);
+  transition: transform var(--duracao) ease-out;
+}
+
+.nav-hub-titulo[aria-expanded='false'] .nav-hub-seta {
+  transform: rotate(-90deg);
+}
+
+.nav-hub-itens {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 6px 12px;
+}
+
+.sidebar nav .nav-item-hub {
+  padding: 7px 12px;
+}
+
+@media (min-width: 721px) and (max-height: 820px) {
+  .sidebar nav .nav-item-hub {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+}
+
+/* ---------- Conta no rodapé ---------- */
+.sidebar-rodape {
+  flex: none;
+  margin-top: 0;
+  padding-top: 10px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.conta {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.conta-botao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--raio);
+  background: none;
+  color: var(--sidebar-texto);
+  text-align: left;
+  transition: background-color var(--duracao) ease-out;
+}
+
+.conta-botao:hover,
+.conta-botao[aria-expanded='true'] {
+  background: var(--sidebar-hover);
+}
+
+.conta-botao .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: var(--fs-apoio);
+}
+
+.conta-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.conta-texto strong,
+.conta-texto span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conta-texto strong {
+  font-size: var(--fs-corpo);
+  font-weight: 650;
+}
+
+.conta-texto span {
+  font-size: var(--fs-apoio);
+  color: var(--sidebar-suave);
+}
+
+.conta-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 95;
+  width: min(264px, calc(100vw - 24px));
+  padding: 6px;
+  background: var(--painel);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra-elevada);
+}
+
+.conta-cabecalho {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.conta-cabecalho strong {
+  font-size: var(--fs-corpo);
+  font-weight: 650;
+}
+
+.conta-cabecalho span {
+  font-size: var(--fs-apoio);
+  color: var(--texto-suave);
+}
+
+.conta-popover ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.conta-item-novo-grupo {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--borda);
+}
+
+.conta-popover [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto);
+  font-size: var(--fs-corpo);
+  text-align: left;
+  text-decoration: none;
+}
+
+.conta-popover [role='menuitem']:hover,
+.conta-popover [role='menuitem']:focus-visible {
+  background: var(--hover);
+}
+
+.conta-popover [role='menuitem'] .icone,
+.conta-externo {
+  flex: none;
+  color: var(--texto-suave);
+}
+
+.conta-externo {
+  margin-left: auto;
+}
+
+.conta-popover [role='menuitem'].ativo {
+  font-weight: 650;
+  background: var(--selecao-bg);
+}
+
+/* ---------- Selo de modo: discreto e único ---------- */
+.selo-modo {
+  flex: none;
+  gap: 0;
+  padding: 0 7px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--sidebar-suave);
+  font-size: var(--fs-apoio);
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* ---------- Topo do conteúdo: trilha do detalhe ou filtro de empresa ---------- */
+.filtro-empresa {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-apoio);
+  color: var(--texto-suave);
+}
+
+.filtro-empresa .icone {
+  flex: none;
+}
+
+.filtro-empresa-rotulo {
+  font-weight: 600;
+}
+
+.filtro-empresa select {
+  width: auto;
+  min-height: 36px;
+  max-width: 280px;
+  margin: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* ---------- Abas da Entrada (E-mail | Chat) ---------- */
+.abas-entrada {
+  margin-bottom: var(--esp-secao);
+}
+
+.contador-aba {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--texto);
+  font-size: var(--fs-apoio);
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Folha "Mais" (celular): seções por hub, sem descrição longa ---------- */
+.folha-mais {
+  display: grid;
+  gap: 18px;
+}
+
+.folha-mais-secao h3 {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: var(--fs-apoio);
+  font-weight: 650;
+  color: var(--texto-suave);
+}
+
+.folha-mais-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.folha-mais-lista button,
+.folha-mais-lista a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--raio);
+  background: none;
+  color: var(--texto);
+  font-size: var(--fs-corpo);
+  text-align: left;
+  text-decoration: none;
+}
+
+.folha-mais-lista button:hover,
+.folha-mais-lista a:hover {
+  background: var(--hover);
+}
+
+.folha-mais-lista button.ativo {
+  background: var(--selecao-bg);
+  font-weight: 650;
+}
+
+.folha-mais-lista .icone,
+.folha-mais-externo {
+  flex: none;
+  color: var(--texto-suave);
+}
+
+.folha-mais-lista .contador,
+.folha-mais-externo {
+  margin-left: auto;
+}
+
+.folha-mais-conta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  padding: 0 10px;
+}
+
+.folha-mais-conta > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.folha-mais-conta strong {
+  font-weight: 650;
+}
+
+.folha-mais-conta > span > span {
+  font-size: var(--fs-apoio);
+  color: var(--texto-suave);
+}
+
+.folha-mais .contador {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+@media (max-width: 720px) {
+  /* Barra superior: só o nome da tela (sem marca nem data). */
+  .sidebar .marca-icone,
+  .sidebar .marca > div {
+    display: none;
+  }
+  .sidebar .marca .marca-tela {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-secao);
+    font-weight: 650;
+    color: var(--sidebar-texto);
+  }
+  .marca-tela::before {
+    content: attr(data-titulo);
+  }
+  .sidebar .selo-modo {
+    border-color: var(--sidebar-borda);
+  }
+
+  /* Barra inferior: Hoje/Início · Chamados/Serviços · Novo · Entrada/Ajuda · Mais */
+  .sidebar nav .nav-so-computador,
+  .sidebar nav .nav-hubs,
+  .layout .sidebar nav .nav-busca {
+    display: none;
+  }
+  .sidebar nav .nav-so-celular,
+  .sidebar nav .nav-mais {
+    display: flex;
+  }
+
+  /* Filtro de empresa: faixa inteira no topo do conteúdo, sem truncar. */
+  .barra-topo-com-filtro {
+    display: flex;
+    margin: 0 0 14px;
+  }
+  .filtro-empresa {
+    flex: 1;
+    font-size: var(--fs-corpo);
+  }
+  .filtro-empresa select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-hub-seta,
+  .conta-botao {
+    transition: none;
+  }
+  .sidebar nav .nav-acao:active {
+    transform: none;
+  }
+}

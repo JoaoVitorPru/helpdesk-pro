@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { ArrowRight, Award, CalendarClock, CircleCheck, Download, FileText, Pause, Play, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Award, CalendarClock, CircleCheck, Download, FileText, Pause, Play, Plus, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
   DIAS_SEMANA,
@@ -75,6 +75,7 @@ export function Dashboard({
   onVerExpediente,
   podeExportarCsv = true,
   onExportado,
+  onNovo,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -84,6 +85,8 @@ export function Dashboard({
   onVerExpediente?: () => void;
   podeExportarCsv?: boolean;
   onExportado?: (nome: string) => void;
+  /** Novo chamado saiu da navegação (v8): vira ação no topo de Hoje. Ausente = cargo sem permissão. */
+  onNovo?: () => void;
 }) {
   const notificar = useToast();
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
@@ -163,6 +166,12 @@ export function Dashboard({
             <span className="rotulo-opcional">Relatório</span>
           </button>
           </>)}
+          {onNovo && (
+            <button className="botao-secundario" onClick={onNovo} title="Novo chamado (atalho: n)">
+              <Plus size={16} className="icone" />
+              Novo chamado
+            </button>
+          )}
           <button className="botao-primario" onClick={onVerChamados}>
             Ver chamados
             <ArrowRight size={16} className="icone" />

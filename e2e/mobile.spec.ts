@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { nav } from './apoio-nav';
 
 // Fluxo principal no celular (390px, toque): navegação inferior,
 // gaveta de filtros, quadro por chips e novo chamado pelo botão central.
@@ -21,7 +22,8 @@ test('mobile: login, dashboard e navegação inferior com Novo central', async (
   );
   expect(rolagemLateral).toBeLessThanOrEqual(0);
 
-  await page.getByRole('button', { name: /^Novo/ }).tap();
+  // O "Novo" central da barra inferior (Hoje também tem o botão no topo).
+  await nav(page).getByRole('button', { name: /^Novo/ }).tap();
   await expect(page.getByLabel(/Título do problema/)).toBeVisible();
 });
 
@@ -51,7 +53,7 @@ test('mobile: quadro com chips de status', async ({ page }) => {
 
 test('mobile: base de conhecimento com busca e chips roláveis', async ({ page }) => {
   await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
-  await page.getByRole('button', { name: /^Base/ }).tap();
+  await page.getByRole('button', { name: /^Ajuda/ }).tap();
   await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
   await page.getByPlaceholder(/Buscar/).fill('impressora');
   await expect(page.getByText('Impressora aparece como offline')).toBeVisible();

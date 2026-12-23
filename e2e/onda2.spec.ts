@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abaDaEntrada, irPara } from './apoio-nav';
 
 // Onda 2: chat, equipes, contratos, aprovações e relatórios (demonstração local).
 test.beforeEach(async ({ page }) => {
@@ -7,18 +8,15 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
-}
-async function irPara(page: Page, rotulo: string) {
-  const escapado = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await nav(page).getByRole('button', { name: new RegExp(`^${escapado}( \\d+)?$`) }).click();
 }
 
 test('chat: visitante simulado na fila, técnico responde e conversa vira chamado', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
-  await irPara(page, 'Chat ao vivo');
+  await irPara(page, 'Entrada');
+  await abaDaEntrada(page, 'Chat');
+  await expect(page).toHaveURL(/#\/chat$/);
   await expect(page.getByText(/visitante simulado/i).first()).toBeVisible();
   await page.getByTestId('chat-fila-item').first().click();
   await expect(page.getByTestId('chat-msg').first()).toBeVisible();

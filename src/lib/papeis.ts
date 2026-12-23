@@ -67,6 +67,42 @@ export const FERRAMENTAS_TECNICO: TelaApp[] = [
 /** Extras do solicitante, fora da navegação principal (menu "Mais"). */
 export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', 'equipamentos', 'aplicativo', 'privacidade'];
 
+// ---- Navegação v8: destinos diários + hubs + conta -------------------------
+
+export type IdHub = 'operacao' | 'gestao' | 'configuracao';
+
+export interface HubNav {
+  id: IdHub;
+  rotulo: string;
+  telas: TelaApp[];
+}
+
+/** Hubs do técnico (acordeões fechados na barra lateral; seções na folha "Mais"). */
+export const HUBS_TECNICO: HubNav[] = [
+  { id: 'operacao', rotulo: 'Operação', telas: ['equipes', 'aprovacoes', 'plantao', 'itil'] },
+  { id: 'gestao', rotulo: 'Gestão', telas: ['relatorios', 'contratos', 'empresas', 'ativos', 'catalogo', 'macros'] },
+  {
+    id: 'configuracao',
+    rotulo: 'Configuração',
+    telas: ['expediente', 'automacao', 'integracoes', 'permissoes', 'backup', 'auditoria'],
+  },
+];
+
+/** Telas da "Entrada" do técnico: e-mail e chat, em abas que trocam de rota. */
+export const TELAS_ENTRADA: TelaApp[] = ['caixa', 'chat'];
+
+/** Telas que moram no menu da conta (rodapé), por papel. */
+export const CONTA_TECNICO: TelaApp[] = ['aplicativo', 'privacidade'];
+export const CONTA_SOLICITANTE: TelaApp[] = ['equipamentos', 'conversa', 'aplicativo', 'privacidade'];
+
+/** Telas que o filtro de empresa recorta (o seletor só aparece nelas). */
+export const TELAS_COM_FILTRO_EMPRESA: TelaApp[] = ['dashboard', 'chamados', 'relatorios', 'ativos', 'contratos', 'empresas'];
+
+/** Hub que contém a tela (ou null se ela fica fora dos hubs). */
+export function hubDaTela(tela: TelaApp): IdHub | null {
+  return HUBS_TECNICO.find((h) => h.telas.includes(tela))?.id ?? null;
+}
+
 export function ehTecnico(usuario: Pick<Usuario, 'papel'>): boolean {
   return usuario.papel === 'tecnico';
 }

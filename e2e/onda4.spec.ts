@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirTodosOsHubs, irPara, nav, tituloDoHub } from './apoio-nav';
 
 // Onda 4: ITIL (problema/mudança), plantão, cargos/permissões, backup e aplicativo.
 test.beforeEach(async ({ page }) => {
@@ -7,13 +8,8 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
 async function entrarComo(page: Page, nome: string) {
   await page.getByRole('button', { name: new RegExp(nome) }).click();
-}
-async function irPara(page: Page, rotulo: string) {
-  const escapado = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await nav(page).getByRole('button', { name: new RegExp(`^${escapado}( \\d+)?$`) }).click();
 }
 
 test('ITIL: problema com causa raiz e mudança aguardando aprovação', async ({ page }) => {
@@ -60,8 +56,10 @@ test('plantão: escala visível com próximo turno e carga semanal', async ({ pa
 test('cargos: auditora só lê — sem Novo, sem comentar, matriz travada', async ({ page }) => {
   await entrarComo(page, 'Clara Auditora');
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  // Navegação recortada pelo cargo.
-  await expect(nav(page).getByRole('button', { name: /^Novo/ })).toHaveCount(0);
+  // Navegação recortada pelo cargo (hubs abertos para conferir o que há dentro).
+  await expect(page.getByRole('button', { name: /Novo chamado/ })).toHaveCount(0);
+  await abrirTodosOsHubs(page);
+  await expect(nav(page).getByRole('button', { name: /^Cargos e permissões/ })).toBeVisible();
   await expect(nav(page).getByRole('button', { name: /^Backup/ })).toHaveCount(0);
   await irPara(page, 'Chamados');
   await page.getByText('CH-1048').first().click();
@@ -76,7 +74,14 @@ test('cargos: auditora só lê — sem Novo, sem comentar, matriz travada', asyn
 
 test('cargos: atendente atende, mas não vê automação nem backup', async ({ page }) => {
   await entrarComo(page, 'Beatriz Santos');
-  await expect(nav(page).getByRole('button', { name: /^Chat ao vivo/ })).toBeVisible();
+  // Entrada leva ao chat: o cargo não gerencia e-mail, então nem há aba de e-mail.
+  await irPara(page, 'Entrada');
+  await expect(page).toHaveURL(/#\/chat$/);
+  await expect(page.getByRole('navigation', { name: 'Entrada' })).toHaveCount(0);
+  await abrirTodosOsHubs(page);
+  await expect(nav(page).getByRole('button', { name: /^Escala de plantão/ })).toBeVisible();
+  // Hub sem nenhum item visível some.
+  await expect(tituloDoHub(page, 'Configuração')).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: /^Automação/ })).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: /^Backup/ })).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: /^Cargos/ })).toHaveCount(0);

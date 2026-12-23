@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { nav, sair } from './apoio-nav';
 
 // Experiências separadas por papel, inclusive na demonstração:
 // técnico gerencia a operação; solicitante só acompanha os próprios chamados.
@@ -17,6 +18,8 @@ test('solicitante entra na tela dela, sem gestão e só com os próprios chamado
 
   // Nada de gestão: sem dashboard, sem fila geral, sem quadro.
   await expect(page.getByRole('button', { name: /Dashboard/ })).toHaveCount(0);
+  await expect(nav(page).getByRole('button', { name: /^Hoje/ })).toHaveCount(0);
+  await expect(nav(page).getByRole('button', { name: /^Entrada/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Chamados/ })).toHaveCount(0);
   await expect(page.getByText('Chamados ativos')).toHaveCount(0);
   await expect(page.getByText('Ranking de técnicos')).toHaveCount(0);
@@ -84,7 +87,7 @@ test('trocar de perfil na demo mostra a outra experiência', async ({ page }) =>
   await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sair' }).click();
+  await sair(page);
   await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
 
   await page.getByRole('button', { name: /Alex Ribeiro/ }).click();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { abrirConta, irPara } from './apoio-nav';
 
 // Regressões da rodada 2: impressão (PDF em branco), foco do Ctrl+K e
 // confirmação destrutiva sem foco inicial no botão de confirmar.
@@ -11,8 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('impressão: relatórios personalizados visíveis no modo print (não sai em branco)', async ({ page }) => {
-  await page.getByRole('navigation', { name: 'Navegação principal' })
-    .getByRole('button', { name: /^Relatórios personalizados/ }).click();
+  await irPara(page, 'Relatórios personalizados');
   await expect(page.getByRole('heading', { name: 'Relatórios personalizados' })).toBeVisible();
   const folha = page.getByTestId('previa-relatorio');
   await expect(folha).toBeVisible();
@@ -50,7 +50,8 @@ test('Ctrl+K abre a busca com foco no campo e digitar busca', async ({ page }) =
 });
 
 test('restaurar exemplos pede confirmação e o foco não cai no confirmar', async ({ page }) => {
-  await page.getByRole('button', { name: /Restaurar dados de exemplo/ }).first().click();
+  const menu = await abrirConta(page);
+  await menu.getByRole('menuitem', { name: 'Restaurar dados de exemplo' }).click();
   await expect(page.getByRole('dialog', { name: /Restaurar dados de exemplo/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
   await page.getByRole('button', { name: 'Cancelar' }).click();
