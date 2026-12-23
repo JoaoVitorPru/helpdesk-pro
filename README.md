@@ -6,7 +6,7 @@ Sistema de chamados de suporte técnico com controle de SLA, fluxo de atendiment
 
 ![Tela de login](docs/screenshots/login.png)
 
-![Dashboard do técnico](docs/screenshots/dashboard.png)
+![Hoje — o que precisa do técnico agora](docs/screenshots/dashboard.png)
 
 ![Tela da solicitante — Meus chamados](docs/screenshots/solicitante.png)
 
@@ -24,7 +24,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **SLA por prioridade** — Crítica 4h, Alta 8h, Média 24h, Baixa 72h — com estados *dentro do prazo*, *em risco* (≥75% do prazo consumido), *vencido*, *cumprido* e *estourado*; pode correr 24×7 ou só em **horário comercial** (veja a 4.0 abaixo)
 - **Atribuição de técnico** e histórico completo de eventos de cada chamado
 - **Comentários** entre solicitante e técnico dentro do chamado
-- **Dashboard de gestão** com filtro de período (hoje / esta semana / este mês / tudo) afetando todas as métricas:
+- **Hoje** (antes Dashboard): primeiro a lista "Precisa de você agora" (vencidos, em risco e sua fila), 3 números em texto e os gráficos recolhidos em "Ver números e gráficos", com filtro de período (hoje / esta semana / este mês / tudo):
   - **Alerta de SLA vencido** em destaque no topo, com os chamados mais atrasados clicáveis
   - Cartões de chamados ativos, SLA vencido/em risco, tempo médio de resolução, % de SLA cumprido e **taxa de reabertura** (qualidade, não só velocidade)
   - Fila priorizada e gráficos por prioridade e categoria
@@ -39,7 +39,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Ações rápidas na fila e no quadro**: assumir o chamado e avançar o status sem abrir o detalhe, com **confirmação antes de fechar**
 - **Notificações internas** (sininho com contador): chamado atribuído a você, SLA em risco/vencido e comentário novo, com lidas persistidas por usuário
 - **Filtros salvos** na fila (inclui "Meus urgentes" e "Sem técnico" prontos)
-- **Acabamento de produto**: ícones Lucide, tipografia Inter, avatares com iniciais coloridas, estados vazios ilustrados, skeleton de carregamento, animações suaves (desligadas com `prefers-reduced-motion`) e números do dashboard animados
+- **Acabamento de produto**: ícones Lucide, tipografia Figtree, avatares com iniciais coloridas, estados vazios ilustrados, skeleton de carregamento, animações suaves (desligadas com `prefers-reduced-motion`) e números do dashboard animados
 - **Modo escuro** persistido, respeitando a preferência do sistema
 - **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
 - **Exportação CSV** da fila filtrada e do resumo do dashboard
@@ -53,7 +53,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ### Novidades da 4.0 — os 10 diferenciais
 
-O técnico ganha um grupo **Ferramentas** na lateral (recolhível; no celular, tudo fica na folha **Mais** para a barra inferior continuar com 4 itens + Mais). A solicitante ganha só o que faz sentido para quem pede ajuda: **Catálogo de serviços** na navegação principal, **Meus equipamentos**, **Meus dados (LGPD)** e o link da central de ajuda pública.
+A navegação do técnico tem 5 destinos diários (**Hoje**, **Chamados**, **Entrada** — e-mail e chat em abas —, **Base de conhecimento** e **Busca rápida**) e três hubs fechados por padrão (**Operação**, **Gestão**, **Configuração**); aplicativo, LGPD, central pública, tema e sair moram no menu da conta. No celular, a folha **Mais** agrupa os mesmos hubs. A solicitante vê só **Início**, **Serviços**, **Ajuda** e o botão **Novo chamado**.
 
 1. **E-mail → chamado** — *Caixa de e-mail* com 5 e-mails de exemplo realistas e **importação de `.eml`** (remetente, assunto e corpo, com MIME multipart, quoted-printable e cabeçalhos codificados; a citação da mensagem anterior é cortada). Cada e-mail chega já triado; o técnico ajusta categoria/prioridade e converte em chamado. Assunto com `[CH-1045]` é reconhecido como resposta e vai **para a conversa do chamado existente**, sem duplicar. No detalhe, o técnico pode **responder como e-mail**: aparece a prévia do e-mail de saída (para, assunto `Re: [CH-x] …`, corpo com rodapé) e o envio fica registrado no histórico — rotulado como simulado.
 2. **Macros** — respostas prontas com texto e ações (status, prioridade, *atribuir a mim*), variáveis `{nome}`, `{nome_completo}`, `{codigo}`, `{titulo}` e `{tecnico}` com prévia ao vivo. No detalhe do chamado, **1 clique** aplica as ações e publica o texto; o lápis aplica e deixa o texto para revisar. Respeita a máquina de estados (resolver a partir de *Aberto* passa por *Em atendimento*) e explica o que não pôde aplicar.
@@ -93,7 +93,7 @@ Na conta real, esses cadastros (equipes, contratos, aprovações, visões, conve
 
 ![Resumo automático e casos parecidos](docs/screenshots/assistente.png)
 
-![Previsões no dashboard](docs/screenshots/previsoes.png)
+![Números e gráficos do Hoje](docs/screenshots/previsoes.png)
 
 ![Login com SSO simulado](docs/screenshots/login-sso.png)
 
@@ -166,7 +166,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 
 ### No celular
 
-![Dashboard do técnico no celular](docs/screenshots/mobile.png)
+![Hoje no celular](docs/screenshots/mobile.png)
 
 ![Meus chamados da solicitante no celular](docs/screenshots/mobile-solicitante.png)
 
@@ -179,11 +179,11 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 474 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
-- **Playwright** — 69 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 485 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
+- **Playwright** — 96 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
-- CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
+- CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
 
 ## Limitações conhecidas (honestas)
 
@@ -203,7 +203,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (474)
+npm test         # testes das regras de negócio (485)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -222,7 +222,7 @@ VITE_SUPABASE_URL=https://seu-projeto.supabase.co VITE_SUPABASE_ANON_KEY=<anon k
 
 ## API e webhooks
 
-O HelpDesk Pro não tem servidor próprio: na conta real, a API é a **REST do PostgREST** que o Supabase gera a partir do esquema — com as **mesmas policies de RLS** do app. A tela *Ferramentas → API e webhooks* traz os `curl` prontos, já com a URL do projeto configurado. Resumo:
+O HelpDesk Pro não tem servidor próprio: na conta real, a API é a **REST do PostgREST** que o Supabase gera a partir do esquema — com as **mesmas policies de RLS** do app. A tela *Configuração → API e webhooks* traz os `curl` prontos, já com a URL do projeto configurado. Resumo:
 
 ```bash
 # token do usuário (e-mail e senha)
@@ -292,15 +292,15 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-474 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+485 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
-Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no dashboard e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
+Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
-A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, busca aproximada, previsões), multi-empresa (isolamento da solicitante, filtro do técnico, resumo por empresa), SSO (domínio, provedor sugerido, opções OAuth, tradução de erro) e marketplace (estados e conectar/desconectar). Os E2E da onda 3 (`e2e/onda3.spec.ts`) cobrem SSO simulado rotulado, previsões no dashboard, resumo/parecidos/sugestão no detalhe, filtro por empresa + isolamento da solicitante, marketplace e busca aproximada.
+A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, busca aproximada, previsões), multi-empresa (isolamento da solicitante, filtro do técnico, resumo por empresa), SSO (domínio, provedor sugerido, opções OAuth, tradução de erro) e marketplace (estados e conectar/desconectar). Os E2E da onda 3 (`e2e/onda3.spec.ts`) cobrem SSO simulado rotulado, previsões no Hoje, resumo/parecidos/sugestão no detalhe, filtro por empresa + isolamento da solicitante, marketplace e busca aproximada.
 
 ```bash
 npm test
-# ✓ 474 testes (37 arquivos em src/lib; cobertura de linhas de src/lib: 82,7%)
+# ✓ 485 testes (37 arquivos em src/lib; cobertura de linhas de src/lib: 82,7%)
 npm run test:e2e
 # ✓ 69 testes no navegador (63 anteriores + 6 da rodada 3: rota/hash, resolver com solução, erro com foco, impressão, backlog)
 ```
@@ -381,7 +381,7 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 474 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 485 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

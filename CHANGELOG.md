@@ -4,6 +4,51 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.0.0] — 2026-12-23
+
+Reformulação completa do front-end, sem perder nenhuma funcionalidade:
+menos coisa na tela, hierarquia clara e identidade própria. 485 testes
+unitários + 96 E2E.
+
+### Mudado
+- **Identidade "balcão"** (`DESIGN.md`): papel quente, tinta e
+  verde-petróleo; sidebar clara (fim do navy); fonte Figtree; escala
+  tipográfica curta 13/15/17/22/28; painel sem sombra; badge vira ponto +
+  texto, com fundo só em exceção (vencido/crítico).
+- **Navegação**: técnico com 5 destinos diários (Hoje, Chamados, Entrada —
+  e-mail e chat em abas —, Base, Busca rápida) + hubs Operação, Gestão e
+  Configuração fechados por padrão + menu da conta. Alvos visíveis na
+  lateral: 27 → 8. Solicitante: 11 → 5. Rodapé sempre visível; seletor de
+  empresa só nas telas que ele filtra; contador só de exceção.
+- **Hoje** (antes Dashboard): "Precisa de você agora" primeiro, 3 números
+  em texto, gráficos recolhidos. Ações 22 → 13, badges 21 → 3, rolagem
+  2,7 → 1 tela.
+- **Chamados**: busca + Filtrar (gaveta), título com espaço,
+  status/prioridade em ponto + texto, uma ação por linha. Badges 72 → 3.
+  Kanban com card enxuto e colunas finalizadas recolhidas.
+- **Detalhe**: conversa em coluna larga, macros dentro do campo de
+  resposta, lateral calma, aprovação/equipe/tempo/histórico recolhidos
+  (aprovação bloqueante continua visível).
+- **Base e central pública**: busca primeiro, artigos em lista agrupada
+  (cards 102 → 0). **Login** sem vitrine: testar sem cadastro e conta
+  real lado a lado. **Catálogo** em lista com prazo em texto.
+- **Entrada**: caixa de e-mail lista + leitura (sem formulário em cada
+  item), chat com estado vazio curto, notificações agrupadas por tipo e
+  sino com teto 9+. Blocos longos de simulação viram selo **Demo**
+  discreto no cabeçalho (simulado continua rotulado).
+- **Hubs sem densidade**: cargos um por vez em somente leitura com Editar
+  explícito (151 → 9 ações), expediente em seções recolhíveis (69 → 7),
+  plantão em leitura primeiro (23 → 3), ITIL em lista (28 → 6),
+  integrações com código atrás de "Ver exemplo", relatórios com montagem
+  recolhida, empresas sem mini-dashboard.
+- Novo chamado com título + descrição primeiro e detalhes opcionais
+  recolhidos; início do solicitante sem cards nem KPIs.
+
+### Corrigido
+- Toast não cobre mais a barra inferior nem a folha "Mais" no celular.
+- Título e categoria colados na governança da base; asterisco de
+  obrigatório caindo em linha própria no catálogo.
+
 ## [7.4.0] — 2026-12-23
 
 Etapas fora do app e acabamento: e-mails do Supabase Auth bonitos e em
