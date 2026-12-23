@@ -6,6 +6,7 @@
 // (operacao.valido) e ao restaurar backup — nada entra sem passar por aqui.
 
 import { CATEGORIAS, PRIORIDADES, STATUS_LIST, dataCalendarioValida, dataIsoValida } from './domain';
+import { textoDeCampo } from './texto';
 import { validarWebhook } from './webhooks';
 const validarWebhookImportado = (w: { nome: string; url: string; eventos: string[] }) =>
   validarWebhook(w as Parameters<typeof validarWebhook>[0]);
@@ -37,6 +38,55 @@ interface Ctx {
   erro: string | null;
 }
 
+/** Orçamento de nós compartilhado entre partes (backup: teto global, não por parte). */
+export interface OrcamentoValidacao {
+  nos: number;
+}
+
+/**
+ * Tetos por nome de campo, alinhados aos maxLength da UI (rodada 3 nº 21/23):
+ * título de 60.000 chars vindo de backup era matéria-prima de DoS em
+ * macro/CSV/render. Campo acima do teto é TRUNCADO (não recusado): dado
+ * antigo do usuário nunca quarentena a lista inteira por excesso.
+ */
+const TETO_CAMPO: Record<string, number> = {
+  id: 100, codigo: 30, titulo: 200, descricao: 20_000, solicitante: 120,
+  solicitanteId: 100, departamento: 200, tecnico: 120, tecnicoId: 100,
+  autor: 120, texto: 20_000, nome: 200, email: 254, emailRemetente: 254,
+  assunto: 300, corpo: 50_000, servicoId: 100, servicoNome: 200, ativoId: 100,
+  rotulo: 200, valor: 2_000, ajuda: 500, icone: 100, patrimonio: 200,
+  modelo: 200, numeroSerie: 200, responsavel: 120, observacao: 5_000,
+  palavra: 200, mensagem: 1_000, macroId: 100, regraId: 100, regraNome: 200,
+  chamadoId: 100, chamadoCodigo: 30, webhookId: 100, webhookNome: 200,
+  url: 2_048, alvo: 500, detalhe: 2_000, ator: 120, cliente: 200,
+  segmento: 100, cidade: 100, visitante: 120, origemArquivo: 255,
+  arquivo: 255, por: 120, porQuem: 120, integracaoId: 100, equipeId: 100,
+  contratoId: 100, empresaId: 100, causaRaiz: 5_000, solucaoContorno: 5_000,
+  solucaoDefinitiva: 5_000, planoRetorno: 5_000, comentarioAprovacao: 2_000,
+  resultado: 5_000, janelaInicio: 64, janelaFim: 64, tipo: 100,
+  trocadoCom: 120, usuarioId: 100, motivo: 500, de: 120, para: 120,
+  aprovadaPor: 120, origem: 100,
+};
+
+/** Tetos de cardinalidade por nome de campo (excesso trunca, não recusa). */
+const TETO_LISTA: Record<string, { max: number; ultimos?: boolean }> = {
+  comentarios: { max: 1_000, ultimos: true },
+  historico: { max: 2_000, ultimos: true },
+  anexos: { max: 50 },
+  mensagens: { max: 1_000, ultimos: true },
+  feriados: { max: 500 },
+  campos: { max: 50 }, camposServico: { max: 50 }, opcoes: { max: 50 },
+  membros: { max: 200 }, etapas: { max: 20 }, efeitos: { max: 50 },
+  ignoradas: { max: 50 }, motivos: { max: 20 }, permissoes: { max: 50 },
+  blocos: { max: 20 }, vinculos: { max: 500 }, categorias: { max: 20 },
+  dias: { max: 7 }, acoes: { max: 20 },
+};
+
+function nomeDoCampo(onde: string): string {
+  const ultimo = onde.split('.').pop() ?? '';
+  return ultimo.replace(/\[\d+\]$/, '');
+}
+
 function falhar(ctx: Ctx, onde: string): null {
   if (!ctx.erro) ctx.erro = onde;
   return null;
@@ -46,9 +96,14 @@ function validar(valor: unknown, spec: Spec, ctx: Ctx, onde: string, profundidad
   if (ctx.erro) return null;
   if (profundidade > MAX_PROFUNDIDADE) return falhar(ctx, `${onde}: profundidade demais`);
   if (++ctx.nos > MAX_NOS_TOTAL) return falhar(ctx, 'dados demais (teto total)');
-  if (spec === 's' || spec === 'url') {
-    const teto = spec === 'url' ? 2_000_000 : MAX_STRING;
-    return typeof valor === 'string' && valor.length <= teto ? valor : falhar(ctx, onde);
+  if (spec === 'url') {
+    // dataURL de anexo: truncar corromperia a imagem — acima do teto recusa.
+    return typeof valor === 'string' && valor.length <= 2_000_000 ? valor : falhar(ctx, onde);
+  }
+  if (spec === 's') {
+    if (typeof valor !== 'string') return falhar(ctx, onde);
+    // Limpeza bidi/zero-width em TODO caminho de entrada + teto do campo.
+    return textoDeCampo(valor, TETO_CAMPO[nomeDoCampo(onde)] ?? MAX_STRING);
   }
   if (spec === 'n') return typeof valor === 'number' && Number.isFinite(valor) ? valor : falhar(ctx, onde);
   if (spec === 'n0')
@@ -60,7 +115,11 @@ function validar(valor: unknown, spec: Spec, ctx: Ctx, onde: string, profundidad
   if (spec === 'dc')
     return valor === '' || (dataCalendarioValida(valor) && valor.length === 10) ? valor : falhar(ctx, onde);
   if (spec === 'sn')
-    return valor === null || (typeof valor === 'string' && valor.length <= MAX_STRING) ? valor : falhar(ctx, onde);
+    return valor === null
+      ? null
+      : typeof valor === 'string'
+        ? textoDeCampo(valor, TETO_CAMPO[nomeDoCampo(onde)] ?? MAX_STRING)
+        : falhar(ctx, onde);
   if (spec === 'nn')
     return valor === null || (typeof valor === 'number' && Number.isFinite(valor)) ? valor : falhar(ctx, onde);
   if (spec === 'dn') return valor === null || dataIsoValida(valor) ? valor : falhar(ctx, onde);
@@ -75,10 +134,17 @@ function validar(valor: unknown, spec: Spec, ctx: Ctx, onde: string, profundidad
     return typeof valor === 'string' && spec.e.includes(valor) ? valor : falhar(ctx, onde);
   }
   if ('arr' in spec) {
-    if (!Array.isArray(valor) || valor.length > MAX_ARRAY) return falhar(ctx, onde);
+    if (!Array.isArray(valor)) return falhar(ctx, onde);
+    // Leitura tolerante a excesso: lista acima do teto trunca (mantém os
+    // mais recentes onde faz sentido) em vez de recusar tudo e quarentenar
+    // — criar o item 5.001 não pode apagar a lista no próximo load.
+    const tetoLista = TETO_LISTA[nomeDoCampo(onde)] ?? { max: MAX_ARRAY };
+    const itens = valor.length > tetoLista.max
+      ? (tetoLista.ultimos ? valor.slice(-tetoLista.max) : valor.slice(0, tetoLista.max))
+      : valor;
     const saida: unknown[] = [];
-    for (let i = 0; i < valor.length; i++) {
-      const v = validar(valor[i], spec.arr, ctx, `${onde}[${i}]`, profundidade + 1);
+    for (let i = 0; i < itens.length; i++) {
+      const v = validar(itens[i], spec.arr, ctx, `${onde}[${i}]`, profundidade + 1);
       if (ctx.erro) return null;
       saida.push(v);
     }
@@ -128,7 +194,7 @@ export const SPEC_CHAMADO: Spec = obj(
     categoria: en(CATEGORIAS), prioridade: en(PRIORIDADES), status: en(STATUS_LIST),
     solicitante: 's', solicitanteId: 'sn', departamento: 's', tecnico: 'sn', tecnicoId: 'sn',
     criadoEm: 'd', atualizadoEm: 'd', resolvidoEm: 'dn',
-    reaberturas: 'ni', resolucoes: 'ni',
+    reaberturas: faixa(0, 100_000, true), resolucoes: faixa(0, 100_000, true),
     comentarios: arr(COMENTARIO), historico: arr(EVENTO), anexos: arr(ANEXO),
     satisfacao: 'nn', origem: en(['portal', 'email', 'catalogo']), emailRemetente: 'sn',
     servicoId: 'sn', servicoNome: 'sn',
@@ -332,11 +398,21 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
 export type ResultadoLimpeza<T> = { ok: true; valor: T } | { ok: false; erro: string };
 
 /** Valida e limpa uma parte da operação; ids duplicados (quando há id) recusam. */
-export function limparParteOperacao<T>(parte: string, valor: unknown): ResultadoLimpeza<T> {
+export function limparParteOperacao<T>(parte: string, valor: unknown, orcamento?: OrcamentoValidacao): ResultadoLimpeza<T> {
   const spec = SPEC_OPERACAO[parte];
   if (!spec) return { ok: false, erro: `cadastro desconhecido (${parte})` };
-  const ctx: Ctx = { nos: 0, erro: null };
+  try {
+    return limparParteInterno<T>(parte, valor, spec, orcamento);
+  } catch {
+    // Getter hostil/objeto exótico: recusa amigável, nunca lança.
+    return { ok: false, erro: `${parte}: dados ilegíveis` };
+  }
+}
+
+function limparParteInterno<T>(parte: string, valor: unknown, spec: Spec, orcamento?: OrcamentoValidacao): ResultadoLimpeza<T> {
+  const ctx: Ctx = { nos: orcamento?.nos ?? 0, erro: null };
   const limpo = validar(valor, spec, ctx, parte, 0);
+  if (orcamento) orcamento.nos = ctx.nos;
   if (ctx.erro) return { ok: false, erro: ctx.erro };
   if (Array.isArray(limpo)) {
     const ids = new Set<string>();
@@ -386,11 +462,22 @@ export function limparParteOperacao<T>(parte: string, valor: unknown): Resultado
 }
 
 /** Valida e limpa a lista de chamados do backup/storage. */
-export function limparChamados(valor: unknown): ResultadoLimpeza<Record<string, unknown>[]> {
-  if (!Array.isArray(valor) || valor.length > MAX_ARRAY)
-    return { ok: false, erro: 'chamados: lista inválida ou grande demais' };
-  const ctx: Ctx = { nos: 0, erro: null };
-  const limpo = validar(valor, arr(SPEC_CHAMADO), ctx, 'chamados', 0) as Record<string, unknown>[] | null;
+export function limparChamados(valor: unknown, orcamento?: OrcamentoValidacao): ResultadoLimpeza<Record<string, unknown>[]> {
+  if (!Array.isArray(valor))
+    return { ok: false, erro: 'chamados: lista inválida' };
+  try {
+    return limparChamadosInterno(valor, orcamento);
+  } catch {
+    return { ok: false, erro: 'chamados: dados ilegíveis' };
+  }
+}
+
+function limparChamadosInterno(valor: unknown[], orcamento?: OrcamentoValidacao): ResultadoLimpeza<Record<string, unknown>[]> {
+  // Excesso trunca mantendo os mais recentes (fim da lista), sem quarentena.
+  const itens = valor.length > MAX_ARRAY ? valor.slice(-MAX_ARRAY) : valor;
+  const ctx: Ctx = { nos: orcamento?.nos ?? 0, erro: null };
+  const limpo = validar(itens, arr(SPEC_CHAMADO), ctx, 'chamados', 0) as Record<string, unknown>[] | null;
+  if (orcamento) orcamento.nos = ctx.nos;
   if (ctx.erro || !limpo) return { ok: false, erro: ctx.erro ?? 'chamados inválidos' };
   const ids = new Set<string>();
   const codigos = new Set<string>();

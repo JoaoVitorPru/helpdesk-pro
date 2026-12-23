@@ -262,8 +262,3 @@ export function respostaSimuladaTecnico(c: Conversa, agora: Date = new Date()): 
   return enviarMensagem(c, 'tecnico', NOME_TECNICO_SIMULADO, texto, agora, true);
 }
 
-/** Conversa pertence a este dono? (nome ou e-mail, quando informado) */
-export function conversaDoDono(c: Conversa, dono: { nome: string; email?: string }): boolean {
-  if (dono.email && c.email) return c.email.trim().toLowerCase() === dono.email.trim().toLowerCase();
-  return c.visitante.trim().toLowerCase() === dono.nome.trim().toLowerCase();
-}

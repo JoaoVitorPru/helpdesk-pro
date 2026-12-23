@@ -107,10 +107,6 @@ export function vincularChamadoAoProblema(p: Problema, codigoChamado: string, ag
   return { ...p, chamados: [...p.chamados, codigoChamado], atualizadoEm: agora.toISOString() };
 }
 
-export function desvincularChamadoDoProblema(p: Problema, codigoChamado: string, agora: Date = new Date()): Problema {
-  return { ...p, chamados: p.chamados.filter((c) => c !== codigoChamado), atualizadoEm: agora.toISOString() };
-}
-
 /** Problemas que contêm um chamado (para mostrar no detalhe). */
 export function problemasDoChamado(problemas: Problema[], codigoChamado: string): Problema[] {
   return problemas.filter((p) => p.chamados.includes(codigoChamado));
@@ -340,10 +336,6 @@ export function conflitosDeJanela(m: Mudanca, todas: Mudanca[]): Mudanca[] {
     const of = new Date(outra.janelaFim).getTime();
     return inicio < of && oi < fim;
   });
-}
-
-export function mudancasDoVinculo(mudancas: Mudanca[], codigo: string): Mudanca[] {
-  return mudancas.filter((m) => m.vinculos.includes(codigo));
 }
 
 // ---- Exemplos da demonstração ------------------------------------------------

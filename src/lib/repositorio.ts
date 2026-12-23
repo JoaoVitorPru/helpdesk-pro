@@ -16,6 +16,8 @@ import {
 } from './domain';
 import { comprimirImagem } from './imagem';
 import { limparChamados } from './validacao';
+import { estimarBytes, MAX_BYTES_PARTE } from './operacao';
+import { textoDeCampo } from './texto';
 import { quarentenar } from './armazenamento';
 import { TECNICOS, chamadosSeed } from './seed';
 import { supabase } from './supabase';
@@ -107,16 +109,45 @@ function lerLocal(): Chamado[] {
  * Snapshot local: gravar uma versão antiga não apaga comentários/histórico
  * que outra aba acrescentou no meio (mescla por id, mais recente vence no resto).
  */
-export function mesclarChamadoConcorrente(atual: Chamado, novo: Chamado): Chamado {
+export function mesclarChamadoConcorrente(atual: Chamado, novo: Chamado, anterior?: Chamado): Chamado {
   const unir = <T extends { id: string }>(a: T[], b: T[]): T[] => {
     const ids = new Set(b.map((x) => x.id));
     return [...b, ...a.filter((x) => !ids.has(x.id))];
   };
+  // Sem snapshot anterior ou sem mudança concorrente: comportamento clássico.
+  if (!anterior || atual.atualizadoEm === anterior.atualizadoEm) {
+    return {
+      ...novo,
+      comentarios: unir(atual.comentarios, novo.comentarios),
+      historico: unir(atual.historico, novo.historico),
+      anexos: unir(atual.anexos ?? [], novo.anexos ?? []),
+    };
+  }
+  // Outra aba mexeu depois do nosso snapshot (atualizadoEm diferente):
+  // merge campo a campo — só aplica o que ESTA edição mudou em relação ao
+  // snapshot; o resto fica como a outra aba deixou. Snapshot velho editando
+  // o título não reverte mais resolução/atribuição/prioridade alheias
+  // (rodada 3 nº 29).
+  const mesclado: Record<string, unknown> = { ...(atual as unknown as Record<string, unknown>) };
+  const novoR = novo as unknown as Record<string, unknown>;
+  const anteriorR = anterior as unknown as Record<string, unknown>;
+  for (const campo of Object.keys(novoR)) {
+    if (campo === 'comentarios' || campo === 'historico' || campo === 'anexos') continue;
+    if (JSON.stringify(novoR[campo]) !== JSON.stringify(anteriorR[campo])) mesclado[campo] = novoR[campo];
+  }
+  // Anexos respeitam remoção: some o que esta edição removeu, entra o que
+  // ela adicionou, fica o que a outra aba tinha (sem ressuscitar removido).
+  const idsAnterior = new Set((anterior.anexos ?? []).map((a) => a.id));
+  const idsNovo = new Set((novo.anexos ?? []).map((a) => a.id));
+  const removidos = new Set([...idsAnterior].filter((id) => !idsNovo.has(id)));
+  const adicionados = (novo.anexos ?? []).filter((a) => !idsAnterior.has(a.id));
+  const anexos = [...(atual.anexos ?? []).filter((a) => !removidos.has(a.id)), ...adicionados.filter((a) => !(atual.anexos ?? []).some((x) => x.id === a.id))];
   return {
-    ...novo,
+    ...(mesclado as unknown as Chamado),
     comentarios: unir(atual.comentarios, novo.comentarios),
     historico: unir(atual.historico, novo.historico),
-    anexos: unir(atual.anexos ?? [], novo.anexos ?? []),
+    anexos,
+    atualizadoEm: novo.atualizadoEm > atual.atualizadoEm ? novo.atualizadoEm : atual.atualizadoEm,
   };
 }
 
@@ -128,6 +159,13 @@ function criarRepositorioLocal(): Repositorio {
   };
 
   function gravar(lista: Chamado[]): void {
+    // Teto antes de serializar: lista gigante não congela a aba nem
+    // estoura a quota no meio da gravação.
+    if (lista.length > 5_000 || estimarBytes(lista) > MAX_BYTES_PARTE) {
+      throw new Error(
+        'Não foi possível salvar: dados demais neste navegador. Exporte um backup e apague chamados antigos.',
+      );
+    }
     try {
       localStorage.setItem(CHAVE_STORAGE, JSON.stringify(lista));
     } catch {
@@ -164,17 +202,24 @@ function criarRepositorioLocal(): Repositorio {
 
     criarChamado: async (dados, usuario) => {
       const lista = lerLocal();
-      const maior = lista.reduce((m, c) => Math.max(m, Number(c.codigo.replace(/\D/g, '')) || 0), 1048);
+      if (lista.length >= 5_000)
+        throw new Error('Limite de 5.000 chamados neste navegador. Exporte um backup e apague os antigos antes de abrir outro.');
+      // BigInt: código restaurado gigante não colide por precisão de float.
+      const maior = lista.reduce((m, c) => {
+        const digitos = c.codigo.replace(/\D/g, '').slice(0, 25);
+        const n = digitos ? BigInt(digitos) : 0n;
+        return n > m ? n : m;
+      }, 1048n);
       const iso = new Date().toISOString();
-      const solicitante = dados.solicitante?.trim() || usuario.nome;
+      const solicitante = textoDeCampo(dados.solicitante?.trim() || usuario.nome, 120);
       const novo: Chamado = {
         id: `ch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        codigo: `CH-${maior + 1}`,
-        titulo: dados.titulo,
-        descricao: dados.descricao,
+        codigo: `CH-${maior + 1n}`,
+        titulo: textoDeCampo(dados.titulo, 200),
+        descricao: textoDeCampo(dados.descricao, 20_000),
         categoria: dados.categoria,
         prioridade: dados.prioridade,
-        departamento: dados.departamento,
+        departamento: textoDeCampo(dados.departamento, 200),
         anexos: dados.anexos,
         origem: dados.origem ?? 'portal',
         emailRemetente: dados.emailRemetente ?? null,
@@ -208,10 +253,12 @@ function criarRepositorioLocal(): Repositorio {
       return novo;
     },
 
-    atualizarChamado: async (novo) => alterar(novo.id, (atual) => mesclarChamadoConcorrente(atual, novo)),
+    atualizarChamado: async (novo, anterior) => alterar(novo.id, (atual) => mesclarChamadoConcorrente(atual, novo, anterior)),
 
     comentar: async (chamado, dados, usuario) =>
       alterar(chamado.id, (atual) => {
+        if (atual.comentarios.length >= 1_000)
+          throw new Error('Este chamado já tem 1.000 comentários. Abra um chamado novo para continuar.');
         const iso = new Date().toISOString();
         return {
           ...atual,
@@ -222,7 +269,7 @@ function criarRepositorioLocal(): Repositorio {
               id: `cm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               autor: usuario.nome,
               papel: usuario.papel,
-              texto: dados.texto,
+              texto: textoDeCampo(dados.texto, 20_000),
               criadoEm: iso,
               anexos: dados.anexos,
               ...(dados.canal ? { canal: dados.canal } : {}),
@@ -276,8 +323,12 @@ function criarRepositorioLocal(): Repositorio {
     },
 
     substituirTodos: async (lista) => {
-      gravar(lista);
-      return lista;
+      // Valida antes de gravar: rollback/restauração verifica cada escrita.
+      const limpo = limparChamados(lista);
+      if (!limpo.ok) throw new Error(`Dados inválidos para gravar (${limpo.erro}). Nada foi alterado.`);
+      const normalizada = (limpo.valor as unknown as Chamado[]).map(normalizarChamado);
+      gravar(normalizada);
+      return normalizada;
     },
 
     recursosEstendidos: async () => true,

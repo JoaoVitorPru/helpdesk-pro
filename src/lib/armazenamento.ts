@@ -7,10 +7,18 @@ export function avisosQuarentena(): string[] { return [...avisos]; }
  * Dado salvo inválido não some em silêncio nem é sobrescrito pelo padrão:
  * o conteúdo original vai para `<chave>:quarentena` e um aviso é registrado.
  */
+/** Teto da quarentena: duplicar 2 MB corrompidos consumia o espaço da recuperação. */
+export const MAX_QUARENTENA = 256 * 1024;
 export function quarentenar(chave: string, bruto: string): void {
   try {
     const destino = `${chave}:quarentena`;
-    if (localStorage.getItem(destino) !== bruto) localStorage.setItem(destino, bruto);
+    // Já há quarentena desta chave: não sobrescreve nem duplica.
+    if (localStorage.getItem(destino) === null) {
+      const guardado = bruto.length > MAX_QUARENTENA
+        ? `${bruto.slice(0, MAX_QUARENTENA)}\n…[quarentena truncada: original tinha ${bruto.length} caracteres]`
+        : bruto;
+      localStorage.setItem(destino, guardado);
+    }
   } catch { /* sem espaço: pelo menos avisa */ }
   const aviso = `Um cadastro salvo neste navegador estava corrompido (${chave}) e foi guardado em quarentena em vez de ser apagado. Restaure um backup se faltar algo.`;
   if (!avisos.includes(aviso)) avisos.push(aviso);
@@ -27,7 +35,7 @@ export function carregarFiltrosSalvos(): FiltroSalvo[] {
     return Array.isArray(lista)
       ? lista.filter((f) => f && typeof f.id === 'string' && typeof f.nome === 'string' && f.filtros && typeof f.filtros === 'object')
           .slice(0, 100)
-          .map((f) => ({ ...f, nome: f.nome.slice(0, 80) }))
+          .map((f) => ({ ...f, nome: f.nome.slice(0, 80), filtros: { ...f.filtros, busca: typeof f.filtros.busca === 'string' ? f.filtros.busca.slice(0, 200) : '' } }))
       : [];
   } catch {
     return [];
@@ -36,7 +44,11 @@ export function carregarFiltrosSalvos(): FiltroSalvo[] {
 
 export function gravarFiltrosSalvos(lista: FiltroSalvo[]): void {
   try {
-    localStorage.setItem(CHAVE_FILTROS, JSON.stringify(lista));
+    const podada = lista.slice(0, 100).map((f) => ({
+      ...f, nome: f.nome.slice(0, 80),
+      filtros: { ...f.filtros, busca: (f.filtros.busca ?? '').slice(0, 200) },
+    }));
+    localStorage.setItem(CHAVE_FILTROS, JSON.stringify(podada));
   } catch {
     /* sem espaço: ignora */
   }
@@ -94,7 +106,7 @@ export function salvarVisao(visao: VisaoChamados): void {
 export function carregarLidas(chave: string): Set<string> {
   try {
     const lista = JSON.parse(localStorage.getItem(chave) ?? '[]') as unknown;
-    return new Set(Array.isArray(lista) ? lista.filter((x): x is string => typeof x === 'string') : []);
+    return new Set(Array.isArray(lista) ? lista.filter((x): x is string => typeof x === 'string').slice(-1_000) : []);
   } catch {
     return new Set();
   }
@@ -102,7 +114,7 @@ export function carregarLidas(chave: string): Set<string> {
 
 export function gravarLidas(chave: string, ids: string[]): void {
   try {
-    localStorage.setItem(chave, JSON.stringify(ids));
+    localStorage.setItem(chave, JSON.stringify(ids.slice(-1_000)));
   } catch {
     /* ignora */
   }

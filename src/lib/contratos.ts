@@ -123,6 +123,8 @@ export function minutosDoChamado(apontamentos: Apontamento[], codigo: string): n
 }
 
 export function nivelConsumo(usadoMin: number, contratadoMin: number): NivelConsumo {
+  // NaN não é "ok": contrato quebrado aparece como esgotado/atenção, não saudável.
+  if (!Number.isFinite(usadoMin) || !Number.isFinite(contratadoMin)) return 'esgotado';
   if (contratadoMin <= 0) return usadoMin > 0 ? 'esgotado' : 'ok';
   const pct = usadoMin / contratadoMin;
   if (pct >= LIMIAR_ESGOTADO) return 'esgotado';
@@ -145,7 +147,7 @@ export interface SituacaoContrato {
 export function situacaoContrato(contrato: Contrato, apontamentos: Apontamento[], agora: Date = new Date()): SituacaoContrato {
   const mes = chaveMes(agora);
   const usadoMin = apontamentosDoMes(apontamentos, contrato.cliente, mes, contrato).reduce((s, a) => s + (Number.isFinite(a.minutos) ? Math.max(0, a.minutos) : 0), 0);
-  const contratadoMin = Math.round(contrato.horasMes * 60);
+  const contratadoMin = Number.isFinite(contrato.horasMes) ? Math.max(0, Math.round(contrato.horasMes * 60)) : 0;
   return {
     contrato,
     mes,
@@ -185,6 +187,7 @@ export function alertaAoApontar(
 
 /** 90 → "1 h 30 min"; 45 → "45 min"; 120 → "2 h"; negativos ganham "−". */
 export function formatarMinutos(min: number): string {
+  if (!Number.isFinite(min)) return '—';
   const sinal = min < 0 ? '−' : '';
   const abs = Math.abs(Math.round(min));
   const h = Math.floor(abs / 60);

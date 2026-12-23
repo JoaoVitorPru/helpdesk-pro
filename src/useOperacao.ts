@@ -5,6 +5,7 @@ import { anexarAuditoria, novoRegistro, type AcaoAuditoria } from './lib/auditor
 import { definirPoliticaSla, type Usuario } from './lib/domain';
 import {
   carregarOperacao,
+  chaveOperacao,
   lerParteDaChave,
   restaurarOperacao,
   salvarParte,
@@ -53,14 +54,28 @@ export function useOperacao(escopo: Escopo, usuario: Pick<Usuario, 'nome' | 'pap
   const atualizar: AtualizarOperacao = useCallback(
     (parte, valor) => {
       const atual = opRef.current;
+      // Outra aba pode ter gravado esta parte depois do nosso snapshot:
+      // relê do storage antes de aplicar a função, para não reverter o
+      // trabalho dela com a parte inteira velha (rodada 3 nº 29).
+      let base = atual[parte];
+      if (typeof valor === 'function') {
+        try {
+          const bruto = localStorage.getItem(chaveOperacao(escopo, parte));
+          const doStorage = lerParteDaChave(escopo, chaveOperacao(escopo, parte), bruto);
+          if (doStorage) base = doStorage.valor as DadosOperacao[typeof parte];
+        } catch { /* mantém o snapshot */ }
+      }
       const novo =
         typeof valor === 'function'
-          ? (valor as (a: DadosOperacao[typeof parte]) => DadosOperacao[typeof parte])(atual[parte])
+          ? (valor as (a: DadosOperacao[typeof parte]) => DadosOperacao[typeof parte])(base)
           : valor;
       const gravou = salvarParte(escopo, parte, novo);
+      // Sem gravar, estado NÃO muda: mostrar dado que some no reload (e
+      // ressuscita na próxima gravação) era divergência estado×storage.
+      if (!gravou) return false;
       opRef.current = { ...atual, [parte]: novo };
       setOp(opRef.current);
-      return gravou;
+      return true;
     },
     [escopo],
   );

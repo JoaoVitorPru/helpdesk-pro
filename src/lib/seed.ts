@@ -15,8 +15,8 @@ export function chamadosSeed(): Chamado[] {
   seq = 0;
   return comAvaliacoes(listaSeed()).map((c) => ({
     ...c,
-    ativoId: VINCULOS_SEED[c.codigo] ?? null,
-    empresaId: EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] ?? 'emp-vetor',
+    ativoId: (Object.hasOwn(VINCULOS_SEED, c.codigo) ? VINCULOS_SEED[c.codigo] : null) ?? null,
+    empresaId: (Object.hasOwn(EMPRESA_POR_SOLICITANTE_SEED, c.solicitante) ? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] : undefined) ?? 'emp-vetor',
   }));
 }
 

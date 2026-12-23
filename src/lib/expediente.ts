@@ -125,8 +125,23 @@ export function validarExpediente(exp: Expediente): string | null {
   return null;
 }
 
+/** Cache por identidade do expediente: validar+montar Set a cada chamado
+ *  do dashboard era O(chamados × feriados) (rodada 3 nº 25). */
+const cacheExpediente = new WeakMap<Expediente, { erro: string | null; ativos: Set<string> }>();
+function infoExpediente(exp: Expediente): { erro: string | null; ativos: Set<string> } {
+  let info = cacheExpediente.get(exp);
+  if (!info) {
+    info = {
+      erro: validarExpediente(exp),
+      ativos: new Set((exp.feriados ?? []).filter((f) => f.ativo).map((f) => f.data)),
+    };
+    cacheExpediente.set(exp, info);
+  }
+  return info;
+}
+
 function feriadosAtivos(exp: Expediente): Set<string> {
-  return new Set(exp.feriados.filter((f) => f.ativo).map((f) => f.data));
+  return infoExpediente(exp).ativos;
 }
 
 export function feriadoDoDia(d: Date, exp: Expediente): Feriado | null {
@@ -157,7 +172,7 @@ function janelaDoDia(dia: Date, exp: Expediente): [number, number] {
 export function minutosUteisEntre(inicio: Date, fim: Date, exp: Expediente): number {
   const a = inicio.getTime();
   const b = fim.getTime();
-  if (!(b > a) || validarExpediente(exp)) return 0;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !(b > a) || infoExpediente(exp).erro) return 0;
   const ativos = feriadosAtivos(exp);
   let total = 0;
   let dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
@@ -178,7 +193,9 @@ export function minutosUteisEntre(inicio: Date, fim: Date, exp: Expediente): num
  * relógio fica parado: começa a contar no próximo início de expediente.
  */
 export function somarMinutosUteis(inicio: Date, minutos: number, exp: Expediente): Date {
-  if (validarExpediente(exp)) return new Date(inicio.getTime() + minutos * MIN);
+  // NaN/Infinity/data inválida: devolve a própria data (sem inventar 2036).
+  if (!Number.isFinite(inicio.getTime()) || !Number.isFinite(minutos)) return new Date(inicio.getTime());
+  if (infoExpediente(exp).erro) return new Date(inicio.getTime() + minutos * MIN);
   const ativos = feriadosAtivos(exp);
   let restante = Math.max(0, minutos);
   let cursor = inicio.getTime();
@@ -201,11 +218,12 @@ export function somarMinutosUteis(inicio: Date, minutos: number, exp: Expediente
 
 /** Próximo instante em que o relógio volta a correr (o próprio `d` se já é expediente). */
 export function proximoInicioExpediente(d: Date, exp: Expediente): Date {
-  if (ehHorarioUtil(d, exp) || validarExpediente(exp)) return d;
+  if (!Number.isFinite(d.getTime()) || ehHorarioUtil(d, exp) || infoExpediente(exp).erro) return d;
   return somarMinutosUteis(d, 0, exp);
 }
 
 export function formatarHoraMinutos(minutos: number): string {
+  if (!Number.isFinite(minutos) || minutos < 0) return '—';
   const h = Math.floor(minutos / 60);
   const m = minutos % 60;
   return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;

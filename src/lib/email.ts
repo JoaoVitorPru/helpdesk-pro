@@ -3,6 +3,7 @@
 // e-mail de saída. Puro: nada aqui envia ou recebe e-mail de verdade.
 
 import { normalizarTexto, type Categoria, type Chamado, type Prioridade } from './domain';
+import { cortarTexto, limparTextoSeguro } from './texto';
 
 export interface EmailRecebido {
   id: string;
@@ -27,36 +28,33 @@ export const LIMITE_EML_BYTES = 2 * 1024 * 1024;
 
 /** Remove controles C0/C1, bidi (U+202A–202E, U+2066–2069), zero-width e BOM. */
 export function limparTextoExterno(texto: string): string {
-  let saida = '';
-  for (const ch of texto) {
-    const c = ch.codePointAt(0) ?? 0;
-    if (c === 0xfeff || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) continue;
-    if ((c < 0x20 && ch !== '\n' && ch !== '\t') || (c >= 0x7f && c <= 0x9f)) continue;
-    if (c >= 0x200b && c <= 0x200f) continue;
-    saida += ch;
-  }
-  return saida;
+  // Mesma limpeza de toda fronteira de escrita; preserva ZWJ/ZWNJ
+  // (emoji composto e escrita persa/árabe) e remove tag chars invisíveis.
+  return limparTextoSeguro(texto);
 }
 
 // ---------------------------------------------------------------------------
 // Decodificação
 // ---------------------------------------------------------------------------
 
-function bytesParaTexto(bytes: number[], charset = 'utf-8'): string {
+function bytesParaTexto(bytes: Uint8Array, charset = 'utf-8'): string {
   try {
-    return new TextDecoder(charset.toLowerCase()).decode(new Uint8Array(bytes));
+    return new TextDecoder(charset.toLowerCase()).decode(bytes);
   } catch {
-    return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+    return new TextDecoder('utf-8').decode(bytes);
   }
 }
 
-function base64ParaBytes(b64: string): number[] {
+function base64ParaBytes(b64: string): Uint8Array {
   const limpo = b64.replace(/[^A-Za-z0-9+/=]/g, '');
   try {
     const bin = atob(limpo);
-    return Array.from(bin, (ch) => ch.charCodeAt(0));
+    // Direto para Uint8Array pré-alocado: Array.from+map em MBs era lento.
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
   } catch {
-    return [];
+    return new Uint8Array(0);
   }
 }
 
@@ -66,21 +64,33 @@ const HEX = (c: string) => {
   return n >= 48 && n <= 57 ? n - 48 : n >= 65 && n <= 70 ? n - 55 : n >= 97 && n <= 102 ? n - 87 : -1;
 };
 export function decodificarQuotedPrintable(texto: string, charset = 'utf-8'): string {
-  const bytes: number[] = [];
-  const codificador = new TextEncoder();
+  // Buffer pré-alocado (pior caso: 3 bytes por char não-ASCII cru).
+  // TextEncoder.encode por caractere + array JS levava >1 s em 500k chars.
+  const buffer = new Uint8Array(texto.length * 3);
+  let n = 0;
   for (let i = 0; i < texto.length; i++) {
     const ch = texto[i];
     if (ch === '=') {
       if (texto[i + 1] === '\n') { i += 1; continue; }
       if (texto[i + 1] === '\r' && texto[i + 2] === '\n') { i += 2; continue; }
       const a = HEX(texto[i + 1] ?? ''), b = HEX(texto[i + 2] ?? '');
-      if (a >= 0 && b >= 0) { bytes.push(a * 16 + b); i += 2; continue; }
+      if (a >= 0 && b >= 0) { buffer[n++] = a * 16 + b; i += 2; continue; }
     }
     const code = texto.charCodeAt(i);
-    if (code < 128) bytes.push(code);
-    else for (const byte of codificador.encode(ch)) bytes.push(byte);
+    if (code < 128) buffer[n++] = code;
+    else if (code < 0x800) { buffer[n++] = 0xc0 | (code >> 6); buffer[n++] = 0x80 | (code & 0x3f); }
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < texto.length) {
+      const prox = texto.charCodeAt(i + 1);
+      if (prox >= 0xdc00 && prox <= 0xdfff) {
+        const cp = 0x10000 + ((code - 0xd800) << 10) + (prox - 0xdc00);
+        buffer[n++] = 0xf0 | (cp >> 18); buffer[n++] = 0x80 | ((cp >> 12) & 0x3f);
+        buffer[n++] = 0x80 | ((cp >> 6) & 0x3f); buffer[n++] = 0x80 | (cp & 0x3f);
+        i += 1;
+      } else { buffer[n++] = 0xef; buffer[n++] = 0xbf; buffer[n++] = 0xbd; }
+    } else if (code >= 0xdc00 && code <= 0xdfff) { buffer[n++] = 0xef; buffer[n++] = 0xbf; buffer[n++] = 0xbd; }
+    else { buffer[n++] = 0xe0 | (code >> 12); buffer[n++] = 0x80 | ((code >> 6) & 0x3f); buffer[n++] = 0x80 | (code & 0x3f); }
   }
-  return bytesParaTexto(bytes, charset);
+  return bytesParaTexto(buffer.subarray(0, n), charset);
 }
 
 /** Cabeçalhos "encoded-word" (=?UTF-8?B?...?= e =?UTF-8?Q?...?=). */
@@ -174,6 +184,8 @@ function removerBlocosPerigosos(html: string): string {
 function removerTags(html: string): string {
   const partes: string[] = [];
   let i = 0;
+  let semFecha = false;
+  let fechaConhecido = -1;
   while (i < html.length) {
     const abre = html.indexOf('<', i);
     if (abre === -1) { partes.push(html.slice(i)); break; }
@@ -181,12 +193,15 @@ function removerTags(html: string): string {
     // Tag válida: letra, '/' ou '!' logo depois do '<' e '>' em até 2048 chars.
     const prox = html[abre + 1] ?? '';
     if (!/[a-zA-Z/!]/.test(prox)) { partes.push('<'); i = abre + 1; continue; }
-    // Janela limitada: buscar '>' no documento inteiro era quadrático com
-    // '<a' repetido sem fechamento (medido na rodada 2).
-    const janela = html.slice(abre + 1, abre + 2049);
-    const fechaRel = janela.indexOf('>');
-    if (fechaRel === -1) { partes.push('<'); i = abre + 1; continue; }
-    const fecha = abre + 1 + fechaRel;
+    // Linear de verdade: indexOf não copia (copiar janela de 2048 por '<'
+    // era O(n·janela) — 827 ms/+56 MB em 1 MB de '<a', rodada 3 nº 22) e o
+    // próximo '>' conhecido é reaproveitado para os '<' seguintes, então
+    // cada posição é varrida uma vez só, mesmo com '>' só no fim.
+    if (semFecha) { partes.push('<'); i = abre + 1; continue; }
+    if (fechaConhecido <= abre) fechaConhecido = html.indexOf('>', abre + 1);
+    if (fechaConhecido === -1) { semFecha = true; partes.push('<'); i = abre + 1; continue; }
+    const fecha = fechaConhecido;
+    if (fecha - abre > 2048) { partes.push('<'); i = abre + 1; continue; }
     i = fecha + 1;
   }
   return partes.join('');
@@ -290,9 +305,9 @@ export function parsearEml(bruto: string, agora: Date = new Date()): EmailRecebi
   // CRLF fora de nome/e-mail/assunto (header injection se um dia enviar de
   // verdade) e tetos: corpo/assunto gigantes não vão para o localStorage.
   const semCrlf = (s: string) => limparTextoExterno(s).replace(/[\r\n]+/g, ' ').trim();
-  const nome = semCrlf(brutoRemetente.nome).slice(0, 120);
-  const email = semCrlf(brutoRemetente.email).slice(0, 254);
-  const assunto = (semCrlf(decodificarCabecalho(cabecalhos.get('subject') ?? '')) || '(sem assunto)').slice(0, 300);
+  const nome = cortarTexto(semCrlf(brutoRemetente.nome), 120);
+  const email = cortarTexto(semCrlf(brutoRemetente.email), 254);
+  const assunto = cortarTexto(semCrlf(decodificarCabecalho(cabecalhos.get('subject') ?? '')) || '(sem assunto)', 300);
   const data = cabecalhos.get('date') ? new Date(cabecalhos.get('date')!) : agora;
   const texto = limparCorpo(extrairTexto(corpo, cabecalhos));
   return {
@@ -300,8 +315,13 @@ export function parsearEml(bruto: string, agora: Date = new Date()): EmailRecebi
     nome,
     email,
     assunto,
-    corpo: limparTextoExterno(texto).slice(0, 50000),
-    recebidoEm: Number.isNaN(data.getTime()) ? agora.toISOString() : data.toISOString(),
+    corpo: cortarTexto(limparTextoExterno(texto), 50000),
+    // Date fora da faixa [2000, amanhã] cai em agora: e-mail "do futuro"
+    // (ano 9999) ficava eternamente no topo da caixa.
+    recebidoEm:
+      Number.isNaN(data.getTime()) || data.getTime() < Date.UTC(2000, 0, 1) || data.getTime() > agora.getTime() + 86_400_000
+        ? agora.toISOString()
+        : data.toISOString(),
   };
 }
 
@@ -340,8 +360,8 @@ export function emailParaChamado(email: EmailRecebido, pessoasConhecidas: string
   const solicitante = conhecida ?? email.nome;
   let titulo = limparAssunto(email.assunto);
   if (titulo.length < 8) titulo = `E-mail de ${solicitante}: ${titulo || 'sem assunto'}`;
-  titulo = titulo.slice(0, 200);
-  let descricao = email.corpo.trim();
+  titulo = cortarTexto(limparTextoSeguro(titulo), 200);
+  let descricao = cortarTexto(limparTextoSeguro(email.corpo).trim(), 20000);
   if (descricao.length < 20) descricao = `${descricao}\n\n(E-mail curto recebido de ${email.email}.)`.trim();
   return { titulo, descricao, solicitante, emailRemetente: email.email };
 }

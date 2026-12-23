@@ -147,6 +147,15 @@ export type ResultadoValidacao =
  * versões futuras ganham padrão, como no resto do app).
  */
 export function validarBackup(bruto: unknown): ResultadoValidacao {
+  // Contrato: NUNCA lança (objeto cíclico/getter hostil viram {ok:false}).
+  try {
+    return validarBackupInterno(bruto);
+  } catch {
+    return { ok: false, erro: 'Este arquivo não pôde ser lido como backup. Nada foi alterado.' };
+  }
+}
+
+function validarBackupInterno(bruto: unknown): ResultadoValidacao {
   if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto))
     return { ok: false, erro: 'Este arquivo não é um backup do HelpDesk Pro.' };
   const p = bruto as Partial<PacoteBackup>;
@@ -164,14 +173,13 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
     if (idade === null || idade < -1)
       return { ok: false, erro: 'Backup com data de geração inválida ou no futuro. Nada foi alterado.' };
   }
-  if (typeof p.checksum === 'string' && p.checksum &&
-      p.checksum !== checksumBackup(p.chamados, p.operacao, typeof p.geradoEm === 'string' ? p.geradoEm : ''))
-    return { ok: false, erro: 'A soma de verificação não confere: o arquivo foi alterado ou corrompido. Nada foi alterado.' };
   if (!Array.isArray(p.chamados))
     return { ok: false, erro: 'Backup sem a lista de chamados.' };
   if (p.chamados.length > LIMITE_CHAMADOS_BACKUP)
     return { ok: false, erro: `Backup com chamados demais (${p.chamados.length}). Nada foi alterado.` };
-  const chamadosLimpos = limparChamados(p.chamados);
+  // Orçamento de nós GLOBAL do pacote (antes cada parte ganhava 400k novos).
+  const orcamento = { nos: 0 };
+  const chamadosLimpos = limparChamados(p.chamados, orcamento);
   if (!chamadosLimpos.ok)
     return { ok: false, erro: `Backup com chamado inválido (${chamadosLimpos.erro}). Nada foi alterado.` };
   if (!p.operacao || typeof p.operacao !== 'object' || Array.isArray(p.operacao))
@@ -186,11 +194,16 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
     };
   const operacao = {} as Record<string, unknown>;
   for (const parte of Object.keys(SPEC_OPERACAO)) {
-    const r = limparParteOperacao(parte, opBruta[parte]);
+    const r = limparParteOperacao(parte, opBruta[parte], orcamento);
     if (!r.ok)
       return { ok: false, erro: `Backup com cadastro inválido (${r.erro}). Nada foi alterado.` };
     operacao[parte] = r.valor;
   }
+  // Checksum por último, sobre o conteúdo bruto já validado estruturalmente
+  // (antes rodava sobre dado não validado e lançava em objeto cíclico).
+  if (typeof p.checksum === 'string' && p.checksum &&
+      p.checksum !== checksumBackup(p.chamados, p.operacao, typeof p.geradoEm === 'string' ? p.geradoEm : ''))
+    return { ok: false, erro: 'A soma de verificação não confere: o arquivo foi alterado ou corrompido. Nada foi alterado.' };
   return {
     ok: true,
     pacote: {
@@ -208,7 +221,7 @@ export function validarBackup(bruto: unknown): ResultadoValidacao {
 }
 
 export function analisarTextoBackup(texto: string): ResultadoValidacao {
-  if (texto.length > LIMITE_BACKUP_BYTES)
+  if (typeof texto !== 'string' || new Blob([texto]).size > LIMITE_BACKUP_BYTES)
     return { ok: false, erro: 'Arquivo de backup grande demais (máx. 10 MB). Nada foi alterado.' };
   const semBom = texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
   try {

@@ -256,6 +256,9 @@ export function dataIsoValida(valor: unknown): valor is string {
   // Date.parse normaliza 2026-02-31 para março; conferir o calendário na mão.
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?$/.exec(valor);
   if (!m) return false;
+  // Faixa de sanidade: ano 9999/0001 envenena SLA, métricas e ordenação.
+  const ano = Number(m[1]);
+  if (ano < 2000 || ano > 2100) return false;
   if (!dataCalendarioValida(`${m[1]}-${m[2]}-${m[3]}`)) return false;
   if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] ?? 0) > 60)) return false;
   return Number.isFinite(Date.parse(valor));
@@ -309,7 +312,7 @@ type ChamadoSla = Pick<Chamado, 'prioridade' | 'criadoEm'> & { slaHoras?: number
 export function horasSla(chamado: ChamadoSla): number {
   const base = SLA_HORAS[chamado.prioridade];
   const servico = chamado.slaHoras;
-  return typeof servico === 'number' && servico > 0 ? Math.min(base, servico) : base;
+  return typeof servico === 'number' && Number.isFinite(servico) && servico >= 1 ? Math.min(base, Math.min(servico, 720)) : base;
 }
 
 /** Tempo de SLA consumido entre a abertura e `ate`, em ms (úteis no modo comercial). */
@@ -326,7 +329,7 @@ export function prazoSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAt
   return new Date(inicio.getTime() + horas * 60 * 60 * 1000);
 }
 
-export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado' | 'sem_resolucao';
+export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado' | 'sem_resolucao' | 'invalido';
 
 /**
  * Estado do SLA:
@@ -340,6 +343,8 @@ export function estadoSla(
   agora: Date = new Date(),
   politica: PoliticaSla = politicaAtual,
 ): EstadoSla {
+  // Data de abertura inválida não é "dentro do prazo": é dado ruim, visível.
+  if (!Number.isFinite(new Date(chamado.criadoEm).getTime())) return 'invalido';
   const prazo = prazoSla(chamado, politica).getTime();
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
     // Fechado sem nunca resolver NÃO é SLA cumprido (nem estourado): é
@@ -380,6 +385,7 @@ export const ROTULO_SLA: Record<EstadoSla, string> = {
   cumprido: 'SLA cumprido',
   estourado: 'SLA estourado',
   sem_resolucao: 'Fechado sem resolução',
+  invalido: 'Data de abertura inválida',
 };
 
 /** Transições de status permitidas no fluxo de atendimento. */
@@ -658,6 +664,7 @@ export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[
 }
 
 export function formatarDuracao(horas: number): string {
+  if (!Number.isFinite(horas) || horas < 0) return '—';
   if (horas < 1) return `${Math.max(1, Math.round(horas * 60))} min`;
   if (horas < 48) return `${horas.toFixed(1).replace('.', ',')} h`;
   return `${(horas / 24).toFixed(1).replace('.', ',')} dias`;
@@ -668,6 +675,7 @@ export function tempoRestanteSla(
   agora: Date = new Date(),
   politica: PoliticaSla = politicaAtual,
 ): string {
+  if (!Number.isFinite(new Date(chamado.criadoEm).getTime())) return 'Data de abertura inválida';
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
     const e = estadoSla(chamado, agora, politica);
     return e === 'cumprido' ? 'Resolvido no prazo' : e === 'sem_resolucao' ? 'Fechado sem resolução registrada' : 'Resolvido fora do prazo';
@@ -826,7 +834,7 @@ export function normalizarChamado(c: Chamado): Chamado {
     ativoId: c.ativoId ?? null,
     servicoId: c.servicoId ?? null,
     triagem: c.triagem ?? null,
-    empresaId: c.empresaId ?? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] ?? null,
+    empresaId: c.empresaId ?? (Object.hasOwn(EMPRESA_POR_SOLICITANTE_SEED, c.solicitante) ? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] : null),
   };
 }
 
@@ -897,7 +905,9 @@ export function progressoSla(
   const total = horasSla(chamado) * 3_600_000;
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
   const fim = encerrado && chamado.resolvidoEm ? new Date(chamado.resolvidoEm) : agora;
-  return Math.max(0, consumidoMs(chamado, fim, politica) / total);
+  const fracao = consumidoMs(chamado, fim, politica) / total;
+  // Nunca NaN/Infinity nem percentual astronômico na tela (teto exibível 1000%).
+  return Number.isFinite(fracao) ? Math.min(10, Math.max(0, fracao)) : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -913,6 +923,7 @@ const PALAVRAS_VAZIAS = new Set([
 
 /** Minúsculas e sem acentos, para comparar textos em português. */
 export function normalizarTexto(texto: string): string {
+  if (typeof texto !== 'string') return '';
   return texto
     .toLowerCase()
     .normalize('NFD')
@@ -978,6 +989,9 @@ export function sugerirArtigos(
     .map((r) => r.artigo);
 }
 
+/** Cache do texto normalizado de busca por artigo (identidade do objeto). */
+const alvoBuscaArtigo = new WeakMap<Artigo, string>();
+
 /** Busca textual (título, palavras-chave, conteúdo) com filtro de categoria opcional. */
 export function buscarArtigos(
   artigos: Artigo[],
@@ -985,11 +999,18 @@ export function buscarArtigos(
   categoria: Categoria | 'todas' = 'todas',
 ): Artigo[] {
   const t = normalizarTexto(termo.trim());
+  const partes = t.split(/\s+/).filter(Boolean);
   return artigos.filter((a) => {
     if (categoria !== 'todas' && a.categoria !== categoria) return false;
     if (!t) return true;
-    const alvo = normalizarTexto(`${a.titulo} ${a.palavrasChave.join(' ')} ${a.conteudo}`);
-    return t.split(/\s+/).every((parte) => alvo.includes(parte));
+    // Alvo normalizado uma vez por artigo (WeakMap): renormalizar o
+    // conteúdo inteiro a cada tecla era O(artigos × conteúdo) por busca.
+    let alvo = alvoBuscaArtigo.get(a);
+    if (alvo === undefined) {
+      alvo = normalizarTexto(`${a.titulo ?? ''} ${(a.palavrasChave ?? []).join(' ')} ${a.conteudo ?? ''}`);
+      alvoBuscaArtigo.set(a, alvo);
+    }
+    return partes.every((parte) => alvo.includes(parte));
   });
 }
 
@@ -1035,8 +1056,13 @@ const ROTULOS_SECAO = ['Sintomas', 'Causa provável', 'Quando escalar'];
 
 /** Separa o conteúdo do artigo em seções (Sintomas/Causa/Quando escalar), passos e parágrafos. */
 export function parsearConteudo(conteudo: string): BlocoArtigo[] {
+  if (typeof conteudo !== 'string') return [];
+  // Teto de blocos: artigo gigante (ex.: vindo do banco) não vira dezenas
+  // de milhares de nós React.
   return conteudo
+    .slice(0, 200_000)
     .split('\n')
+    .slice(0, 2_000)
     .map((l) => l.trim())
     .filter(Boolean)
     .map((l): BlocoArtigo => {
@@ -1077,12 +1103,23 @@ export function definirHostStorage(host: string | null): void {
   hostStorageProjeto = host?.trim().toLowerCase() || null;
 }
 export function urlImagemSegura(url: string, hostProjeto: string | null = hostStorageProjeto): string {
-  if (!url) return '';
-  if (/^(blob:|data:image\/(png|jpeg|gif|webp);)/i.test(url)) return url;
+  if (!url || typeof url !== 'string') return '';
+  // data: só base64 de imagem raster — charset/texto cru podia carregar
+  // SVG disfarçado de png (rodada 3 nº 1).
+  if (/^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(url)) return url;
+  // blob: só da própria origem (blob é origin-bound; de outra origem é lixo).
+  if (/^blob:/i.test(url)) {
+    return typeof location !== 'undefined' && url.toLowerCase().startsWith(`blob:${location.origin}/`) ? url : '';
+  }
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' || !hostProjeto) return '';
     if (u.hostname.toLowerCase() !== hostProjeto.toLowerCase()) return '';
+    // Sem credencial embutida, sem porta arbitrária, sem %2f/%5c escapando
+    // do prefixo conferido (rodada 3 nº 2).
+    if (u.username || u.password) return '';
+    if (u.port !== '' && u.port !== '443') return '';
+    if (/%2f|%5c/i.test(u.pathname)) return '';
     if (!u.pathname.startsWith('/storage/v1/object/sign/anexos/')) return '';
     return url;
   } catch {
@@ -1098,9 +1135,19 @@ export type CelulaCsv = string | number | null | undefined;
 
 function escaparCelula(valor: CelulaCsv, separador: string): string {
   if (valor === null || valor === undefined) return '';
+  // NaN/Infinity viram célula vazia, não texto que quebra a soma na planilha.
+  if (typeof valor === 'number' && !Number.isFinite(valor)) return '';
   let texto = String(valor);
-  // Evita "injeção de fórmula" ao abrir no Excel/Planilhas (texto começando com = + - @).
-  if (typeof valor === 'string' && (/^[=+\-@|\t\r]/.test(texto.trimStart()) || /^%0[ad]/i.test(texto.trimStart()))) texto = `'${texto}`;
+  // Remove controles bidi/zero-width/BOM: spoofing visual e fórmula
+  // escondida atrás de invisível (\u200B=2+2) não passam (rodada 3 nº 24).
+  // ZWJ/ZWNJ ficam (emoji e escrita persa/árabe legítimos).
+  texto = texto.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFF9-\uFFFB]/g, '');
+  // Teto por célula: exportação não explode a memória com campo gigante.
+  if (texto.length > 5_000) texto = `${texto.slice(0, 5_000)}…`;
+  // Evita "injeção de fórmula" ao abrir no Excel/Planilhas (texto começando com = + - @),
+  // mesmo atrás de espaços/invisíveis restantes.
+  const inicio = texto.replace(/^[\s\u200C\u200D]+/, '');
+  if (typeof valor === 'string' && (/^[=+\-@|\t\r]/.test(inicio) || /^%0[ad]/i.test(inicio))) texto = `'${texto}`;
   if (texto.includes(separador) || /["\n\r]/.test(texto)) {
     return `"${texto.replace(/"/g, '""')}"`;
   }
@@ -1138,12 +1185,12 @@ export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date(), n
   ];
   const linhas = chamados.map((c) => [
     c.codigo,
-    c.titulo,
+    c.titulo.slice(0, 500),
     c.categoria,
     ROTULO_PRIORIDADE[c.prioridade],
     ROTULO_STATUS[c.status],
     ROTULO_SLA[estadoSla(c, agora)],
-    c.solicitante,
+    c.solicitante.slice(0, 200),
     nomeEmpresa?.(empresaIdDoChamado(c)) ?? empresaIdDoChamado(c),
     c.departamento,
     c.tecnico ?? '',

@@ -32,7 +32,6 @@ import { completarFeriados } from './expediente';
 /** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
 export type Escopo = 'demo' | `conta:${string}`;
 export const escopoDaConta = (usuarioId: string): Escopo => `conta:${usuarioId}`;
-export const ehContaReal = (escopo: Escopo): boolean => escopo !== 'demo';
 
 export interface DadosOperacao {
   macros: Macro[];
@@ -216,11 +215,53 @@ export function definirAvisoQuota(fn: ((parte: string) => void) | null): void {
   aoFalharSalvar = fn;
 }
 
+/** Teto de bytes por parte gravada (localStorage inteiro costuma ser ~5 MB). */
+export const MAX_BYTES_PARTE = 4_500_000;
+/** Podas por parte na escrita: crescimento sem teto travava/estourava a quota. */
+const PODA_PARTE: Partial<Record<ParteOperacao, number>> = {
+  execucoes: LIMITE_LOG, disparos: LIMITE_LOG, auditoria: 1_000, backups: 30,
+  caixa: 1_000, conversas: 500,
+};
+
+/** Estimativa barata de tamanho serializado, com saída antecipada no teto. */
+export function estimarBytes(valor: unknown, teto = MAX_BYTES_PARTE): number {
+  let total = 0;
+  const pilha: unknown[] = [valor];
+  let nos = 0;
+  while (pilha.length) {
+    const v = pilha.pop();
+    if (++nos > 500_000) return teto + 1;
+    if (typeof v === 'string') total += v.length + 2;
+    else if (Array.isArray(v)) { total += 2; for (const item of v) pilha.push(item); }
+    else if (v && typeof v === 'object') {
+      for (const [k, item] of Object.entries(v)) { total += k.length + 4; pilha.push(item); }
+    } else total += 8;
+    if (total > teto) return total;
+  }
+  return total;
+}
+
 export function salvarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, valor: DadosOperacao[K]): boolean {
   let v: unknown = valor;
-  if (parte === 'execucoes' || parte === 'disparos') v = (valor as unknown[]).slice(0, LIMITE_LOG);
+  const poda = PODA_PARTE[parte];
+  if (poda && Array.isArray(v) && v.length > poda) {
+    // Caixa: descarta primeiro os já processados mais antigos; demais
+    // partes podadas já são "mais recentes primeiro" ou logs.
+    if (parte === 'caixa') {
+      const itens = v as { estado?: string }[];
+      const novos = itens.filter((i) => i.estado === 'novo');
+      const resto = itens.filter((i) => i.estado !== 'novo');
+      v = [...novos, ...resto].slice(0, poda);
+    } else if (parte === 'conversas') v = (v as unknown[]).slice(-poda);
+    else v = (v as unknown[]).slice(0, poda);
+  }
+  // Valida/limpa na ESCRITA (tetos por campo, bidi fora): o que grava é
+  // exatamente o que a leitura aceita — sem divergência escrita×leitura.
+  const limpo = limparParte(parte, v);
+  if (limpo === undefined) { aoFalharSalvar?.(parte); return false; }
+  if (estimarBytes(limpo) > MAX_BYTES_PARTE) { aoFalharSalvar?.(parte); return false; }
   try {
-    localStorage.setItem(chaveOperacao(escopo, parte), JSON.stringify(v));
+    localStorage.setItem(chaveOperacao(escopo, parte), JSON.stringify(limpo));
     return true;
   } catch {
     aoFalharSalvar?.(parte);
@@ -266,6 +307,7 @@ export function carregarEstatisticas(agora: Date = new Date()): EstatisticasArti
   if (salvo && typeof salvo === 'object' && !Array.isArray(salvo)) {
     const limpo: EstatisticasArtigos = {};
     for (const [id, v] of Object.entries(salvo).slice(0, 500)) {
+      if (id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
       if (!v || typeof v !== 'object') continue;
       const e = v as Record<string, unknown>;
       const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(1_000_000, Math.floor(x)) : 0);

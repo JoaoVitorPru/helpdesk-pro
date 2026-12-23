@@ -5,44 +5,38 @@ import { prefereMenosMovimento } from './lib/util';
  * Anima um número de onde estava até `alvo` (ease-out). Com prefers-reduced-motion,
  * devolve o valor final direto.
  */
-export function useContagem(alvo: number, duracaoMs = 700): number {
-  const [valor, setValor] = useState(() => (prefereMenosMovimento() ? alvo : 0));
-  const atual = useRef(valor);
-
-  useEffect(() => {
-    const de = atual.current;
-    if (prefereMenosMovimento() || de === alvo) {
-      atual.current = alvo;
-      const id = requestAnimationFrame(() => setValor(alvo));
-      return () => cancelAnimationFrame(id);
-    }
-    const inicio = performance.now();
-    let id = 0;
-    const passo = (t: number) => {
-      const p = Math.min(1, (t - inicio) / duracaoMs);
-      const v = de + (alvo - de) * (1 - (1 - p) ** 3);
-      atual.current = v;
-      setValor(p >= 1 ? alvo : v);
-      if (p < 1) id = requestAnimationFrame(passo);
-    };
-    id = requestAnimationFrame(passo);
-    return () => cancelAnimationFrame(id);
-  }, [alvo, duracaoMs]);
-
-  return valor;
+export function useContagem(alvo: number): number {
+  // Sem count-up em métrica: animar passando por valores falsos faz quem lê
+  // rápido (ou usa leitor de tela) receber número errado (rodada 3 nº 36).
+  return Number.isFinite(alvo) ? alvo : 0;
 }
 
 /**
  * true durante `ms` depois que `chave` muda (e na montagem). Serve para mostrar um
  * skeleton breve ao trocar de tela; some sozinho, sem depender de nada externo.
  */
-export function useEsqueletoBreve(chave: string, ms = 420): boolean {
-  const [concluida, setConcluida] = useState<string | null>(null);
+export function useEsqueletoBreve(chave: string): boolean {
+  // Skeleton só se a espera passar de 150 ms e só na primeira visita à tela:
+  // 420 ms artificiais em TODA troca faziam o app parecer lento onde é rápido.
+  const visitadas = useRef(new Set<string>());
+  const [visivelPara, setVisivelPara] = useState<string | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => setConcluida(chave), prefereMenosMovimento() ? Math.min(ms, 200) : ms);
-    return () => clearTimeout(t);
-  }, [chave, ms]);
-  return concluida !== chave;
+    if (visitadas.current.has(chave) || prefereMenosMovimento()) {
+      visitadas.current.add(chave);
+      return;
+    }
+    const mostrar = setTimeout(() => setVisivelPara(chave), 150);
+    const esconder = setTimeout(() => {
+      visitadas.current.add(chave);
+      setVisivelPara((atual) => (atual === chave ? null : atual));
+    }, 570);
+    return () => {
+      clearTimeout(mostrar);
+      clearTimeout(esconder);
+      visitadas.current.add(chave);
+    };
+  }, [chave]);
+  return visivelPara === chave;
 }
 
 /** true depois que a página rolou mais que `limite` px. */

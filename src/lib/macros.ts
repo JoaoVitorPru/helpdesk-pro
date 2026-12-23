@@ -73,19 +73,36 @@ function primeiroNome(nome: string): string {
 }
 
 /** Troca as variáveis conhecidas; variáveis desconhecidas ficam como estão (o técnico vê e corrige). */
+/** Teto da saída da macro (= teto do comentário): expansão não explode a memória. */
+export const MAX_SAIDA_MACRO = 20_000;
+
 export function substituirVariaveis(
   texto: string,
   chamado: Pick<Chamado, 'solicitante' | 'codigo' | 'titulo'>,
   tecnico: string,
 ): string {
+  // Valores já cortados nos tetos dos campos; saída montada com teto —
+  // {titulo}×10.000 com título gigante tentava alocar ~600 MB e lançava
+  // RangeError (rodada 3 nº 21).
   const valores: Record<string, string> = {
-    nome: primeiroNome(chamado.solicitante),
-    nome_completo: chamado.solicitante,
-    codigo: chamado.codigo,
-    titulo: chamado.titulo,
-    tecnico,
+    nome: primeiroNome(chamado.solicitante).slice(0, 120),
+    nome_completo: chamado.solicitante.slice(0, 120),
+    codigo: chamado.codigo.slice(0, 30),
+    titulo: chamado.titulo.slice(0, 200),
+    tecnico: tecnico.slice(0, 120),
   };
-  return texto.replace(/\{(\w+)\}/g, (inteiro, chave: string) => (Object.hasOwn(valores, chave) ? valores[chave] : inteiro));
+  let saida = '';
+  let ultimo = 0;
+  for (const m of texto.matchAll(/\{(\w+)\}/g)) {
+    const i = m.index ?? 0;
+    saida += texto.slice(ultimo, i);
+    if (saida.length >= MAX_SAIDA_MACRO) return saida.slice(0, MAX_SAIDA_MACRO);
+    saida += Object.hasOwn(valores, m[1]) ? valores[m[1]] : m[0];
+    if (saida.length >= MAX_SAIDA_MACRO) return saida.slice(0, MAX_SAIDA_MACRO);
+    ultimo = i + m[0].length;
+  }
+  saida += texto.slice(ultimo);
+  return saida.slice(0, MAX_SAIDA_MACRO);
 }
 
 /** Rótulo curto de cada variável, mostrado no lugar do {código} na lista de macros. */
@@ -107,7 +124,7 @@ export function trechosDaMacro(texto: string): TrechoMacro[] {
     const i = m.index ?? 0;
     if (i > ultimo) trechos.push({ tipo: 'texto', valor: texto.slice(ultimo, i) });
     const chave = m[0];
-    const rotulo = ROTULO_VARIAVEL[chave];
+    const rotulo = Object.hasOwn(ROTULO_VARIAVEL, chave) ? ROTULO_VARIAVEL[chave] : undefined;
     trechos.push({ tipo: 'variavel', chave, rotulo: rotulo ?? chave, conhecida: Boolean(rotulo) });
     ultimo = i + chave.length;
   }

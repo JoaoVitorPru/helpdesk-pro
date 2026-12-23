@@ -43,22 +43,22 @@ export function estatisticasIniciais(artigos: Artigo[], agora: Date = new Date()
   for (const a of artigos) {
     const h = hash(a.id);
     const visualizacoes = 6 + (h % 140);
-    const votos = Math.floor(visualizacoes * (0.08 + ((h >> 8) % 10) / 100));
-    const taxa = 0.35 + ((h >> 12) % 60) / 100; // 35%–94% de "sim"
+    const votos = Math.floor(visualizacoes * (0.08 + ((h >>> 8) % 10) / 100));
+    const taxa = 0.35 + ((h >>> 12) % 60) / 100; // 35%–94% de "sim"
     const util = Math.round(votos * taxa);
     stats[a.id] = {
       visualizacoes,
       util,
       naoUtil: votos - util,
       ultimaVisualizacao: null,
-      revisadoEm: dataMenosDias(agora, 15 + ((h >> 4) % 520)),
+      revisadoEm: dataMenosDias(agora, 15 + ((h >>> 4) % 520)),
     };
   }
   return stats;
 }
 
 function garantir(stats: EstatisticasArtigos, id: string, agora: Date): EstatArtigo {
-  return stats[id] ?? { visualizacoes: 0, util: 0, naoUtil: 0, ultimaVisualizacao: null, revisadoEm: dataMenosDias(agora, 0) };
+  return (Object.hasOwn(stats, id) ? stats[id] : undefined) ?? { visualizacoes: 0, util: 0, naoUtil: 0, ultimaVisualizacao: null, revisadoEm: dataMenosDias(agora, 0) };
 }
 
 export function registrarVisualizacao(stats: EstatisticasArtigos, id: string, agora: Date = new Date()): EstatisticasArtigos {
@@ -83,7 +83,9 @@ export function marcarRevisado(stats: EstatisticasArtigos, id: string, agora: Da
 export function percentualUtil(e: Pick<EstatArtigo, 'util' | 'naoUtil'> | undefined): number | null {
   if (!e) return null;
   const votos = e.util + e.naoUtil;
-  return votos ? (e.util / votos) * 100 : null;
+  if (!Number.isFinite(votos) || votos <= 0) return null;
+  // Nunca percentual negativo/acima de 100 na vitrine pública.
+  return Math.min(100, Math.max(0, (e.util / votos) * 100));
 }
 
 export function diasDesdeRevisao(e: Pick<EstatArtigo, 'revisadoEm'>, agora: Date = new Date()): number {
