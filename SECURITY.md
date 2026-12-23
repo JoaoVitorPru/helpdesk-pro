@@ -1,8 +1,9 @@
 # Segurança — HelpDesk Pro
 
-Última auditoria: **23/12/2026**, em duas varreduras no mesmo dia (a segunda
-guiada por 5 skills de segurança: Claude Security/Anthropic, OWASP, Supabase
-official, Cloudflare security-audit e Trail of Bits supply-chain). Este arquivo registra o modelo de segurança,
+Última auditoria: **23/12/2026**, em dez varreduras consolidadas na v7.1.0
+(as duas primeiras guiadas por 5 skills de segurança: Claude
+Security/Anthropic, OWASP, Supabase official, Cloudflare security-audit e
+Trail of Bits supply-chain). Este arquivo registra o modelo de segurança,
 o que foi encontrado e corrigido, e o que continua dependendo de quem
 administra. Sem maquiagem: defeito conhecido fica escrito aqui.
 
@@ -43,6 +44,12 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
 | 12 | Média | UPDATE reescrevia solicitante/satisfação; anexo injetável em comentário alheio com URL externa; histórico sem autor | Triggers/policies na v8 §5 |
 | 13 | Média | Backup adulterado derrubava a tela para sempre; ReDoS no `.eml`; cargo herdado por nome na conta real; exportação LGPD por substring; salvar filtrado por empresa apagava as outras | Corrigido no app (v7.0.2) com testes |
 | 14 | Média | Headers do nginx nunca emitidos (herança de `add_header`); SW cacheava navegação sem checar status; `.env.*` fora do `.gitignore` | Corrigido (v7.0.2) |
+| 15 | Alta | Cadastros da conta real no navegador eram por escopo genérico: outro usuário no mesmo navegador herdava dados; logout não limpava | Chave por `usuario.id` + limpeza no sair (v7.1.0) |
+| 16 | Média | Backup/storage com validação rasa (enum, data inexistente, contador negativo, id duplicado, parcial) | Schema profundo único para backup e storage; parcial recusado (v7.1.0) |
+| 17 | Média | `.eml` com regex quadráticas residuais e caracteres bidi/controle em nome/assunto | Parser linear com tetos e limpeza (v7.1.0) |
+| 18 | Média | Anexo confiava no tipo declarado; imagem de qualquer host do Storage renderizava | Magic bytes + teto de pixels antes de decodificar; host exato do projeto (v7.1.0) |
+| 19 | Média | Sem recuperação de senha; domínio permitido era código morto; cadastro enumerava e-mail | `resetPasswordForEmail` + tela, PKCE, `VITE_DOMINIOS_PERMITIDOS` ligado, erro genérico (v7.1.0) |
+| 20 | Alta | SQL: auditor escrevia por INSERT/empresas/storage, DELETE aberto nas policies `for all`, código do chamado gerável pelo cliente, colunas v4 forjáveis no INSERT, histórico "Automação" forjável, anexo em comentário alheio | v8 §6 (ordem obrigatória schema → v4 → v6 → v7 → v8); **falta executar a v8** |
 
 Verificado e **ok** na auditoria: nenhum segredo no histórico do git (só a
 chave `anon`, pública); sem XSS por HTML cru; sessão do Supabase com refresh
@@ -54,9 +61,11 @@ para acesso anônimo.
 ## O que ainda depende de quem administra (não é código)
 
 1. **Executar `supabase/v8-seguranca.sql`** no SQL Editor do projeto
-   publicado — sem isso, os achados 1–5 continuam valendo no banco real,
-   mesmo com o app corrigido. Depois, revisar `perfis`: rebaixar qualquer
-   conta técnica que não deveria ser técnica.
+   publicado, na ordem schema → v4 → v6 → v7 → **v8 por último** — sem
+   isso, os achados 1–5 e 20 continuam valendo no banco real, mesmo com o
+   app corrigido. Depois, revisar `perfis`: rebaixar qualquer conta técnica
+   que não deveria ser técnica, e conferir as policies com a consulta de
+   conferência no fim da v8.
 2. Painel do Supabase → Auth: manter confirmação de e-mail ligada, senha
    mínima ≥ 8, e avaliar rate limit/CAPTCHA se o cadastro abrir ao público.
 3. Executar (opcional) `v4.sql`/`v6.sql`/`v7.sql` para os recursos das ondas
@@ -72,8 +81,11 @@ para acesso anônimo.
 - Histórico registrado pela API agora carrega autor e data do servidor
   (v8 §5); a linha continua possível no próprio chamado, mas atribuível.
 - Cargos finos (auditor, atendente etc.) são aplicados na interface e, com a
-  `v7.sql`, parcialmente no banco; a matriz completa no servidor exigiria
-  policies por permissão.
+  `v7.sql` + v8 §6, o auditor não escreve no banco; a matriz completa no
+  servidor exigiria policies por permissão.
+- Restrição de domínio de e-mail (`VITE_DOMINIOS_PERMITIDOS`) é só na tela;
+  imposição de verdade é Auth Hook no painel do Supabase.
+- Quota de 50 chamados/dia por solicitante entra com a v8 §6 (trigger).
 - GitHub Pages não permite cabeçalhos HTTP: a CSP vai em `<meta>` e
   `X-Frame-Options`/`frame-ancestors` só existem no deploy Docker/nginx.
 - Sem MFA na conta real (o Supabase oferece TOTP; não foi ligado).

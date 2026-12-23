@@ -4,6 +4,74 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [7.1.0] — 2026-12-23
+
+Consolidação das 10 varreduras de auditoria (segurança, lógica, infra,
+acessibilidade e documentação), com teste de regressão para cada correção
+relevante (`src/lib/consolidacao.test.ts`). 405 testes unitários + 59 E2E.
+
+### Segurança
+- Cadastros da conta real no navegador agora são por usuário (`conta:<id>`)
+  e o logout limpa o escopo; cargo/empresa são lidos do perfil no servidor
+  e a atribuição usa `usuarioId`, não só nome.
+- Backup e leitura de storage passam pelo mesmo schema profundo
+  (`src/lib/validacao.ts`): tipos, enums, datas reais (2026-02-31 recusado),
+  contadores ≥ 0, ids únicos, tetos totais inclusive aninhados, campos
+  desconhecidos descartados, backup parcial recusado explicitamente, BOM
+  aceito e restauração reportando falha de persistência.
+- Parser `.eml` totalmente linear (HTML, remetente, headers com tetos),
+  quoted-printable otimizado, caracteres bidi/controle removidos e alerta
+  de divergência remetente × solicitante ao anexar por `[CH-xxxx]`.
+- Anexo validado por magic bytes (PNG/JPG/GIF/WebP) com teto de
+  dimensões/pixels antes de decodificar, sem guardar original não
+  decodificado; imagem só renderiza do host exato do projeto.
+- Recuperação de senha (`resetPasswordForEmail` + tela de nova senha),
+  fluxo PKCE, `VITE_DOMINIOS_PERMITIDOS` ligado (antes código morto) e
+  erro de cadastro sem enumerar e-mail.
+- Guardas de permissão nos handlers sensíveis do App (backup, aprovação
+  sem autoaprovação, transferir, apontar, refletir problema, anexar
+  e-mail, macro, avaliar, salvar cadastros), CSV atrás de `relatorios.ver`
+  com auditoria, comentário com checagem de dono/canal.
+- SQL (arquivos; **executar continua manual**): ordem obrigatória
+  schema → v4 → v6 → v7 → v8 por último; v8 §6 com cargo padrão
+  `solicitante`, auditor sem escrita (INSERT/empresas/storage), DELETE
+  fechado, código do chamado só pelo servidor, colunas v4 blindadas no
+  INSERT, histórico "Automação" só de técnico/sistema, anexo só em
+  comentário próprio, tetos de texto, auditoria cobrindo
+  perfis/artigos/empresas/ITIL, `search_path=''` qualificado, colunas
+  legadas revogadas e quota de 50 chamados/dia por solicitante.
+
+### Corrigido (lógica)
+- Automação/macro × aprovação: bloqueio não grava nada (tudo ou nada);
+  tentativas por regra; condições revalidadas sem encadear regra;
+  idempotência por id da regra; prévia desconta já aplicada.
+- Problema fechado sem solução não resolve chamados; refletir respeita
+  aprovação e dispara regras/webhooks; vincular a problema encerrado é
+  barrado. Mudança limpa aprovação/resultado ao voltar a rascunho e barra
+  janela inválida/passada.
+- Métricas honestas: fechar sem resolver não conta SLA nem primeira
+  resposta cumpridos; taxa de reabertura ≤ 100%; satisfação só 1–5;
+  `criadoEm` futuro fora dos períodos.
+- Contratos casam por id e empresa (renomear não zera consumo); plantão
+  detecta conflito entre equipes, valida troca e não dobra carga; chat
+  barra segundo técnico e pedido em conversa encerrada; triagem entende
+  negação ("não é urgente"); feriados gerados por computus para anos
+  futuros; snapshot local mescla comentários/histórico concorrentes.
+
+### Infra, acessibilidade e docs
+- Service worker pré-cacheia os chunks lazy de verdade (manifesto do
+  build), `tema.js` no shell, activate só apaga caches próprios,
+  `cache.put` com catch e sem query infinita, aviso de nova versão.
+- Docker com usuário não-root; `engines`/`packageManager`;
+  `THIRD_PARTY_LICENSES.md`; `.gitignore` cobre `*.pem`/`*.key`/`.envrc`.
+- CI: workflow pronto localmente (E2E + audit + timeout + concurrency),
+  mas **não roda no GitHub** sem escopo `workflow` no token — README e
+  SECURITY dizem isso sem maquiagem. Typecheck inclui E2E e configs.
+- Abas viram `aria-pressed`, diálogos prendem foco, foco/título na troca
+  de tela, alvos de toque ≥ 44px em telas de toque, borda de campo com
+  contraste, `404.html` sem loop com barra final, screenshots do topo
+  recapturados.
+
 ## [7.0.2] — 2026-12-23
 
 Segunda varredura de segurança, guiada por 5 skills instaladas no Claude Code
