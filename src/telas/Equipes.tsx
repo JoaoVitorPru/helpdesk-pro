@@ -10,7 +10,7 @@ import {
   type Equipe,
 } from '../lib/equipes';
 import type { Tecnico } from '../lib/repositorio';
-import { BadgePrioridade, BadgeSla, BadgeStatus, EstadoVazio, Modal } from '../componentes';
+import { BadgePrioridade, BadgeSla, BadgeStatus, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 type Aba = 'carga' | 'fila' | 'cadastro';
@@ -203,18 +203,12 @@ export function TelaEquipes({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Equipes e filas</h1>
+          <TituloComSelo titulo="Equipes e filas" explicacao={modo !== 'demo' ? 'Equipes e atribuições ficam salvas neste navegador. As transferências também entram no histórico do chamado no banco.' : undefined} />
           <p className="texto-suave">
             Cada chamado cai na fila da equipe da sua categoria. Transfira quando for de outra equipe — o motivo fica no histórico.
           </p>
         </div>
       </header>
-      {modo !== 'demo' && (
-        <p className="aviso-simulacao">
-          <strong>Neste navegador.</strong> Equipes e atribuições ficam salvas aqui, como os cadastros da 4.0; as transferências também vão para o
-          histórico do chamado no banco.
-        </p>
-      )}
       <div className="abas" role="group" aria-label="Equipes">
         <button type="button" aria-pressed={aba === 'carga'} className={aba === 'carga' ? 'ativo' : ''} onClick={() => setAba('carga')}>
           Carga por equipe

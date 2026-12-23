@@ -24,8 +24,8 @@ export function ProvedorToast({ children }: { children: ReactNode }) {
   const notificar = useCallback<Notificar>((texto, tipo = 'sucesso', acao) => {
     const id = proximo.current++;
     setToasts((l) => [...l.slice(-3), { id, texto, tipo, acao }]);
-    // Com ação (Desfazer), 10 s para a pessoa decidir.
-    setTimeout(() => setToasts((l) => l.filter((t) => t.id !== id)), acao ? 10_000 : tipo === 'erro' ? 6500 : 3800);
+    // Dispensa curta (3 s); erro fica 6 s; com ação (Desfazer), 10 s para a pessoa decidir.
+    setTimeout(() => setToasts((l) => l.filter((t) => t.id !== id)), acao ? 10_000 : tipo === 'erro' ? 6000 : 3000);
   }, []);
 
   const valor = useMemo(() => notificar, [notificar]);

@@ -196,10 +196,17 @@ test('sininho: abre notificações, marca todas como lidas e navega ao chamado',
   await expect(painel).toBeVisible();
   await expect(painel.getByText(/SLA (em risco|vencido)/).first()).toBeVisible();
 
-  await painel.getByRole('button', { name: 'Marcar todas como lidas' }).click();
+  // Abrir o painel marca tudo como lido: o contador some na hora.
   await expect(sino).toHaveAccessibleName('Notificações');
+  await expect(page.locator('.sino-contador')).toHaveCount(0);
 
-  await painel.getByRole('listitem').first().getByRole('button').click();
+  // Repetições do mesmo tipo viram uma linha ("N chamados com SLA …"); abrir o grupo mostra cada aviso.
+  const grupo = painel.locator('.notificacao-grupo', { has: page.getByRole('button', { name: /^\d+ chamados com SLA (em risco|vencido)/ }) }).first();
+  const alternar = grupo.getByRole('button', { name: /^Ver os \d+ avisos: \d+ chamados com SLA/ });
+  await expect(alternar).toHaveAttribute('aria-expanded', 'false');
+  await alternar.click();
+  await expect(grupo.getByRole('button', { name: /^Ocultar os \d+ avisos/ })).toHaveAttribute('aria-expanded', 'true');
+  await grupo.locator('.lista-notificacoes-grupo').getByRole('button').first().click();
   await expect(page.getByRole('button', { name: 'Voltar para chamados' })).toBeVisible();
 
   // Lidas persistem por usuário.

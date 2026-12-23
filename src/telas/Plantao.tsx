@@ -12,7 +12,7 @@ import {
   type TurnoPlantao,
 } from '../lib/plantao';
 import type { Escopo } from '../lib/operacao';
-import { Avatar, EstadoVazio, Modal } from '../componentes';
+import { Avatar, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -48,7 +48,7 @@ export function TelaPlantao({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Escala de plantão</h1>
+          <TituloComSelo titulo="Escala de plantão" explicacao={modo !== 'demo' ? 'Nesta conta, a escala fica neste navegador até rodar supabase/v7.sql.' : undefined} />
           <p className="texto-suave">
             Quem responde fora do expediente, por equipe. Chamado <strong>crítico ou alto</strong> aberto
             durante o plantão já nasce atribuído ao plantonista da equipe — ninguém precisa caçar quem
@@ -63,12 +63,6 @@ export function TelaPlantao({
           </div>
         )}
       </header>
-      {modo !== 'demo' && (
-        <p className="aviso-simulacao">
-          Na conta real, a escala fica neste navegador por enquanto — a migração{' '}
-          <code>supabase/v7.sql</code> leva para o banco quando for executada.
-        </p>
-      )}
       {!podeGerenciar && <p className="aviso-simulacao">Seu cargo vê a escala, mas não edita — somente leitura.</p>}
 
       <h2 className="painel-sub">

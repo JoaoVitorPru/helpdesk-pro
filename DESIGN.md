@@ -145,9 +145,13 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   não leva ponto. Fundo só na exceção vermelha.
 - **Ícone:** só onde ajuda a varrer a tela (nav, botão de ação). Nada de ícone decorativo em
   título de painel.
-- **Selo Demo** (`.selo-simulado`): um só, no cabeçalho da tela. Texto "Demo" em 13px, borda
-  1px `--borda-campo`, raio 6, cor `--texto-suave`, sem fundo e sem caixa-alta. O
-  componente reutilizável vem na próxima sessão; o estilo já está pronto.
+- **Selo Demo** (`SeloDemo` / `TituloComSelo` em `componentes.tsx`, estilo `.selo-simulado`): um só,
+  ao lado do h1 (fora do heading, para não mudar o nome dele). Texto "Demo" em 13px, borda 1px
+  `--borda-campo`, raio 6, cor `--texto-suave`, sem fundo e sem caixa-alta. A explicação vai no
+  `title`, em `aria-describedby` e numa nota que abre ao tocar (no celular não há hover); Esc e
+  clique fora fecham. Substitui o parágrafo de simulação. Ação simulada dentro da tela continua
+  rotulada junto dela ("(simulação)" no SSO e no marketplace, selo "simulado" na fala do chat e na
+  prévia do e-mail de saída).
 - **Aviso necessário** (`.aviso-simulacao`): só quando o usuário precisa saber algo para
   agir (ex.: somente leitura por cargo). Texto curto, faixa neutra `--superficie-2` com
   borda 1px, sem fundo roxo e sem faixa lateral.
@@ -190,7 +194,15 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   Topo mínimo: nome da tela (via `data-titulo`, sem duplicar o h1) + selo + sino.
 - **Foco:** `outline: 2px solid var(--foco)` com offset de 2px em tudo. Em campos, o
   offset é 1px e a borda também fica petróleo. `accent-color` petróleo em checkbox e rádio.
-- **Toast:** tinta sobre papel (no escuro, o inverso). O de erro usa fundo `--perigo`.
+- **Toast:** tinta sobre papel (no escuro, o inverso). O de erro usa fundo `--perigo`. Some em 3 s
+  (erro 6 s, com Desfazer 10 s). No celular fica acima da barra inferior; com uma folha aberta
+  (Mais, filtros, modal) sobe para o topo, mostra só o mais recente e a folha desce para não ser coberta.
+- **Caixa de e-mail / chat:** lista à esquerda (uma linha por item, sem formulário) e leitura à
+  direita; até 900px vira lista → detalhe com "voltar". Decidir (converter, anexar, responder) é o
+  único primário, e só aparece na leitura.
+- **Notificações:** repetições do mesmo tipo viram uma linha ("4 chamados com SLA vencido") que leva
+  à fila, com "Ver os N" para abrir cada aviso. Abrir o painel marca tudo como lido. O contador para
+  em "9+" no desenho, e o leitor de tela ouve o número real.
 - **Movimento:** transições de 120 a 160ms `ease-out`, só em cor, borda, fundo e no press do
   primário. Com `prefers-reduced-motion` tudo zera (index.css + design.css).
 

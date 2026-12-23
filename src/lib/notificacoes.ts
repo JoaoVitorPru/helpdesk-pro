@@ -201,6 +201,85 @@ export function rotuloContador(n: number): string {
   return String(n);
 }
 
+/** Teto visual do contador do sininho; o número real vai para o leitor de tela. */
+export function rotuloContadorCurto(n: number, teto = 9): string {
+  if (n <= 0) return '';
+  return n > teto ? `${teto}+` : String(n);
+}
+
+/** Uma linha do painel: aviso solto ou várias repetições do mesmo tipo juntas. */
+export type ItemPainel =
+  | { tipo: 'unica'; notificacao: Notificacao }
+  | { tipo: 'grupo'; chave: string; tipoNotificacao: TipoNotificacao; texto: string; itens: Notificacao[]; criadoEm: string };
+
+/** Nome da regra num aviso de automação: Automação “Nome”: mensagem. */
+function regraDoAviso(texto: string): string | null {
+  const m = /^Automação “([^”]*)”/.exec(texto);
+  return m ? m[1] : null;
+}
+
+function chaveDeGrupo(n: Notificacao): string {
+  if (n.tipo === 'automacao') return `automacao:${regraDoAviso(n.texto) ?? n.texto}`;
+  return n.tipo;
+}
+
+function plural(n: number, um: string, varios: string): string {
+  return `${n} ${n === 1 ? um : varios}`;
+}
+
+function textoDoGrupo(itens: Notificacao[]): string {
+  const n = itens[0];
+  const chamados = new Set(itens.map((x) => x.chamadoId)).size;
+  const emChamados = plural(chamados, 'chamado', 'chamados');
+  switch (n.tipo) {
+    case 'sla_vencido':
+      return `${emChamados} com SLA vencido`;
+    case 'sla_risco':
+      return `${emChamados} com SLA em risco`;
+    case 'atribuido':
+      return `${emChamados} ${chamados === 1 ? 'atribuído' : 'atribuídos'} a você`;
+    case 'comentario':
+      return `${plural(itens.length, 'comentário novo', 'comentários novos')} em ${emChamados}`;
+    case 'status':
+      return `${plural(itens.length, 'mudança de status', 'mudanças de status')} em ${emChamados}`;
+    case 'escalonamento':
+      return `${emChamados} ${chamados === 1 ? 'escalonado' : 'escalonados'} automaticamente`;
+    case 'automacao': {
+      const regra = regraDoAviso(n.texto);
+      return regra ? `${emChamados}: automação “${regra}”` : `${emChamados} com aviso da automação`;
+    }
+  }
+}
+
+/**
+ * Junta repetições do mesmo tipo (e da mesma regra, na automação) em uma linha:
+ * "4 chamados com SLA vencido" em vez de quatro avisos iguais. Quem tem menos de
+ * `minimo` repetições fica como aviso solto. Mantém a ordem pelo mais recente.
+ */
+export function agruparPorTipo(notificacoes: Notificacao[], minimo = 2): ItemPainel[] {
+  const grupos = new Map<string, Notificacao[]>();
+  for (const n of notificacoes) {
+    const chave = chaveDeGrupo(n);
+    const lista = grupos.get(chave);
+    if (lista) lista.push(n);
+    else grupos.set(chave, [n]);
+  }
+  const vistos = new Set<string>();
+  const saida: ItemPainel[] = [];
+  for (const n of notificacoes) {
+    const chave = chaveDeGrupo(n);
+    const itens = grupos.get(chave)!;
+    if (itens.length < minimo) {
+      saida.push({ tipo: 'unica', notificacao: n });
+      continue;
+    }
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    saida.push({ tipo: 'grupo', chave, tipoNotificacao: n.tipo, texto: textoDoGrupo(itens), itens, criadoEm: itens[0].criadoEm });
+  }
+  return saida;
+}
+
 /** Chave do localStorage com as lidas de cada usuário. */
 export function chaveLidas(usuario: Pick<Usuario, 'id' | 'nome'>): string {
   return `helpdesk-pro-notificacoes-lidas:${usuario.id ?? usuario.nome}`;

@@ -13,7 +13,7 @@ import {
   type VisaoRelatorio,
 } from '../lib/relatorios';
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
-import { ConfirmarModal } from '../componentes';
+import { ConfirmarModal, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 /** Relatórios personalizáveis: blocos + período, visões salvas, CSV e impressão/PDF. */
@@ -66,16 +66,10 @@ export function TelaRelatorios({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Relatórios personalizados</h1>
+          <TituloComSelo titulo="Relatórios personalizados" explicacao={modo !== 'demo' ? 'As visões salvas ficam neste navegador. Os números vêm dos chamados da conta e dos cadastros deste navegador (equipes, horas, aprovações, chat).' : undefined} />
           <p className="texto-suave">Escolha os blocos e o período, salve a visão com um nome e exporte em CSV ou imprima/salve em PDF.</p>
         </div>
       </header>
-      {modo !== 'demo' && (
-        <p className="aviso-simulacao">
-          <strong>Neste navegador.</strong> As visões salvas ficam aqui; os números vêm dos chamados da conta e dos cadastros deste navegador
-          (equipes, horas, aprovações, chat).
-        </p>
-      )}
 
       <div className="relatorios-layout">
         <section className="painel relatorio-montagem" aria-labelledby="titulo-montar">
@@ -232,5 +226,4 @@ export function TelaRelatorios({
     </>
   );
 }
-
 

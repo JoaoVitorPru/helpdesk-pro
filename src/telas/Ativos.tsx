@@ -18,7 +18,7 @@ import {
   type TipoAtivo,
 } from '../lib/ativos';
 import type { Escopo } from '../lib/operacao';
-import { BadgeStatus, EstadoVazio, Modal } from '../componentes';
+import { BadgeStatus, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { formatarData } from '../lib/util';
 
@@ -194,7 +194,7 @@ export function TelaAtivos({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Ativos</h1>
+          <TituloComSelo titulo="Ativos" explicacao={modo !== 'demo' ? 'Nesta conta, o cadastro de ativos fica neste navegador até rodar supabase/v4.sql. O vínculo no chamado já vai para o banco quando a coluna existe.' : undefined} />
           <p className="texto-suave">Equipamentos com patrimônio, responsável e garantia — e todos os chamados de cada um.</p>
         </div>
         <div className="cabecalho-acoes">
@@ -203,14 +203,6 @@ export function TelaAtivos({
           </button>
         </div>
       </header>
-
-      {modo !== 'demo' && (
-        <p className="aviso-simulacao">
-          Na conta real, o cadastro de ativos fica <strong>neste navegador</strong> até o projeto rodar{' '}
-          <code>supabase/v4.sql</code> (tabela <code>ativos</code> com RLS pronta). O vínculo no chamado já vai para o banco
-          quando a coluna existe.
-        </p>
-      )}
 
       <dl className="faixa-sla-numeros faixa-ativos">
         <div>

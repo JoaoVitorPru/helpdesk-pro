@@ -1,5 +1,4 @@
 import { Fragment } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import type { CargoId } from '../lib/domain';
 import {
   PERMISSOES,
@@ -12,7 +11,7 @@ import {
   type Permissao,
 } from '../lib/permissoes';
 import type { Escopo } from '../lib/operacao';
-import { Avatar } from '../componentes';
+import { Avatar, TituloComSelo } from '../componentes';
 
 export function TelaPermissoes({
   cargos,
@@ -53,7 +52,7 @@ export function TelaPermissoes({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Cargos e permissões</h1>
+          <TituloComSelo titulo="Cargos e permissões" explicacao={modo === 'demo' ? 'Na demonstração, quem barra é o próprio app (com testes). Entre como Beatriz Santos (atendente) ou Clara Auditora (somente leitura) para ver a diferença. Na conta real, o banco separa técnico de solicitante; cargos no banco exigem supabase/v7.sql.' : 'Nesta conta, cargos e atribuições ficam neste navegador até rodar supabase/v7.sql. O banco já separa técnico de solicitante.'} />
           <p className="texto-suave">
             O papel separa técnico de solicitante; o <strong>cargo</strong> refina o que cada pessoa
             pode ver e fazer. A matriz abaixo é aplicada de verdade: navegação, telas e ações
@@ -61,23 +60,6 @@ export function TelaPermissoes({
           </p>
         </div>
       </header>
-      <p className="aviso-simulacao">
-        <ShieldCheck size={15} className="icone" aria-hidden="true" />{' '}
-        {modo === 'demo' ? (
-          <>
-            Na demonstração, a barreira é das regras do app (testadas). Entre como{' '}
-            <strong>Beatriz Santos</strong> (atendente) ou <strong>Clara Auditora</strong> (somente
-            leitura) para sentir a diferença. Na conta real, o RLS do Supabase impõe técnico x
-            solicitante no banco; cargo fino no banco exige <code>supabase/v7.sql</code>.
-          </>
-        ) : (
-          <>
-            Nesta conta, cargos e atribuições ficam neste navegador até rodar{' '}
-            <code>supabase/v7.sql</code> — aí o cargo passa a morar no perfil e o banco impõe a
-            separação. O RLS atual já separa técnico de solicitante.
-          </>
-        )}
-      </p>
       {!podeEditar && (
         <p className="aviso-simulacao">
           Seu cargo ({cargos.find((c) => c.id === meuCargo)?.nome}) vê a matriz, mas não edita. Só

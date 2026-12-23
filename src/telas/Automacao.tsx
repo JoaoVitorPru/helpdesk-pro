@@ -26,7 +26,7 @@ import { chamadosSeed } from '../lib/seed';
 import type { Macro } from '../lib/macros';
 import type { Tecnico } from '../lib/repositorio';
 import type { Escopo } from '../lib/operacao';
-import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 import { formatarData } from '../lib/util';
 
 const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
@@ -216,10 +216,10 @@ function PainelTriagem({ chamados }: { chamados: Chamado[] }) {
   const final = acuraciaFinal(chamados);
   return (
     <div className="painel-triagem-metricas">
-      <p className="aviso-simulacao">
-        A triagem é feita por <strong>regras de palavras</strong> (sem IA externa). Abaixo, a métrica honesta: comparamos o
-        que ela sugere com a classificação que pessoas deram aos <strong>{exemplo.total} chamados de exemplo</strong>. As
-        regras foram escritas para categorias de TI em geral, não para acertar esses chamados — e por isso erram alguns.
+      <p className="texto-suave triagem-nota">
+        A triagem usa <strong>regras de palavras</strong>, sem IA externa. Os números comparam a sugestão com a classificação
+        que pessoas deram aos <strong>{exemplo.total} chamados de exemplo</strong>. As regras não foram ajustadas para eles,
+        por isso erram alguns.
       </p>
       <dl className="faixa-sla-numeros">
         <div>
@@ -321,7 +321,7 @@ export function Automacao({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Automação e triagem</h1>
+          <TituloComSelo titulo="Automação e triagem" explicacao={modo === 'demo' ? 'Na demonstração, as regras rodam no navegador, simulando o servidor. As regras por tempo rodam enquanto um técnico está conectado. Uma regra não dispara outra.' : 'Nesta conta, as regras rodam na sessão de um técnico conectado. Para rodar 24 horas, o mesmo motor (src/lib/regras.ts) pode ir para uma Edge Function. Uma regra não dispara outra.'} />
           <p className="texto-suave">Regras do tipo “quando… se… então…” por evento ou por tempo, com registro de cada execução.</p>
         </div>
         {aba === 'regras' && (
@@ -332,13 +332,6 @@ export function Automacao({
           </div>
         )}
       </header>
-
-      <p className="aviso-simulacao">
-        {modo === 'demo'
-          ? 'Na demonstração, o motor roda no navegador simulando o servidor: eventos de qualquer perfil disparam regras; as por tempo rodam quando um técnico está conectado.'
-          : 'Na conta real, as regras rodam na sessão de um técnico conectado (o RLS só deixa técnico alterar chamados). Para rodar 24/7, o mesmo motor (src/lib/regras.ts) pode ir para uma Edge Function acionada por Database Webhook.'}{' '}
-        Regras não disparam outras regras — sem laço.
-      </p>
 
       <div className="abas" role="group" aria-label="Automação">
         <button type="button" aria-pressed={aba === 'regras'} className={aba === 'regras' ? 'ativo' : ''} onClick={() => setAba('regras')}>

@@ -12,7 +12,7 @@ import {
 } from '../lib/webhooks';
 import { chamadosSeed } from '../lib/seed';
 import type { Escopo } from '../lib/operacao';
-import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 import { formatarData } from '../lib/util';
 import {
   CATALOGO_INTEGRACOES,
@@ -126,9 +126,8 @@ function DocApi() {
   return (
     <div className="doc-api">
       <p className="aviso-simulacao">
-        Não existe uma API própria do HelpDesk Pro: os endpoints abaixo são a <strong>API REST que o Supabase gera do
-        esquema</strong> (PostgREST). As mesmas policies de RLS que protegem o app valem aqui — o token define o que cada
-        pessoa vê e altera. Nunca use a chave <code>service_role</code> fora do servidor.
+        Os endpoints abaixo são a API REST que o Supabase gera do esquema. As mesmas regras de acesso (RLS) do app valem
+        aqui: o token define o que cada pessoa vê e altera. Nunca use a chave <code>service_role</code> fora do servidor.
       </p>
 
       <section className="painel">
@@ -280,7 +279,7 @@ export function Integracoes({
     <>
       <header className="cabecalho">
         <div>
-          <h1>API e webhooks</h1>
+          <TituloComSelo titulo="API e webhooks" explicacao={`${modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, nada sai daqui: cada webhook gera o payload e um registro no log, e “Conectada (simulação)” só registra a conexão. WhatsApp oficial exige custo aprovado e nunca é ligado por conta própria. Em produção, use os Database Webhooks do Supabase.`} />
           <p className="texto-suave">
             Marketplace de integrações, API e webhooks — o que já conecta de verdade, o que é
             simulação e o que exige custo aprovado.
@@ -316,12 +315,6 @@ export function Integracoes({
 
       {aba === 'marketplace' && (
         <>
-          <p className="aviso-simulacao">
-            <strong>Estado honesto de cada integração.</strong> “Conectada” já funciona neste
-            produto. “Conectada (simulação)” registra a conexão aqui, mas nenhuma chamada real sai
-            do navegador — o que falta está escrito no cartão. WhatsApp oficial exige custo
-            aprovado e nunca é ligado por conta própria.
-          </p>
           <ul className="grade-marketplace">
             {CATALOGO_INTEGRACOES.map((item) => {
               const estado = estadoIntegracao(item, conexoes);
@@ -370,14 +363,6 @@ export function Integracoes({
       )}
 
       {aba === 'api' && <DocApi />}
-
-      {(aba === 'webhooks' || aba === 'log') && (
-        <p className="aviso-simulacao">
-          <strong>Disparos simulados.</strong> {modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, nenhuma requisição
-          sai daqui: cada evento gera o payload e um registro no log, para você ver exatamente o que seria enviado. Em
-          produção, use os Database Webhooks do Supabase (aba API REST).
-        </p>
-      )}
 
       {aba === 'webhooks' &&
         (webhooks.length === 0 ? (

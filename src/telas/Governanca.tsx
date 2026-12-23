@@ -60,10 +60,6 @@ export function GovernancaBase({
 
   return (
     <div className="governanca">
-      <p className="aviso-simulacao">
-        Números de exemplo somados ao que for lido e votado na central de ajuda pública neste navegador. Em produção,
-        iriam para o banco (<code>supabase/v4.sql</code>).
-      </p>
       <dl className="faixa-sla-numeros gov-numeros">
         <div>
           <dt>Visualizações</dt>

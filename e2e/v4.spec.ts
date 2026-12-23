@@ -28,19 +28,31 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
   await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Entrada');
   await expect(page.getByRole('heading', { name: 'Caixa de e-mail' })).toBeVisible();
-  await expect(page.getByText(/Na demonstração, os e-mails são exemplos fictícios/)).toBeVisible();
+  // Simulação rotulada por um selo discreto; a explicação abre ao tocar.
+  const selo = page.getByRole('button', { name: 'Demo', exact: true });
+  await expect(selo).toHaveAttribute('title', /Na demonstração, a caixa é simulada: os e-mails são exemplos/);
+  await selo.click();
+  await expect(page.getByRole('note')).toContainText('Nenhuma caixa real é lida e nada é enviado');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('note')).toBeHidden();
 
-  const scanner = page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' });
-  await expect(scanner.getByText(/Triagem: Categoria Impressora/)).toBeVisible();
-  await scanner.getByRole('button', { name: 'Converter em chamado' }).click();
+  // Lista sem formulário em cada item: decidir acontece na leitura do e-mail escolhido.
+  await expect(page.getByTestId('email-item').getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByTestId('email-item').getByRole('button', { name: 'Converter em chamado' })).toHaveCount(0);
+  await page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' }).getByRole('button').click();
+  const leitura = page.getByTestId('email-leitura');
+  await expect(leitura.getByRole('heading', { name: /Scanner da multifuncional/ })).toBeVisible();
+  await expect(leitura.getByText(/Triagem: Categoria Impressora/)).toBeVisible();
+  await leitura.getByRole('button', { name: 'Converter em chamado' }).click();
   await expect(page.getByText(/E-mail convertido no chamado CH-\d+/)).toBeVisible();
+  // O e-mail sai de "Novos", mas a leitura continua aberta mostrando o resultado.
+  await expect(leitura.getByText(/^Virou CH-\d+$/)).toBeVisible();
+  await expect(page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' })).toHaveCount(0);
 
   await page.getByRole('button', { name: /Processados/ }).click();
-  await page
-    .getByTestId('email-item')
-    .filter({ hasText: 'Scanner da multifuncional' })
-    .getByRole('button', { name: /^Abrir CH-/ })
-    .click();
+  await page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' }).getByRole('button').click();
+  await expect(page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' })).toContainText(/Virou CH-\d+/);
+  await page.getByTestId('email-leitura').getByRole('button', { name: /^Abrir CH-/ }).click();
   await expect(page.getByRole('heading', { name: 'Scanner da multifuncional não envia para o e-mail' })).toBeVisible();
   await expect(page.getByText(/Veio por e-mail · carlos\.mendes@empresa\.example/)).toBeVisible();
   // Regra padrão "Impressoras com a Beatriz" atuou na criação (registrado no Histórico, recolhido).
@@ -72,12 +84,13 @@ test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml
   await irPara(page, 'Entrada');
   await expect(page.getByRole('heading', { name: 'Caixa de e-mail' })).toBeVisible();
 
-  await page
-    .getByTestId('email-item')
-    .filter({ hasText: 'Re: [CH-1045]' })
-    .getByRole('button', { name: 'Anexar à conversa do CH-1045' })
-    .click();
+  await page.getByTestId('email-item').filter({ hasText: 'Re: [CH-1045]' }).getByRole('button').click();
+  const leitura = page.getByTestId('email-leitura');
+  await expect(leitura).toContainText('O assunto cita CH-1045');
+  await expect(leitura.getByRole('button', { name: 'Converter em chamado' })).toHaveCount(0);
+  await leitura.getByRole('button', { name: 'Anexar à conversa do CH-1045' }).click();
   await expect(page.getByText('Resposta anexada ao CH-1045.')).toBeVisible();
+  await expect(leitura.getByText('Anexado ao CH-1045')).toBeVisible();
 
   await page.getByLabel('Importar arquivo .eml').setInputFiles({
     name: 'rh.eml',
@@ -88,6 +101,11 @@ test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml
   await expect(importado).toBeVisible();
   await expect(importado).toContainText('Patrícia Lima');
   await expect(importado).toContainText('importado de rh.eml');
+  // Um .eml importado já abre para leitura; arquivar tira de "Novos" sem criar chamado.
+  await expect(page.getByTestId('email-leitura').getByRole('heading', { name: 'Acesso à pasta do RH negado' })).toBeVisible();
+  await page.getByTestId('email-leitura').getByRole('button', { name: 'Arquivar' }).click();
+  await expect(page.getByTestId('email-leitura').getByText('Arquivado', { exact: true })).toBeVisible();
+  await expect(importado).toHaveCount(0);
 });
 
 test('triagem sugere categoria no novo chamado e a automação registra no log', async ({ page }) => {

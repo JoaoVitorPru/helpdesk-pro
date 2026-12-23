@@ -17,8 +17,9 @@ test('chat: visitante simulado na fila, técnico responde e conversa vira chamad
   await irPara(page, 'Entrada');
   await abaDaEntrada(page, 'Chat');
   await expect(page).toHaveURL(/#\/chat$/);
-  await expect(page.getByText(/visitante simulado/i).first()).toBeVisible();
-  await page.getByTestId('chat-fila-item').first().click();
+  const simulado = page.getByTestId('chat-fila-item').filter({ hasText: /visitante simulado/i }).first();
+  await expect(simulado).toBeVisible();
+  await simulado.click();
   await expect(page.getByTestId('chat-msg').first()).toBeVisible();
 });
 
@@ -26,7 +27,11 @@ test('solicitante abre chat com a TI', async ({ page }) => {
   await entrarComo(page, 'Fernanda Rocha');
   await irPara(page, 'Chat com a TI');
   await expect(page.getByRole('heading', { name: 'Chat com a TI' })).toBeVisible();
-  await expect(page.getByText(/respostas simuladas/i)).toBeVisible();
+  // O aviso longo virou o selo Demo do cabeçalho; a explicação abre ao tocar.
+  const selo = page.getByRole('button', { name: 'Demo', exact: true });
+  await expect(selo).toHaveAttribute('title', /respostas simuladas/i);
+  await selo.click();
+  await expect(page.getByRole('note')).toContainText(/respostas simuladas/i);
 });
 
 test('equipes: carga por equipe visível', async ({ page }) => {

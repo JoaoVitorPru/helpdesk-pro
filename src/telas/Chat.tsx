@@ -31,7 +31,7 @@ import {
 } from '../lib/chat';
 import type { Usuario } from '../lib/domain';
 import { carregarParte, lerParteDaChave, salvarParte, type Escopo } from '../lib/operacao';
-import { EstadoVazio } from '../componentes';
+import { EstadoVazio, SeloDemo, TituloComSelo } from '../componentes';
 
 export type AtualizarConversas = (fn: (lista: Conversa[]) => Conversa[]) => void;
 
@@ -195,9 +195,16 @@ export function WidgetChat({
     setErro('');
   }
 
+  const selo = avisoEscopo ? (
+    <p className="chat-escopo">
+      <SeloDemo explicacao={avisoEscopo} /> A conversa fica neste navegador.
+    </p>
+  ) : null;
+
   if (!conversa) {
     return (
       <form className="chat-inicio" onSubmit={iniciar} noValidate>
+        {selo}
         {!nomeFixo && (
           <div className="grade-form-2">
             <label>
@@ -219,7 +226,6 @@ export function WidgetChat({
             {erro}
           </p>
         )}
-        {avisoEscopo && <p className="aviso-simulacao">{avisoEscopo}</p>}
         <button type="submit" className="botao-primario">
           <MessageCircle size={16} className="icone" /> Iniciar conversa
         </button>
@@ -230,6 +236,7 @@ export function WidgetChat({
   const encerrada = conversa.estado === 'encerrada';
   return (
     <div className="chat-janela" data-testid="chat-visitante">
+      {selo}
       <p className="chat-estado">
         <span className={`badge chat-badge-${conversa.estado}`}>{ROTULO_ESTADO_CONVERSA[conversa.estado]}</span>
         {conversa.tecnico && <span className="texto-suave">com {conversa.tecnico}</span>}
@@ -288,25 +295,18 @@ export function ChatSolicitante({
   modo: Escopo;
   onAtualizar: AtualizarConversas;
 }) {
+  const explicacao =
+    modo === 'demo'
+      ? 'Demonstração: não há técnico de plantão. Para ver os dois lados, entre como técnico em outra aba (Entrada → Chat) ou use “Simular resposta do técnico”. As respostas simuladas aparecem marcadas.'
+      : 'As conversas ficam salvas neste navegador. Conversar entre aparelhos diferentes ainda não está ligado.';
   return (
     <>
       <header className="cabecalho">
         <div>
-          <h1>Chat com a TI</h1>
-          <p className="texto-suave">Uma dúvida rápida? Converse com um técnico. Se precisar de mais tempo, a conversa vira um chamado.</p>
+          <TituloComSelo titulo="Chat com a TI" explicacao={explicacao} />
+          <p className="texto-suave">Para dúvidas rápidas. Se precisar de mais tempo, a conversa vira um chamado.</p>
         </div>
       </header>
-      {modo === 'demo' ? (
-        <p className="aviso-simulacao">
-          <strong>Demonstração.</strong> Para ver os dois lados, entre como técnico em outra aba (fila em <em>Ferramentas → Chat ao vivo</em>) ou
-          use <em>Simular resposta do técnico</em> — as respostas simuladas aparecem marcadas.
-        </p>
-      ) : (
-        <p className="aviso-simulacao">
-          <strong>Neste navegador.</strong> As conversas ficam salvas aqui (como os cadastros da 4.0); chat entre aparelhos diferentes exige um
-          serviço em tempo real que ainda não está ligado.
-        </p>
-      )}
       <section className="painel chat-painel">
         <WidgetChat conversas={conversas} onAtualizar={onAtualizar} origem="portal" nomeFixo={usuario.nome} demo={modo === 'demo'} />
       </section>
@@ -367,52 +367,44 @@ export function TelaChat({
 
   const aguardando = fila.filter((c) => c.estado === 'aguardando').length;
 
+  const demo = modo === 'demo';
+  function simularVisitante() {
+    const nova = conversaSimulada();
+    onAtualizar((l) => [nova, ...l]);
+    setSelId(nova.id);
+  }
+  const explicacao = demo
+    ? 'Demonstração: visitantes “(visitante simulado)” e falas marcadas como simulado são geradas pelo app. Para conversar de verdade, abra a central de ajuda pública em outra aba deste navegador e inicie um chat.'
+    : 'A fila mostra as conversas abertas neste navegador. Chat entre aparelhos diferentes exige um serviço em tempo real que ainda não está ligado.';
+
   return (
     <>
       <header className="cabecalho">
         <div>
-          <h1>Chat ao vivo</h1>
-          <p className="texto-suave">
-            Conversas da central de ajuda e do portal. Responda na hora; quando precisar de acompanhamento, a conversa vira chamado com a transcrição.
-          </p>
+          <TituloComSelo titulo="Chat ao vivo" explicacao={explicacao} />
         </div>
-        {modo === 'demo' && (
-          <div className="cabecalho-acoes">
-            <button
-              type="button"
-              className="botao-secundario"
-              onClick={() => {
-                const nova = conversaSimulada();
-                onAtualizar((l) => [nova, ...l]);
-                setSelId(nova.id);
-              }}
-            >
-              <UserPlus size={16} className="icone" /> Simular visitante
-            </button>
-          </div>
-        )}
       </header>
-      <p className="aviso-simulacao">
-        {modo === 'demo' ? (
-          <>
-            <strong>Demonstração.</strong> Visitantes “(visitante simulado)” e falas com o selo <span className="selo-simulado">simulado</span> são
-            geradas pelo app. Para conversar de verdade, abra a central de ajuda pública em outra aba deste navegador e inicie um chat.
-          </>
-        ) : (
-          <>
-            <strong>Neste navegador.</strong> A fila mostra conversas abertas neste navegador; chat entre aparelhos exige um serviço em tempo real
-            que ainda não está ligado.
-          </>
-        )}
-      </p>
 
       <div className={`chat-layout${sel ? ' chat-layout-com-conversa' : ''}`}>
         <section className="painel chat-fila" aria-labelledby="titulo-fila-chat">
-          <h2 id="titulo-fila-chat">
-            Fila <span className="contador-inline">{aguardando} aguardando</span>
-          </h2>
+          <div className="chat-fila-cabeca">
+            <h2 id="titulo-fila-chat">
+              Fila <span className="contador-inline">{aguardando} aguardando</span>
+            </h2>
+            {demo && fila.length > 0 && (
+              <button type="button" className="link-acao" onClick={simularVisitante} title="Cria um visitante de mentira, marcado como simulado">
+                <UserPlus size={15} className="icone" aria-hidden="true" /> Simular visitante
+              </button>
+            )}
+          </div>
           {fila.length === 0 ? (
-            <EstadoVazio icone={MessagesSquare} titulo="Nenhuma conversa" texto="Quando alguém iniciar um chat, ele aparece aqui." compacto />
+            <EstadoVazio
+              icone={MessagesSquare}
+              titulo="Nenhuma conversa agora"
+              texto={demo ? 'Quem abrir o chat aparece aqui. Para testar, crie um visitante simulado.' : 'Quem abrir o chat pelo portal aparece aqui.'}
+              acao={demo ? { rotulo: 'Simular visitante', icone: UserPlus, onClick: simularVisitante } : undefined}
+              compacto
+            />
           ) : (
             <ul className="chat-fila-lista">
               {fila.map((c) => {
@@ -446,13 +438,14 @@ export function TelaChat({
           )}
         </section>
 
+        {(sel || fila.length > 0) && (
         <section className="painel chat-conversa" aria-label={sel ? `Conversa com ${sel.visitante}` : 'Conversa'}>
           {!sel ? (
             <EstadoVazio icone={MessageCircle} titulo="Escolha uma conversa" texto="As que aguardam técnico ficam no topo da fila." compacto />
           ) : (
             <>
               <div className="chat-conversa-topo">
-                <button type="button" className="botao-secundario chat-voltar" onClick={() => setSelId(null)}>
+                <button type="button" className="link-acao chat-voltar" onClick={() => setSelId(null)}>
                   <ArrowLeft size={16} className="icone" /> Fila
                 </button>
                 <div>
@@ -499,7 +492,7 @@ export function TelaChat({
                     )}
                     <button
                       type="button"
-                      className="botao-primario"
+                      className="botao-secundario"
                       disabled={ocupado}
                       onClick={() =>
                         void (criarAoEncerrar && !sel.chamadoCodigo
@@ -515,6 +508,7 @@ export function TelaChat({
             </>
           )}
         </section>
+        )}
       </div>
     </>
   );

@@ -265,6 +265,70 @@ export function EstadoVazio({
 }
 
 // ---------------------------------------------------------------------------
+// Selo Demo: um só, no cabeçalho da tela, no lugar do parágrafo de simulação
+// ---------------------------------------------------------------------------
+
+/**
+ * Selo discreto "Demo" para ferramentas simuladas. A explicação fica no `title`
+ * (passar o mouse), em `aria-describedby` (leitor de tela) e numa nota que abre
+ * ao tocar — no celular não existe hover.
+ */
+export function SeloDemo({ explicacao, rotulo = 'Demo' }: { explicacao: string; rotulo?: string }) {
+  const [aberto, setAberto] = useState(false);
+  const id = useId();
+  const raiz = useRef<HTMLSpanElement>(null);
+  const botao = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!aberto) return;
+    const fechar = () => {
+      setAberto(false);
+      botao.current?.focus();
+    };
+    pilhaEsc.push(fechar);
+    const aoClicar = (e: MouseEvent) => {
+      if (raiz.current && !raiz.current.contains(e.target as Node)) setAberto(false);
+    };
+    document.addEventListener('mousedown', aoClicar);
+    return () => {
+      const i = pilhaEsc.lastIndexOf(fechar);
+      if (i >= 0) pilhaEsc.splice(i, 1);
+      document.removeEventListener('mousedown', aoClicar);
+    };
+  }, [aberto]);
+
+  return (
+    <span className="selo-demo" ref={raiz}>
+      <button
+        ref={botao}
+        type="button"
+        className="selo-simulado"
+        title={explicacao}
+        aria-expanded={aberto}
+        aria-controls={id}
+        aria-describedby={id}
+        onClick={() => setAberto((a) => !a)}
+      >
+        {rotulo}
+      </button>
+      <span id={id} role="note" className="selo-demo-nota" hidden={!aberto}>
+        {explicacao}
+      </span>
+    </span>
+  );
+}
+
+/** Linha do título da tela: h1 + selo Demo, sem mexer no nome do heading. */
+export function TituloComSelo({ titulo, explicacao, id }: { titulo: ReactNode; explicacao?: string; id?: string }) {
+  return (
+    <div className="titulo-linha">
+      <h1 id={id}>{titulo}</h1>
+      {explicacao && <SeloDemo explicacao={explicacao} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Skeleton (carregamento breve ao trocar de tela)
 // ---------------------------------------------------------------------------
 

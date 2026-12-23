@@ -9,7 +9,7 @@ import {
   type RegistroAuditoria,
 } from '../lib/auditoria';
 import type { Escopo } from '../lib/operacao';
-import { Avatar, EstadoVazio } from '../componentes';
+import { Avatar, EstadoVazio, TituloComSelo } from '../componentes';
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 
 const POR_PAGINA = 50;
@@ -26,7 +26,7 @@ export function TelaAuditoria({ registros, modo }: { registros: RegistroAuditori
     <>
       <header className="cabecalho">
         <div>
-          <h1>Auditoria</h1>
+          <TituloComSelo titulo="Auditoria" explicacao={modo === 'demo' ? 'Na demonstração, a trilha fica neste navegador e registra só o que for feito aqui. Os dados de exemplo não têm passado auditado.' : 'Esta tela mostra as ações feitas neste navegador. A trilha que não pode ser alterada fica no banco: supabase/v4.sql cria a tabela de auditoria.'} />
           <p className="texto-suave">Cada ação registrada com autor, horário e o que mudou. Registros não são editáveis pela interface.</p>
         </div>
         <div className="cabecalho-acoes">
@@ -40,12 +40,6 @@ export function TelaAuditoria({ registros, modo }: { registros: RegistroAuditori
           </button>
         </div>
       </header>
-
-      <p className="aviso-simulacao">
-        {modo === 'demo'
-          ? 'Na demonstração, a trilha fica neste navegador e registra as ações feitas aqui (os dados de exemplo não têm passado auditado).'
-          : 'Na conta real, esta tela mostra as ações feitas neste navegador. A trilha à prova de cliente fica no banco: supabase/v4.sql cria a tabela auditoria com trigger em chamados e comentários.'}
-      </p>
 
       <section className="filtros filtros-auditoria">
         <label className="campo-busca">

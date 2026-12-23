@@ -4,7 +4,7 @@ import { GovernancaBase } from './Governanca';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 import { CATEGORIAS, buscarArtigos, type Artigo, type Categoria } from '../lib/domain';
 import { buscarArtigosAproximado } from '../lib/assistente';
-import { EstadoVazio } from '../componentes';
+import { EstadoVazio, TituloComSelo } from '../componentes';
 
 /** id estável do grupo, para a âncora de categoria rolar até ele. */
 const idDoGrupo = (c: Categoria) =>
@@ -78,9 +78,10 @@ export function BaseConhecimento({
         </button>
         <header className="cabecalho">
           <div>
-            <h1>
-              Governança da base <span className="selo-simulado">Demo</span>
-            </h1>
+            <TituloComSelo
+              titulo="Governança da base"
+              explicacao="Números de exemplo somados ao que for lido e votado na central de ajuda pública neste navegador. Em produção, iriam para o banco (supabase/v4.sql)."
+            />
           </div>
         </header>
         <GovernancaBase artigos={artigos} agora={agora} onAbrirArtigo={onAbrirArtigo} onAuditar={onAuditar} />

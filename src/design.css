@@ -3239,3 +3239,311 @@ button.catalogo-linha:hover {
     transition: none;
   }
 }
+
+/* ==================================================================
+   Sessão 6 — Entrada (e-mail + chat), notificações e selo Demo
+   ================================================================== */
+
+/* ---------- Selo Demo (componente SeloDemo / TituloComSelo) ---------- */
+.titulo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.titulo-linha h1 {
+  margin: 0;
+}
+
+.selo-demo {
+  position: relative;
+  display: inline-flex;
+}
+
+button.selo-simulado {
+  min-height: 24px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 120ms ease-out, color 120ms ease-out;
+}
+
+button.selo-simulado:hover,
+button.selo-simulado[aria-expanded='true'] {
+  border-color: var(--texto-suave);
+  color: var(--texto);
+}
+
+.selo-demo-nota {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 70;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--painel);
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+  font-weight: 400;
+  line-height: 1.5;
+  text-wrap: pretty;
+  box-shadow: 0 8px 24px var(--sombra);
+}
+
+.selo-demo-nota[hidden] {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* Alvo de toque de 44px sem aumentar o desenho do selo */
+  button.selo-simulado {
+    position: relative;
+  }
+  button.selo-simulado::after {
+    content: '';
+    position: absolute;
+    inset: -10px -6px;
+  }
+}
+
+/* ---------- Caixa de e-mail: lista + leitura ---------- */
+.email-importar {
+  gap: 4px 16px;
+}
+
+.caixa-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.caixa-lista {
+  min-width: 0;
+}
+
+.emails {
+  display: block;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--painel);
+  overflow: hidden;
+}
+
+.emails > li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.email-linha {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  padding: 12px 16px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.email-linha:hover {
+  background: var(--hover);
+}
+
+.email-linha.ativo {
+  background: var(--selecao-bg);
+}
+
+.email-linha-topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.email-remetente {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.email-novo .email-remetente {
+  font-weight: 650;
+}
+
+.email-linha-topo time {
+  flex: none;
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+  font-variant-numeric: tabular-nums;
+}
+
+.email-linha-assunto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-linha-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  font-size: var(--fs-apoio);
+}
+
+.email-leitura {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.email-leitura-topo h2 {
+  margin: 0 0 4px;
+  font-size: var(--fs-secao);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.email-leitura-topo p {
+  margin: 0;
+  font-size: var(--fs-apoio);
+  overflow-wrap: anywhere;
+}
+
+.email-leitura-topo .email-remetente {
+  color: var(--texto);
+  font-weight: 650;
+  white-space: normal;
+}
+
+.email-leitura .email-corpo {
+  max-height: 420px;
+}
+
+.email-decisao {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+
+.email-decisao p {
+  margin: 0;
+}
+
+.email-classificacao {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.email-voltar {
+  display: none;
+  justify-self: start;
+}
+
+/* ---------- Chat ---------- */
+.chat-fila-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+
+.chat-fila-cabeca h2 {
+  margin: 0;
+}
+
+.chat-escopo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+}
+
+.chat-voltar {
+  display: none;
+}
+
+/* Celular e janela estreita: lista → detalhe, com voltar */
+@media (max-width: 900px) {
+  .caixa-layout,
+  .chat-layout,
+  .chat-layout:not(.chat-layout-com-conversa) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .caixa-layout-com-leitura .caixa-lista,
+  .chat-layout-com-conversa .chat-fila,
+  .email-leitura-vazia,
+  .chat-layout:not(.chat-layout-com-conversa) .chat-conversa {
+    display: none;
+  }
+  .email-voltar,
+  .chat-voltar {
+    display: inline-flex;
+    min-height: 44px;
+  }
+  .email-linha {
+    min-height: 56px;
+  }
+}
+
+/* ---------- Notificações: grupos por tipo, painel calmo ---------- */
+.notificacao-grupo {
+  display: grid;
+}
+
+.notificacao-expandir {
+  justify-self: start;
+  margin: -6px 0 6px 55px;
+  font-size: var(--fs-apoio);
+}
+
+.lista-notificacoes-grupo {
+  padding: 0 0 6px;
+  margin-left: 39px;
+  overflow: visible;
+}
+
+.lista-notificacoes-grupo .notificacao {
+  padding-left: 16px;
+}
+
+.triagem-nota {
+  max-width: 64ch;
+  margin: 0 0 16px;
+}
+
+/* ---------- Toast no celular: acima da barra inferior e da folha aberta ---------- */
+@media (max-width: 720px) {
+  /* Com uma folha (Mais, filtros, modal) aberta, o toast sobe para o topo e a folha
+     desce o equivalente: nenhum dos dois cobre o outro. */
+  body:has(.modal-fundo) .toasts {
+    top: calc(env(safe-area-inset-top) + 8px);
+    bottom: auto;
+  }
+  /* Com folha aberta, só o aviso mais recente (até 3 linhas cabem na reserva). */
+  body:has(.modal-fundo) .toast:not(:last-child) {
+    display: none;
+  }
+  body:has(.modal-fundo):has(.toast) .modal-fundo {
+    padding-top: calc(env(safe-area-inset-top) + 104px);
+  }
+}

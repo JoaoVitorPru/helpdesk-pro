@@ -2365,6 +2365,7 @@ function Aplicacao() {
             notificacoes={notificacoes}
             agora={agora}
             onAbrir={abrirChamado}
+            onAbrirFila={() => irPara(usuario.papel === 'tecnico' ? 'chamados' : 'inicio')}
           />
         </div>
         {mostrarAbasEntrada && (

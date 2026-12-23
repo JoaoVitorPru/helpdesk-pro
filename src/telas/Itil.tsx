@@ -23,7 +23,7 @@ import {
   type StatusProblema,
 } from '../lib/itil';
 import type { Escopo } from '../lib/operacao';
-import { BadgePrioridade, EstadoVazio, Modal } from '../componentes';
+import { BadgePrioridade, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -54,7 +54,7 @@ export function TelaItil(props: Props) {
     <>
       <header className="cabecalho">
         <div>
-          <h1>Problemas e mudanças (ITIL)</h1>
+          <TituloComSelo titulo="Problemas e mudanças (ITIL)" explicacao={props.modo !== 'demo' ? 'Nesta conta, problemas e mudanças ficam neste navegador até rodar supabase/v7.sql.' : undefined} />
           <p className="texto-suave">
             Chamado resolve o sintoma de uma pessoa. <strong>Problema</strong> agrupa os chamados
             recorrentes da mesma causa, com causa raiz e solução de contorno. <strong>Mudança</strong>{' '}
@@ -62,12 +62,6 @@ export function TelaItil(props: Props) {
           </p>
         </div>
       </header>
-      {props.modo !== 'demo' && (
-        <p className="aviso-simulacao">
-          Na conta real, problemas e mudanças ficam neste navegador por enquanto (como os outros
-          cadastros) — a migração <code>supabase/v7.sql</code> leva para o banco quando for executada.
-        </p>
-      )}
       {!props.podeGerenciar && (
         <p className="aviso-simulacao">Seu cargo enxerga problemas e mudanças, mas não altera — somente leitura.</p>
       )}

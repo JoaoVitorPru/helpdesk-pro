@@ -543,73 +543,7 @@ a.botao-primario {
   margin-bottom: 18px;
 }
 
-/* ---------- Caixa de e-mail ---------- */
-.emails {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 12px;
-}
-
-.email-item {
-  display: grid;
-  gap: 8px;
-  padding: 16px 18px;
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  background: var(--painel);
-}
-
-.email-processado {
-  background: var(--fundo);
-  box-shadow: none;
-}
-
-.email-cabeca {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.email-de {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-
-.email-de strong,
-.email-de small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.email-assunto {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  justify-self: start;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--texto);
-  text-align: left;
-  font-size: var(--fs-corpo);
-  font-weight: 650;
-}
-
-.email-assunto:hover {
-  color: var(--primaria-texto);
-}
-
-.email-previa {
-  margin: 0;
-  color: var(--texto-suave);
-  font-size: var(--fs-apoio);
-  overflow-wrap: anywhere;
-}
-
+/* Caixa de e-mail: estilos em design.css (lista + leitura, v8). */
 .email-corpo {
   margin: 0;
   max-height: 320px;
@@ -622,33 +556,6 @@ a.botao-primario {
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.email-acoes {
-  display: grid;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--borda);
-}
-
-.email-acoes p {
-  margin: 0;
-}
-
-.email-triagem {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-apoio);
-}
-
-.email-classificacao {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-}
-
-.email-ir {
-  justify-self: start;
 }
 
 /* ---------- Catálogo de serviços ---------- */
@@ -1535,9 +1442,6 @@ ol.gov-lista > .gov-linha::before {
   .cartao-config-topo {
     flex-wrap: wrap;
   }
-  .email-item {
-    padding: 14px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1601,10 +1505,6 @@ ol.gov-lista > .gov-linha::before {
 .erro-campo { display: block; color: var(--perigo-texto); font-size: var(--fs-apoio); margin-top: 4px; }
 input[aria-invalid='true'], textarea[aria-invalid='true'], select[aria-invalid='true'] { border-color: var(--perigo); }
 .toast-acao { background: none; border: none; color: inherit; text-decoration: underline; font-weight: 700; cursor: pointer; padding: 2px 4px; min-height: 24px; }
-@media (max-width: 820px) {
-  /* Toast acima da navegação inferior, sem cobrir o conteúdo principal */
-  .toasts { bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
-}
 /* Notificação: texto quebra em vez de sumir sob o ícone; título com 2 linhas */
 .notificacao-texto strong, .notificacao-texto span { overflow-wrap: anywhere; }
 .notificacao-texto span {

@@ -12,7 +12,7 @@ import {
   type EstadoAprovacao,
   type TipoAprovacao,
 } from '../lib/aprovacoes';
-import { EstadoVazio, SecaoRecolhivel } from '../componentes';
+import { EstadoVazio, SecaoRecolhivel, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 const ICONE_ESTADO: Record<EstadoAprovacao, typeof Hourglass> = {
@@ -196,16 +196,12 @@ export function TelaAprovacoes({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Aprovações</h1>
+          <TituloComSelo titulo="Aprovações" explicacao={`${modo === 'demo' ? 'Demonstração' : 'Neste navegador'}: não há papel separado de gestor. O técnico logado registra a decisão de cada etapa em nome do aprovador (${usuario.nome} fica como responsável pelo registro). Nenhum e-mail de aprovação é enviado.`} />
           <p className="texto-suave">
             Pedidos de compra e de acesso esperam aprovação, etapa por etapa, antes de o atendimento começar. Recusar exige um comentário.
           </p>
         </div>
       </header>
-      <p className="aviso-simulacao">
-        <strong>{modo === 'demo' ? 'Demonstração.' : 'Neste navegador.'}</strong> Não há um papel separado de gestor: o técnico logado registra a
-        decisão de cada etapa em nome do aprovador ({usuario.nome} fica como responsável pelo registro). Nenhum e-mail de aprovação é enviado.
-      </p>
       <div className="abas" role="group" aria-label="Aprovações">
         <button type="button" aria-pressed={aba === 'pendentes'} className={aba === 'pendentes' ? 'ativo' : ''} onClick={() => setAba('pendentes')}>
           Pendentes <span className="contador">{pendentes.length}</span>

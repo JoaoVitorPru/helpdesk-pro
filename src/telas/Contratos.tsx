@@ -14,7 +14,7 @@ import {
   type Contrato,
   type SituacaoContrato,
 } from '../lib/contratos';
-import { ConfirmarModal, EstadoVazio, Modal, SecaoRecolhivel } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, SecaoRecolhivel, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 const fmtData = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -213,7 +213,7 @@ export function TelaContratos({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Contratos e horas</h1>
+          <TituloComSelo titulo="Contratos e horas" explicacao={modo !== 'demo' ? 'Contratos e apontamentos ficam salvos neste navegador. Cada apontamento também entra no histórico do chamado no banco.' : undefined} />
           <p className="texto-suave">
             Horas contratadas por cliente ou departamento, consumidas pelo tempo apontado nos chamados. Alerta em 80% e 100% do mês.
           </p>
@@ -224,12 +224,6 @@ export function TelaContratos({
           </button>
         </div>
       </header>
-      {modo !== 'demo' && (
-        <p className="aviso-simulacao">
-          <strong>Neste navegador.</strong> Contratos e apontamentos ficam salvos aqui, como os cadastros da 4.0; cada apontamento também entra no
-          histórico do chamado no banco.
-        </p>
-      )}
       {alertas.length > 0 && (
         <div className="alerta-consumo" role="status">
           {alertas.map((s) => (

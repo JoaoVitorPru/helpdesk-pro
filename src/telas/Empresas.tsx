@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Pencil, Plus, ShieldCheck, Trash } from 'lucide-react';
+import { Building2, Pencil, Plus, Trash } from 'lucide-react';
 import type { Chamado } from '../lib/domain';
 import {
   PLANOS_EMPRESA,
@@ -10,7 +10,7 @@ import {
   type PlanoEmpresa,
 } from '../lib/empresas';
 import type { Escopo } from '../lib/operacao';
-import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 
 function EditorEmpresa({
   inicial,
@@ -110,7 +110,7 @@ export function TelaEmpresas({
     <>
       <header className="cabecalho">
         <div>
-          <h1>Empresas</h1>
+          <TituloComSelo titulo="Empresas" explicacao={modo === 'demo' ? 'Na demonstração, o isolamento entre empresas é feito pelo app (com testes): quem pede ajuda numa empresa não vê chamados de outra. Na conta real, rode supabase/v6.sql para o banco impor o mesmo isolamento.' : 'Nesta conta, as empresas ficam neste navegador até rodar supabase/v6.sql. Depois disso, o banco impõe o isolamento.'} />
           <p className="texto-suave">
             Clientes separados na mesma operação: chamados, contratos e equipamentos de cada empresa
             não se misturam. Você filtra tudo pelo seletor na barra lateral; quem pede ajuda só vê a
@@ -136,22 +136,6 @@ export function TelaEmpresas({
           </button>
         </div>
       </header>
-
-      <p className="aviso-simulacao">
-        <ShieldCheck size={15} className="icone" aria-hidden="true" />{' '}
-        {modo === 'demo' ? (
-          <>
-            Na demonstração, o isolamento é feito pelas regras do app (testadas): solicitante de uma
-            empresa não enxerga chamados de outra. Na conta real, rode <code>supabase/v6.sql</code>{' '}
-            para o mesmo isolamento virar policy no banco (RLS).
-          </>
-        ) : (
-          <>
-            Nesta conta, as empresas ficam neste navegador até rodar <code>supabase/v6.sql</code> no
-            projeto — aí o isolamento passa a ser imposto pelo banco (RLS), não só pela tela.
-          </>
-        )}
-      </p>
 
       {empresas.length === 0 ? (
         <section className="painel">
