@@ -43,11 +43,15 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
     .click();
   await expect(page.getByRole('heading', { name: 'Scanner da multifuncional não envia para o e-mail' })).toBeVisible();
   await expect(page.getByText(/Veio por e-mail · carlos\.mendes@empresa\.example/)).toBeVisible();
-  // Regra padrão "Impressoras com a Beatriz" atuou na criação.
+  // Regra padrão "Impressoras com a Beatriz" atuou na criação (registrado no Histórico, recolhido).
+  await page.getByRole('button', { name: /^Histórico/ }).click();
   await expect(page.getByText(/Automação “Impressoras com a Beatriz”/)).toBeVisible();
 
-  // Macro em 1 clique: atribui a mim, inicia o atendimento e publica o texto com as variáveis.
-  await page.getByRole('button', { name: 'Recebido, já estou vendo', exact: true }).click();
+  // Macro em 1 clique, dentro do campo de resposta: atribui a mim, inicia o atendimento e publica o texto.
+  const resposta = page.getByRole('form', { name: 'Responder' });
+  await resposta.getByRole('button', { name: 'Usar macro' }).click();
+  await resposta.getByRole('group', { name: 'Macros' }).getByRole('button', { name: 'Recebido, já estou vendo', exact: true }).click();
+  await expect(resposta.getByRole('group', { name: 'Macros' })).toHaveCount(0);
   await expect(page.getByText(/Olá, Carlos! Recebi o chamado CH-\d+ e já comecei a olhar/)).toBeVisible();
   await expect(page.getByText(/Macro “Recebido, já estou vendo” aplicada por Alex Ribeiro/)).toBeVisible();
   await expect(page.getByLabel('Técnico responsável')).toHaveValue(/Alex Ribeiro/);
@@ -91,6 +95,11 @@ test('triagem sugere categoria no novo chamado e a automação registra no log',
   await page.getByRole('button', { name: 'Novo chamado', exact: true }).first().click();
   await page.getByLabel(/Título do problema/).fill('Impressora do RH atolando papel');
   await page.getByLabel(/Descrição/).fill('A impressora do RH atola papel em toda impressão desde hoje cedo.');
+  // Detalhes ficam recolhidos; o resumo já mostra a sugestão da triagem.
+  const detalhes = page.getByRole('button', { name: /^Detalhes \(opcional\)/ });
+  await expect(detalhes).toHaveAttribute('aria-expanded', 'false');
+  await expect(detalhes).toContainText(/Impressora .*sugerida pela triagem/);
+  await detalhes.click();
   await expect(page.getByRole('combobox', { name: /Categoria/ })).toHaveValue('Impressora');
   await expect(page.getByText('sugerida').first()).toBeVisible();
   await page.getByRole('button', { name: 'Abrir chamado' }).click();

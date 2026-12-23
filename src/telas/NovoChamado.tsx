@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, CircleCheck, LayoutGrid, Send, Sparkles } from 'lucide-react';
+import { CircleCheck, Send } from 'lucide-react';
 import {
   CATEGORIAS,
   PRIORIDADES,
@@ -12,7 +12,7 @@ import {
   type Prioridade,
 } from '../lib/domain';
 import type { NovoChamadoDados } from '../lib/repositorio';
-import { SeletorImagens } from '../componentes';
+import { SecaoRecolhivel, SeletorImagens } from '../componentes';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, registrarTriagem, triar } from '../lib/triagem';
 import type { Ativo } from '../lib/ativos';
 import { DEPARTAMENTOS } from '../lib/constantes';
@@ -152,7 +152,7 @@ export function NovoChamado({
           </p>
           <div className="acoes-form">
             <button type="button" className="botao-secundario" onClick={onVoltarInicio}>
-              Ir para o dashboard
+              {podeGerenciar ? 'Voltar para Hoje' : 'Voltar ao início'}
             </button>
             <button
               type="button"
@@ -175,25 +175,31 @@ export function NovoChamado({
     );
   }
 
+  const resumoDetalhes = [
+    categoria,
+    `prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}`,
+    departamento,
+    anexos.length ? `${anexos.length} ${anexos.length === 1 ? 'imagem' : 'imagens'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <>
       <header className="cabecalho">
         <div>
           <h1>Novo chamado</h1>
-          <p className="texto-suave">
-            Descreva o problema com detalhes — quanto melhor a descrição, mais rápido o atendimento.
-          </p>
+          {onCatalogo && (
+            <p className="texto-suave novo-desvio">
+              Pedido de acesso, equipamento ou senha?{' '}
+              <button type="button" className="link-inline" onClick={onCatalogo}>
+                Use o catálogo de serviços
+              </button>
+            </p>
+          )}
         </div>
-        {onCatalogo && (
-          <div className="cabecalho-acoes">
-            <button type="button" className="botao-secundario" onClick={onCatalogo}>
-              <LayoutGrid size={16} className="icone" />
-              É um pedido? Use o catálogo
-            </button>
-          </div>
-        )}
       </header>
-      <form className="painel form-novo" onSubmit={enviar}>
+      <form className="form-novo" onSubmit={enviar}>
         <label>
           Título do problema
           <input maxLength={200}
@@ -210,7 +216,7 @@ export function NovoChamado({
           Descrição
           <textarea maxLength={20000}
             ref={refDescricao}
-            rows={5}
+            rows={6}
             placeholder="O que está acontecendo? Desde quando? Aparece alguma mensagem de erro? O que você já tentou?"
             value={descricao}
             aria-invalid={erros.descricao ? true : undefined}
@@ -219,94 +225,15 @@ export function NovoChamado({
           />
           {erros.descricao && <span className="erro-campo" id="erro-descricao-novo" role="alert">{erros.descricao}</span>}
         </label>
-        <div className="grade-form">
-          <label>
-            <span className="rotulo-com-selo">
-              Categoria
-              {categoriaSugerida && <span className="selo-sugerido">sugerida</span>}
-            </span>
-            <select value={categoria} onChange={(e) => setCategoria(e.target.value as Categoria)}>
-              {CATEGORIAS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="rotulo-com-selo">
-              Prioridade
-              {prioridadeSugerida && <span className="selo-sugerido">sugerida</span>}
-            </span>
-            <select value={prioridade} onChange={(e) => setPrioridade(e.target.value as Prioridade)}>
-              {PRIORIDADES.map((p) => (
-                <option key={p} value={p}>
-                  {ROTULO_PRIORIDADE[p]} — SLA de {SLA_HORAS[p]}h
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Departamento
-            <select value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
-              {DEPARTAMENTOS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        {textoSuficiente && (
-          <aside className="triagem-aviso" aria-label="Triagem automática" aria-live="polite">
-            <p className="triagem-aviso-titulo">
-              <Sparkles size={15} aria-hidden="true" />
-              <strong>Triagem automática</strong>
-              <span className="texto-suave">
-                {categoriaSugerida || prioridadeSugerida ? '— preenchemos pelo texto; mude se não fizer sentido.' : '— você ajustou a sugestão, e tudo bem.'}
-              </span>
-            </p>
-            <details>
-              <summary>Por que {sugestao.categoria} e prioridade {ROTULO_PRIORIDADE[sugestao.prioridade]}?</summary>
-              <ul>
-                {sugestao.motivos.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-              <p className="texto-suave">
-                {ROTULO_SENTIMENTO[sugestao.sentimento]} · {ROTULO_URGENCIA[sugestao.urgencia]} · confiança {sugestao.confianca}
-              </p>
-            </details>
-          </aside>
-        )}
-
-        {ativos.length > 0 && (
-          <label>
-            {podeGerenciar ? 'Equipamento relacionado (opcional)' : 'É sobre algum dos seus equipamentos? (opcional)'}
-            <select value={ativoId} onChange={(e) => setAtivoId(e.target.value)}>
-              <option value="">Nenhum / não sei</option>
-              {ativos.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.tipo} · {a.modelo} ({a.patrimonio}){podeGerenciar ? ` · ${a.responsavel}` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
 
         {sugestoes.length > 0 && (
           <aside className="sugestoes" aria-label="Artigos sugeridos">
-            <h2>
-              <BookOpen size={17} className="icone" />
-              Estes artigos podem resolver agora
-            </h2>
+            <h2>Estes artigos podem resolver agora</h2>
             <ul>
               {sugestoes.map((a) => (
                 <li key={a.id}>
-                  <button type="button" onClick={() => onAbrirArtigo(a.id)}>
-                    <strong>{a.titulo}</strong>
-                    <small>{a.categoria} · ler passo a passo</small>
+                  <button type="button" className="link-acao" onClick={() => onAbrirArtigo(a.id)}>
+                    {a.titulo}
                   </button>
                 </li>
               ))}
@@ -322,12 +249,101 @@ export function NovoChamado({
           </aside>
         )}
 
-        {!marcaResolvido && (
-          <div className="campo-anexo">
-            <span className="rotulo-campo">Imagem do problema (opcional)</span>
-            <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar imagem" />
+        <SecaoRecolhivel
+          id="novo-detalhes"
+          titulo="Detalhes (opcional)"
+          resumo={
+            <>
+              {resumoDetalhes}
+              {(categoriaSugerida || prioridadeSugerida) && (
+                <>
+                  {' · '}
+                  <span className="selo-sugerido">sugerida pela triagem</span>
+                </>
+              )}
+            </>
+          }
+          className="novo-detalhes"
+        >
+          <div className="grade-form">
+            <label>
+              <span className="rotulo-com-selo">
+                Categoria
+                {categoriaSugerida && <span className="selo-sugerido">sugerida</span>}
+              </span>
+              <select value={categoria} onChange={(e) => setCategoria(e.target.value as Categoria)}>
+                {CATEGORIAS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="rotulo-com-selo">
+                Prioridade
+                {prioridadeSugerida && <span className="selo-sugerido">sugerida</span>}
+              </span>
+              <select value={prioridade} onChange={(e) => setPrioridade(e.target.value as Prioridade)}>
+                {PRIORIDADES.map((p) => (
+                  <option key={p} value={p}>
+                    {ROTULO_PRIORIDADE[p]} — SLA de {SLA_HORAS[p]}h
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Departamento
+              <select value={departamento} onChange={(e) => setDepartamento(e.target.value)}>
+                {DEPARTAMENTOS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-        )}
+
+          {textoSuficiente && (
+            <details className="triagem-aviso" aria-live="polite">
+              <summary>
+                {categoriaSugerida || prioridadeSugerida
+                  ? `Por que ${sugestao.categoria} e prioridade ${ROTULO_PRIORIDADE[sugestao.prioridade].toLowerCase()}?`
+                  : 'Você ajustou a sugestão da triagem, e tudo bem. Ver o que ela sugeria'}
+              </summary>
+              <ul>
+                {sugestao.motivos.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+              <p className="texto-suave">
+                Sugerida por palavras do texto, sem IA externa · {ROTULO_SENTIMENTO[sugestao.sentimento]} ·{' '}
+                {ROTULO_URGENCIA[sugestao.urgencia]} · confiança {sugestao.confianca}
+              </p>
+            </details>
+          )}
+
+          {ativos.length > 0 && (
+            <label>
+              {podeGerenciar ? 'Equipamento relacionado' : 'É sobre algum dos seus equipamentos?'}
+              <select value={ativoId} onChange={(e) => setAtivoId(e.target.value)}>
+                <option value="">Nenhum / não sei</option>
+                {ativos.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.tipo} · {a.modelo} ({a.patrimonio}){podeGerenciar ? ` · ${a.responsavel}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {!marcaResolvido && (
+            <div className="campo-anexo">
+              <span className="rotulo-campo">Imagem do problema</span>
+              <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar imagem" />
+            </div>
+          )}
+        </SecaoRecolhivel>
 
         <div className="acoes-form">
           <button type="button" className="botao-secundario" onClick={() => {

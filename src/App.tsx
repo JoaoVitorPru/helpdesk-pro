@@ -113,7 +113,7 @@ import {
   nomeEmpresa,
   type FiltroEmpresa,
 } from './lib/empresas';
-import { transferirChamado } from './lib/equipes';
+import { equipeDoChamado, transferirChamado } from './lib/equipes';
 import {
   aprovacaoDoChamado,
   bloqueioPorAprovacao,
@@ -130,7 +130,7 @@ import {
 import { alertaAoApontar, contratoDoCliente, formatarMinutos, novoApontamento } from './lib/contratos';
 import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa } from './lib/chat';
 import { pendentesDeAprovacao } from './lib/aprovacoes';
-import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, MarcaIcone, Modal } from './componentes';
+import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, MarcaIcone, Modal, SecaoRecolhivel } from './componentes';
 import { baixarArquivo, focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
@@ -1910,15 +1910,9 @@ function Aplicacao() {
             usuario={u}
             chamados={chamadosVisiveis}
             artigos={artigos}
-            servicos={op.servicos}
             agora={agora}
             onAbrir={abrirDetalhe}
-            onNovo={() => irPara('novo')}
             onConhecimento={() => irPara('conhecimento')}
-            onCatalogo={(id) => {
-              irPara('catalogo');
-              setServicoInicial(id ?? null);
-            }}
             onAbrirArtigo={setArtigoAbertoId}
           />
         );
@@ -2458,10 +2452,12 @@ function Aplicacao() {
                     onExigir={(tipo) => exigirAprovacao(selecionado, tipo)}
                   />
                   {podeGerenciar && (
-                    <section className="painel painel-equipe" aria-labelledby="titulo-equipe">
-                      <h2 id="titulo-equipe">
-                        <Users size={16} className="icone" aria-hidden="true" /> Equipe
-                      </h2>
+                    <SecaoRecolhivel
+                      id="detalhe-equipe"
+                      titulo="Equipe"
+                      resumo={equipeDoChamado(selecionado, op.equipes, op.atribuicoes)?.nome ?? 'sem equipe'}
+                      className="painel-equipe"
+                    >
                       <TransferirEquipe
                         chamado={selecionado}
                         equipes={op.equipes}
@@ -2469,7 +2465,7 @@ function Aplicacao() {
                         onTransferir={(para, motivo) => transferirEquipe(selecionado, para, motivo)}
                         compacto
                       />
-                    </section>
+                    </SecaoRecolhivel>
                   )}
                   {podeGerenciar && (
                     <PainelTempo

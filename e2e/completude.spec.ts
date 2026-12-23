@@ -46,6 +46,7 @@ test('escalonamento automático sobe chamado alta parado e registra no históric
   await page.getByRole('button', { name: /^Chamados/ }).first().click();
   await page.getByText(/Tela azul ao conectar o segundo monitor/).first().click();
   await expect(page.getByRole('heading', { name: 'Tela azul ao conectar o segundo monitor' })).toBeVisible();
+  await page.getByRole('button', { name: /^Histórico/ }).click();
   await expect(page.getByText(/Escalonamento automático: prioridade alterada de Alta para Crítica/)).toBeVisible();
 });
 

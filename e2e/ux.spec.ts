@@ -212,3 +212,49 @@ test('atalhos 1/2 aparecem na ajuda', async ({ page }) => {
   await expect(ajuda.getByText('Chamados em quadro (kanban)')).toBeVisible();
   await expect(ajuda.getByText('Chamados em lista')).toBeVisible();
 });
+
+test('detalhe v8: conversa em destaque, um primário e o resto recolhido em 1 clique', async ({ page }) => {
+  await entrarComoTecnico(page);
+  await irParaChamados(page);
+  await page.getByRole('row', { name: /CH-1047/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Impressora do 2º andar com atolamento constante' })).toBeVisible();
+
+  // Uma ação principal: responder. Status ficam como ações secundárias.
+  const main = page.getByRole('main');
+  await expect(main.locator('.botao-primario:visible')).toHaveCount(1);
+  await expect(main.locator('.botao-primario:visible')).toHaveText(/Enviar comentário/);
+  await expect(page.getByRole('group', { name: 'Mudar status' }).getByRole('button', { name: 'Iniciar atendimento' })).toBeVisible();
+
+  // Lateral calma: status, SLA, responsável e empresa como texto/seleção discreta.
+  const lateral = page.getByRole('complementary', { name: 'Dados do chamado' });
+  await expect(lateral.getByLabel('Técnico responsável')).toBeVisible();
+  await expect(lateral.getByLabel('Prioridade')).toBeVisible();
+
+  // Macros dentro do campo de resposta, fechadas até pedir.
+  const resposta = page.getByRole('form', { name: 'Responder' });
+  await expect(resposta.getByRole('group', { name: 'Macros' })).toHaveCount(0);
+  await resposta.getByRole('button', { name: 'Usar macro' }).click();
+  await expect(resposta.getByRole('group', { name: 'Macros' }).getByRole('button', { name: /^Revisar o texto da macro/ }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(resposta.getByRole('group', { name: 'Macros' })).toHaveCount(0);
+  // Esc fechou só o menu: continuamos no chamado.
+  await expect(page.getByRole('heading', { level: 1, name: /Impressora do 2º andar/ })).toBeVisible();
+
+  // Seções recolhidas, acessíveis em 1 clique.
+  for (const secao of [/^Equipe/, /^Tempo gasto/, /^Detalhes/, /^Histórico/, /^Aprovação/]) {
+    await expect(lateral.getByRole('button', { name: secao })).toHaveAttribute('aria-expanded', 'false');
+  }
+  await lateral.getByRole('button', { name: /^Tempo gasto/ }).click();
+  await expect(lateral.getByLabel('Minutos')).toBeVisible();
+  await lateral.getByRole('button', { name: /^Equipe/ }).click();
+  await expect(lateral.getByRole('combobox', { name: /Transferir CH-1047 para a equipe/ })).toBeVisible();
+
+  // Aprovação pendente bloqueia: fica sempre à vista e o status que avança some.
+  await lateral.getByRole('button', { name: /^Aprovação/ }).click();
+  await lateral.getByRole('button', { name: 'Exigir aprovação' }).click();
+  const aprovacao = page.getByTestId('painel-aprovacao');
+  await expect(aprovacao.getByRole('button', { name: 'Aprovar etapa' })).toBeVisible();
+  await expect(aprovacao.getByRole('heading', { name: /Aprovação de/ }).getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('note').filter({ hasText: /Aguardando aprovação/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Iniciar atendimento' })).toHaveCount(0);
+});

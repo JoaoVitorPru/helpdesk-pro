@@ -14,7 +14,7 @@ import {
   type Contrato,
   type SituacaoContrato,
 } from '../lib/contratos';
-import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, SecaoRecolhivel } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 const fmtData = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -80,11 +80,12 @@ export function PainelTempo({
   }
 
   return (
-    <section className="painel painel-tempo" aria-labelledby="titulo-tempo">
-      <h2 id="titulo-tempo">
-        <Clock3 size={16} className="icone" aria-hidden="true" /> Tempo gasto
-        <span className="contador-inline">{formatarMinutos(minutosDoChamado(apontamentos, chamado.codigo))}</span>
-      </h2>
+    <SecaoRecolhivel
+      id="detalhe-tempo"
+      titulo="Tempo gasto"
+      resumo={formatarMinutos(minutosDoChamado(apontamentos, chamado.codigo))}
+      className="painel-tempo"
+    >
       {s ? (
         <BarraConsumo s={s} />
       ) : (
@@ -118,7 +119,7 @@ export function PainelTempo({
           ))}
         </ul>
       )}
-    </section>
+    </SecaoRecolhivel>
   );
 }
 

@@ -12,7 +12,7 @@ import {
   type EstadoAprovacao,
   type TipoAprovacao,
 } from '../lib/aprovacoes';
-import { EstadoVazio } from '../componentes';
+import { EstadoVazio, SecaoRecolhivel } from '../componentes';
 import type { Escopo } from '../lib/operacao';
 
 const ICONE_ESTADO: Record<EstadoAprovacao, typeof Hourglass> = {
@@ -67,7 +67,14 @@ function Etapas({ aprovacao }: { aprovacao: Aprovacao }) {
 }
 
 /** Formulário de decisão da etapa atual. */
-function Decisao({ onDecidir }: { onDecidir: (d: 'aprovada' | 'recusada', comentario: string) => string | null }) {
+function Decisao({
+  onDecidir,
+  primario = true,
+}: {
+  onDecidir: (d: 'aprovada' | 'recusada', comentario: string) => string | null;
+  /** No detalhe do chamado o primário é responder; aqui a decisão fica secundária. */
+  primario?: boolean;
+}) {
   const [comentario, setComentario] = useState('');
   const [erro, setErro] = useState('');
   const decidir = (d: 'aprovada' | 'recusada') => {
@@ -90,7 +97,7 @@ function Decisao({ onDecidir }: { onDecidir: (d: 'aprovada' | 'recusada', coment
         </p>
       )}
       <div className="decisao-botoes">
-        <button type="button" className="botao-primario" onClick={() => decidir('aprovada')}>
+        <button type="button" className={primario ? 'botao-primario' : 'botao-secundario'} onClick={() => decidir('aprovada')}>
           <CircleCheck size={16} className="icone" /> Aprovar etapa
         </button>
         <button type="button" className="botao-secundario botao-perigo-contorno" onClick={() => decidir('recusada')}>
@@ -122,10 +129,7 @@ export function PainelAprovacao({
   if (!aprovacao) {
     if (!podeGerenciar || chamado.status === 'resolvido' || chamado.status === 'fechado') return null;
     return (
-      <section className="painel painel-aprovacao" aria-labelledby="titulo-aprovacao">
-        <h2 id="titulo-aprovacao">
-          <ShieldCheck size={16} className="icone" aria-hidden="true" /> Aprovação
-        </h2>
+      <SecaoRecolhivel id="detalhe-aprovacao" titulo="Aprovação" resumo="não exigida" className="painel-aprovacao">
         <p className="texto-suave">Compra ou liberação de acesso? Marque para o chamado só avançar depois de aprovado.</p>
         <div className="exigir-aprovacao">
           <label>
@@ -142,23 +146,27 @@ export function PainelAprovacao({
             <ShieldCheck size={16} className="icone" /> Exigir aprovação
           </button>
         </div>
-      </section>
+      </SecaoRecolhivel>
     );
   }
   const estado = estadoAprovacao(aprovacao);
+  // Exceção v8: aprovação pendente trava o chamado, então fica sempre à vista para quem decide.
   return (
-    <section className={`painel painel-aprovacao painel-aprovacao-${estado}`} aria-labelledby="titulo-aprovacao" data-testid="painel-aprovacao">
-      <h2 id="titulo-aprovacao">
-        <ShieldCheck size={16} className="icone" aria-hidden="true" /> Aprovação de {ROTULO_TIPO_APROVACAO[aprovacao.tipo].toLowerCase()}
-        <SeloAprovacao aprovacao={aprovacao} />
-      </h2>
+    <SecaoRecolhivel
+      id="detalhe-aprovacao"
+      titulo={`Aprovação de ${ROTULO_TIPO_APROVACAO[aprovacao.tipo].toLowerCase()}`}
+      resumo={<SeloAprovacao aprovacao={aprovacao} />}
+      fixa={podeGerenciar && estado === 'pendente'}
+      className={`painel-aprovacao painel-aprovacao-${estado}`}
+      testId="painel-aprovacao"
+    >
       <p className="resumo-aprovacao">{resumoAprovacao(aprovacao)}</p>
       <Etapas aprovacao={aprovacao} />
-      {podeGerenciar && estado === 'pendente' && <Decisao onDecidir={onDecidir} />}
+      {podeGerenciar && estado === 'pendente' && <Decisao onDecidir={onDecidir} primario={false} />}
       {!podeGerenciar && estado === 'pendente' && (
         <p className="texto-suave">Você será avisado aqui quando cada etapa for decidida. O atendimento começa depois da aprovação.</p>
       )}
-    </section>
+    </SecaoRecolhivel>
   );
 }
 

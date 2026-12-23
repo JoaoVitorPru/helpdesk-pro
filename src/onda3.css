@@ -1,7 +1,6 @@
 /* Onda 3 — assistente, multi-empresa, SSO e marketplace.
    Reaproveita as variáveis e componentes existentes (claro/escuro). */
 
-
 /* Empresas */
 .grade-empresas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
 .cartao-empresa.inativa { opacity: .65; }
@@ -21,7 +20,6 @@
 .parecidos-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .parecidos-lista li { display: flex; flex-direction: column; gap: 2px; }
 .parecidos-lista .similaridade { font-size: var(--fs-apoio); font-weight: 700; color: var(--texto-suave); }
-.fontes-sugestao { font-size: var(--fs-apoio); color: var(--texto-suave); margin: 6px 0 0; padding-left: 18px; }
 
 /* Previsões no dashboard */
 .grade-previsoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }

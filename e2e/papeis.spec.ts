@@ -14,7 +14,12 @@ test('solicitante entra na tela dela, sem gestão e só com os próprios chamado
 
   await expect(page.getByRole('heading', { name: /Fernanda/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Abrir novo chamado' })).toBeVisible();
+  // v8: o único "Novo chamado" é o primário da navegação; a tela não repete o botão.
+  await expect(nav(page).getByRole('button', { name: 'Novo chamado' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: /novo chamado/i })).toHaveCount(0);
+  // Sem números de resumo nem catálogo repetido na tela inicial.
+  await expect(page.getByLabel('Resumo dos seus chamados')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Pedir algo para a TI' })).toHaveCount(0);
 
   // Nada de gestão: sem dashboard, sem fila geral, sem quadro.
   await expect(page.getByRole('button', { name: /Dashboard/ })).toHaveCount(0);
@@ -41,6 +46,15 @@ test('solicitante acompanha, comenta e avalia sem poder mudar status', async ({ 
   await expect(page.getByRole('button', { name: 'Marcar como resolvido' })).toHaveCount(0);
   await expect(page.getByLabel('Técnico responsável')).toHaveCount(0);
 
+  // Sem vocabulário interno na primeira dobra: SLA, prioridade e categoria ficam em "Detalhes do pedido".
+  await expect(page.getByText(/SLA/)).toHaveCount(0);
+  await expect(page.getByLabel('Prioridade')).toHaveCount(0);
+  const detalhesPedido = page.getByRole('button', { name: 'Detalhes do pedido' });
+  await expect(detalhesPedido).toHaveAttribute('aria-expanded', 'false');
+  await detalhesPedido.click();
+  await expect(page.getByText('Quem está cuidando')).toBeVisible();
+  await expect(page.getByText('Prazo de atendimento')).toBeVisible();
+
   await page.getByPlaceholder(/Responder como/).fill('Continua pedindo a senha, obrigada!');
   await page.getByRole('button', { name: 'Enviar comentário' }).click();
   await expect(page.getByText('Continua pedindo a senha, obrigada!')).toBeVisible();
@@ -58,7 +72,7 @@ test('solicitante acompanha, comenta e avalia sem poder mudar status', async ({ 
 
 test('solicitante abre chamado novo e ele aparece em Meus chamados', async ({ page }) => {
   await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
-  await page.getByRole('button', { name: 'Abrir novo chamado' }).click();
+  await nav(page).getByRole('button', { name: 'Novo chamado' }).click();
   await page.getByLabel(/Título do problema/).fill('Planilha do financeiro não abre');
   await page
     .getByLabel(/Descrição/)

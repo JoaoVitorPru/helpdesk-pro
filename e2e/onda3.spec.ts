@@ -37,6 +37,7 @@ test('detalhe tem resumo automático, casos parecidos e sugestão com fontes', a
   await irPara(page, 'Chamados');
   await page.getByText('CH-1048').first().click();
   await expect(page.getByRole('heading', { name: 'Resumo automático' })).toBeVisible();
+  await page.getByRole('button', { name: 'Resumo automático' }).click();
   await expect(page.getByText('Próximo passo sugerido')).toBeVisible();
   await expect(page.getByText(/extração de frases/)).toBeVisible();
   await expect(page.locator('.selo-empresa')).toHaveText(/Vetor Contabilidade/);

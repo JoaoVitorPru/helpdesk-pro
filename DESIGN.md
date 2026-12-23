@@ -163,6 +163,18 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   aprovações pendentes, que sobem para o título do hub quando ele está fechado).
   Seletor de empresa só no topo das telas que ele filtra. Estrutura em `src/lib/papeis.ts`
   (`HUBS_TECNICO`, `CONTA_*`, `TELAS_COM_FILTRO_EMPRESA`); estilos em `design.css`.
+- **Seção recolhível** (`SecaoRecolhivel` em `componentes.tsx`, estilos `.secao-*` em
+  `design.css`): acordeão do WAI-ARIA (heading com botão, `aria-expanded`), uma linha de
+  resumo visível mesmo fechada, conteúdo montado só na primeira abertura, estado lembrado
+  em `helpdesk-pro-secoes-v8`. `fixa` = exceção sempre aberta com borda âmbar (aprovação
+  pendente que trava o chamado). Use para tudo que é secundário a uma tarefa principal.
+- **Select com cara de texto** (`.select-texto`): valor editável em 1 clique sem caixa
+  (lateral do detalhe: responsável, prioridade, categoria). Borda só no hover/foco.
+- **Detalhe do chamado:** conversa na coluna principal (descrição, conversa, campo de
+  resposta com borda de campo como elemento dominante; "Usar macro" e anexar dentro dele);
+  lateral de 260–300px com dados em texto e as seções recolhidas. Status são botões
+  secundários; o único primário é enviar. Solicitante: faixa de status simples, conversa,
+  avaliação e "Detalhes do pedido" recolhido.
 - **Selo de modo** (`.selo-modo`): "Demo" ou "Conta real", um só, ao lado da conta no rodapé
   (no celular, na barra superior). Mesmo desenho do selo Demo, sem ponto colorido.
 - **Celular:** barra inferior com Hoje/Início · Chamados/Serviços · Novo (central) ·

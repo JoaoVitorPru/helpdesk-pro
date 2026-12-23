@@ -337,85 +337,12 @@ a.botao-primario {
 }
 
 /* ---------- Detalhe do chamado: macros, canal, origem ---------- */
-.macros-rapidas {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.macros-rapidas ul {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-}
-
-.macros-rapidas-rotulo {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--texto-suave);
-  font-size: var(--fs-apoio);
-  font-weight: 600;
-}
-
-.macro-chip {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--borda);
-  border-radius: var(--raio-p);
-  background: var(--painel);
-  overflow: hidden;
-}
-
-.macro-chip button {
-  border: none;
-  background: none;
-  color: var(--texto);
-}
-
-.macro-chip-aplicar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 12px;
-  font-size: var(--fs-apoio);
-  font-weight: 600;
-}
-
-.macro-chip-editar {
-  display: grid;
-  place-items: center;
-  padding: 0 10px 0 6px;
-  color: var(--texto-suave) !important;
-}
-
-.macro-chip button:hover {
-  background: var(--hover);
-  color: var(--primaria-texto);
-}
-
-.macro-chip:has(button:disabled) {
-  opacity: 0.55;
-}
 
 .check-email {
   margin: 8px 0;
 }
 
-.origem-chamado {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 6px 0 0;
-}
-
 .selo-origem,
-.selo-canal,
 .selo-pausa,
 .selo-prazo,
 .selo-sugerido {
@@ -433,17 +360,6 @@ a.botao-primario {
 .selo-origem {
   background: var(--b-azul-bg);
   color: var(--b-azul-fg);
-}
-
-.selo-canal {
-  margin-left: 6px;
-  background: var(--b-azul-bg);
-  color: var(--b-azul-fg);
-}
-
-.selo-auto {
-  background: var(--b-roxo-bg);
-  color: var(--b-roxo-fg);
 }
 
 .selo-pausa {
@@ -493,12 +409,6 @@ a.botao-primario {
 }
 
 /* ---------- Triagem automática ---------- */
-.triagem-selos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 8px 0;
-}
 
 .triagem-motivos {
   margin: 0;
@@ -889,49 +799,6 @@ button.servico-cartao:hover {
 }
 
 /* Pedidos rápidos na tela inicial do solicitante */
-.sol-pedidos {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px;
-}
-
-.sol-pedido {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  background: var(--painel);
-  color: var(--texto);
-  text-align: left;
-  font-weight: 600;
-  font-size: var(--fs-corpo);
-  transition: border-color var(--duracao) ease;
-}
-
-.sol-pedido:hover {
-  border-color: var(--primaria-texto);
-}
-
-.sol-pedido-icone {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--raio);
-  background: var(--b-azul-bg);
-  color: var(--b-azul-fg);
-}
-
-.sol-pedido-nome {
-  line-height: 1.3;
-}
 
 /* ---------- Ativos ---------- */
 .lista-ativos {

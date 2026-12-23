@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Headset, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Headset, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
   ROTULO_NOTA,
   ROTULO_PRIORIDADE,
@@ -110,6 +110,97 @@ export function TextoSla({ chamado, agora }: { chamado: Chamado; agora: Date }) 
     <span className={`sla-texto sla-texto-${tom}`} title={ROTULO_SLA[estado]}>
       {tempoRestanteSla(chamado, agora)}
     </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Seção recolhível (v8) — padrão acordeão do WAI-ARIA APG: o título é um
+// heading com um botão dentro (aria-expanded/aria-controls). O conteúdo só é
+// montado na primeira abertura e depois fica montado (preserva o que foi
+// digitado). A escolha de aberta/fechada fica lembrada por seção.
+// ---------------------------------------------------------------------------
+
+const CHAVE_SECOES = 'helpdesk-pro-secoes-v8';
+
+function secoesLembradas(): Record<string, boolean> {
+  try {
+    const bruto = JSON.parse(localStorage.getItem(CHAVE_SECOES) ?? '{}') as unknown;
+    return bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? (bruto as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function lembrarSecao(id: string, aberta: boolean) {
+  try {
+    localStorage.setItem(CHAVE_SECOES, JSON.stringify({ ...secoesLembradas(), [id]: aberta }));
+  } catch {
+    /* armazenamento indisponível: só não lembra */
+  }
+}
+
+export function SecaoRecolhivel({
+  id,
+  titulo,
+  resumo,
+  nivel = 2,
+  abertaInicial = false,
+  fixa = false,
+  className = '',
+  testId,
+  children,
+}: {
+  /** Identificador estável (lembra aberta/fechada e monta os ids). */
+  id: string;
+  titulo: ReactNode;
+  /** Uma linha de apoio ao lado do título, visível mesmo fechada. */
+  resumo?: ReactNode;
+  nivel?: 2 | 3;
+  abertaInicial?: boolean;
+  /** Exceção: sempre aberta, sem botão (ex.: aprovação que bloqueia o chamado). */
+  fixa?: boolean;
+  className?: string;
+  testId?: string;
+  children: ReactNode;
+}) {
+  const [aberta, setAberta] = useState(() => secoesLembradas()[id] ?? abertaInicial);
+  const [montada, setMontada] = useState(aberta);
+  const Titulo = nivel === 2 ? 'h2' : 'h3';
+  const idCorpo = `secao-${id}-corpo`;
+  const idTitulo = `secao-${id}-titulo`;
+  const visivel = fixa || aberta;
+
+  function alternar() {
+    const nova = !aberta;
+    setAberta(nova);
+    if (nova) setMontada(true);
+    lembrarSecao(id, nova);
+  }
+
+  return (
+    <section
+      className={`secao-recolhivel${fixa ? ' secao-fixa' : ''}${visivel ? ' aberta' : ''} ${className}`.trim()}
+      aria-labelledby={idTitulo}
+      data-testid={testId}
+    >
+      <Titulo className="secao-titulo" id={idTitulo}>
+        {fixa ? (
+          <span className="secao-gatilho">
+            <span className="secao-nome">{titulo}</span>
+            {resumo && <span className="secao-resumo">{resumo}</span>}
+          </span>
+        ) : (
+          <button type="button" className="secao-gatilho" aria-expanded={aberta} aria-controls={idCorpo} onClick={alternar}>
+            <span className="secao-nome">{titulo}</span>
+            {resumo && <span className="secao-resumo">{resumo}</span>}
+            <ChevronDown size={16} className="secao-seta" aria-hidden="true" />
+          </button>
+        )}
+      </Titulo>
+      <div id={idCorpo} className="secao-corpo" hidden={!visivel}>
+        {(visivel || montada) && children}
+      </div>
+    </section>
   );
 }
 
@@ -527,12 +618,15 @@ export function SeletorImagens({
   enviar,
   rotulo = 'Anexar imagem',
   max = 3,
+  compacto = false,
 }: {
   anexos: Anexo[];
   onChange: (lista: Anexo[]) => void;
   enviar: (arquivo: File) => Promise<Anexo>;
   rotulo?: string;
   max?: number;
+  /** v8: dentro de uma barra de ferramentas, a regra de tamanho fica para leitor de tela e dica. */
+  compacto?: boolean;
 }) {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -579,10 +673,14 @@ export function SeletorImagens({
           className="anexador-input"
           onChange={escolher}
         />
-        <label htmlFor={idEntrada} className="botao-secundario botao-pequeno anexador-botao">
+        <label
+          htmlFor={idEntrada}
+          className="botao-secundario botao-pequeno anexador-botao"
+          title={compacto ? `Só imagens, até 5 MB cada (máx. ${max}).` : undefined}
+        >
           {enviando ? 'Enviando…' : rotulo}
         </label>
-        <small className="texto-suave">Só imagens, até 5 MB cada (máx. {max}).</small>
+        <small className={compacto ? 'visualmente-oculto' : 'texto-suave'}>Só imagens, até 5 MB cada (máx. {max}).</small>
       </div>
       {erro && (
         <p className="erro" role="alert">
