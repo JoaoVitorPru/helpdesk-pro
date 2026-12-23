@@ -650,6 +650,10 @@ end $$;
 -- 7) Tetos que faltavam (v6/v7 e arrays) — NOT VALID: vale para linha nova
 --    sem falhar a migração por dado antigo; valide depois com
 --    alter table ... validate constraint ... quando limpar os antigos.
+--    to_regclass(...) em vez de cast ::regclass: tabela que ainda não
+--    existe (empresas/problemas/mudancas/plantoes nascem em v6/v7) vira
+--    null e o loop pula — o cast lançava 42P01 porque o AND do PostgreSQL
+--    não garante curto-circuito (bug real na execução de 23/12/2026).
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -676,7 +680,7 @@ begin
     if to_regclass('public.' || r.tabela) is not null
        and not exists (select 1 from pg_constraint
                         where conname = r.constraint_nome
-                          and conrelid = ('public.' || r.tabela)::regclass) then
+                          and conrelid = to_regclass('public.' || r.tabela)) then
       execute format('alter table public.%I add constraint %I check (%s) not valid',
                      r.tabela, r.constraint_nome, r.regra);
     end if;
@@ -712,9 +716,9 @@ begin
                       and column_name = r.coluna) then
       select con.conname into v_constraint
         from pg_constraint con
-       where con.conrelid = ('public.' || r.tabela)::regclass
+       where con.conrelid = to_regclass('public.' || r.tabela)
          and con.contype = 'f'
-         and con.confrelid = ('public.' || r.referencia)::regclass
+         and con.confrelid = to_regclass('public.' || r.referencia)
          and (select att.attname from pg_attribute att
                where att.attrelid = con.conrelid and att.attnum = con.conkey[1]) = r.coluna
        limit 1;

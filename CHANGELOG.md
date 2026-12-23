@@ -4,6 +4,19 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [Não lançado]
+
+### Corrigido
+- `supabase/schema.sql` e `supabase/v9-seguranca.sql`: cast
+  `('public.' || r.tabela)::regclass` trocado por
+  `to_regclass('public.' || r.tabela)` nas seções 7 (tetos) e 8
+  (on delete/LGPD). O cast lançava `42P01 relation "public.empresas"
+  does not exist` ao executar o schema antes do v6/v7, porque o AND do
+  PostgreSQL não garante curto-circuito atrás do
+  `to_regclass(...) is not null` — bug real na execução no Supabase em
+  23/12/2026 (transação revertida, nada quebrou). Regressão em
+  `src/lib/sql.test.ts` (461 testes unitários).
+
 ## [7.3.0] — 2026-12-23
 
 Rodada 3 de auditoria: 50 varreduras em 5 frentes (ataque web, dados/auth/SQL,
