@@ -2,6 +2,8 @@
 -- 45 artigos de suporte nível 1/2, conteúdo genérico, sem dados pessoais.
 -- Idempotente: não duplica artigos pelo título. Execute depois de supabase/schema.sql.
 
+begin;
+
 insert into public.artigos (titulo, categoria, conteudo, palavras_chave)
 select 'Outlook pedindo senha toda hora', 'Microsoft 365',
   'Sintomas: o Outlook abre uma janela pedindo a senha repetidamente, mesmo digitando a senha certa, e o e-mail para de sincronizar.
@@ -647,3 +649,5 @@ Causa provável: permissão de apresentador restrita na reunião, Teams desatual
 Quando escalar: se não consegue compartilhar nem em uma reunião de teste criada por você, abra um chamado com a versão do Teams, um print do erro ou do botão desativado e o horário da reunião em que falhou.',
   array['compartilhar tela', 'teams', 'apresentar tela', 'tela preta teams', 'nao consigo compartilhar', 'compartilhamento de tela', 'reuniao', 'apresentar', 'botao compartilhar']
 where not exists (select 1 from public.artigos where titulo = 'Compartilhar tela no Teams não funciona');
+
+commit;

@@ -4,6 +4,7 @@
 -- Rodar a v8 antes das outras deixa furos: v4/v6/v7 criam colunas, tabelas
 -- e policies que só a seção 6 da v8 fecha (auditor, DELETE, blindagens).
 -- Idempotente: pode executar mais de uma vez. Não apaga dados.
+-- Transacional: BEGIN/COMMIT — falha no meio não deixa migração pela metade.
 --
 -- O que corrige (achados da auditoria, ver SECURITY.md):
 --  1) CRÍTICO: qualquer pessoa podia criar conta escolhendo papel
@@ -22,6 +23,8 @@
 --  5) MÉDIO: perfis de todo mundo eram legíveis por qualquer conta.
 --     Agora solicitante lê o próprio perfil e os de técnicos (nomes que
 --     aparecem nos chamados dele); técnico lê todos.
+
+begin;
 
 -- ---------------------------------------------------------------------------
 -- 1) Conta nova nasce solicitante — papel NÃO vem do cadastro
@@ -505,7 +508,14 @@ begin
   if auth.uid() is not null then
     new.autor_id := auth.uid();
     new.criado_em := now();
-    if not public.eh_tecnico() and new.descricao like 'Automação%' then
+    -- Prefixos de sistema e marcador de regra só de técnico/automação:
+    -- solicitante não forja aviso, escalonamento nem idempotência.
+    if not public.eh_tecnico() and (
+      new.descricao like 'Automação%' or
+      new.descricao like 'Aviso da automação%' or
+      new.descricao like 'Escalonamento automático%' or
+      new.descricao like '%[regra:%'
+    ) then
       new.descricao := 'Solicitante: ' || new.descricao;
     end if;
   end if;
@@ -758,3 +768,5 @@ alter default privileges in schema public revoke execute on functions from publi
 -- CONFERÊNCIA final (compare e apague policy legada que não estiver aqui):
 --   select tablename, policyname, cmd, roles from pg_policies
 --    where schemaname in ('public','storage') order by 1,2;
+
+commit;

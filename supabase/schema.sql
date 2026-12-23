@@ -616,7 +616,14 @@ begin
   if auth.uid() is not null then
     new.autor_id := auth.uid();
     new.criado_em := now();
-    if not public.eh_tecnico() and new.descricao like 'Automação%' then
+    -- Prefixos de sistema e marcador de regra só de técnico/automação:
+    -- solicitante não forja aviso, escalonamento nem idempotência.
+    if not public.eh_tecnico() and (
+      new.descricao like 'Automação%' or
+      new.descricao like 'Aviso da automação%' or
+      new.descricao like 'Escalonamento automático%' or
+      new.descricao like '%[regra:%'
+    ) then
       new.descricao := 'Solicitante: ' || new.descricao;
     end if;
   end if;
