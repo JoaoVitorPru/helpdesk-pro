@@ -4,7 +4,7 @@
  * depois da primeira visita) e assets do próprio domínio com
  * stale-while-revalidate. Chamadas ao Supabase (outro domínio) nunca são
  * cacheadas: dado de chamado não pode ficar velho nem vazar para o cache. */
-const VERSAO = 'helpdesk-pro-v7.2.0';
+const VERSAO = 'helpdesk-pro-v7.3.0';
 const PREFIXO_CACHE = 'helpdesk-pro-';
 const SHELL = [
   './',
@@ -77,17 +77,37 @@ self.addEventListener('activate', (evento) => {
   );
 });
 
+
+/** O content-type combina com a extensão pedida? (anti cache poisoning) */
+function tipoCompativel(caminho, tipo) {
+  const t = tipo.toLowerCase();
+  if (caminho.endsWith('.js')) return t.includes('javascript') || t.includes('ecmascript');
+  if (caminho.endsWith('.css')) return t.includes('text/css');
+  if (caminho.endsWith('.png')) return t.includes('image/png');
+  if (caminho.endsWith('.webmanifest')) return t.includes('json') || t.includes('manifest');
+  if (caminho.endsWith('.woff2')) return t.includes('font') || t.includes('octet-stream');
+  if (caminho.endsWith('.html')) return t.includes('text/html');
+  return true;
+}
+
 self.addEventListener('fetch', (evento) => {
   const url = new URL(evento.request.url);
   if (evento.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (evento.request.mode === 'navigate') {
+    // Só a navegação da RAIZ do app (dentro do escopo do SW) pode virar
+    // shell offline. Outra página HTML da mesma origem (app irmão em
+    // self-host na raiz, página gerada por usuário) sobrescrevia o
+    // index.html em cache e o PWA abria essa página offline
+    // (cache poisoning, rodada 3 nº 8).
+    const escopo = new URL(self.registration.scope).pathname;
+    const ehRaizDoApp = url.pathname === escopo || url.pathname === `${escopo}index.html`;
     evento.respondWith(
       fetch(evento.request)
         .then((resposta) => {
-          // Só HTML válido vira shell offline: 404/500/captive portal
-          // gravado aqui envenenava o PWA.
-          if (resposta.ok && (resposta.headers.get('content-type') || '').includes('text/html')) {
+          // Só HTML válido da raiz vira shell offline: 404/500/captive
+          // portal gravado aqui envenenava o PWA.
+          if (ehRaizDoApp && resposta.ok && (resposta.headers.get('content-type') || '').includes('text/html')) {
             const copia = resposta.clone();
             caches.open(VERSAO).then((cache) => cache.put('./index.html', copia)).catch(() => undefined);
           }
@@ -109,7 +129,10 @@ self.addEventListener('fetch', (evento) => {
     caches.match(chaveCache).then((emCache) => {
       const rede = fetch(evento.request)
         .then((resposta) => {
-          if (resposta.ok) {
+          // Content-type precisa casar com a extensão: fallback SPA
+          // (200 text/html p/ asset inexistente) gravado sob a chave do
+          // asset envenenava o runtime cache (rodada 3 nº 8).
+          if (resposta.ok && tipoCompativel(caminho, resposta.headers.get('content-type') || '')) {
             const copia = resposta.clone();
             caches.open(VERSAO).then((cache) => cache.put(chaveCache, copia)).catch(() => undefined);
           }

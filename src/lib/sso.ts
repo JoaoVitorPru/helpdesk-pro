@@ -90,5 +90,5 @@ export function traduzirErroSso(mensagem: string, provedor: ProvedorSso): string
       'Quem administra precisa ativar o provedor em Authentication → Providers (passo a passo no README). ' +
       'Enquanto isso, entre com e-mail e senha ou use a demonstração.';
   }
-  return mensagem;
+  return 'Não foi possível entrar com o provedor corporativo. Tente de novo ou entre com e-mail e senha.';
 }

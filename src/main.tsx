@@ -27,6 +27,20 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   })
 }
 
+// Clickjacking (demo no GitHub Pages não manda X-Frame-Options): se o app
+// abrir embutido em outro site, avisa e bloqueia a interação. Paliativo —
+// a defesa completa é host com headers (o nginx do Docker já manda DENY).
+if (window.top !== window.self) {
+  const aviso = document.createElement('main');
+  aviso.style.cssText = 'font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:0 auto';
+  const titulo = document.createElement('h1');
+  titulo.textContent = 'HelpDesk Pro';
+  const texto = document.createElement('p');
+  texto.textContent =
+    'Por segurança, o HelpDesk Pro não funciona embutido em outro site. Abra o endereço oficial diretamente no navegador.';
+  aviso.append(titulo, texto);
+  document.body.replaceChildren(aviso);
+} else {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErroFatal>
@@ -34,3 +48,4 @@ createRoot(document.getElementById('root')!).render(
     </ErroFatal>
   </StrictMode>,
 )
+}

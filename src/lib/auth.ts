@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import type { CargoId, Usuario } from './domain';
 import { dominioPermitido } from './sso';
-import { supabase } from './supabase';
+import { comTimeout, supabase } from './supabase';
 import { montarOpcoesOAuth, traduzirErroSso, type ProvedorSso } from './sso';
 
 function cliente() {
@@ -13,7 +13,10 @@ function traduzirErroAuth(mensagem: string): string {
   const m = mensagem.toLowerCase();
   if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
   if (m.includes('email not confirmed'))
-    return 'Confirme seu e-mail antes de entrar. Procure o link do Supabase na caixa de entrada e no spam; enquanto isso, a demonstração sem cadastro continua disponível.';
+    // Mesma mensagem de credencial inválida: distinguir era oráculo de
+    // enumeração (conta não confirmada existe naquele e-mail). A orientação
+    // de confirmação fica no fluxo de cadastro/recuperação.
+    return 'E-mail ou senha incorretos.';
   if (m.includes('user already registered') || m.includes('already been registered'))
     // Sem enumerar: não confirma se o e-mail já tem conta.
     return 'Não foi possível criar a conta com este e-mail. Se você já tiver conta, use a aba Entrar ou recupere a senha.';
@@ -21,7 +24,16 @@ function traduzirErroAuth(mensagem: string): string {
     return 'A senha deve ter pelo menos 8 caracteres.';
   if (m.includes('rate limit') || m.includes('too many requests'))
     return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos ou use a demonstração sem cadastro.';
-  return mensagem;
+  if (m.includes('reauthentication') || m.includes('reauth'))
+    return 'Por segurança, entre novamente e tente trocar a senha logo em seguida.';
+  // Fallback genérico: mensagem crua do servidor (inglês, detalhe interno)
+  // não vai para a tela.
+  return 'Não foi possível concluir. Confira a conexão e tente de novo.';
+}
+
+/** Destino pós-auth sem query/hash herdados (code velho não recicla). */
+function destinoAuth(): string {
+  return window.location.origin + window.location.pathname;
 }
 
 /** Monta o Usuario a partir da sessão, preferindo a linha de `perfis`. */
@@ -40,17 +52,19 @@ function conferirDominio(email: string): void {
 
 export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
   // cargo/empresa_id existem a partir de v6/v7; sem as colunas, cai no básico.
-  let { data, error } = await cliente()
+  let { data, error } = await comTimeout((signal) => cliente()
     .from('perfis')
     .select('nome, papel, departamento, cargo, empresa_id')
     .eq('id', sessao.user.id)
-    .maybeSingle();
+    .abortSignal(signal)
+    .maybeSingle(), 15_000, 'Não foi possível carregar seu perfil');
   if (error) {
-    const basico = await cliente()
+    const basico = await comTimeout((signal) => cliente()
       .from('perfis')
       .select('nome, papel, departamento')
       .eq('id', sessao.user.id)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle(), 15_000, 'Não foi possível carregar seu perfil');
     data = basico.data ? { ...basico.data, cargo: null, empresa_id: null } : null;
   }
   const meta = (sessao.user.user_metadata ?? {}) as Record<string, string | undefined>;
@@ -68,7 +82,7 @@ export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
 }
 
 export async function obterSessao(): Promise<Session | null> {
-  const { data } = await cliente().auth.getSession();
+  const { data } = await comTimeout(cliente().auth.getSession(), 15_000, 'Não foi possível verificar a sessão');
   return data.session;
 }
 
@@ -79,7 +93,7 @@ export function aoMudarSessao(cb: (sessao: Session | null, evento?: string) => v
 
 export async function entrar(email: string, senha: string): Promise<void> {
   conferirDominio(email);
-  const { error } = await cliente().auth.signInWithPassword({ email, password: senha });
+  const { error } = await comTimeout(cliente().auth.signInWithPassword({ email, password: senha }), 20_000, 'O login demorou demais');
   if (error) throw new Error(traduzirErroAuth(error.message));
 }
 
@@ -93,14 +107,14 @@ export async function criarConta(dados: {
   conferirDominio(dados.email);
   // Conta nova nasce solicitante (trigger no banco ignora qualquer papel
   // vindo do cliente). Técnico só por promoção manual do administrador.
-  const { data, error } = await cliente().auth.signUp({
+  const { data, error } = await comTimeout(cliente().auth.signUp({
     email: dados.email,
     password: dados.senha,
     options: {
       data: { nome: dados.nome, departamento: dados.departamento },
-      emailRedirectTo: window.location.href.split('#')[0],
+      emailRedirectTo: destinoAuth(),
     },
-  });
+  }), 20_000, 'O cadastro demorou demais');
   if (error) throw new Error(traduzirErroAuth(error.message));
   return data.session !== null;
 }
@@ -115,22 +129,23 @@ export async function sair(): Promise<void> {
  * (passo a passo no README); se não estiver, o erro explica o que falta.
  */
 export async function entrarComProvedor(provedor: ProvedorSso): Promise<void> {
-  const redirectTo = window.location.href.split('#')[0];
-  const { error } = await cliente().auth.signInWithOAuth(montarOpcoesOAuth(provedor, redirectTo));
+  const redirectTo = destinoAuth();
+  const { error } = await comTimeout(cliente().auth.signInWithOAuth(montarOpcoesOAuth(provedor, redirectTo)), 20_000, 'O login corporativo demorou demais');
   if (error) throw new Error(traduzirErroSso(error.message, provedor));
 }
 
 /** Envia o e-mail de recuperação de senha (link volta para este app). */
 export async function recuperarSenha(email: string): Promise<void> {
-  const { error } = await cliente().auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.href.split('#')[0],
-  });
+  conferirDominio(email);
+  const { error } = await comTimeout(cliente().auth.resetPasswordForEmail(email, {
+    redirectTo: destinoAuth(),
+  }), 20_000, 'O envio do e-mail de recuperação demorou demais');
   if (error) throw new Error(traduzirErroAuth(error.message));
 }
 
 /** Define a nova senha na sessão de recuperação (link do e-mail). */
 export async function definirNovaSenha(novaSenha: string): Promise<void> {
   if (novaSenha.length < 8) throw new Error('A senha deve ter pelo menos 8 caracteres.');
-  const { error } = await cliente().auth.updateUser({ password: novaSenha });
+  const { error } = await comTimeout(cliente().auth.updateUser({ password: novaSenha }), 20_000, 'A troca de senha demorou demais');
   if (error) throw new Error(traduzirErroAuth(error.message));
 }

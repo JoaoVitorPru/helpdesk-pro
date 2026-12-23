@@ -14,15 +14,31 @@ import {
   type Status,
 } from './domain';
 import { eventoAbertura, type NovoChamadoDados, type Repositorio, type Tecnico } from './repositorio';
-import { supabase } from './supabase';
+import { comTimeout, supabase } from './supabase';
+import { textoDeCampo } from './texto';
 import { comprimirImagem } from './imagem';
 
-/** Timeout das chamadas ao Supabase: lento vira erro com retry, não tela travada. */
-export function comTimeout<T>(promessa: PromiseLike<T>, ms = 20_000, contexto = 'O servidor demorou demais'): Promise<T> {
-  return Promise.race([
-    Promise.resolve(promessa),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${contexto}. Confira a conexão e tente de novo.`)), ms)),
-  ]);
+export { comTimeout } from './supabase';
+
+/** Artigos do banco não são confiáveis: valida tipos/tetos, descarta linha inválida. */
+export function validarArtigosBanco(data: unknown): Artigo[] {
+  if (!Array.isArray(data)) return [];
+  const artigos: Artigo[] = [];
+  for (const bruto of data.slice(0, 500)) {
+    if (!bruto || typeof bruto !== 'object') continue;
+    const a = bruto as Record<string, unknown>;
+    if (typeof a.id !== 'string' || typeof a.titulo !== 'string' || typeof a.conteudo !== 'string') continue;
+    artigos.push({
+      id: textoDeCampo(a.id, 100),
+      titulo: textoDeCampo(a.titulo, 200),
+      categoria: CATEGORIAS.includes(a.categoria as Categoria) ? (a.categoria as Categoria) : 'Outro',
+      conteudo: textoDeCampo(a.conteudo, 200_000),
+      palavrasChave: Array.isArray(a.palavras_chave)
+        ? a.palavras_chave.filter((x): x is string => typeof x === 'string').slice(0, 50).map((x) => textoDeCampo(x, 100))
+        : [],
+    });
+  }
+  return artigos;
 }
 
 /** jsonb do banco não é confiável: valida forma/tetos antes de mapear. */
@@ -142,20 +158,20 @@ export function caminhoDoAnexo(url: string): string | null {
 function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Chamado {
   const paraAnexo = (a: LinhaAnexo): Anexo => {
     const caminho = caminhoDoAnexo(a.url);
-    return { id: a.id, nome: a.nome, url: (caminho && assinadas.get(caminho)) || a.url };
+    return { id: a.id, nome: textoDeCampo(a.nome ?? 'imagem', 255), url: (caminho && assinadas.get(caminho)) || a.url };
   };
   return normalizarChamado({
     id: l.id,
     codigo: l.codigo,
-    titulo: l.titulo,
-    descricao: l.descricao,
+    titulo: textoDeCampo(l.titulo ?? '', 200),
+    descricao: textoDeCampo(l.descricao ?? '', 20_000),
     categoria: l.categoria,
     prioridade: l.prioridade,
     status: l.status,
-    solicitante: l.solicitante?.nome ?? 'Usuário removido',
+    solicitante: textoDeCampo(l.solicitante?.nome ?? 'Usuário removido', 120),
     solicitanteId: l.solicitante_id ?? null,
-    departamento: l.departamento,
-    tecnico: l.tecnico?.nome ?? null,
+    departamento: textoDeCampo(l.departamento ?? '', 200),
+    tecnico: l.tecnico?.nome ? textoDeCampo(l.tecnico.nome, 120) : null,
     tecnicoId: l.tecnico_id ?? null,
     criadoEm: l.criado_em,
     atualizadoEm: l.atualizado_em,
@@ -172,27 +188,35 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
     ativoId: l.ativo_id ?? null,
     triagem: validarTriagemJson(l.triagem),
     empresaId: l.empresa_id ?? null,
-    anexos: (l.anexos ?? []).filter((a) => !a.comentario_id).map(paraAnexo),
-    comentarios: [...(l.comentarios ?? [])]
+    anexos: (l.anexos ?? []).slice(0, 50).filter((a) => !a.comentario_id).map(paraAnexo),
+    comentarios: [...(l.comentarios ?? [])].slice(-1_000)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
       .map((c) => ({
         id: c.id,
-        autor: c.autor?.nome ?? 'Usuário removido',
+        autor: textoDeCampo(c.autor?.nome ?? 'Usuário removido', 120),
         papel: c.autor?.papel ?? 'solicitante',
-        texto: c.texto,
+        texto: textoDeCampo(c.texto ?? '', 20_000),
         criadoEm: c.criado_em,
-        anexos: (c.anexos ?? []).map(paraAnexo),
+        anexos: (c.anexos ?? []).slice(0, 50).map(paraAnexo),
         ...(c.canal === 'email' ? { canal: 'email' as const } : {}),
         ...(c.automatico ? { automatico: true } : {}),
       })),
-    historico: [...(l.historico ?? [])]
+    historico: [...(l.historico ?? [])].slice(-2_000)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
-      .map((h) => ({ id: h.id, descricao: h.descricao, criadoEm: h.criado_em })),
+      .map((h) => ({ id: h.id, descricao: textoDeCampo(h.descricao ?? '', 2_000), criadoEm: h.criado_em })),
   });
 }
 
-function falhou(erro: { message: string } | null, contexto: string): void {
-  if (erro) throw new Error(`${contexto}: ${erro.message}`);
+function falhou(erro: { message: string; code?: string } | null, contexto: string): void {
+  if (!erro) return;
+  // Erro cru do PostgREST (tabela/coluna/constraint/policy) não vai à tela.
+  const m = erro.message ?? '';
+  if (/^Limite/i.test(m)) throw new Error(m); // quota do banco: mensagem já amigável
+  if (erro.code === '42501' || /row-level security|permission denied/i.test(m))
+    throw new Error(`${contexto}: sem permissão para esta operação.`);
+  if (erro.code === '23505') throw new Error(`${contexto}: já existe um registro igual.`);
+  if (erro.code === 'PGRST116') throw new Error(`${contexto}: registro não encontrado.`);
+  throw new Error(`${contexto}. Tente de novo; se continuar, avise a TI.`);
 }
 
 export function criarRepositorioSupabase(): Repositorio {
@@ -208,7 +232,7 @@ export function criarRepositorioSupabase(): Repositorio {
     if (!multiEmpresa || Date.now() - multiEmpresa.em > SONDA_VALIDADE_MS) {
       const valor = (async () => {
         try {
-          const { error } = await cliente!.from('chamados').select('empresa_id').limit(1);
+          const { error } = await comTimeout((signal) => cliente!.from('chamados').select('empresa_id').limit(1).abortSignal(signal), 10_000);
           return !error;
         } catch {
           return false;
@@ -227,8 +251,8 @@ export function criarRepositorioSupabase(): Repositorio {
   function temRecursosEstendidos(): Promise<boolean> {
     if (!estendido || Date.now() - estendido.em > SONDA_VALIDADE_MS) {
       const valor = Promise.all([
-        cliente!.from('chamados').select('origem, ativo_id, triagem').limit(1),
-        cliente!.from('comentarios').select('canal, automatico').limit(1),
+        comTimeout((signal) => cliente!.from('chamados').select('origem, ativo_id, triagem').limit(1).abortSignal(signal), 10_000),
+        comTimeout((signal) => cliente!.from('comentarios').select('canal, automatico').limit(1).abortSignal(signal), 10_000),
       ])
         .then(([a, b]) => !a.error && !b.error)
         .catch(() => false);
@@ -247,26 +271,38 @@ export function criarRepositorioSupabase(): Repositorio {
     }
     const mapa = new Map<string, string>();
     if (caminhos.size === 0) return mapa;
-    const { data } = await cliente!.storage.from('anexos').createSignedUrls([...caminhos], 3600);
-    for (const item of data ?? [])
-      if (item.signedUrl && item.path) mapa.set(item.path, item.signedUrl);
+    // Em lotes de 100 com falha parcial tolerada: um anexo problemático
+    // não derruba a listagem inteira.
+    const lista = [...caminhos];
+    for (let i = 0; i < lista.length; i += 100) {
+      try {
+        const { data } = await comTimeout(
+          cliente!.storage.from('anexos').createSignedUrls(lista.slice(i, i + 100), 3600),
+          20_000, 'Não foi possível assinar os anexos',
+        );
+        for (const item of data ?? [])
+          if (item.signedUrl && item.path) mapa.set(item.path, item.signedUrl);
+      } catch { /* lote sem assinatura: anexo vira placeholder, lista abre */ }
+    }
     return mapa;
   }
 
   async function buscar(id: string): Promise<Chamado> {
     const sel = selectChamado(await temRecursosEstendidos());
-    const { data, error } = await comTimeout(cliente!.from('chamados').select(sel).eq('id', id).single(), 20_000, 'Não foi possível carregar o chamado');
+    const { data, error } = await comTimeout((signal) => cliente!.from('chamados').select(sel).eq('id', id).abortSignal(signal).single(), 20_000, 'Não foi possível carregar o chamado');
     falhou(error, 'Não foi possível carregar o chamado');
     const linha = data as unknown as LinhaChamado;
     return mapear(linha, await assinarAnexos([linha]));
   }
 
   async function carregarTecnicos(): Promise<Tecnico[]> {
-    const { data, error } = await cliente!
+    const { data, error } = await comTimeout((signal) => cliente!
       .from('perfis')
       .select('id, nome')
       .eq('papel', 'tecnico')
-      .order('nome');
+      .order('nome')
+      .limit(500)
+      .abortSignal(signal), 15_000, 'Não foi possível carregar os técnicos');
     falhou(error, 'Não foi possível carregar os técnicos');
     tecnicos = (data ?? []) as Tecnico[];
     return tecnicos;
@@ -280,9 +316,10 @@ export function criarRepositorioSupabase(): Repositorio {
       // Paginado: o PostgREST corta em 1.000 linhas em silêncio sem range.
       const linhas: LinhaChamado[] = [];
       const PAGINA = 500;
-      for (let de = 0; ; de += PAGINA) {
+      // Teto total: base gigante não vira download/memória sem limite.
+      for (let de = 0; de < 5_000; de += PAGINA) {
         const { data, error } = await comTimeout(
-          cliente.from('chamados').select(sel).order('criado_em', { ascending: false }).range(de, de + PAGINA - 1),
+          (signal) => cliente.from('chamados').select(sel).order('criado_em', { ascending: false }).range(de, de + PAGINA - 1).abortSignal(signal),
           30_000, 'Não foi possível carregar os chamados',
         );
         falhou(error, 'Não foi possível carregar os chamados');
@@ -297,19 +334,12 @@ export function criarRepositorioSupabase(): Repositorio {
     listarTecnicos: carregarTecnicos,
 
     listarArtigos: async (): Promise<Artigo[]> => {
-      const { data, error } = await cliente.from('artigos').select('*').order('titulo');
-      if (error || !data || data.length === 0) return ARTIGOS; // tabela vazia: usa a base embutida
-      return data.map((a) => ({
-        id: a.id as string,
-        titulo: a.titulo as string,
-        // Categoria fora do domínio (base antiga/editada à mão) cai em "Outro"
-        // para não quebrar ícone, filtro e agrupamento da tela da base.
-        categoria: CATEGORIAS.includes(a.categoria as Categoria)
-          ? (a.categoria as Categoria)
-          : 'Outro',
-        conteudo: a.conteudo as string,
-        palavrasChave: (a.palavras_chave ?? []) as string[],
-      }));
+      const { data, error } = await comTimeout(
+        (signal) => cliente.from('artigos').select('*').order('titulo').limit(500).abortSignal(signal),
+        15_000, 'Não foi possível carregar a base de conhecimento',
+      );
+      const artigos = error ? [] : validarArtigosBanco(data);
+      return artigos.length ? artigos : ARTIGOS; // tabela vazia/inválida: base embutida
     },
 
     criarChamado: async (dados, usuario) => {
@@ -319,7 +349,7 @@ export function criarRepositorioSupabase(): Repositorio {
       // RLS: quem cria é sempre o próprio usuário. Pedido em nome de outra pessoa (e-mail)
       // fica registrado no texto e no histórico.
       const quem = dados.solicitante?.trim() || usuario.nome;
-      const { data, error } = await cliente
+      const { data, error } = await comTimeout((signal) => cliente
         .from('chamados')
         .insert({
           titulo: dados.titulo,
@@ -343,17 +373,39 @@ export function criarRepositorioSupabase(): Repositorio {
             : {}),
         })
         .select('id')
-        .single();
+        .abortSignal(signal)
+        .single(), 20_000, 'Não foi possível criar o chamado');
       falhou(error, 'Não foi possível criar o chamado');
       const id = (data as { id: string }).id;
       // Pós-insert: o chamado já existe — falha aqui não vira "criação falhou"
       // (retry duplicaria). Registra o que der e devolve o chamado criado.
       try {
-        await cliente.from('historico').insert({ chamado_id: id, descricao: eventoAbertura(dados, quem) });
+        await comTimeout((signal) => cliente.from('historico').insert({ chamado_id: id, descricao: eventoAbertura(dados, quem) }).abortSignal(signal), 15_000);
         if (dados.anexos.length > 0)
-          await cliente.from('anexos').insert(dados.anexos.map((a) => ({ chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url })));
+          await comTimeout((signal) => cliente.from('anexos').insert(dados.anexos.slice(0, 50).map((a) => ({ chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url }))).abortSignal(signal), 15_000);
       } catch { /* chamado criado vale mais que o registro auxiliar */ }
-      return buscar(id);
+      try {
+        return await buscar(id);
+      } catch {
+        // O insert já confirmou: buscar falhar não é "criação falhou"
+        // (retry da pessoa duplicaria). Devolve o chamado montado; a
+        // próxima listagem/Realtime traz o código definitivo.
+        const iso = new Date().toISOString();
+        return normalizarChamado({
+          id, codigo: 'CH-novo', titulo: textoDeCampo(dados.titulo, 200),
+          descricao: textoDeCampo(dados.descricao, 20_000), categoria: dados.categoria,
+          prioridade: dados.prioridade, status: 'aberto', solicitante: quem,
+          solicitanteId: usuario.id, departamento: textoDeCampo(dados.departamento, 200),
+          tecnico: null, tecnicoId: null, criadoEm: iso, atualizadoEm: iso,
+          resolvidoEm: null, reaberturas: 0, resolucoes: 0, satisfacao: null,
+          comentarios: [], historico: [], anexos: dados.anexos,
+          origem: dados.origem ?? 'portal', emailRemetente: dados.emailRemetente ?? null,
+          servicoId: dados.servicoId ?? null, servicoNome: dados.servicoNome ?? null,
+          camposServico: dados.camposServico ?? [], slaHoras: dados.slaHoras ?? null,
+          ativoId: dados.ativoId ?? null, triagem: dados.triagem ?? null,
+          empresaId: dados.empresaId ?? usuario.empresaId ?? null,
+        });
+      }
     },
 
     atualizarChamado: async (novo, anterior) => {
@@ -367,7 +419,9 @@ export function criarRepositorioSupabase(): Repositorio {
         if (!tecnicoId)
           throw new Error(`“${novo.tecnico}” não está cadastrado como técnico na conta real; atribuição não gravada.`);
       }
-      const { data: linhas, error } = await cliente
+      const v4 = await temRecursosEstendidos();
+      const v6 = await temMultiEmpresa();
+      const { data: linhas, error } = await comTimeout((signal) => cliente
         .from('chamados')
         .update({
           titulo: novo.titulo,
@@ -376,7 +430,7 @@ export function criarRepositorioSupabase(): Repositorio {
           status: novo.status,
           prioridade: novo.prioridade,
           categoria: novo.categoria,
-          ...((await temRecursosEstendidos())
+          ...(v4
             ? {
                 ativo_id: novo.ativoId ?? null, triagem: novo.triagem ?? null,
                 origem: novo.origem ?? 'portal', email_remetente: novo.emailRemetente ?? null,
@@ -384,7 +438,7 @@ export function criarRepositorioSupabase(): Repositorio {
                 campos_servico: novo.camposServico ?? [], sla_horas: novo.slaHoras ?? null,
               }
             : {}),
-          ...((await temMultiEmpresa()) ? { empresa_id: novo.empresaId ?? null } : {}),
+          ...(v6 ? { empresa_id: novo.empresaId ?? null } : {}),
           tecnico_id: tecnicoId,
           atualizado_em: novo.atualizadoEm,
           resolvido_em: novo.resolvidoEm,
@@ -392,7 +446,8 @@ export function criarRepositorioSupabase(): Repositorio {
           resolucoes: novo.resolucoes,
         })
         .eq('id', novo.id)
-        .select('id');
+        .select('id')
+        .abortSignal(signal), 20_000, 'Não foi possível atualizar o chamado');
       falhou(error, 'Não foi possível atualizar o chamado');
       // RLS pode filtrar o UPDATE sem erro: 0 linhas = nada gravado, e o
       // histórico NÃO pode afirmar uma mudança que não aconteceu.
@@ -401,9 +456,10 @@ export function criarRepositorioSupabase(): Repositorio {
       const conhecidos = new Set(anterior.historico.map((h) => h.id));
       const novos = novo.historico.filter((h) => !conhecidos.has(h.id));
       if (novos.length > 0) {
-        const hist = await cliente
+        const hist = await comTimeout((signal) => cliente
           .from('historico')
-          .insert(novos.map((h) => ({ chamado_id: novo.id, descricao: h.descricao })));
+          .insert(novos.slice(0, 50).map((h) => ({ chamado_id: novo.id, descricao: textoDeCampo(h.descricao, 2_000) })))
+          .abortSignal(signal), 15_000, 'Não foi possível registrar o histórico');
         falhou(hist.error, 'Não foi possível registrar o histórico');
       }
       return buscar(novo.id);
@@ -411,35 +467,37 @@ export function criarRepositorioSupabase(): Repositorio {
 
     comentar: async (chamado, dados, usuario) => {
       if (!usuario.id) throw new Error('Sessão inválida. Entre novamente.');
-      const { data, error } = await cliente
+      const v4 = await temRecursosEstendidos();
+      const { data, error } = await comTimeout((signal) => cliente
         .from('comentarios')
         .insert({
           chamado_id: chamado.id,
           autor_id: usuario.id,
-          texto: dados.texto,
-          ...((await temRecursosEstendidos())
+          texto: textoDeCampo(dados.texto, 20_000),
+          ...(v4
             ? { canal: dados.canal ?? 'portal', automatico: Boolean(dados.automatico) }
             : {}),
         })
         .select('id')
-        .single();
+        .abortSignal(signal)
+        .single(), 20_000, 'Não foi possível enviar o comentário');
       falhou(error, 'Não foi possível enviar o comentário');
       if (dados.anexos.length > 0) {
-        const anexos = await cliente.from('anexos').insert(
-          dados.anexos.map((a) => ({
+        const anexos = await comTimeout((signal) => cliente.from('anexos').insert(
+          dados.anexos.slice(0, 50).map((a) => ({
             chamado_id: chamado.id,
             comentario_id: (data as { id: string }).id,
             nome: a.nome,
             url: caminhoDoAnexo(a.url) ?? a.url,
           })),
-        );
+        ).abortSignal(signal), 15_000, 'Não foi possível salvar os anexos');
         falhou(anexos.error, 'Não foi possível salvar os anexos');
       }
       return buscar(chamado.id);
     },
 
     avaliar: async (chamado, nota) => {
-      const { error } = await cliente.rpc('avaliar_chamado', { p_chamado: chamado.id, p_nota: nota });
+      const { error } = await comTimeout((signal) => cliente.rpc('avaliar_chamado', { p_chamado: chamado.id, p_nota: nota }).abortSignal(signal), 15_000, 'Não foi possível registrar a avaliação');
       falhou(error, 'Não foi possível registrar a avaliação');
       return buscar(chamado.id);
     },
@@ -458,7 +516,7 @@ export function criarRepositorioSupabase(): Repositorio {
         60_000, 'Não foi possível enviar a imagem',
       );
       falhou(error, 'Não foi possível enviar a imagem');
-      const { data } = await cliente.storage.from('anexos').createSignedUrl(caminho, 3600);
+      const { data } = await comTimeout(cliente.storage.from('anexos').createSignedUrl(caminho, 3600), 15_000, 'Não foi possível assinar a imagem');
       return { id: `an-${Date.now()}`, nome: `${seguro}.jpg`, url: data?.signedUrl ?? caminho };
     },
 
@@ -489,9 +547,20 @@ export function criarRepositorioSupabase(): Repositorio {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'comentarios' }, (p) => {
           atualizar((p.new as { chamado_id?: string }).chamado_id, 'atualizado');
         })
-        .subscribe();
+        .subscribe((status) => {
+          // Canal caiu/erro: recarrega a lista em vez de ficar velha em
+          // silêncio até reload manual.
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')
+            aoMudar({ tipo: 'recarregar' });
+        });
+      const aoReconectar = () => aoMudar({ tipo: 'recarregar' });
+      const aoVisivel = () => { if (document.visibilityState === 'visible') aoMudar({ tipo: 'recarregar' }); };
+      window.addEventListener('online', aoReconectar);
+      document.addEventListener('visibilitychange', aoVisivel);
       return () => {
         pendentes.forEach((t) => clearTimeout(t));
+        window.removeEventListener('online', aoReconectar);
+        document.removeEventListener('visibilitychange', aoVisivel);
         void cliente.removeChannel(canal);
       };
     },

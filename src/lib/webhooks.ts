@@ -158,6 +158,12 @@ export function validarWebhook(w: Pick<Webhook, 'nome' | 'url' | 'eventos'>): st
     host.endsWith('.local') || host.endsWith('.internal') || !host.includes('.') ||
     host === 'metadata.google.internal' || host === 'instance-data' ||
     /(^|\.)(127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+)\./.test(host) ||
+    // Paliativo anti DNS→loopback: serviços que resolvem nome p/ IP interno
+    // e rótulo localhost em qualquer posição. A defesa de verdade (resolver
+    // no remetente e conectar no IP validado) é pré-requisito p/ ligar
+    // disparo real — ver SECURITY.md.
+    /(^|\.)localhost(\.|$)/.test(host) ||
+    ['lvh.me', 'localtest.me', 'nip.io', 'sslip.io'].some((suf) => host === suf || host.endsWith(`.${suf}`)) ||
     /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':') ||
     (url.port !== '' && url.port !== '443')
   )
