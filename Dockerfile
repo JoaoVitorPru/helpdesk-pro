@@ -7,7 +7,7 @@
 # Nunca passe a chave service_role: tudo que vai para o build fica visível no navegador.
 
 # ---------- 1) build ----------
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
