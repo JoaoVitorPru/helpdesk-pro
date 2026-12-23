@@ -1,4 +1,5 @@
 import type { Chamado } from './domain';
+import { VINCULOS_SEED } from './ativos';
 
 export const TECNICOS = ['João Prudencio', 'Marina Costa', 'Rafael Almeida', 'Beatriz Santos'];
 
@@ -12,7 +13,7 @@ const id = () => `seed-${++seq}`;
 /** Chamados de exemplo realistas de suporte de TI (dados fictícios). */
 export function chamadosSeed(): Chamado[] {
   seq = 0;
-  return comAvaliacoes(listaSeed());
+  return comAvaliacoes(listaSeed()).map((c) => ({ ...c, ativoId: VINCULOS_SEED[c.codigo] ?? null }));
 }
 
 /** Notas variadas (5, 4, 3, 5, 2, 4, …) nos encerrados; alguns ficam sem avaliação. */

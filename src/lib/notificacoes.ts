@@ -12,7 +12,16 @@ import {
 } from './domain';
 import { estaEncerrado } from './fluxo';
 
-export type TipoNotificacao = 'atribuido' | 'sla_risco' | 'sla_vencido' | 'comentario' | 'status' | 'escalonamento';
+const PREFIXO_AVISO_AUTOMACAO = 'Aviso da automação “';
+
+export type TipoNotificacao =
+  | 'atribuido'
+  | 'sla_risco'
+  | 'sla_vencido'
+  | 'comentario'
+  | 'status'
+  | 'escalonamento'
+  | 'automacao';
 
 export interface Notificacao {
   id: string;
@@ -81,6 +90,20 @@ export function gerarNotificacoes(
             id: `esc:${c.id}:${ev.id}`,
             tipo: 'escalonamento',
             texto: 'Escalonado automaticamente — gestão avisada',
+            criadoEm: ev.criadoEm,
+          });
+        }
+        continue;
+      }
+      if (ev.descricao.startsWith(PREFIXO_AVISO_AUTOMACAO)) {
+        // Aviso de regra do motor de automação: vai para a equipe técnica.
+        if (usuario.papel === 'tecnico') {
+          const texto = ev.descricao.slice(ev.descricao.indexOf('”:') + 2).trim();
+          lista.push({
+            ...base,
+            id: `aut:${c.id}:${ev.id}`,
+            tipo: 'automacao',
+            texto: texto || 'Aviso da automação',
             criadoEm: ev.criadoEm,
           });
         }

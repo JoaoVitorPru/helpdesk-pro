@@ -1,5 +1,7 @@
 import { useState, type CSSProperties } from 'react';
-import { BookX, Flame, ListOrdered } from 'lucide-react';
+import { BookX, ExternalLink, Flame, ListOrdered } from 'lucide-react';
+import { GovernancaBase } from './Governanca';
+import { ROTA_AJUDA } from '../lib/helpcenter';
 import { CATEGORIAS, buscarArtigos, parsearConteudo, type Artigo, type Categoria } from '../lib/domain';
 import { EstadoVazio } from '../componentes';
 import { ICONE_CATEGORIA } from '../icones';
@@ -44,13 +46,20 @@ function CartaoArtigo({
 
 export function BaseConhecimento({
   artigos,
+  podeGerenciar = false,
+  agora,
   onAbrirArtigo,
   onNovoChamado,
+  onAuditar,
 }: {
   artigos: Artigo[];
+  podeGerenciar?: boolean;
+  agora: Date;
   onAbrirArtigo: (id: string) => void;
   onNovoChamado: () => void;
+  onAuditar?: (detalhe: string) => void;
 }) {
+  const [aba, setAba] = useState<'artigos' | 'governanca'>('artigos');
   const [termo, setTermo] = useState('');
   const [categoria, setCategoria] = useState<Categoria | 'todas'>('todas');
   const lista = buscarArtigos(artigos, termo, categoria);
@@ -70,7 +79,29 @@ export function BaseConhecimento({
             <strong className="contagem-fila">{lista.length}</strong> {lista.length === 1 ? 'artigo' : 'artigos'}.
           </p>
         </div>
+        <div className="cabecalho-acoes">
+          <a className="botao-secundario" href={ROTA_AJUDA} target="_blank" rel="noreferrer">
+            <ExternalLink size={16} className="icone" />
+            Central de ajuda pública
+          </a>
+        </div>
       </header>
+
+      {podeGerenciar && (
+        <div className="abas" role="tablist" aria-label="Base de conhecimento">
+          <button type="button" role="tab" aria-selected={aba === 'artigos'} className={aba === 'artigos' ? 'ativo' : ''} onClick={() => setAba('artigos')}>
+            Artigos
+          </button>
+          <button type="button" role="tab" aria-selected={aba === 'governanca'} className={aba === 'governanca' ? 'ativo' : ''} onClick={() => setAba('governanca')}>
+            Governança
+          </button>
+        </div>
+      )}
+
+      {aba === 'governanca' && podeGerenciar ? (
+        <GovernancaBase artigos={artigos} agora={agora} onAbrirArtigo={onAbrirArtigo} onAuditar={onAuditar} />
+      ) : (
+      <>
 
       <section className="filtros">
         <input
@@ -154,6 +185,8 @@ export function BaseConhecimento({
             <CartaoArtigo key={a.id} artigo={a} indice={i} onAbrir={onAbrirArtigo} />
           ))}
         </ul>
+      )}
+      </>
       )}
     </>
   );

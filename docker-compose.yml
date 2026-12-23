@@ -1,0 +1,21 @@
+# Sobe a demonstração local em http://localhost:8080 (sem backend, sem segredos).
+#   docker compose up --build
+# Para a conta real, defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no ambiente
+# (ou num arquivo .env ao lado deste) antes do build — são públicas, mas nunca
+# use a service_role aqui.
+services:
+  helpdesk-pro:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    image: helpdesk-pro:4.0.0
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp

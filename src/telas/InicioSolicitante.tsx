@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   BookOpen,
   ChevronRight,
+  LayoutGrid,
   CircleCheck,
   Clock,
   Inbox,
@@ -21,17 +22,23 @@ import {
 import { tempoRelativo } from '../lib/util';
 import { EstadoVazio, RotuloCategoria } from '../componentes';
 import { ICONE_STATUS } from '../icones';
+import type { Servico } from '../lib/catalogo';
+import { IconeServico } from './iconesServico';
 
 export interface InicioSolicitanteProps {
   usuario: Usuario;
   chamados: Chamado[];
   artigos: Artigo[];
+  servicos?: Servico[];
   agora: Date;
   onAbrir: (id: string) => void;
   onNovo: () => void;
   onConhecimento: () => void;
+  onCatalogo?: (servicoId?: string) => void;
   onAbrirArtigo: (id: string) => void;
 }
+
+const MAX_SERVICOS = 4;
 
 const MAX_ARTIGOS = 4;
 
@@ -102,12 +109,15 @@ export function InicioSolicitante({
   usuario,
   chamados,
   artigos,
+  servicos = [],
   agora,
   onAbrir,
   onNovo,
   onConhecimento,
+  onCatalogo,
   onAbrirArtigo,
 }: InicioSolicitanteProps) {
+  const pedidos = servicos.filter((s) => s.ativo).slice(0, MAX_SERVICOS);
   const resumo = useMemo(() => resumoSolicitante(chamados), [chamados]);
   const ordenados = useMemo(() => ordenar(chamados), [chamados]);
   const sugestoes = artigos.slice(0, MAX_ARTIGOS);
@@ -168,6 +178,32 @@ export function InicioSolicitante({
           </ul>
         )}
       </section>
+
+      {onCatalogo && pedidos.length > 0 && (
+        <section className="sol-secao" aria-labelledby="sol-pedidos-titulo">
+          <h2 id="sol-pedidos-titulo" className="sol-secao-titulo">
+            <LayoutGrid size={20} aria-hidden="true" />
+            Pedir algo para a TI
+          </h2>
+          <p className="sol-secao-texto">Não é um problema, é um pedido? Escolha o serviço e preencha só o que importa.</p>
+          <ul className="sol-pedidos">
+            {pedidos.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="sol-pedido" onClick={() => onCatalogo(s.id)}>
+                  <span className="sol-pedido-icone" aria-hidden="true">
+                    <IconeServico nome={s.icone} size={20} />
+                  </span>
+                  <span className="sol-pedido-nome">{s.nome}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="botao-secundario sol-ver-base" onClick={() => onCatalogo()}>
+            <LayoutGrid size={18} aria-hidden="true" />
+            Ver o catálogo completo
+          </button>
+        </section>
+      )}
 
       <section className="sol-secao" aria-labelledby="sol-artigos-titulo">
         <h2 id="sol-artigos-titulo" className="sol-secao-titulo">

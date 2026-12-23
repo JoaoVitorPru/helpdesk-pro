@@ -21,7 +21,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
-- **SLA por prioridade** — Crítica 4h, Alta 8h, Média 24h, Baixa 72h — com estados *dentro do prazo*, *em risco* (≥75% do prazo consumido), *vencido*, *cumprido* e *estourado*
+- **SLA por prioridade** — Crítica 4h, Alta 8h, Média 24h, Baixa 72h — com estados *dentro do prazo*, *em risco* (≥75% do prazo consumido), *vencido*, *cumprido* e *estourado*; pode correr 24×7 ou só em **horário comercial** (veja a 4.0 abaixo)
 - **Atribuição de técnico** e histórico completo de eventos de cada chamado
 - **Comentários** entre solicitante e técnico dentro do chamado
 - **Dashboard de gestão** com filtro de período (hoje / esta semana / este mês / tudo) afetando todas as métricas:
@@ -50,6 +50,42 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Mobile pensado para o polegar** (celular, ~390px): barra superior fina, navegação inferior com botão **Novo** central elevado, alvos de toque de 44px ou mais, letra nunca abaixo de 12px e campos com 16px (sem zoom automático do iPhone); na fila, busca em destaque e filtros numa **gaveta inferior** — o primeiro chamado aparece sem rolar; no quadro, **chips de status** guiam as colunas sem depender de arrastar; no detalhe, ações de status fixas acima da navegação; login compacto com os perfis visíveis sem rolar
 - **Dois modos de operação na mesma publicação**: demonstração local (localStorage, sem cadastro) e **Supabase de verdade** — Postgres, Auth com e-mail/senha, Row Level Security por papel, Realtime e Storage para anexos (veja abaixo)
 - Persistência local no navegador no modo demo, com botão para restaurar os dados de exemplo; sincronização entre abas com aviso em tempo real
+
+### Novidades da 4.0 — os 10 diferenciais
+
+O técnico ganha um grupo **Ferramentas** na lateral (recolhível; no celular, tudo fica na folha **Mais** para a barra inferior continuar com 4 itens + Mais). A solicitante ganha só o que faz sentido para quem pede ajuda: **Catálogo de serviços** na navegação principal, **Meus equipamentos**, **Meus dados (LGPD)** e o link da central de ajuda pública.
+
+1. **E-mail → chamado** — *Caixa de e-mail* com 5 e-mails de exemplo realistas e **importação de `.eml`** (remetente, assunto e corpo, com MIME multipart, quoted-printable e cabeçalhos codificados; a citação da mensagem anterior é cortada). Cada e-mail chega já triado; o técnico ajusta categoria/prioridade e converte em chamado. Assunto com `[CH-1045]` é reconhecido como resposta e vai **para a conversa do chamado existente**, sem duplicar. No detalhe, o técnico pode **responder como e-mail**: aparece a prévia do e-mail de saída (para, assunto `Re: [CH-x] …`, corpo com rodapé) e o envio fica registrado no histórico — rotulado como simulado.
+2. **Macros** — respostas prontas com texto e ações (status, prioridade, *atribuir a mim*), variáveis `{nome}`, `{nome_completo}`, `{codigo}`, `{titulo}` e `{tecnico}` com prévia ao vivo. No detalhe do chamado, **1 clique** aplica as ações e publica o texto; o lápis aplica e deixa o texto para revisar. Respeita a máquina de estados (resolver a partir de *Aberto* passa por *Em atendimento*) e explica o que não pôde aplicar.
+3. **SLA em horário comercial** — expediente configurável (padrão seg–sex, 8h–18h) e **feriados nacionais de 2026 e 2027** já calculados (Páscoa pelo algoritmo de Meeus; Carnaval e Corpus Christi como ponto facultativo desligável; feriados da empresa/municipais). O SLA de resolução pode correr 24×7 (padrão) ou só em horas úteis, pausando à noite, no fim de semana e no feriado; a **primeira resposta** tem meta própria por prioridade (crítica 30 min, alta 1h, média 4h, baixa 8h úteis) e sempre conta em horário comercial. Detalhe e dashboard mostram meta, relógio pausado e quando retoma.
+4. **Catálogo de serviços** — 6 serviços (novo colaborador, desligamento, acesso, software, equipamento, senha/MFA), cada um com **formulário próprio** (texto, texto longo, seleção, data, sim/não; obrigatórios validados) e **SLA próprio**. O chamado nasce com o serviço, as respostas do formulário, categoria/prioridade do serviço e o prazo mais exigente entre o do serviço e o da prioridade. Técnico cria e edita serviços.
+5. **Ativos** — cadastro de equipamentos (patrimônio único, tipo, modelo, série, responsável, departamento, **garantia** vigente/vencendo/vencida), vínculo no chamado, **histórico de chamados por equipamento** e alerta de reincidência; a solicitante vê **Meus equipamentos** e escolhe o equipamento ao abrir chamado.
+6. **API e webhooks** — documentação dentro do app da **API REST que o Supabase gera** (PostgREST) com `curl` prontos (autenticação, listar, detalhar, abrir, mudar status, comentar, avaliar) e o payload de um Database Webhook; tela de **webhooks configuráveis** (eventos criado, status, atribuído, prioridade, comentado) com **log de disparos simulados** e botão *Testar*.
+7. **Motor de regras** — gatilhos por evento (chamado criado, comentário, mudança de status) e **por tempo** (sem resposta humana há X horas), condições simples (categoria, prioridade, status, palavra no texto) e ações (prioridade, atribuir, aplicar macro, notificar a equipe). Configurável na tela, com frase legível, prévia de quantos chamados casam e **log de execuções**. O escalonamento de SLA que já existia virou a **regra de sistema** (liga/desliga, sem duplicar lógica). Uma passada por evento — regra não dispara regra — e cada regra por tempo atua uma vez por chamado.
+8. **Triagem automática** — ao digitar o chamado (e em cada e-mail), sugere **categoria e prioridade**, detecta **tom** (negativo/neutro/positivo) e **urgência**, e **explica o porquê** (“o texto cita ‘cliquei no link’…”). A pessoa pode corrigir; o que foi sugerido x escolhido fica registrado. A tela *Automação → Triagem* mostra a **acurácia medida nos 20 chamados de exemplo** (hoje: categoria 85% — 17 de 20; prioridade exata só 40% — 8 de 20; prioridade a no máximo um nível, 95%), os erros um a um e, em uso real, quantas sugestões as pessoas mantiveram — sem maquiar o número.
+9. **Central de ajuda pública** — rota `#/ajuda` **sem login** (link no login e na lateral), busca e filtro por categoria nos 45 artigos, leitura, **“Isso resolveu seu problema?”** (um voto por artigo) e contagem de visualizações (uma por sessão). Para o técnico, a aba **Governança** da base mostra mais vistos, menos úteis (com mínimo de votos) e desatualizados (sem revisão há 180+ dias), com “marcar como revisado”.
+10. **Docker, auditoria e LGPD** — `Dockerfile` multi-stage + `docker-compose.yml` servindo o build estático no nginx; **trilha de auditoria** (quem fez o quê, quando — chamados, macros, e-mails, configurações, automações, LGPD) com filtros e exportação CSV; em **Meus dados (LGPD)**, exportar tudo o que é seu em **JSON** e, na demo, **apagar seus dados** com confirmação digitada (chamados removidos, comentários e auditoria anonimizados, equipamentos voltam ao estoque).
+
+### O que é real e o que é simulado
+
+Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
+
+| Recurso | Demonstração local | Conta real (Supabase) |
+| --- | --- | --- |
+| Chamados, comentários, histórico, anexos | `localStorage` | Postgres + RLS + Realtime + Storage |
+| Origem por e-mail, serviço do catálogo, equipamento vinculado, triagem, canal do comentário | `localStorage` | colunas de `supabase/v4.sql` (detectadas automaticamente; sem a migração o app segue funcionando sem esses campos) |
+| Caixa de e-mail | **simulada**: e-mails de exemplo e `.eml` importados; nenhum e-mail é lido ou enviado | igual — ainda não há provedor ligado (veja como ligar abaixo) |
+| Resposta “como e-mail” | **simulada**: prévia + registro no histórico | igual |
+| Webhooks | **simulados**: só o log, nenhuma requisição sai do navegador | use **Database Webhooks** do Supabase (instruções na tela *API e webhooks* e em `supabase/v4.sql`) |
+| API REST | — | **real**: é a API do PostgREST do projeto, protegida pelas mesmas policies de RLS |
+| Regras de automação | rodam no navegador simulando o servidor (eventos de qualquer perfil) | rodam no navegador do técnico conectado: eventos feitos por técnico e regras por tempo. Eventos de solicitantes ainda não disparam regras — isso pede um servidor (a lógica é pura e portável para uma Edge Function) |
+| Macros, catálogo, ativos, regras, webhooks, expediente | `localStorage` | ficam **neste navegador** (escopo separado da demo) — por enquanto não vão para o banco |
+| Auditoria | `localStorage` | trilha do navegador + **trilha no servidor por trigger** em `supabase/v4.sql` (tabela `auditoria`, leitura só para técnico) |
+| LGPD — exportar | JSON com tudo o que é seu | JSON com o que sua conta lê no banco + cadastros locais |
+| LGPD — apagar | apaga na hora, com confirmação | abre um **pedido formal** de eliminação (chamado) para a equipe tratar no banco — lembrando que a tabela `auditoria` guarda cópias das linhas alteradas e também precisa ser anonimizada nesse atendimento |
+| Central de ajuda (votos e visualizações) | contados neste navegador, a partir de números de exemplo | idem (ainda não agregados no banco) |
+
+**Como ligar um provedor de e-mail de verdade** (não incluído): provedores como SendGrid Inbound Parse, Mailgun Routes ou Postmark Inbound recebem os e-mails do endereço de suporte e fazem `POST` para um endpoint seu. Esse endpoint seria uma **Supabase Edge Function** que valida a assinatura do provedor, procura `[CH-xxxx]` no assunto (mesma regra de `codigoNoAssunto` em `src/lib/email.ts`) e, com a `service_role` guardada como segredo da função, insere o chamado ou o comentário. Para o envio, a mesma função (ou um Database Webhook em `comentarios` com `canal = 'email'`) chamaria a API de envio do provedor. As funções puras de `src/lib/email.ts` (`parsearEml`, `emailParaChamado`, `montarEmailSaida`) já são o núcleo dessa função.
 
 ![Fila de chamados](docs/screenshots/chamados.png)
 
@@ -80,8 +116,9 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 113 testes das regras de negócio, da lógica de UX e das regras de papel
-- **Playwright** — 27 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, fluxo mobile em 390px com toque, PWA, relatório, escalonamento e sugestão de resposta)
+- **Vitest** — 258 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0
+- **Playwright** — 39 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Inter** servida pelo próprio bundle
 
@@ -90,10 +127,44 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ```bash
 npm install
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (113)
+npm test         # testes das regras de negócio (258)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
+
+### Docker
+
+```bash
+docker compose up --build   # demonstração em http://localhost:8080
+```
+
+O `Dockerfile` faz o build com Node 24 e serve o resultado num nginx enxuto (cache longo só para `assets/` com hash; `index.html`, `sw.js` e manifest sempre revalidados; cabeçalhos de segurança básicos; container `read_only`). O `.dockerignore` deixa de fora `.env*`, então **a imagem padrão é só a demonstração local** — nenhum segredo entra nela. Para apontar para um projeto Supabase, passe as variáveis públicas no build:
+
+```bash
+VITE_SUPABASE_URL=https://seu-projeto.supabase.co VITE_SUPABASE_ANON_KEY=<anon key> docker compose up --build
+```
+
+## API e webhooks
+
+O HelpDesk Pro não tem servidor próprio: na conta real, a API é a **REST do PostgREST** que o Supabase gera a partir do esquema — com as **mesmas policies de RLS** do app. A tela *Ferramentas → API e webhooks* traz os `curl` prontos, já com a URL do projeto configurado. Resumo:
+
+```bash
+# token do usuário (e-mail e senha)
+curl -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
+  -d '{"email":"voce@empresa.com","password":"sua-senha"}'
+
+# chamados ativos (técnico vê todos; solicitante só os próprios)
+curl "$SUPABASE_URL/rest/v1/chamados?select=codigo,titulo,status,prioridade&status=in.(aberto,em_atendimento)" \
+  -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $TOKEN"
+
+# mudar status (só técnico, pela policy chamados_atualizacao_tecnico)
+curl -X PATCH "$SUPABASE_URL/rest/v1/chamados?id=eq.<uuid>" \
+  -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"status":"em_atendimento"}'
+```
+
+**Webhook de mudança de status:** no painel do Supabase, *Database → Webhooks → Create a new hook*, tabela `chamados`, eventos `INSERT`/`UPDATE`, `POST` para a sua URL com um cabeçalho de segredo. O corpo traz `record` e `old_record` — compare `status` nos dois. Há também um exemplo comentado com `pg_net` em `supabase/v4.sql`. Na demonstração, a tela de webhooks só registra disparos **simulados** com o payload que seria enviado.
 
 ## Supabase (backend real no ar)
 
@@ -116,7 +187,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode `supabase/schema.sql` e depois `supabase/seed.sql`.
+2. No SQL Editor, rode `supabase/schema.sql`, depois `supabase/seed.sql` e, para os recursos da 4.0, `supabase/v4.sql` (idempotente; adiciona colunas de origem/serviço/equipamento/triagem/canal e a trilha de auditoria por trigger).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -134,17 +205,24 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 - **Segurança no banco, não só na tela**: `supabase/schema.sql` ativa Row Level Security em todas as tabelas — solicitante cria chamado e comenta, técnico muda status e atribui responsável, avaliação de satisfação passa por função controlada (`avaliar_chamado`).
 - **Ordenação da fila pensada para triagem**: chamados ativos antes dos encerrados, depois por prioridade (crítica primeiro) e recência.
 - **Período do dashboard com semântica explícita**: métricas e gráficos consideram os chamados *abertos* no período; o ranking de técnicos conta as *resoluções* cuja data caiu no período — é assim que um gestor lê "quem resolveu esta semana". Semana começa na segunda-feira.
+- **Tudo que é regra da 4.0 é função pura testada** em `src/lib/` (expediente, triagem, macros, e-mail, catálogo, ativos, webhooks, regras, central de ajuda, auditoria, LGPD); as telas só exibem e chamam. O motor de regras é o mesmo código que caberia numa Edge Function.
+- **Política de SLA explícita**: o padrão continua 24×7 (as métricas e testes anteriores não mudam); o modo comercial é opção. A primeira resposta sempre conta em horário comercial, porque é aí que alguém pode responder.
+- **Automação sem laço e idempotente**: uma passada por evento, condições avaliadas sobre o chamado do evento, e a marca “Automação “Nome”” no histórico impede reaplicar regras por tempo — vale também no Supabase, onde o histórico persiste. Escritas do motor passam por uma fila para não competir entre si.
+- **Recursos opcionais no banco**: o repositório Supabase detecta as colunas de `v4.sql` antes de usá-las; sem a migração, nada quebra.
+- **Triagem honesta**: regras por palavras com explicação, medida contra os chamados de exemplo e exibida com o número que deu — inclusive o da prioridade exata, que é baixo.
 - **Reabertura como contador de domínio**: cada chamado registra quantas vezes foi resolvido e quantas voltou para a fila; a taxa de reabertura sai desses contadores, não de adivinhação sobre o histórico.
 
 ## Testes
 
-113 testes cobrindo as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila.
+258 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+
+Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no dashboard e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
 ```bash
 npm test
-# ✓ 113 testes (domain.test.ts + ux.test.ts + completude.test.ts + papeis.test.ts)
+# ✓ 258 testes (17 arquivos em src/lib)
 npm run test:e2e
-# ✓ 27 testes no navegador (fluxo principal, login demo + conta real, papéis técnico/solicitante, quadro, ações rápidas, notificações, confirmações, mobile, PWA, relatório, escalonamento e sugestão de resposta)
+# ✓ 39 testes no navegador (os 27 anteriores + 12 da 4.0)
 ```
 
 ## Estrutura
@@ -152,12 +230,17 @@ npm run test:e2e
 ```
 src/
   App.tsx              navegação, atalhos, tema e estado global
+  useOperacao.ts       cadastros da 4.0 (macros, serviços, ativos, regras…) por escopo
   telas/               Login, Dashboard, ListaChamados, QuadroKanban,
                        InicioSolicitante, DetalheChamado, NovoChamado,
-                       BaseConhecimento, BuscaGlobal, Notificacoes, Relatorio
+                       BaseConhecimento, BuscaGlobal, Notificacoes, Relatorio,
+                       CaixaEmail, Macros, Catalogo, Ativos, Automacao,
+                       Expediente, Integracoes, Auditoria, Privacidade,
+                       CentralAjuda (pública), Governanca
   componentes.tsx      badges, modais e peças compartilhadas
   toast.tsx            notificações de confirmação
   index.css            identidade visual (claro/escuro) e responsivo
+  recursos.css         estilos das telas da 4.0
   lib/
     domain.ts          tipos e regras puras (SLA, status, métricas, filtros,
                        sugestão de artigos, satisfação, CSV)
@@ -172,16 +255,33 @@ src/
     supabase.ts        cliente Supabase (só com variáveis de ambiente)
     artigos.ts         base de conhecimento (45 artigos)
     seed.ts            chamados de exemplo realistas
+    expediente.ts      expediente, feriados e aritmética de horas úteis
+    triagem.ts         sugestão de categoria/prioridade, tom, urgência e acurácia
+    macros.ts          variáveis e aplicação de macros
+    email.ts           parser de .eml, e-mail → chamado, e-mail de saída
+    catalogo.ts        serviços, formulários e montagem do pedido
+    ativos.ts          equipamentos, garantia e reincidência
+    webhooks.ts        eventos, payload e disparos simulados
+    regras.ts          motor de regras (evento e tempo)
+    helpcenter.ts      estatísticas, governança e rota pública
+    auditoria.ts       trilha, filtros e CSV
+    lgpd.ts            exportar e apagar dados do titular
+    operacao.ts        persistência dos cadastros por escopo (demo/conta)
 supabase/
   schema.sql           tabelas, RLS, Realtime, bucket e trigger de perfil
   seed.sql             artigos da base de conhecimento
-e2e/                   testes Playwright (fluxo principal + UX)
+  v4.sql               colunas da 4.0 e auditoria por trigger (opcional)
+docker/nginx.conf      servidor estático da imagem
+Dockerfile, docker-compose.yml, .dockerignore
+e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0)
 docs/screenshots/      capturas das telas para este README
 ```
 
 ## Próximos passos
 
-- Notificações por e-mail na abertura e na mudança de status
+- Provedor de e-mail real (entrada e saída) via Edge Function — o núcleo puro já está em `src/lib/email.ts`
+- Levar macros, catálogo, ativos, regras e expediente para tabelas no Supabase (hoje ficam no navegador do técnico na conta real)
+- Motor de regras rodando no servidor (Edge Function + Database Webhook/cron) em vez do navegador do técnico
 - Papel de técnico definido só no servidor em produção (hoje a criação de conta permite escolher, para facilitar a demonstração)
 - Deploy automático com GitHub Actions (pendente de escopo `workflow` no token)
 

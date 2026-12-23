@@ -1,0 +1,19 @@
+# Nada de segredos nem artefatos locais na imagem.
+.env
+.env.*
+!.env.example
+*.local
+node_modules
+dist
+dist-ssr
+test-results
+playwright-report
+.git
+.gitignore
+.vscode
+.idea
+docs
+*.log
+Dockerfile
+docker-compose.yml
+.dockerignore

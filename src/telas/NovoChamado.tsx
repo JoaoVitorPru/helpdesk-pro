@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, CircleCheck, Send } from 'lucide-react';
+import { BookOpen, CircleCheck, LayoutGrid, Send, Sparkles } from 'lucide-react';
 import {
   CATEGORIAS,
   PRIORIDADES,
@@ -13,37 +13,58 @@ import {
 } from '../lib/domain';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { SeletorImagens } from '../componentes';
+import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, registrarTriagem, triar } from '../lib/triagem';
+import type { Ativo } from '../lib/ativos';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { useToast } from '../toast';
 
+/** Abaixo disso o texto ainda é curto demais para a triagem opinar. */
+const MIN_TEXTO_TRIAGEM = 12;
+
 export function NovoChamado({
   artigos,
+  ativos = [],
   departamentoInicial,
+  podeGerenciar = false,
   onCriar,
   onCancelar,
   onAbrirArtigo,
   onEnviarAnexo,
   onVoltarInicio,
+  onCatalogo,
 }: {
   artigos: Artigo[];
+  ativos?: Ativo[];
   departamentoInicial?: string;
+  podeGerenciar?: boolean;
   onCriar: (dados: NovoChamadoDados) => Promise<void>;
   onCancelar: () => void;
   onAbrirArtigo: (id: string) => void;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
   onVoltarInicio: () => void;
+  onCatalogo?: () => void;
 }) {
   const notificar = useToast();
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
-  const [categoria, setCategoria] = useState<Categoria>('Windows');
-  const [prioridade, setPrioridade] = useState<Prioridade>('media');
+  const [categoriaEscolhida, setCategoria] = useState<Categoria | null>(null);
+  const [prioridadeEscolhida, setPrioridade] = useState<Prioridade | null>(null);
+  const [ativoId, setAtivoId] = useState('');
   const [departamento, setDepartamento] = useState(departamentoInicial ?? 'Administrativo');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [resolvidoPeloArtigo, setResolvidoPeloArtigo] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
+
+  // Triagem automática: preenche categoria/prioridade até a pessoa escolher por conta própria.
+  const textoSuficiente = `${titulo} ${descricao}`.trim().length >= MIN_TEXTO_TRIAGEM;
+  const sugestao = useMemo(() => triar({ titulo, descricao }), [titulo, descricao]);
+  const categoria: Categoria =
+    categoriaEscolhida ?? (textoSuficiente && sugestao.categoria !== 'Outro' ? sugestao.categoria : 'Windows');
+  const prioridade: Prioridade = prioridadeEscolhida ?? (textoSuficiente ? sugestao.prioridade : 'media');
+  const categoriaSugerida = !categoriaEscolhida && textoSuficiente && sugestao.categoria !== 'Outro';
+  const prioridadeSugerida = !prioridadeEscolhida && textoSuficiente;
 
   const sugestoes = useMemo(
     () => sugerirArtigos(artigos, { titulo, descricao, categoria }, 3),
@@ -78,6 +99,8 @@ export function NovoChamado({
         prioridade,
         departamento,
         anexos,
+        ativoId: ativoId || null,
+        triagem: registrarTriagem(sugestao, { categoria, prioridade }),
       });
     } finally {
       setEnviando(false);
@@ -113,6 +136,8 @@ export function NovoChamado({
                 setTitulo('');
                 setDescricao('');
                 setAnexos([]);
+                setCategoria(null);
+                setPrioridade(null);
               }}
             >
               Descrever outro problema
@@ -132,6 +157,14 @@ export function NovoChamado({
             Descreva o problema com detalhes — quanto melhor a descrição, mais rápido o atendimento.
           </p>
         </div>
+        {onCatalogo && (
+          <div className="cabecalho-acoes">
+            <button type="button" className="botao-secundario" onClick={onCatalogo}>
+              <LayoutGrid size={16} className="icone" />
+              É um pedido? Use o catálogo
+            </button>
+          </div>
+        )}
       </header>
       <form className="painel form-novo" onSubmit={enviar}>
         <label>
@@ -153,7 +186,10 @@ export function NovoChamado({
         </label>
         <div className="grade-form">
           <label>
-            Categoria
+            <span className="rotulo-com-selo">
+              Categoria
+              {categoriaSugerida && <span className="selo-sugerido">sugerida</span>}
+            </span>
             <select value={categoria} onChange={(e) => setCategoria(e.target.value as Categoria)}>
               {CATEGORIAS.map((c) => (
                 <option key={c} value={c}>
@@ -163,7 +199,10 @@ export function NovoChamado({
             </select>
           </label>
           <label>
-            Prioridade
+            <span className="rotulo-com-selo">
+              Prioridade
+              {prioridadeSugerida && <span className="selo-sugerido">sugerida</span>}
+            </span>
             <select value={prioridade} onChange={(e) => setPrioridade(e.target.value as Prioridade)}>
               {PRIORIDADES.map((p) => (
                 <option key={p} value={p}>
@@ -183,6 +222,43 @@ export function NovoChamado({
             </select>
           </label>
         </div>
+
+        {textoSuficiente && (
+          <aside className="triagem-aviso" aria-label="Triagem automática" aria-live="polite">
+            <p className="triagem-aviso-titulo">
+              <Sparkles size={15} aria-hidden="true" />
+              <strong>Triagem automática</strong>
+              <span className="texto-suave">
+                {categoriaSugerida || prioridadeSugerida ? '— preenchemos pelo texto; mude se não fizer sentido.' : '— você ajustou a sugestão, e tudo bem.'}
+              </span>
+            </p>
+            <details>
+              <summary>Por que {sugestao.categoria} e prioridade {ROTULO_PRIORIDADE[sugestao.prioridade]}?</summary>
+              <ul>
+                {sugestao.motivos.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+              <p className="texto-suave">
+                {ROTULO_SENTIMENTO[sugestao.sentimento]} · {ROTULO_URGENCIA[sugestao.urgencia]} · confiança {sugestao.confianca}
+              </p>
+            </details>
+          </aside>
+        )}
+
+        {ativos.length > 0 && (
+          <label>
+            {podeGerenciar ? 'Equipamento relacionado (opcional)' : 'É sobre algum dos seus equipamentos? (opcional)'}
+            <select value={ativoId} onChange={(e) => setAtivoId(e.target.value)}>
+              <option value="">Nenhum / não sei</option>
+              {ativos.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.tipo} · {a.modelo} ({a.patrimonio}){podeGerenciar ? ` · ${a.responsavel}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {sugestoes.length > 0 && (
           <aside className="sugestoes" aria-label="Artigos sugeridos">

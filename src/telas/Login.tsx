@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, ChevronRight, Kanban, LogIn, Timer } from 'lucide-react';
+import { ArrowRight, BookOpen, ChevronRight, Kanban, LifeBuoy, LogIn, Timer } from 'lucide-react';
 import { criarConta, entrar as entrarSupabase } from '../lib/auth';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
@@ -8,6 +8,7 @@ import { numerosVitrine, type NumerosVitrine } from '../lib/vitrine';
 import { chamadosSeed } from '../lib/seed';
 import { Avatar, MarcaIcone } from '../componentes';
 import { useContagem } from '../hooks';
+import { ROTA_AJUDA } from '../lib/helpcenter';
 
 function Numero({ valor, formatar }: { valor: number; formatar: (n: number) => string }) {
   return <>{formatar(useContagem(valor, 900))}</>;
@@ -323,6 +324,14 @@ export function TelaLogin({
           <p className="selo-modo-login">Backend conectado · dados reais ficam no Supabase</p>
         </section>
       )}
+
+      <a className="login-ajuda" href={ROTA_AJUDA}>
+        <LifeBuoy size={18} className="icone" aria-hidden="true" />
+        <span>
+          <strong>Só quer resolver sozinho?</strong> Abra a central de ajuda — 45 guias, sem login.
+        </span>
+        <ChevronRight size={16} className="icone" aria-hidden="true" />
+      </a>
     </LayoutLogin>
   );
 }

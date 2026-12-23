@@ -1,0 +1,253 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Fluxos principais da versão 4 (tudo na demonstração local, sem rede).
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+});
+
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
+
+async function entrarComo(page: Page, nome: 'João Prudencio' | 'Fernanda Rocha') {
+  await page.getByRole('button', { name: new RegExp(nome) }).click();
+}
+
+async function irPara(page: Page, rotulo: string) {
+  // O nome acessível pode trazer um contador ("Caixa de e-mail 5").
+  const escapado = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await nav(page).getByRole('button', { name: new RegExp(`^${escapado}( \\d+)?$`) }).click();
+}
+
+const EML = [
+  'From: =?UTF-8?Q?Patr=C3=ADcia_Lima?= <patricia.lima@empresa.example>',
+  'Subject: =?UTF-8?Q?Acesso_=C3=A0_pasta_do_RH_negado?=',
+  'Content-Type: text/plain; charset="UTF-8"',
+  'Content-Transfer-Encoding: quoted-printable',
+  '',
+  'Desde a troca de computador n=C3=A3o consigo abrir a pasta do RH. Aparece acesso negado.',
+  '',
+].join('\r\n');
+
+test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado)', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'Caixa de e-mail');
+  await expect(page.getByText(/Na demonstração, os e-mails são exemplos fictícios/)).toBeVisible();
+
+  const scanner = page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' });
+  await expect(scanner.getByText(/Triagem: Categoria Impressora/)).toBeVisible();
+  await scanner.getByRole('button', { name: 'Converter em chamado' }).click();
+  await expect(page.getByText(/E-mail convertido no chamado CH-\d+/)).toBeVisible();
+
+  await page.getByRole('tab', { name: /Processados/ }).click();
+  await page
+    .getByTestId('email-item')
+    .filter({ hasText: 'Scanner da multifuncional' })
+    .getByRole('button', { name: /^Abrir CH-/ })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Scanner da multifuncional não envia para o e-mail' })).toBeVisible();
+  await expect(page.getByText(/Veio por e-mail · carlos\.mendes@empresa\.example/)).toBeVisible();
+  // Regra padrão "Impressoras com a Beatriz" atuou na criação.
+  await expect(page.getByText(/Automação “Impressoras com a Beatriz”/)).toBeVisible();
+
+  // Macro em 1 clique: atribui a mim, inicia o atendimento e publica o texto com as variáveis.
+  await page.getByRole('button', { name: 'Recebido, já estou vendo', exact: true }).click();
+  await expect(page.getByText(/Olá, Carlos! Recebi o chamado CH-\d+ e já comecei a olhar/)).toBeVisible();
+  await expect(page.getByText(/Macro “Recebido, já estou vendo” aplicada por João Prudencio/)).toBeVisible();
+  await expect(page.getByLabel('Técnico responsável')).toHaveValue(/João Prudencio/);
+
+  // Resposta como e-mail: prévia com o código no assunto e registro honesto de simulação.
+  await page.getByPlaceholder(/Responder como/).fill('Ajustei o SMTP da multifuncional. Pode testar?');
+  await expect(page.getByLabel(/Enviar também como e-mail para carlos\.mendes@empresa\.example/)).toBeChecked();
+  const previa = page.getByRole('figure', { name: 'Prévia do e-mail de saída' });
+  await expect(previa).toContainText(/Re: \[CH-\d+\] Scanner da multifuncional/);
+  await expect(previa).toContainText('simulado');
+  await page.getByRole('button', { name: 'Responder por e-mail' }).click();
+  await expect(page.getByText('Resposta registrada e e-mail de saída gerado (simulado).')).toBeVisible();
+  await expect(page.getByText(/Resposta enviada como e-mail para carlos\.mendes@empresa\.example/)).toBeVisible();
+});
+
+test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml importa', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'Caixa de e-mail');
+
+  await page
+    .getByTestId('email-item')
+    .filter({ hasText: 'Re: [CH-1045]' })
+    .getByRole('button', { name: 'Anexar à conversa do CH-1045' })
+    .click();
+  await expect(page.getByText('Resposta anexada ao CH-1045.')).toBeVisible();
+
+  await page.getByLabel('Importar arquivo .eml').setInputFiles({
+    name: 'rh.eml',
+    mimeType: 'message/rfc822',
+    buffer: Buffer.from(EML, 'utf-8'),
+  });
+  const importado = page.getByTestId('email-item').filter({ hasText: 'Acesso à pasta do RH negado' });
+  await expect(importado).toBeVisible();
+  await expect(importado).toContainText('Patrícia Lima');
+  await expect(importado).toContainText('importado de rh.eml');
+});
+
+test('triagem sugere categoria no novo chamado e a automação registra no log', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await page.getByRole('button', { name: 'Novo chamado', exact: true }).first().click();
+  await page.getByLabel(/Título do problema/).fill('Impressora do RH atolando papel');
+  await page.getByLabel(/Descrição/).fill('A impressora do RH atola papel em toda impressão desde hoje cedo.');
+  await expect(page.getByRole('combobox', { name: /Categoria/ })).toHaveValue('Impressora');
+  await expect(page.getByText('sugerida').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Abrir chamado' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Impressora do RH atolando papel' })).toBeVisible();
+  await expect(page.getByLabel('Técnico responsável')).toHaveValue(/Beatriz Santos/);
+  await expect(page.getByRole('heading', { name: /Triagem automática/ })).toBeVisible();
+
+  await irPara(page, 'Automação e triagem');
+  await page.getByRole('tab', { name: /Log de execuções/ }).click();
+  await expect(page.getByRole('cell', { name: 'Impressoras com a Beatriz' }).first()).toBeVisible();
+
+  await page.getByRole('tab', { name: /Triagem/ }).click();
+  await expect(page.getByTestId('acuracia-categoria')).toHaveText(/\d+%/);
+});
+
+test('solicitante pede pelo catálogo e o chamado nasce com o formulário do serviço', async ({ page }) => {
+  await entrarComo(page, 'Fernanda Rocha');
+  await irPara(page, 'Catálogo de serviços');
+  await page.getByRole('button', { name: /Redefinir senha ou MFA/ }).click();
+
+  await page.getByRole('button', { name: 'Enviar pedido' }).click();
+  await expect(page.getByText('Confira os campos marcados.')).toBeVisible();
+
+  await page.getByLabel(/Qual conta/).selectOption('VPN');
+  await page.getByLabel(/O que aconteceu/).selectOption('Conta bloqueada');
+  await page.getByLabel(/Telefone para confirmar/).fill('(11) 4002-8922');
+  await page.getByRole('button', { name: 'Enviar pedido' }).click();
+
+  await expect(page.getByText(/Chamado CH-\d+ criado com sucesso/)).toBeVisible();
+  await expect(page.getByText('Catálogo · Redefinir senha ou MFA')).toBeVisible();
+  await expect(page.getByText('Conta bloqueada')).toBeVisible();
+});
+
+test('ativos: histórico por equipamento e “meus equipamentos” do solicitante', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'Ativos');
+  const notebook = page.getByTestId('ativo').filter({ hasText: 'PAT-00112' });
+  await notebook.getByRole('button', { expanded: false }).click();
+  await expect(notebook.getByText('Histórico de chamados')).toBeVisible();
+  await expect(notebook.getByText(/Outlook não sincroniza/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await entrarComo(page, 'Fernanda Rocha');
+  await irPara(page, 'Meus equipamentos');
+  await expect(page.getByTestId('meu-equipamento')).toHaveCount(2);
+  await expect(page.getByText('PAT-00112')).toBeVisible();
+});
+
+test('expediente: SLA em horário comercial aparece no dashboard', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await expect(page.getByText('24×7 corrido')).toBeVisible();
+  await irPara(page, 'Expediente e SLA');
+  await page.getByRole('radio', { name: /Só horário comercial/ }).check();
+  await page.getByRole('button', { name: 'Salvar' }).click();
+
+  await irPara(page, 'Dashboard');
+  await expect(page.getByText('Horário comercial', { exact: true })).toBeVisible();
+
+  await irPara(page, 'Auditoria');
+  await expect(page.getByTestId('trilha')).toContainText('SLA em horário comercial');
+});
+
+test('webhooks: teste gera disparo simulado e visível no log', async ({ page }) => {
+  await entrarComo(page, 'João Prudencio');
+  await irPara(page, 'API e webhooks');
+  await expect(page.getByText(/API REST que o Supabase gera do esquema/)).toBeVisible();
+
+  await page.getByRole('tab', { name: /Webhooks/ }).click();
+  await page.getByRole('button', { name: 'Testar' }).first().click();
+  await page.getByRole('tab', { name: /Disparos/ }).click();
+  await expect(page.getByText('simulado').first()).toBeVisible();
+  await expect(page.getByText(/hooks\.exemplo\.com\.br/).first()).toBeVisible();
+});
+
+test('central de ajuda pública: busca, leitura, voto e visualizações sem login', async ({ page }) => {
+  await page.goto('/#/ajuda');
+  await expect(page.getByRole('heading', { name: 'Como podemos ajudar?' })).toBeVisible();
+  await expect(page.getByText('45 artigos')).toBeVisible();
+
+  await page.getByLabel('Buscar na central de ajuda').fill('vpn');
+  await page.getByRole('link', { name: /VPN não conecta/ }).click();
+  await expect(page.getByRole('heading', { name: /VPN não conecta/ })).toBeVisible();
+  const vistas = page.getByText(/\d+ visualizações/);
+  const antes = Number((await vistas.textContent())!.match(/\d+/)![0]);
+
+  await page.getByRole('button', { name: 'Sim, resolveu' }).click();
+  await expect(page.getByRole('heading', { name: 'Que bom que resolveu!' })).toBeVisible();
+
+  // Reabrir na mesma sessão não infla a contagem.
+  await page.reload();
+  await expect(page.getByText(new RegExp(`^\\s*${antes} visualizações`))).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sim, resolveu' })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Entrar' }).click();
+  await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
+});
+
+test('login leva à central de ajuda sem precisar entrar', async ({ page }) => {
+  await page.getByRole('link', { name: /central de ajuda/ }).click();
+  await expect(page).toHaveURL(/#\/ajuda$/);
+  await expect(page.getByRole('heading', { name: 'Como podemos ajudar?' })).toBeVisible();
+});
+
+test('LGPD: solicitante exporta os dados em JSON e apaga os dados da demo', async ({ page }) => {
+  await entrarComo(page, 'Fernanda Rocha');
+  await irPara(page, 'Meus dados (LGPD)');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar JSON' }).click();
+  const arquivo = await download;
+  expect(arquivo.suggestedFilename()).toMatch(/^meus-dados-helpdesk-pro-\d{4}-\d{2}-\d{2}\.json$/);
+
+  await page.getByRole('button', { name: 'Apagar meus dados da demonstração' }).click();
+  const definitivo = page.getByRole('button', { name: 'Apagar definitivamente' });
+  await expect(definitivo).toBeDisabled();
+  await page.getByLabel(/para confirmar/).fill('APAGAR');
+  await definitivo.click();
+  await expect(page.getByText(/Seus dados foram apagados desta demonstração/)).toBeVisible();
+  await expect(page.getByText(/Teste os dois lados/)).toBeVisible();
+
+  // Técnico vê o efeito: chamados da Fernanda sumiram e a auditoria registrou sem o nome dela.
+  await entrarComo(page, 'João Prudencio');
+  await page.getByRole('button', { name: /^Chamados/ }).first().click();
+  await expect(page.getByText('Outlook não sincroniza e pede senha toda hora')).toHaveCount(0);
+  await irPara(page, 'Auditoria');
+  await expect(page.getByTestId('trilha')).toContainText('Apagou os próprios dados');
+});
+
+test.describe('mobile', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('ferramentas ficam na folha “Mais”, sem poluir a barra inferior', async ({ page }) => {
+    await page.getByRole('button', { name: /João Prudencio/ }).tap();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(nav(page).getByRole('button', { name: 'Ativos', exact: true })).toBeHidden();
+
+    await page.getByRole('button', { name: 'Mais' }).tap();
+    const folha = page.getByRole('dialog', { name: 'Ferramentas' });
+    await folha.getByRole('button', { name: /Ativos/ }).tap();
+    await expect(page.getByRole('heading', { name: 'Ativos' })).toBeVisible();
+
+    const rolagemLateral = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(rolagemLateral).toBeLessThanOrEqual(0);
+  });
+
+  test('solicitante: catálogo na barra e “meus equipamentos” em Mais', async ({ page }) => {
+    await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
+    await page.getByRole('button', { name: /Serviços/ }).tap();
+    await expect(page.getByRole('heading', { name: 'Catálogo de serviços' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mais' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: /Meus equipamentos/ }).tap();
+    await expect(page.getByTestId('meu-equipamento')).toHaveCount(2);
+  });
+});

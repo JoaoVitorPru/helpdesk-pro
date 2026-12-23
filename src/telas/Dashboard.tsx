@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { ArrowRight, Award, CircleCheck, Download, FileText, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Award, CalendarClock, CircleCheck, Download, FileText, Pause, Play, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
   DIAS_SEMANA,
@@ -17,10 +17,13 @@ import {
   rankingTecnicos,
   resumoParaCsv,
   tempoRestanteSla,
+  resumoPrimeiraResposta,
   FILTROS_VAZIOS,
   type Chamado,
   type Periodo,
+  type PoliticaSla,
 } from '../lib/domain';
+import { descreverExpediente, ehHorarioUtil, feriadoDoDia, proximoInicioExpediente, rotuloRetomada } from '../lib/expediente';
 import { Avatar, BadgePrioridade, BadgeSla, EstadoVazio, Estrelas } from '../componentes';
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { useToast } from '../toast';
@@ -64,13 +67,17 @@ function SemDados({ icone, texto }: { icone: LucideIcon; texto: string }) {
 export function Dashboard({
   chamados,
   agora,
+  politica,
   onAbrir,
   onVerChamados,
+  onVerExpediente,
 }: {
   chamados: Chamado[];
   agora: Date;
+  politica?: PoliticaSla;
   onAbrir: (id: string) => void;
   onVerChamados: () => void;
+  onVerExpediente?: () => void;
 }) {
   const notificar = useToast();
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
@@ -90,6 +97,9 @@ export function Dashboard({
   const maxDiaSemana = Math.max(1, ...m.porDiaSemana);
   const maxTempoCategoria = Math.max(1, ...m.tempoMedioPorCategoria.map((t) => t.mediaHoras));
   const maxRanking = Math.max(1, ...ranking.map((r) => r.resolvidos));
+  const primeira = politica ? resumoPrimeiraResposta(doPeriodo, agora, politica.expediente) : null;
+  const noExpediente = politica ? ehHorarioUtil(agora, politica.expediente) : true;
+  const feriadoHoje = politica ? feriadoDoDia(agora, politica.expediente) : null;
 
   function exportar() {
     baixarCsv(`resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`, resumoParaCsv(m));
@@ -252,6 +262,48 @@ export function Dashboard({
           </strong>
         </CartaoMetrica>
       </section>
+
+      {politica && primeira && (
+        <section className="faixa-sla" aria-label="Primeira resposta e expediente">
+          <div className="faixa-sla-relogio">
+            <span className={`faixa-sla-estado ${noExpediente ? 'correndo' : 'pausado'}`}>
+              {noExpediente ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+              {noExpediente ? 'No expediente' : 'Fora do expediente'}
+            </span>
+            <span className="texto-suave">
+              {descreverExpediente(politica.expediente)}
+              {feriadoHoje ? ` · hoje é feriado (${feriadoHoje.nome})` : ''}
+              {!noExpediente && ` · relógio volta ${rotuloRetomada(proximoInicioExpediente(agora, politica.expediente), agora)}`}
+            </span>
+          </div>
+          <dl className="faixa-sla-numeros">
+            <div>
+              <dt>1ª resposta no prazo</dt>
+              <dd>{primeira.percentualNoPrazo !== null ? `${Math.round(primeira.percentualNoPrazo)}%` : '—'}</dd>
+            </div>
+            <div>
+              <dt>Média até 1ª resposta</dt>
+              <dd>{primeira.mediaHorasUteis !== null ? `${formatarDuracao(primeira.mediaHorasUteis)} úteis` : '—'}</dd>
+            </div>
+            <div>
+              <dt>Aguardando / atrasados</dt>
+              <dd>
+                {primeira.aguardando} / <span className={primeira.atrasados ? 'texto-perigo' : ''}>{primeira.atrasados}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>SLA de resolução</dt>
+              <dd>{politica.modo === 'comercial' ? 'Horário comercial' : '24×7 corrido'}</dd>
+            </div>
+          </dl>
+          {onVerExpediente && (
+            <button type="button" className="botao-secundario botao-pequeno" onClick={onVerExpediente}>
+              <CalendarClock size={15} className="icone" />
+              Expediente e feriados
+            </button>
+          )}
+        </section>
+      )}
 
       <div className="grade-2">
         <div className="coluna">

@@ -1,0 +1,194 @@
+// Macros: respostas prontas com ações (status, prioridade, atribuir a mim),
+// aplicadas em 1 clique no detalhe do chamado. Puras, sem UI.
+
+import {
+  PRIORIDADES,
+  ROTULO_PRIORIDADE,
+  ROTULO_STATUS,
+  STATUS_LIST,
+  aplicarTransicao,
+  transicaoValida,
+  type Chamado,
+  type Prioridade,
+  type Status,
+  type Usuario,
+} from './domain';
+import { atribuirChamado } from './fluxo';
+
+export interface AcoesMacro {
+  status?: Status | null;
+  prioridade?: Prioridade | null;
+  atribuirAMim?: boolean;
+}
+
+export interface Macro {
+  id: string;
+  nome: string;
+  texto: string;
+  acoes: AcoesMacro;
+}
+
+/** Variáveis aceitas no texto da macro. */
+export const VARIAVEIS_MACRO: { chave: string; descricao: string }[] = [
+  { chave: '{nome}', descricao: 'Primeiro nome de quem abriu' },
+  { chave: '{nome_completo}', descricao: 'Nome completo de quem abriu' },
+  { chave: '{codigo}', descricao: 'Código do chamado (ex.: CH-1048)' },
+  { chave: '{titulo}', descricao: 'Título do chamado' },
+  { chave: '{tecnico}', descricao: 'Seu nome' },
+];
+
+export const MACROS_PADRAO: Macro[] = [
+  {
+    id: 'mc-recebido',
+    nome: 'Recebido, já estou vendo',
+    texto:
+      'Olá, {nome}! Recebi o chamado {codigo} e já comecei a olhar. Assim que tiver uma posição, te aviso por aqui.\n\n{tecnico}',
+    acoes: { status: 'em_atendimento', atribuirAMim: true },
+  },
+  {
+    id: 'mc-pedir-print',
+    nome: 'Pedir print do erro',
+    texto:
+      'Oi, {nome}. Para eu avançar no {codigo}, você consegue me mandar um print da mensagem de erro (tecla Windows + Shift + S) e dizer o horário em que aconteceu?\n\nObrigado!\n{tecnico}',
+    acoes: {},
+  },
+  {
+    id: 'mc-resolvido-confirmar',
+    nome: 'Resolvido — confirme, por favor',
+    texto:
+      '{nome}, apliquei a correção no {codigo} (“{titulo}”). Pode testar e me confirmar? Se estiver tudo certo, avalie o atendimento — leva 5 segundos.\n\n{tecnico}',
+    acoes: { status: 'resolvido' },
+  },
+  {
+    id: 'mc-escalar-n2',
+    nome: 'Escalar para nível 2',
+    texto:
+      'Olá, {nome}. O {codigo} precisa de uma análise mais aprofundada, então estou subindo a prioridade e envolvendo o nível 2. Sigo acompanhando e te atualizo hoje.\n\n{tecnico}',
+    acoes: { prioridade: 'alta', atribuirAMim: true },
+  },
+];
+
+function primeiroNome(nome: string): string {
+  return nome.trim().split(/\s+/)[0] ?? '';
+}
+
+/** Troca as variáveis conhecidas; variáveis desconhecidas ficam como estão (o técnico vê e corrige). */
+export function substituirVariaveis(
+  texto: string,
+  chamado: Pick<Chamado, 'solicitante' | 'codigo' | 'titulo'>,
+  tecnico: string,
+): string {
+  const valores: Record<string, string> = {
+    nome: primeiroNome(chamado.solicitante),
+    nome_completo: chamado.solicitante,
+    codigo: chamado.codigo,
+    titulo: chamado.titulo,
+    tecnico,
+  };
+  return texto.replace(/\{(\w+)\}/g, (inteiro, chave: string) => valores[chave] ?? inteiro);
+}
+
+/** Variáveis usadas no texto que a macro não sabe preencher. */
+export function variaveisDesconhecidas(texto: string): string[] {
+  const conhecidas = new Set(VARIAVEIS_MACRO.map((v) => v.chave));
+  return [...new Set(texto.match(/\{\w+\}/g) ?? [])].filter((v) => !conhecidas.has(v));
+}
+
+export function validarMacro(m: Pick<Macro, 'nome' | 'texto' | 'acoes'>, existentes: Macro[] = [], idAtual?: string): string | null {
+  if (m.nome.trim().length < 3) return 'Dê um nome à macro (mínimo de 3 caracteres).';
+  if (existentes.some((x) => x.id !== idAtual && x.nome.trim().toLowerCase() === m.nome.trim().toLowerCase()))
+    return 'Já existe uma macro com esse nome.';
+  const temAcao = Boolean(m.acoes.status || m.acoes.prioridade || m.acoes.atribuirAMim);
+  if (!m.texto.trim() && !temAcao) return 'A macro precisa de um texto ou de pelo menos uma ação.';
+  const desconhecidas = variaveisDesconhecidas(m.texto);
+  if (desconhecidas.length) return `Variável desconhecida: ${desconhecidas.join(', ')}.`;
+  if (m.acoes.status && !STATUS_LIST.includes(m.acoes.status)) return 'Status inválido.';
+  if (m.acoes.prioridade && !PRIORIDADES.includes(m.acoes.prioridade)) return 'Prioridade inválida.';
+  return null;
+}
+
+/** Resumo legível das ações ("Em atendimento · Prioridade Alta · Atribuir a mim"). */
+export function descreverAcoes(acoes: AcoesMacro): string[] {
+  const partes: string[] = [];
+  if (acoes.status) partes.push(`Status → ${ROTULO_STATUS[acoes.status]}`);
+  if (acoes.prioridade) partes.push(`Prioridade → ${ROTULO_PRIORIDADE[acoes.prioridade]}`);
+  if (acoes.atribuirAMim) partes.push('Atribuir a mim');
+  return partes;
+}
+
+export interface ResultadoMacro {
+  chamado: Chamado;
+  /** Texto pronto para o comentário (já com variáveis trocadas); vazio se a macro só tem ações. */
+  comentario: string;
+  /** O que foi aplicado, para o toast/auditoria. */
+  aplicadas: string[];
+  /** Ações puladas e por quê (ex.: transição inválida a partir do status atual). */
+  ignoradas: string[];
+}
+
+/**
+ * Aplica a macro: atribui, muda prioridade e status (respeitando a máquina de
+ * estados — "Resolvido" a partir de "Aberto" passa por "Em atendimento") e
+ * registra no histórico. Não envia o comentário: quem chama decide.
+ */
+export function aplicarMacro(
+  chamado: Chamado,
+  macro: Macro,
+  usuario: Pick<Usuario, 'nome'>,
+  agora: Date = new Date(),
+): ResultadoMacro {
+  let c = chamado;
+  const aplicadas: string[] = [];
+  const ignoradas: string[] = [];
+  const { acoes } = macro;
+
+  if (acoes.atribuirAMim && c.tecnico !== usuario.nome) {
+    c = atribuirChamado(c, usuario.nome, agora);
+    aplicadas.push(`atribuído a ${usuario.nome}`);
+  }
+  if (acoes.prioridade && acoes.prioridade !== c.prioridade) {
+    const iso = agora.toISOString();
+    c = {
+      ...c,
+      prioridade: acoes.prioridade,
+      atualizadoEm: iso,
+      historico: [
+        ...c.historico,
+        {
+          id: `ev-${agora.getTime()}-${c.historico.length}-pri`,
+          descricao: `Prioridade alterada de ${ROTULO_PRIORIDADE[chamado.prioridade]} para ${ROTULO_PRIORIDADE[acoes.prioridade]}`,
+          criadoEm: iso,
+        },
+      ],
+    };
+    aplicadas.push(`prioridade ${ROTULO_PRIORIDADE[acoes.prioridade]}`);
+  }
+  if (acoes.status && acoes.status !== c.status) {
+    const destino = acoes.status;
+    if (transicaoValida(c.status, destino)) {
+      c = aplicarTransicao(c, destino, agora);
+      aplicadas.push(`status ${ROTULO_STATUS[destino]}`);
+    } else if (destino === 'resolvido' && c.status === 'aberto') {
+      c = aplicarTransicao(aplicarTransicao(c, 'em_atendimento', agora), 'resolvido', agora);
+      aplicadas.push(`status ${ROTULO_STATUS.resolvido}`);
+    } else {
+      ignoradas.push(`status ${ROTULO_STATUS[destino]} (não é possível a partir de ${ROTULO_STATUS[c.status]})`);
+    }
+  }
+  if (aplicadas.length > 0) {
+    const iso = agora.toISOString();
+    c = {
+      ...c,
+      atualizadoEm: iso,
+      historico: [
+        ...c.historico,
+        { id: `ev-${agora.getTime()}-${c.historico.length}-macro`, descricao: `Macro “${macro.nome}” aplicada por ${usuario.nome}`, criadoEm: iso },
+      ],
+    };
+  }
+  return { chamado: c, comentario: substituirVariaveis(macro.texto, chamado, usuario.nome).trim(), aplicadas, ignoradas };
+}
+
+export function novaMacroVazia(): Macro {
+  return { id: `mc-${Date.now().toString(36)}`, nome: '', texto: '', acoes: {} };
+}

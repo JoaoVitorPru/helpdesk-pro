@@ -6,9 +6,12 @@ import {
   normalizarChamado,
   type Anexo,
   type Artigo,
+  type CampoPreenchido,
   type Categoria,
   type Chamado,
+  type OrigemChamado,
   type Prioridade,
+  type RegistroTriagem,
   type Usuario,
 } from './domain';
 import { comprimirImagem } from './imagem';
@@ -23,11 +26,30 @@ export interface NovoChamadoDados {
   prioridade: Prioridade;
   departamento: string;
   anexos: Anexo[];
+  /** Quem pediu, quando um técnico registra em nome de outra pessoa (ex.: e-mail). Só na demo; no Supabase o RLS exige o próprio usuário. */
+  solicitante?: string;
+  origem?: OrigemChamado;
+  emailRemetente?: string | null;
+  servicoId?: string | null;
+  servicoNome?: string | null;
+  camposServico?: CampoPreenchido[];
+  slaHoras?: number | null;
+  ativoId?: string | null;
+  triagem?: RegistroTriagem | null;
 }
 
 export interface NovoComentarioDados {
   texto: string;
   anexos: Anexo[];
+  canal?: 'portal' | 'email';
+  automatico?: boolean;
+}
+
+/** Primeira linha do histórico conforme a origem do chamado. */
+export function eventoAbertura(dados: Pick<NovoChamadoDados, 'origem' | 'emailRemetente' | 'servicoNome'>, quem: string): string {
+  if (dados.origem === 'email') return `Chamado criado a partir de e-mail de ${quem}${dados.emailRemetente ? ` <${dados.emailRemetente}>` : ''}`;
+  if (dados.origem === 'catalogo' && dados.servicoNome) return `Chamado aberto por ${quem} pelo catálogo (${dados.servicoNome})`;
+  return `Chamado aberto por ${quem}`;
 }
 
 export interface Tecnico {
@@ -55,6 +77,10 @@ export interface Repositorio {
   assinar(aoMudar: (evento: EventoRepositorio) => void): () => void;
   /** Só no modo demo: volta aos dados de exemplo. */
   restaurarDemo?(): Promise<Chamado[]>;
+  /** Só no modo demo: grava a lista inteira (usado pela exclusão de dados — LGPD). */
+  substituirTodos?(lista: Chamado[]): Promise<Chamado[]>;
+  /** O banco guarda os campos novos (serviço, ativo, origem, triagem)? Na demo, sempre. */
+  recursosEstendidos?(): Promise<boolean>;
 }
 
 export const CHAVE_STORAGE = 'helpdesk-pro-chamados-v1';
@@ -115,8 +141,9 @@ function criarRepositorioLocal(): Repositorio {
       const lista = lerLocal();
       const maior = lista.reduce((m, c) => Math.max(m, Number(c.codigo.replace(/\D/g, '')) || 0), 1048);
       const iso = new Date().toISOString();
+      const solicitante = dados.solicitante?.trim() || usuario.nome;
       const novo: Chamado = {
-        id: `ch-${Date.now()}`,
+        id: `ch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         codigo: `CH-${maior + 1}`,
         titulo: dados.titulo,
         descricao: dados.descricao,
@@ -124,8 +151,16 @@ function criarRepositorioLocal(): Repositorio {
         prioridade: dados.prioridade,
         departamento: dados.departamento,
         anexos: dados.anexos,
+        origem: dados.origem ?? 'portal',
+        emailRemetente: dados.emailRemetente ?? null,
+        servicoId: dados.servicoId ?? null,
+        servicoNome: dados.servicoNome ?? null,
+        camposServico: dados.camposServico ?? [],
+        slaHoras: dados.slaHoras ?? null,
+        ativoId: dados.ativoId ?? null,
+        triagem: dados.triagem ?? null,
         status: 'aberto',
-        solicitante: usuario.nome,
+        solicitante,
         tecnico: null,
         criadoEm: iso,
         atualizadoEm: iso,
@@ -135,7 +170,10 @@ function criarRepositorioLocal(): Repositorio {
         satisfacao: null,
         comentarios: [],
         historico: [
-          { id: `ev-${Date.now()}`, descricao: `Chamado aberto por ${usuario.nome}`, criadoEm: iso },
+          { id: `ev-${Date.now()}`, descricao: eventoAbertura(dados, solicitante), criadoEm: iso },
+          ...(solicitante !== usuario.nome
+            ? [{ id: `ev-${Date.now()}-reg`, descricao: `Registrado por ${usuario.nome}`, criadoEm: iso }]
+            : []),
         ],
       };
       gravar([novo, ...lista]);
@@ -153,12 +191,14 @@ function criarRepositorioLocal(): Repositorio {
           comentarios: [
             ...atual.comentarios,
             {
-              id: `cm-${Date.now()}`,
+              id: `cm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               autor: usuario.nome,
               papel: usuario.papel,
               texto: dados.texto,
               criadoEm: iso,
               anexos: dados.anexos,
+              ...(dados.canal ? { canal: dados.canal } : {}),
+              ...(dados.automatico ? { automatico: true } : {}),
             },
           ],
         };
@@ -204,6 +244,13 @@ function criarRepositorioLocal(): Repositorio {
       gravar(lista);
       return lista;
     },
+
+    substituirTodos: async (lista) => {
+      gravar(lista);
+      return lista;
+    },
+
+    recursosEstendidos: async () => true,
   };
 }
 

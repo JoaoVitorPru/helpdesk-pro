@@ -1,0 +1,162 @@
+// Persistência dos cadastros de operação (macros, catálogo, ativos, regras,
+// webhooks, auditoria, caixa de e-mail, expediente e estatísticas da central de
+// ajuda) no localStorage. Escopo 'demo' = demonstração; 'conta' = cadastros
+// deste navegador quando a pessoa usa a conta real (ver supabase/v4.sql para
+// levá-los ao banco).
+
+import { ARTIGOS } from './artigos';
+import { ativosExemplo, type Ativo } from './ativos';
+import { anexarAuditoria, type RegistroAuditoria } from './auditoria';
+import { SERVICOS_PADRAO, type Servico } from './catalogo';
+import { POLITICA_SLA_PADRAO, type PoliticaSla } from './domain';
+import { caixaExemplo, type ItemCaixa } from './email';
+import { estatisticasIniciais, type EstatisticasArtigos } from './helpcenter';
+import { MACROS_PADRAO, type Macro } from './macros';
+import { REGRAS_PADRAO, type ExecucaoRegra, type Regra } from './regras';
+import { WEBHOOKS_PADRAO, type DisparoWebhook, type Webhook } from './webhooks';
+
+export type Escopo = 'demo' | 'conta';
+
+export interface DadosOperacao {
+  macros: Macro[];
+  servicos: Servico[];
+  ativos: Ativo[];
+  regras: Regra[];
+  execucoes: ExecucaoRegra[];
+  webhooks: Webhook[];
+  disparos: DisparoWebhook[];
+  auditoria: RegistroAuditoria[];
+  caixa: ItemCaixa[];
+  politica: PoliticaSla;
+}
+
+export type ParteOperacao = keyof DadosOperacao;
+
+const PREFIXO = 'helpdesk-pro-v4';
+const CHAVE_ESTAT = `${PREFIXO}:ajuda:estatisticas`;
+export const LIMITE_LOG = 300;
+
+export const chaveOperacao = (escopo: Escopo, parte: ParteOperacao) => `${PREFIXO}:${escopo}:${parte}`;
+
+function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperacao[ParteOperacao] {
+  switch (parte) {
+    case 'macros':
+      return MACROS_PADRAO;
+    case 'servicos':
+      return SERVICOS_PADRAO;
+    // Conta real começa sem equipamentos fictícios.
+    case 'ativos':
+      return escopo === 'demo' ? ativosExemplo(agora) : [];
+    case 'regras':
+      return REGRAS_PADRAO;
+    case 'webhooks':
+      return WEBHOOKS_PADRAO;
+    case 'caixa':
+      return caixaExemplo(agora);
+    case 'politica':
+      return POLITICA_SLA_PADRAO;
+    default:
+      return [];
+  }
+}
+
+const PARTES: ParteOperacao[] = ['macros', 'servicos', 'ativos', 'regras', 'execucoes', 'webhooks', 'disparos', 'auditoria', 'caixa', 'politica'];
+
+function ler<T>(chave: string): T | undefined {
+  try {
+    const bruto = localStorage.getItem(chave);
+    return bruto ? (JSON.parse(bruto) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function valido(parte: ParteOperacao, valor: unknown): boolean {
+  if (parte === 'politica') {
+    const p = valor as PoliticaSla | undefined;
+    return Boolean(p && (p.modo === 'corrido' || p.modo === 'comercial') && p.expediente && Array.isArray(p.expediente.dias));
+  }
+  return Array.isArray(valor);
+}
+
+export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): DadosOperacao {
+  const dados = {} as Record<ParteOperacao, unknown>;
+  for (const parte of PARTES) {
+    const salvo = ler<unknown>(chaveOperacao(escopo, parte));
+    dados[parte] = valido(parte, salvo) ? salvo : padrao(escopo, parte, agora);
+  }
+  // Regra de sistema sempre presente (pode ser desligada, não excluída).
+  const regras = dados.regras as Regra[];
+  const sistema = REGRAS_PADRAO.find((r) => r.sistema);
+  if (sistema && !regras.some((r) => r.id === sistema.id)) dados.regras = [sistema, ...regras];
+  return dados as unknown as DadosOperacao;
+}
+
+export function salvarParte<K extends ParteOperacao>(escopo: Escopo, parte: K, valor: DadosOperacao[K]): void {
+  let v: unknown = valor;
+  if (parte === 'execucoes' || parte === 'disparos') v = (valor as unknown[]).slice(0, LIMITE_LOG);
+  try {
+    localStorage.setItem(chaveOperacao(escopo, parte), JSON.stringify(v));
+  } catch {
+    /* sem espaço: mantém só em memória nesta sessão */
+  }
+}
+
+/** Volta os cadastros de operação do escopo aos dados de exemplo. */
+export function restaurarOperacao(escopo: Escopo, agora: Date = new Date()): DadosOperacao {
+  for (const parte of PARTES) {
+    try {
+      localStorage.removeItem(chaveOperacao(escopo, parte));
+    } catch {
+      /* ignora */
+    }
+  }
+  return carregarOperacao(escopo, agora);
+}
+
+/** Registra na auditoria direto no storage (para quem não tem o estado React à mão). */
+export function auditarNoStorage(escopo: Escopo, registros: RegistroAuditoria[]): RegistroAuditoria[] {
+  const atual = ler<RegistroAuditoria[]>(chaveOperacao(escopo, 'auditoria'));
+  const lista = anexarAuditoria(Array.isArray(atual) ? atual : [], registros);
+  salvarParte(escopo, 'auditoria', lista);
+  return lista;
+}
+
+// ---- Central de ajuda (pública, sem escopo de login) ----------------------
+
+export function carregarEstatisticas(agora: Date = new Date()): EstatisticasArtigos {
+  const salvo = ler<EstatisticasArtigos>(CHAVE_ESTAT);
+  if (salvo && typeof salvo === 'object' && !Array.isArray(salvo)) return salvo;
+  return estatisticasIniciais(ARTIGOS, agora);
+}
+
+export function salvarEstatisticas(stats: EstatisticasArtigos): void {
+  try {
+    localStorage.setItem(CHAVE_ESTAT, JSON.stringify(stats));
+  } catch {
+    /* ignora */
+  }
+}
+
+export function restaurarEstatisticas(agora: Date = new Date()): EstatisticasArtigos {
+  try {
+    localStorage.removeItem(CHAVE_ESTAT);
+  } catch {
+    /* ignora */
+  }
+  return carregarEstatisticas(agora);
+}
+
+/** Todas as chaves que a demo usa, para "apagar meus dados" e para a exportação de preferências. */
+export function chavesDaDemo(): string[] {
+  const chaves: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('helpdesk-pro')) chaves.push(k);
+    }
+  } catch {
+    /* ignora */
+  }
+  return chaves;
+}

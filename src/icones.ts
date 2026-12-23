@@ -11,8 +11,12 @@ import {
   Mail,
   Monitor,
   Phone,
+  KeyRound,
+  Package,
   Printer,
   ShieldCheck,
+  UserMinus,
+  UserPlus,
   Users,
   Wifi,
   type LucideIcon,
@@ -38,4 +42,15 @@ export const ICONE_STATUS: Record<Status, LucideIcon> = {
   em_atendimento: Clock,
   resolvido: CircleCheck,
   fechado: Lock,
+};
+
+/** Ícones disponíveis para serviços do catálogo (nome salvo → componente). */
+export const ICONES_SERVICO: Record<string, LucideIcon> = {
+  'user-plus': UserPlus,
+  'user-minus': UserMinus,
+  'key-round': KeyRound,
+  package: Package,
+  monitor: Monitor,
+  'shield-check': ShieldCheck,
+  grid: LayoutGrid,
 };

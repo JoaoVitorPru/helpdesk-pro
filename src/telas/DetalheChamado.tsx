@@ -1,20 +1,45 @@
-import { useState } from 'react';
-import { ArrowLeft, BookOpen, MessageSquare, Send, Sparkles, UserPlus } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  BookOpen,
+  Boxes,
+  Clock3,
+  LayoutGrid,
+  Mail,
+  MessageSquare,
+  MessageSquareText,
+  Pause,
+  Pencil,
+  Send,
+  Sparkles,
+  UserPlus,
+  Workflow,
+} from 'lucide-react';
+import {
+  CATEGORIAS,
+  PRIORIDADES,
   ROTULO_NOTA,
+  ROTULO_PRIORIDADE,
+  ROTULO_PRIMEIRA_RESPOSTA,
   ROTULO_STATUS,
-  SLA_HORAS,
   TRANSICOES,
   aplicarTransicao,
   estadoSla,
+  formatarDuracao,
+  horasSla,
   podeAvaliar,
+  politicaSlaAtual,
   prazoSla,
   progressoSla,
+  situacaoPrimeiraResposta,
+  slaPausado,
   sugerirArtigos,
   tempoRestanteSla,
   type Anexo,
   type Artigo,
+  type Categoria,
   type Chamado,
+  type Prioridade,
   type Status,
   type Usuario,
 } from '../lib/domain';
@@ -36,6 +61,31 @@ import { ICONE_STATUS } from '../icones';
 import { formatarData } from '../lib/util';
 import { montarRascunhoResposta } from '../lib/completude';
 import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES } from '../lib/papeis';
+import { descreverAcoes, substituirVariaveis, type Macro } from '../lib/macros';
+import { montarEmailSaida } from '../lib/email';
+import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, triar } from '../lib/triagem';
+import { ROTULO_GARANTIA, estadoGarantia, type Ativo } from '../lib/ativos';
+import { rotuloRetomada } from '../lib/expediente';
+
+/** Descrição sem as linhas do formulário (elas aparecem estruturadas ao lado). */
+function descricaoSemFormulario(c: Chamado): string {
+  if (!c.camposServico?.length) return c.descricao;
+  return c.descricao
+    .split('\n')
+    .filter((l) => !l.startsWith('• ') && !l.startsWith('Pedido pelo catálogo de serviços'))
+    .join('\n')
+    .trim();
+}
+
+function comEvento(c: Chamado, descricao: string, sufixo: string): Chamado {
+  const agora = new Date();
+  const iso = agora.toISOString();
+  return {
+    ...c,
+    atualizadoEm: iso,
+    historico: [...c.historico, { id: `ev-${agora.getTime()}-${c.historico.length}-${sufixo}`, descricao, criadoEm: iso }],
+  };
+}
 
 export function DetalheChamado({
   chamado,
@@ -43,6 +93,8 @@ export function DetalheChamado({
   agora,
   tecnicos,
   artigos,
+  macros = [],
+  ativos = [],
   podeGerenciar,
   rotuloVoltar = 'Voltar para chamados',
   onVoltar,
@@ -50,30 +102,50 @@ export function DetalheChamado({
   onComentar,
   onAvaliar,
   onEnviarAnexo,
+  onAplicarMacro,
+  onIrParaAtivos,
 }: {
   chamado: Chamado;
   usuario: Usuario;
   agora: Date;
   tecnicos: Tecnico[];
   artigos: Artigo[];
+  macros?: Macro[];
+  ativos?: Ativo[];
   podeGerenciar: boolean;
   rotuloVoltar?: string;
   onVoltar: () => void;
   onAtualizar: (novo: Chamado, mensagem: string) => void;
-  onComentar: (texto: string, anexos: Anexo[]) => Promise<boolean>;
+  onComentar: (texto: string, anexos: Anexo[], canal?: 'portal' | 'email') => Promise<boolean>;
   onAvaliar: (nota: number) => void;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
+  onAplicarMacro?: (macro: Macro, enviarTexto: boolean) => Promise<string>;
+  onIrParaAtivos?: () => void;
 }) {
   const [comentario, setComentario] = useState('');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [confirmarFechar, setConfirmarFechar] = useState(false);
   const [confirmarRascunho, setConfirmarRascunho] = useState(false);
+  const [comoEmail, setComoEmail] = useState(chamado.origem === 'email');
+  const [aplicandoMacro, setAplicandoMacro] = useState<string | null>(null);
 
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
   const estado = estadoSla(chamado, agora);
   const progresso = progressoSla(chamado, agora);
   const pct = Math.min(100, Math.round(progresso * 100));
+  const politica = politicaSlaAtual();
+  const pausado = slaPausado(chamado, agora);
+  const primeira = situacaoPrimeiraResposta(chamado, agora);
+  const ativo = ativos.find((a) => a.id === chamado.ativoId) ?? null;
+  const triagem = useMemo(
+    () =>
+      chamado.triagem
+        ? { ...chamado.triagem, calculadaAgora: false }
+        : { ...triar({ titulo: chamado.titulo, descricao: chamado.descricao }), calculadaAgora: true },
+    [chamado.triagem, chamado.titulo, chamado.descricao],
+  );
+  const emailSaida = podeGerenciar && comoEmail ? montarEmailSaida(chamado, comentario || '…', usuario.nome) : null;
 
   function aplicarStatus(para: Status) {
     onAtualizar(aplicarTransicao(chamado, para), `Status alterado para ${ROTULO_STATUS[para]}.`);
@@ -91,6 +163,35 @@ export function DetalheChamado({
     );
   }
 
+  function mudarPrioridade(p: Prioridade) {
+    if (p === chamado.prioridade) return;
+    onAtualizar(
+      comEvento({ ...chamado, prioridade: p }, `Prioridade alterada de ${ROTULO_PRIORIDADE[chamado.prioridade]} para ${ROTULO_PRIORIDADE[p]}`, 'pri'),
+      `Prioridade alterada para ${ROTULO_PRIORIDADE[p]}.`,
+    );
+  }
+
+  function mudarCategoria(c: Categoria) {
+    if (c === chamado.categoria) return;
+    onAtualizar(
+      comEvento({ ...chamado, categoria: c }, `Categoria alterada de ${chamado.categoria} para ${c}`, 'cat'),
+      `Categoria alterada para ${c}.`,
+    );
+  }
+
+  function vincularAtivo(id: string) {
+    const novo = ativos.find((a) => a.id === id) ?? null;
+    if ((novo?.id ?? null) === (chamado.ativoId ?? null)) return;
+    onAtualizar(
+      comEvento(
+        { ...chamado, ativoId: novo?.id ?? null },
+        novo ? `Equipamento vinculado: ${novo.patrimonio} (${novo.modelo})` : 'Equipamento desvinculado',
+        'atv',
+      ),
+      novo ? `Equipamento ${novo.patrimonio} vinculado.` : 'Equipamento desvinculado.',
+    );
+  }
+
   const artigoSugerido = podeGerenciar
     ? sugerirArtigos(artigos, { titulo: chamado.titulo, descricao: chamado.descricao, categoria: chamado.categoria }, 1)[0]
     : undefined;
@@ -105,18 +206,38 @@ export function DetalheChamado({
     setConfirmarRascunho(false);
   }
 
+  async function macroEmUmClique(macro: Macro) {
+    if (!onAplicarMacro || aplicandoMacro) return;
+    setAplicandoMacro(macro.id);
+    try {
+      await onAplicarMacro(macro, true);
+    } finally {
+      setAplicandoMacro(null);
+    }
+  }
+
+  async function macroParaEditar(macro: Macro) {
+    if (!onAplicarMacro) return;
+    // Ações valem na hora; o texto vai para o campo para revisar antes de enviar.
+    const texto = await onAplicarMacro(macro, false);
+    setComentario(texto || substituirVariaveis(macro.texto, chamado, usuario.nome));
+  }
+
   async function enviarComentario(e: React.FormEvent) {
     e.preventDefault();
     const texto = comentario.trim();
     if (!texto || enviando) return;
     setEnviando(true);
-    const ok = await onComentar(texto, anexos);
+    const ok = await onComentar(texto, anexos, podeGerenciar && comoEmail ? 'email' : 'portal');
     setEnviando(false);
     if (ok) {
       setComentario('');
       setAnexos([]);
     }
   }
+
+  const prazoTexto = (d: Date) =>
+    d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
   return (
     <>
@@ -132,6 +253,20 @@ export function DetalheChamado({
             <Avatar nome={chamado.solicitante} tamanho="p" />
             Aberto por {chamado.solicitante} · {chamado.departamento} · {formatarData(chamado.criadoEm)}
           </p>
+          {(chamado.origem === 'email' || chamado.servicoNome) && (
+            <p className="origem-chamado">
+              {chamado.origem === 'email' && (
+                <span className="selo-origem">
+                  <Mail size={14} aria-hidden="true" /> Veio por e-mail{chamado.emailRemetente ? ` · ${chamado.emailRemetente}` : ''}
+                </span>
+              )}
+              {chamado.servicoNome && (
+                <span className="selo-origem">
+                  <LayoutGrid size={14} aria-hidden="true" /> Catálogo · {chamado.servicoNome}
+                </span>
+              )}
+            </p>
+          )}
         </div>
         {podeGerenciar && (
           <div className="acoes-status">
@@ -172,7 +307,20 @@ export function DetalheChamado({
         <div className="coluna">
           <section className="painel">
             <h2>Descrição</h2>
-            <p className="descricao">{chamado.descricao}</p>
+            <p className="descricao">{descricaoSemFormulario(chamado)}</p>
+            {chamado.camposServico && chamado.camposServico.length > 0 && (
+              <div className="formulario-servico">
+                <h3 className="subtitulo">Formulário — {chamado.servicoNome}</h3>
+                <dl>
+                  {chamado.camposServico.map((c) => (
+                    <div key={c.rotulo}>
+                      <dt>{c.rotulo}</dt>
+                      <dd>{c.valor}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
             {chamado.anexos && chamado.anexos.length > 0 && (
               <>
                 <h3 className="subtitulo">Anexos</h3>
@@ -201,12 +349,58 @@ export function DetalheChamado({
                         {' '}
                         · {cm.papel === 'tecnico' ? 'Técnico' : 'Solicitante'} · {formatarData(cm.criadoEm)}
                       </small>
+                      {cm.canal === 'email' && (
+                        <span className="selo-canal">
+                          <Mail size={12} aria-hidden="true" /> e-mail
+                        </span>
+                      )}
+                      {cm.automatico && (
+                        <span className="selo-canal selo-auto">
+                          <Workflow size={12} aria-hidden="true" /> automático
+                        </span>
+                      )}
                       <p>{cm.texto}</p>
                       <GaleriaAnexos anexos={cm.anexos} />
                     </div>
                   </li>
                 ))}
               </ul>
+            )}
+            {podeGerenciar && macros.length > 0 && (
+              <div className="macros-rapidas" role="group" aria-label="Macros">
+                <span className="macros-rapidas-rotulo">
+                  <MessageSquareText size={15} aria-hidden="true" /> Macros
+                </span>
+                <ul>
+                  {macros.map((m) => {
+                    const acoes = descreverAcoes(m.acoes);
+                    return (
+                      <li key={m.id} className="macro-chip">
+                        <button
+                          type="button"
+                          className="macro-chip-aplicar"
+                          disabled={aplicandoMacro !== null}
+                          onClick={() => void macroEmUmClique(m)}
+                          title={`Aplicar em 1 clique${acoes.length ? ` — ${acoes.join(' · ')}` : ''}${m.texto ? ' — e enviar o texto' : ''}`}
+                        >
+                          {aplicandoMacro === m.id ? 'Aplicando…' : m.nome}
+                        </button>
+                        {m.texto && (
+                          <button
+                            type="button"
+                            className="macro-chip-editar"
+                            aria-label={`Revisar o texto da macro ${m.nome} antes de enviar`}
+                            title="Aplicar as ações e revisar o texto antes de enviar"
+                            onClick={() => void macroParaEditar(m)}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
             {artigoSugerido && (
               <div className="sugestao-resposta">
@@ -229,9 +423,37 @@ export function DetalheChamado({
                 onChange={(e) => setComentario(e.target.value)}
               />
               <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} />
+              {podeGerenciar && (
+                <label className="check check-email">
+                  <input type="checkbox" checked={comoEmail} onChange={(e) => setComoEmail(e.target.checked)} />
+                  Enviar também como e-mail para {chamado.emailRemetente || chamado.solicitante}
+                </label>
+              )}
+              {emailSaida && (
+                <figure className="previa-email" aria-label="Prévia do e-mail de saída">
+                  <figcaption>
+                    <Mail size={14} aria-hidden="true" /> Prévia do e-mail de saída
+                    <span className="selo-simulado">simulado</span>
+                  </figcaption>
+                  <dl>
+                    <div>
+                      <dt>Para</dt>
+                      <dd>{emailSaida.para}</dd>
+                    </div>
+                    <div>
+                      <dt>Assunto</dt>
+                      <dd>{emailSaida.assunto}</dd>
+                    </div>
+                  </dl>
+                  <pre>{emailSaida.corpo}</pre>
+                  <p className="texto-suave previa-email-nota">
+                    Na demonstração nada é enviado: a resposta fica na conversa e o envio é registrado no histórico.
+                  </p>
+                </figure>
+              )}
               <button type="submit" className="botao-primario" disabled={!comentario.trim() || enviando}>
-                <Send size={16} className="icone" />
-                {enviando ? 'Enviando…' : 'Enviar comentário'}
+                {comoEmail && podeGerenciar ? <Mail size={16} className="icone" /> : <Send size={16} className="icone" />}
+                {enviando ? 'Enviando…' : comoEmail && podeGerenciar ? 'Responder por e-mail' : 'Enviar comentário'}
               </button>
             </form>
           </section>
@@ -250,22 +472,53 @@ export function DetalheChamado({
               <div>
                 <dt>Prioridade</dt>
                 <dd>
-                  <BadgePrioridade prioridade={chamado.prioridade} />
+                  {podeGerenciar ? (
+                    <select
+                      aria-label="Prioridade"
+                      value={chamado.prioridade}
+                      onChange={(e) => mudarPrioridade(e.target.value as Prioridade)}
+                    >
+                      {PRIORIDADES.map((p) => (
+                        <option key={p} value={p}>
+                          {ROTULO_PRIORIDADE[p]}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <BadgePrioridade prioridade={chamado.prioridade} />
+                  )}
                 </dd>
               </div>
               <div>
                 <dt>Categoria</dt>
                 <dd>
-                  <RotuloCategoria categoria={chamado.categoria} />
+                  {podeGerenciar ? (
+                    <select aria-label="Categoria" value={chamado.categoria} onChange={(e) => mudarCategoria(e.target.value as Categoria)}>
+                      {CATEGORIAS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <RotuloCategoria categoria={chamado.categoria} />
+                  )}
                 </dd>
               </div>
               <div>
-                <dt>{podeGerenciar ? 'SLA' : 'Prazo de atendimento'}</dt>
+                <dt>{podeGerenciar ? 'SLA de resolução' : 'Prazo de atendimento'}</dt>
                 <dd>
                   {podeGerenciar && <BadgeSla chamado={chamado} agora={agora} />}
+                  {pausado && (
+                    <span className="selo-pausa">
+                      <Pause size={12} aria-hidden="true" /> relógio pausado
+                    </span>
+                  )}
                   <small className="texto-suave bloco">
                     {tempoRestanteSla(chamado, agora)}
-                    {podeGerenciar ? ` · prazo de ${SLA_HORAS[chamado.prioridade]}h` : ''}
+                    {podeGerenciar
+                      ? ` · prazo de ${horasSla(chamado)}h${politica.modo === 'comercial' ? ' úteis' : ''}${chamado.slaHoras ? ' (SLA do serviço)' : ''}`
+                      : ''}
                   </small>
                   <div
                     className={`sla-barra sla-barra-${estado}`}
@@ -279,16 +532,31 @@ export function DetalheChamado({
                   </div>
                   <small className="texto-suave bloco">
                     {podeGerenciar ? `${Math.round(progresso * 100)}% do prazo consumido · ` : ''}
-                    {encerrado ? 'Prazo era até ' : 'Vence em '}{' '}
-                    {prazoSla(chamado).toLocaleString('pt-BR', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {encerrado ? 'Prazo era até ' : 'Vence em '} {prazoTexto(prazoSla(chamado))}
                   </small>
                 </dd>
               </div>
+              {podeGerenciar && (
+                <div>
+                  <dt>Primeira resposta</dt>
+                  <dd>
+                    <span className={`badge primeira-${primeira.estado}`}>{ROTULO_PRIMEIRA_RESPOSTA[primeira.estado]}</span>
+                    {primeira.pausado && primeira.retomaEm && (
+                      <span className="selo-pausa" title="Fora do expediente o relógio não corre">
+                        <Pause size={12} aria-hidden="true" /> pausado até {rotuloRetomada(primeira.retomaEm, agora)}
+                      </span>
+                    )}
+                    <small className="texto-suave bloco">
+                      <Clock3 size={12} className="icone" aria-hidden="true" /> Meta de {formatarDuracao(primeira.metaHoras)} úteis ·{' '}
+                      {primeira.respondidoEm
+                        ? `respondido em ${formatarDuracao(Math.max(primeira.horasUteis, 1 / 60))} úteis`
+                        : encerrado
+                          ? 'encerrado sem comentário do técnico'
+                          : `prazo ${prazoTexto(primeira.prazo)}`}
+                    </small>
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Técnico responsável</dt>
                 <dd>
@@ -315,12 +583,85 @@ export function DetalheChamado({
                   )}
                 </dd>
               </div>
+              {(podeGerenciar || ativo) && (
+                <div>
+                  <dt>Equipamento</dt>
+                  <dd>
+                    {podeGerenciar ? (
+                      <select aria-label="Equipamento vinculado" value={chamado.ativoId ?? ''} onChange={(e) => vincularAtivo(e.target.value)}>
+                        <option value="">Nenhum</option>
+                        {ativos
+                          .filter((a) => a.situacao !== 'baixado' || a.id === chamado.ativoId)
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.patrimonio} · {a.modelo} · {a.responsavel}
+                            </option>
+                          ))}
+                      </select>
+                    ) : null}
+                    {ativo && (
+                      <small className="texto-suave bloco">
+                        <Boxes size={12} className="icone" aria-hidden="true" /> {ativo.patrimonio} · {ativo.tipo} ·{' '}
+                        {ROTULO_GARANTIA[estadoGarantia(ativo, agora)]}
+                        {podeGerenciar && onIrParaAtivos && (
+                          <>
+                            {' · '}
+                            <button type="button" className="link-inline" onClick={onIrParaAtivos}>
+                              ver ativos
+                            </button>
+                          </>
+                        )}
+                      </small>
+                    )}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Última atualização</dt>
                 <dd>{formatarData(chamado.atualizadoEm)}</dd>
               </div>
             </dl>
           </section>
+
+          {podeGerenciar && (
+            <section className="painel painel-triagem" aria-labelledby="titulo-triagem">
+              <h2 id="titulo-triagem">
+                <Sparkles size={16} className="icone" aria-hidden="true" /> Triagem automática
+              </h2>
+              <p className="texto-suave">
+                {triagem.calculadaAgora
+                  ? 'Calculada agora pelo texto (chamado anterior à triagem).'
+                  : 'Sugerida na abertura, por palavras do texto — sem IA externa.'}
+              </p>
+              <div className="triagem-selos">
+                <span className={`badge ${triagem.categoria === chamado.categoria ? 'status-resolvido' : 'status-aberto'}`}>
+                  {triagem.categoria}
+                </span>
+                <span className={`badge prioridade-${triagem.prioridade}`}>{ROTULO_PRIORIDADE[triagem.prioridade]}</span>
+                <span className={`badge sentimento-${triagem.sentimento}`}>{ROTULO_SENTIMENTO[triagem.sentimento]}</span>
+                <span className={`badge urgencia-${triagem.urgencia}`}>{ROTULO_URGENCIA[triagem.urgencia]}</span>
+              </div>
+              <ul className="triagem-motivos">
+                {triagem.motivos.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+              {(triagem.categoria !== chamado.categoria || triagem.prioridade !== chamado.prioridade) && (
+                <div className="triagem-acoes">
+                  {triagem.categoria !== chamado.categoria && (
+                    <button type="button" className="botao-secundario botao-pequeno" onClick={() => mudarCategoria(triagem.categoria)}>
+                      Usar categoria {triagem.categoria}
+                    </button>
+                  )}
+                  {triagem.prioridade !== chamado.prioridade && (
+                    <button type="button" className="botao-secundario botao-pequeno" onClick={() => mudarPrioridade(triagem.prioridade)}>
+                      Usar prioridade {ROTULO_PRIORIDADE[triagem.prioridade]}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           {encerrado && (
             <section className="painel" aria-labelledby="titulo-satisfacao">

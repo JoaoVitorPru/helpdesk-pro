@@ -78,8 +78,11 @@ describe('telas por papel', () => {
   });
 
   it('telas permitidas', () => {
-    expect(telasPermitidas('tecnico')).toEqual(['dashboard', 'chamados', 'novo', 'conhecimento']);
-    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'novo', 'conhecimento']);
+    expect(telasPermitidas('tecnico')).toEqual([
+      'dashboard', 'chamados', 'novo', 'conhecimento',
+      'caixa', 'macros', 'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria', 'privacidade',
+    ]);
+    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'equipamentos', 'privacidade']);
   });
 
   it('a tela inicial está entre as permitidas', () => {
@@ -91,6 +94,10 @@ describe('telas por papel', () => {
   it('solicitante não acessa dashboard nem fila', () => {
     expect(telasPermitidas('solicitante')).not.toContain('dashboard');
     expect(telasPermitidas('solicitante')).not.toContain('chamados');
+    // Ferramentas de gestão também ficam fora do solicitante.
+    for (const t of ['caixa', 'macros', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria'] as const) {
+      expect(telasPermitidas('solicitante')).not.toContain(t);
+    }
   });
 });
 

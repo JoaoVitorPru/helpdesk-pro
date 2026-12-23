@@ -3,7 +3,41 @@
 import type { Chamado, Status, Usuario } from './domain';
 
 export type Papel = Usuario['papel'];
-export type TelaApp = 'inicio' | 'dashboard' | 'chamados' | 'novo' | 'conhecimento';
+export type TelaApp =
+  | 'inicio'
+  | 'dashboard'
+  | 'chamados'
+  | 'novo'
+  | 'conhecimento'
+  // v4 — operação do técnico
+  | 'caixa'
+  | 'macros'
+  | 'catalogo'
+  | 'ativos'
+  | 'automacao'
+  | 'expediente'
+  | 'integracoes'
+  | 'auditoria'
+  // v4 — solicitante
+  | 'equipamentos'
+  // ambos
+  | 'privacidade';
+
+/** Ferramentas do técnico (agrupadas na barra lateral e no menu "Mais" do celular). */
+export const FERRAMENTAS_TECNICO: TelaApp[] = [
+  'caixa',
+  'macros',
+  'catalogo',
+  'ativos',
+  'automacao',
+  'expediente',
+  'integracoes',
+  'auditoria',
+  'privacidade',
+];
+
+/** Extras do solicitante, fora da navegação principal (menu "Mais"). */
+export const EXTRAS_SOLICITANTE: TelaApp[] = ['equipamentos', 'privacidade'];
 
 export function ehTecnico(usuario: Pick<Usuario, 'papel'>): boolean {
   return usuario.papel === 'tecnico';
@@ -26,8 +60,8 @@ export function telaInicial(papel: Papel): TelaApp {
 
 export function telasPermitidas(papel: Papel): TelaApp[] {
   return papel === 'tecnico'
-    ? ['dashboard', 'chamados', 'novo', 'conhecimento']
-    : ['inicio', 'novo', 'conhecimento'];
+    ? ['dashboard', 'chamados', 'novo', 'conhecimento', ...FERRAMENTAS_TECNICO]
+    : ['inicio', 'catalogo', 'novo', 'conhecimento', ...EXTRAS_SOLICITANTE];
 }
 
 /** Rótulos de status na linguagem de quem pede ajuda. */

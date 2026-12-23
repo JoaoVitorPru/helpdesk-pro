@@ -1,4 +1,12 @@
 // Regras de negócio do HelpDesk Pro — puras e testáveis, sem dependência de UI.
+import {
+  EXPEDIENTE_PADRAO,
+  ehHorarioUtil,
+  minutosUteisEntre,
+  proximoInicioExpediente,
+  somarMinutosUteis,
+  type Expediente,
+} from './expediente';
 
 export type Prioridade = 'baixa' | 'media' | 'alta' | 'critica';
 export type Status = 'aberto' | 'em_atendimento' | 'resolvido' | 'fechado';
@@ -37,6 +45,10 @@ export interface Comentario {
   texto: string;
   criadoEm: string; // ISO
   anexos?: Anexo[];
+  /** 'email': resposta enviada como e-mail (simulado na demo) ou recebida por e-mail. */
+  canal?: 'portal' | 'email';
+  /** Comentário gerado por automação/macro de regra (não conta como primeira resposta humana). */
+  automatico?: boolean;
 }
 
 export interface EventoHistorico {
@@ -69,6 +81,41 @@ export interface Chamado {
   anexos?: Anexo[];
   /** Avaliação do solicitante (1–5) após a resolução; null/ausente = sem avaliação. */
   satisfacao?: number | null;
+  /** Por onde o chamado chegou. Ausente = portal. */
+  origem?: OrigemChamado;
+  /** E-mail de quem escreveu, quando o chamado nasceu de um e-mail. */
+  emailRemetente?: string | null;
+  /** Serviço do catálogo (snapshot do nome e dos campos preenchidos). */
+  servicoId?: string | null;
+  servicoNome?: string | null;
+  camposServico?: CampoPreenchido[];
+  /** SLA próprio do serviço, em horas; vale o mais exigente entre ele e o da prioridade. */
+  slaHoras?: number | null;
+  /** Equipamento (ativo) vinculado. */
+  ativoId?: string | null;
+  /** O que a triagem automática sugeriu na abertura e se alguém corrigiu. */
+  triagem?: RegistroTriagem | null;
+}
+
+export type OrigemChamado = 'portal' | 'email' | 'catalogo';
+
+export interface CampoPreenchido {
+  rotulo: string;
+  valor: string;
+}
+
+export type Sentimento = 'negativo' | 'neutro' | 'positivo';
+export type Urgencia = 'alta' | 'normal' | 'baixa';
+
+export interface RegistroTriagem {
+  categoria: Categoria;
+  prioridade: Prioridade;
+  sentimento: Sentimento;
+  urgencia: Urgencia;
+  motivos: string[];
+  /** Quem abriu manteve a categoria/prioridade sugeridas? */
+  categoriaAceita: boolean;
+  prioridadeAceita: boolean;
 }
 
 export interface Artigo {
@@ -151,7 +198,7 @@ export function filtrarPorPeriodo(
   return chamados.filter((c) => new Date(c.criadoEm).getTime() >= corte);
 }
 
-/** Prazo de resolução (SLA) em horas corridas, por prioridade. */
+/** Prazo de resolução (SLA) em horas, por prioridade. */
 export const SLA_HORAS: Record<Prioridade, number> = {
   critica: 4,
   alta: 8,
@@ -159,9 +206,52 @@ export const SLA_HORAS: Record<Prioridade, number> = {
   baixa: 72,
 };
 
-export function prazoSla(chamado: Pick<Chamado, 'prioridade' | 'criadoEm'>): Date {
-  const inicio = new Date(chamado.criadoEm).getTime();
-  return new Date(inicio + SLA_HORAS[chamado.prioridade] * 60 * 60 * 1000);
+/**
+ * Como o relógio do SLA de resolução corre:
+ * - 'corrido': 24×7 (padrão — suporte que atende a qualquer hora);
+ * - 'comercial': só dentro do expediente; pausa à noite, no fim de semana e nos feriados.
+ */
+export type ModoSla = 'corrido' | 'comercial';
+
+export interface PoliticaSla {
+  modo: ModoSla;
+  expediente: Expediente;
+}
+
+export const POLITICA_SLA_PADRAO: PoliticaSla = { modo: 'corrido', expediente: EXPEDIENTE_PADRAO };
+
+let politicaAtual: PoliticaSla = POLITICA_SLA_PADRAO;
+
+/** Define a política usada quando as funções de SLA não recebem uma explicitamente. */
+export function definirPoliticaSla(politica: PoliticaSla): void {
+  politicaAtual = politica;
+}
+
+export function politicaSlaAtual(): PoliticaSla {
+  return politicaAtual;
+}
+
+type ChamadoSla = Pick<Chamado, 'prioridade' | 'criadoEm'> & { slaHoras?: number | null };
+
+/** Horas de SLA do chamado: o mais exigente entre o da prioridade e o do serviço (se houver). */
+export function horasSla(chamado: ChamadoSla): number {
+  const base = SLA_HORAS[chamado.prioridade];
+  const servico = chamado.slaHoras;
+  return typeof servico === 'number' && servico > 0 ? Math.min(base, servico) : base;
+}
+
+/** Tempo de SLA consumido entre a abertura e `ate`, em ms (úteis no modo comercial). */
+function consumidoMs(chamado: ChamadoSla, ate: Date, politica: PoliticaSla): number {
+  const inicio = new Date(chamado.criadoEm);
+  if (politica.modo === 'comercial') return minutosUteisEntre(inicio, ate, politica.expediente) * 60_000;
+  return ate.getTime() - inicio.getTime();
+}
+
+export function prazoSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAtual): Date {
+  const inicio = new Date(chamado.criadoEm);
+  const horas = horasSla(chamado);
+  if (politica.modo === 'comercial') return somarMinutosUteis(inicio, horas * 60, politica.expediente);
+  return new Date(inicio.getTime() + horas * 60 * 60 * 1000);
 }
 
 export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado';
@@ -171,19 +261,30 @@ export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado
  * - chamado encerrado: 'cumprido' se resolveu dentro do prazo, senão 'estourado'
  * - chamado ativo: 'vencido' se já passou do prazo, 'risco' se consumiu >= 75%
  *   do prazo, senão 'dentro'
+ * No modo comercial, "consumido" conta só minutos de expediente.
  */
-export function estadoSla(chamado: Chamado, agora: Date = new Date()): EstadoSla {
-  const prazo = prazoSla(chamado).getTime();
+export function estadoSla(
+  chamado: Chamado,
+  agora: Date = new Date(),
+  politica: PoliticaSla = politicaAtual,
+): EstadoSla {
+  const prazo = prazoSla(chamado, politica).getTime();
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
     const fim = chamado.resolvidoEm ? new Date(chamado.resolvidoEm).getTime() : prazo;
     return fim <= prazo ? 'cumprido' : 'estourado';
   }
-  const inicio = new Date(chamado.criadoEm).getTime();
-  const total = prazo - inicio;
-  const consumido = agora.getTime() - inicio;
+  const total = horasSla(chamado) * 3_600_000;
+  const consumido = consumidoMs(chamado, agora, politica);
   if (consumido >= total) return 'vencido';
   if (consumido / total >= 0.75) return 'risco';
   return 'dentro';
+}
+
+/** O relógio de SLA está parado agora (modo comercial fora do expediente)? */
+export function slaPausado(chamado: Chamado, agora: Date = new Date(), politica: PoliticaSla = politicaAtual): boolean {
+  if (politica.modo !== 'comercial') return false;
+  if (chamado.status === 'resolvido' || chamado.status === 'fechado') return false;
+  return !ehHorarioUtil(agora, politica.expediente);
 }
 
 export const ROTULO_SLA: Record<EstadoSla, string> = {
@@ -466,14 +567,149 @@ export function formatarDuracao(horas: number): string {
   return `${(horas / 24).toFixed(1).replace('.', ',')} dias`;
 }
 
-export function tempoRestanteSla(chamado: Chamado, agora: Date = new Date()): string {
-  const prazo = prazoSla(chamado).getTime();
-  const diffHoras = (prazo - agora.getTime()) / 3_600_000;
+export function tempoRestanteSla(
+  chamado: Chamado,
+  agora: Date = new Date(),
+  politica: PoliticaSla = politicaAtual,
+): string {
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
-    return estadoSla(chamado, agora) === 'cumprido' ? 'Resolvido no prazo' : 'Resolvido fora do prazo';
+    return estadoSla(chamado, agora, politica) === 'cumprido' ? 'Resolvido no prazo' : 'Resolvido fora do prazo';
   }
+  if (politica.modo === 'comercial') {
+    const total = horasSla(chamado);
+    const consumido = consumidoMs(chamado, agora, politica) / 3_600_000;
+    const pausa = slaPausado(chamado, agora, politica) ? ' · relógio pausado' : '';
+    if (consumido >= total) return `Vencido há ${formatarDuracao(consumido - total)} úteis${pausa}`;
+    return `Vence em ${formatarDuracao(total - consumido)} úteis${pausa}`;
+  }
+  const diffHoras = (prazoSla(chamado, politica).getTime() - agora.getTime()) / 3_600_000;
   if (diffHoras < 0) return `Vencido há ${formatarDuracao(-diffHoras)}`;
   return `Vence em ${formatarDuracao(diffHoras)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Primeira resposta (sempre em horas de expediente)
+// ---------------------------------------------------------------------------
+
+/** Meta de primeira resposta humana do técnico, em horas de expediente. */
+export const META_PRIMEIRA_RESPOSTA_HORAS: Record<Prioridade, number> = {
+  critica: 0.5,
+  alta: 1,
+  media: 4,
+  baixa: 8,
+};
+
+export type EstadoPrimeiraResposta = 'aguardando' | 'risco' | 'vencida' | 'cumprida' | 'violada';
+
+export const ROTULO_PRIMEIRA_RESPOSTA: Record<EstadoPrimeiraResposta, string> = {
+  aguardando: 'Aguardando 1ª resposta',
+  risco: '1ª resposta em risco',
+  vencida: '1ª resposta atrasada',
+  cumprida: '1ª resposta no prazo',
+  violada: '1ª resposta fora do prazo',
+};
+
+/** Primeiro comentário humano de técnico (resposta automática não conta). */
+export function primeiraResposta(chamado: Chamado): Comentario | null {
+  return (
+    [...chamado.comentarios]
+      .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
+      .find((c) => c.papel === 'tecnico' && !c.automatico) ?? null
+  );
+}
+
+export interface SituacaoPrimeiraResposta {
+  estado: EstadoPrimeiraResposta;
+  metaHoras: number;
+  /** Horas de expediente consumidas até a resposta (ou até agora). */
+  horasUteis: number;
+  prazo: Date;
+  respondidoEm: string | null;
+  /** Relógio parado agora (fora do expediente) — só para quem aguarda. */
+  pausado: boolean;
+  retomaEm: Date | null;
+}
+
+export function situacaoPrimeiraResposta(
+  chamado: Chamado,
+  agora: Date = new Date(),
+  expediente: Expediente = politicaAtual.expediente,
+): SituacaoPrimeiraResposta {
+  const metaHoras = META_PRIMEIRA_RESPOSTA_HORAS[chamado.prioridade];
+  const inicio = new Date(chamado.criadoEm);
+  const prazo = somarMinutosUteis(inicio, metaHoras * 60, expediente);
+  const resposta = primeiraResposta(chamado);
+  if (resposta) {
+    const horas = minutosUteisEntre(inicio, new Date(resposta.criadoEm), expediente) / 60;
+    return {
+      estado: horas <= metaHoras ? 'cumprida' : 'violada',
+      metaHoras,
+      horasUteis: horas,
+      prazo,
+      respondidoEm: resposta.criadoEm,
+      pausado: false,
+      retomaEm: null,
+    };
+  }
+  const horas = minutosUteisEntre(inicio, agora, expediente) / 60;
+  const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
+  // Resolvido sem comentário de técnico: não há o que medir como "atrasado agora".
+  if (encerrado) {
+    return { estado: 'cumprida', metaHoras, horasUteis: horas, prazo, respondidoEm: null, pausado: false, retomaEm: null };
+  }
+  const pausado = !ehHorarioUtil(agora, expediente);
+  const estado: EstadoPrimeiraResposta = horas >= metaHoras ? 'vencida' : horas / metaHoras >= 0.75 ? 'risco' : 'aguardando';
+  return {
+    estado,
+    metaHoras,
+    horasUteis: horas,
+    prazo,
+    respondidoEm: null,
+    pausado,
+    retomaEm: pausado ? proximoInicioExpediente(agora, expediente) : null,
+  };
+}
+
+export interface ResumoPrimeiraResposta {
+  respondidos: number;
+  noPrazo: number;
+  percentualNoPrazo: number | null;
+  /** Média de horas úteis até a primeira resposta. */
+  mediaHorasUteis: number | null;
+  aguardando: number;
+  atrasados: number;
+}
+
+export function resumoPrimeiraResposta(
+  chamados: Chamado[],
+  agora: Date = new Date(),
+  expediente: Expediente = politicaAtual.expediente,
+): ResumoPrimeiraResposta {
+  let respondidos = 0;
+  let noPrazo = 0;
+  let soma = 0;
+  let aguardando = 0;
+  let atrasados = 0;
+  for (const c of chamados) {
+    const s = situacaoPrimeiraResposta(c, agora, expediente);
+    if (s.respondidoEm) {
+      respondidos += 1;
+      soma += s.horasUteis;
+      if (s.estado === 'cumprida') noPrazo += 1;
+    } else if (s.estado === 'vencida') {
+      atrasados += 1;
+    } else if (s.estado === 'aguardando' || s.estado === 'risco') {
+      aguardando += 1;
+    }
+  }
+  return {
+    respondidos,
+    noPrazo,
+    percentualNoPrazo: respondidos ? (noPrazo / respondidos) * 100 : null,
+    mediaHorasUteis: respondidos ? soma / respondidos : null,
+    aguardando,
+    atrasados,
+  };
 }
 
 /** Chamados de dados antigos (localStorage) ganham os campos novos com valores padrão. */
@@ -488,6 +724,11 @@ export function normalizarChamado(c: Chamado): Chamado {
     historico: c.historico ?? [],
     anexos: c.anexos ?? [],
     satisfacao: typeof nota === 'number' && nota >= 1 && nota <= 5 ? Math.round(nota) : null,
+    origem: c.origem ?? 'portal',
+    camposServico: c.camposServico ?? [],
+    ativoId: c.ativoId ?? null,
+    servicoId: c.servicoId ?? null,
+    triagem: c.triagem ?? null,
   };
 }
 
@@ -550,12 +791,15 @@ export function avaliarChamado(chamado: Chamado, nota: number, agora: Date = new
  * Fração do prazo de SLA consumida (0 a 1+). Para chamados encerrados congela no
  * momento da resolução; valores acima de 1 indicam prazo estourado.
  */
-export function progressoSla(chamado: Chamado, agora: Date = new Date()): number {
-  const inicio = new Date(chamado.criadoEm).getTime();
-  const total = prazoSla(chamado).getTime() - inicio;
+export function progressoSla(
+  chamado: Chamado,
+  agora: Date = new Date(),
+  politica: PoliticaSla = politicaAtual,
+): number {
+  const total = horasSla(chamado) * 3_600_000;
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
-  const fim = encerrado && chamado.resolvidoEm ? new Date(chamado.resolvidoEm).getTime() : agora.getTime();
-  return Math.max(0, (fim - inicio) / total);
+  const fim = encerrado && chamado.resolvidoEm ? new Date(chamado.resolvidoEm) : agora;
+  return Math.max(0, consumidoMs(chamado, fim, politica) / total);
 }
 
 // ---------------------------------------------------------------------------

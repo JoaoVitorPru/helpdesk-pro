@@ -1,0 +1,391 @@
+import { useState } from 'react';
+import { Check, Copy, Pencil, Plus, Send, Trash, Webhook as IconeWebhook } from 'lucide-react';
+import {
+  EVENTOS_WEBHOOK,
+  exemploPayloadSupabase,
+  montarPayload,
+  resumoDisparo,
+  validarWebhook,
+  type DisparoWebhook,
+  type EventoWebhook,
+  type Webhook,
+} from '../lib/webhooks';
+import { chamadosSeed } from '../lib/seed';
+import type { Escopo } from '../lib/operacao';
+import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
+import { formatarData } from '../lib/util';
+
+const URL_PROJETO = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://SEU-PROJETO.supabase.co';
+
+function BlocoCodigo({ codigo, rotulo }: { codigo: string; rotulo: string }) {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <div className="bloco-codigo">
+      <button
+        type="button"
+        className="bloco-codigo-copiar"
+        aria-label={`Copiar: ${rotulo}`}
+        onClick={() => {
+          void navigator.clipboard?.writeText(codigo).then(() => {
+            setCopiado(true);
+            setTimeout(() => setCopiado(false), 1500);
+          });
+        }}
+      >
+        {copiado ? <Check size={14} /> : <Copy size={14} />}
+        {copiado ? 'Copiado' : 'Copiar'}
+      </button>
+      <pre>
+        <code>{codigo}</code>
+      </pre>
+    </div>
+  );
+}
+
+interface Endpoint {
+  metodo: 'GET' | 'POST' | 'PATCH';
+  caminho: string;
+  titulo: string;
+  quem: string;
+  curl: string;
+}
+
+const H = `  -H "apikey: $SUPABASE_ANON_KEY" \\\n  -H "Authorization: Bearer $TOKEN"`;
+
+const ENDPOINTS: Endpoint[] = [
+  {
+    metodo: 'GET',
+    caminho: '/rest/v1/chamados',
+    titulo: 'Listar chamados ativos',
+    quem: 'Técnico vê todos; solicitante só os próprios (RLS).',
+    curl: `curl "${URL_PROJETO}/rest/v1/chamados?select=codigo,titulo,status,prioridade,criado_em&status=in.(aberto,em_atendimento)&order=criado_em.desc" \\\n${H}`,
+  },
+  {
+    metodo: 'GET',
+    caminho: '/rest/v1/chamados?codigo=eq.…',
+    titulo: 'Um chamado com comentários e histórico',
+    quem: 'Quem pode ler o chamado.',
+    curl: `curl "${URL_PROJETO}/rest/v1/chamados?codigo=eq.CH-1049&select=*,comentarios(texto,criado_em),historico(descricao,criado_em)" \\\n${H}`,
+  },
+  {
+    metodo: 'POST',
+    caminho: '/rest/v1/chamados',
+    titulo: 'Abrir chamado',
+    quem: 'Qualquer usuário autenticado, sempre em nome dele mesmo (solicitante_id = auth.uid()).',
+    curl: `curl -X POST "${URL_PROJETO}/rest/v1/chamados" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -H "Prefer: return=representation" \\\n  -d '{"titulo":"VPN não conecta em casa","descricao":"Erro 809 ao conectar desde ontem à noite.","categoria":"Rede","prioridade":"alta","departamento":"Comercial","solicitante_id":"<seu-uuid>"}'`,
+  },
+  {
+    metodo: 'PATCH',
+    caminho: '/rest/v1/chamados?id=eq.…',
+    titulo: 'Mudar status / atribuir',
+    quem: 'Só técnico (policy chamados_atualizacao_tecnico).',
+    curl: `curl -X PATCH "${URL_PROJETO}/rest/v1/chamados?id=eq.<uuid-do-chamado>" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"status":"em_atendimento","tecnico_id":"<uuid-do-tecnico>"}'`,
+  },
+  {
+    metodo: 'POST',
+    caminho: '/rest/v1/comentarios',
+    titulo: 'Comentar',
+    quem: 'Técnico ou quem abriu o chamado.',
+    curl: `curl -X POST "${URL_PROJETO}/rest/v1/comentarios" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"chamado_id":"<uuid-do-chamado>","autor_id":"<seu-uuid>","texto":"Reiniciei o roteador, pode testar?"}'`,
+  },
+  {
+    metodo: 'POST',
+    caminho: '/rest/v1/rpc/avaliar_chamado',
+    titulo: 'Avaliar atendimento (1–5)',
+    quem: 'Só quem abriu, depois de resolvido (função controlada).',
+    curl: `curl -X POST "${URL_PROJETO}/rest/v1/rpc/avaliar_chamado" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"p_chamado":"<uuid-do-chamado>","p_nota":5}'`,
+  },
+];
+
+const CURL_TOKEN = `curl -X POST "${URL_PROJETO}/auth/v1/token?grant_type=password" \\
+  -H "apikey: $SUPABASE_ANON_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"email":"voce@empresa.com","password":"sua-senha"}'
+# → copie "access_token" da resposta para a variável TOKEN`;
+
+function DocApi() {
+  const exemplo = chamadosSeed()[0];
+  const payloadApp = JSON.stringify(montarPayload('chamado.status_alterado', exemplo, { ...exemplo, status: 'aberto' }, new Date(exemplo.atualizadoEm)), null, 2);
+  return (
+    <div className="doc-api">
+      <p className="aviso-simulacao">
+        Não existe uma API própria do HelpDesk Pro: os endpoints abaixo são a <strong>API REST que o Supabase gera do
+        esquema</strong> (PostgREST). As mesmas policies de RLS que protegem o app valem aqui — o token define o que cada
+        pessoa vê e altera. Nunca use a chave <code>service_role</code> fora do servidor.
+      </p>
+
+      <section className="painel">
+        <h2>Autenticação</h2>
+        <p>
+          Toda chamada leva a <strong>anon key</strong> pública no cabeçalho <code>apikey</code> e o token do usuário em{' '}
+          <code>Authorization: Bearer</code>. Para obter o token com e-mail e senha:
+        </p>
+        <BlocoCodigo rotulo="obter token" codigo={CURL_TOKEN} />
+        <p className="texto-suave">
+          Base: <code>{URL_PROJETO}</code>
+          {URL_PROJETO.includes('SEU-PROJETO') && ' (sem variáveis de ambiente neste build — troque pelo seu projeto).'}
+        </p>
+      </section>
+
+      {ENDPOINTS.map((e) => (
+        <section key={e.titulo} className="painel endpoint">
+          <h2>
+            <span className={`metodo metodo-${e.metodo.toLowerCase()}`}>{e.metodo}</span> {e.titulo}
+          </h2>
+          <p className="texto-suave">
+            <code>{e.caminho}</code> · {e.quem}
+          </p>
+          <BlocoCodigo rotulo={e.titulo} codigo={e.curl} />
+        </section>
+      ))}
+
+      <section className="painel">
+        <h2>Webhook de mudança de status</h2>
+        <p>
+          No Supabase, o caminho real é <strong>Database → Webhooks → Create a new hook</strong>: tabela{' '}
+          <code>chamados</code>, eventos <code>INSERT</code> e <code>UPDATE</code>, método POST para a sua URL (com um
+          cabeçalho de segredo, ex.: <code>Authorization: Bearer …</code>). O Supabase envia este corpo (formato dele):
+        </p>
+        <BlocoCodigo rotulo="payload do Database Webhook" codigo={exemploPayloadSupabase()} />
+        <p>
+          Quem recebe compara <code>record.status</code> com <code>old_record.status</code>. Na demonstração, a aba{' '}
+          <strong>Webhooks</strong> simula disparos com este payload, já “mastigado” pelo app:
+        </p>
+        <BlocoCodigo rotulo="payload simulado do app" codigo={payloadApp} />
+      </section>
+    </div>
+  );
+}
+
+function EditorWebhook({ inicial, onSalvar, onFechar }: { inicial: Webhook; onSalvar: (w: Webhook) => void; onFechar: () => void }) {
+  const [w, setW] = useState(inicial);
+  const [erro, setErro] = useState('');
+  function alternar(ev: EventoWebhook) {
+    setW((x) => ({ ...x, eventos: x.eventos.includes(ev) ? x.eventos.filter((e) => e !== ev) : [...x.eventos, ev] }));
+  }
+  function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    const problema = validarWebhook(w);
+    if (problema) {
+      setErro(problema);
+      return;
+    }
+    onSalvar({ ...w, nome: w.nome.trim(), url: w.url.trim() });
+  }
+  return (
+    <Modal titulo={inicial.nome ? `Editar “${inicial.nome}”` : 'Novo webhook'} onFechar={onFechar}>
+      <form className="form-config" onSubmit={salvar}>
+        <label>
+          Nome
+          <input value={w.nome} onChange={(e) => setW({ ...w, nome: e.target.value })} placeholder="Ex.: Planilha de indicadores" />
+        </label>
+        <label>
+          URL (HTTPS)
+          <input className="mono" value={w.url} onChange={(e) => setW({ ...w, url: e.target.value })} placeholder="https://…" />
+        </label>
+        <fieldset>
+          <legend>Eventos</legend>
+          {EVENTOS_WEBHOOK.map((ev) => (
+            <label key={ev.id} className="check">
+              <input type="checkbox" checked={w.eventos.includes(ev.id)} onChange={() => alternar(ev.id)} />
+              {ev.rotulo} <code className="texto-suave">{ev.id}</code>
+            </label>
+          ))}
+        </fieldset>
+        <label className="check">
+          <input type="checkbox" checked={w.ativo} onChange={(e) => setW({ ...w, ativo: e.target.checked })} />
+          Ativo
+        </label>
+        {erro && (
+          <p className="erro" role="alert">
+            {erro}
+          </p>
+        )}
+        <div className="acoes-form">
+          <button type="button" className="botao-secundario" onClick={onFechar}>
+            Cancelar
+          </button>
+          <button type="submit" className="botao-primario">
+            Salvar webhook
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Documentação da API (PostgREST do Supabase) + webhooks configuráveis com log simulado. */
+export function Integracoes({
+  webhooks,
+  disparos,
+  modo,
+  onSalvar,
+  onLimparLog,
+  onRegistrarDisparo,
+}: {
+  webhooks: Webhook[];
+  disparos: DisparoWebhook[];
+  modo: Escopo;
+  onSalvar: (lista: Webhook[], detalhe: string) => void;
+  onLimparLog: () => void;
+  onRegistrarDisparo?: (d: DisparoWebhook) => void;
+}) {
+  const [aba, setAba] = useState<'api' | 'webhooks' | 'log'>('api');
+  const [editando, setEditando] = useState<Webhook | null>(null);
+  const [excluindo, setExcluindo] = useState<Webhook | null>(null);
+  const [aberto, setAberto] = useState<string | null>(null);
+
+  function testar(w: Webhook) {
+    const exemplo = chamadosSeed()[0];
+    const agora = new Date();
+    onRegistrarDisparo?.({
+      id: `dp-teste-${agora.getTime().toString(36)}`,
+      webhookId: w.id,
+      webhookNome: w.nome,
+      url: w.url,
+      evento: w.eventos[0] ?? 'chamado.criado',
+      chamadoCodigo: exemplo.codigo,
+      em: agora.toISOString(),
+      resultado: 'simulado',
+      payload: montarPayload(w.eventos[0] ?? 'chamado.criado', exemplo, null, agora),
+    });
+    setAba('log');
+  }
+
+  return (
+    <>
+      <header className="cabecalho">
+        <div>
+          <h1>API e webhooks</h1>
+          <p className="texto-suave">Como integrar o HelpDesk Pro a outros sistemas — e avisar outros sistemas quando um chamado muda.</p>
+        </div>
+        {aba === 'webhooks' && (
+          <div className="cabecalho-acoes">
+            <button
+              type="button"
+              className="botao-primario"
+              onClick={() => setEditando({ id: `wh-${Date.now().toString(36)}`, nome: '', url: 'https://', eventos: ['chamado.status_alterado'], ativo: true })}
+            >
+              <Plus size={16} className="icone" /> Novo webhook
+            </button>
+          </div>
+        )}
+      </header>
+
+      <div className="abas" role="tablist" aria-label="Integrações">
+        <button type="button" role="tab" aria-selected={aba === 'api'} className={aba === 'api' ? 'ativo' : ''} onClick={() => setAba('api')}>
+          API REST
+        </button>
+        <button type="button" role="tab" aria-selected={aba === 'webhooks'} className={aba === 'webhooks' ? 'ativo' : ''} onClick={() => setAba('webhooks')}>
+          Webhooks <span className="chip-contador">{webhooks.filter((w) => w.ativo).length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
+          Disparos <span className="chip-contador">{disparos.length}</span>
+        </button>
+      </div>
+
+      {aba === 'api' && <DocApi />}
+
+      {aba !== 'api' && (
+        <p className="aviso-simulacao">
+          <strong>Disparos simulados.</strong> {modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, nenhuma requisição
+          sai daqui: cada evento gera o payload e um registro no log, para você ver exatamente o que seria enviado. Em
+          produção, use os Database Webhooks do Supabase (aba API REST).
+        </p>
+      )}
+
+      {aba === 'webhooks' &&
+        (webhooks.length === 0 ? (
+          <section className="painel">
+            <EstadoVazio icone={IconeWebhook} titulo="Nenhum webhook" />
+          </section>
+        ) : (
+          <ul className="lista-config">
+            {webhooks.map((w) => (
+              <li key={w.id} className={`painel cartao-config${w.ativo ? '' : ' inativa'}`}>
+                <div className="cartao-config-topo">
+                  <h2>{w.nome}</h2>
+                  <div className="cartao-config-acoes">
+                    <button type="button" className="botao-secundario botao-pequeno" onClick={() => testar(w)}>
+                      <Send size={14} className="icone" /> Testar
+                    </button>
+                    <button type="button" className="botao-icone-claro" aria-label={`Editar ${w.nome}`} onClick={() => setEditando(w)}>
+                      <Pencil size={16} />
+                    </button>
+                    <button type="button" className="botao-icone-claro" aria-label={`Excluir ${w.nome}`} onClick={() => setExcluindo(w)}>
+                      <Trash size={16} />
+                    </button>
+                  </div>
+                </div>
+                <p className="mono cartao-config-texto">{w.url}</p>
+                <p className="cartao-config-tags">
+                  {w.eventos.map((e) => (
+                    <code key={e} className="badge status-aberto">
+                      {e}
+                    </code>
+                  ))}
+                  {!w.ativo && <span className="texto-suave">desativado</span>}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ))}
+
+      {aba === 'log' && (
+        <section className="painel sem-padding">
+          {disparos.length === 0 ? (
+            <EstadoVazio icone={IconeWebhook} titulo="Nenhum disparo ainda" texto="Mude o status de um chamado ou use “Testar” num webhook." />
+          ) : (
+            <>
+              <ul className="log-disparos">
+                {disparos.map((d) => (
+                  <li key={d.id}>
+                    <button type="button" aria-expanded={aberto === d.id} onClick={() => setAberto(aberto === d.id ? null : d.id)}>
+                      <span className="selo-simulado">simulado</span>
+                      <span className="log-disparo-resumo">
+                        <strong>{resumoDisparo(d)}</strong>
+                        <small className="texto-suave">
+                          POST {d.url} · {d.webhookNome} · {formatarData(d.em)}
+                        </small>
+                      </span>
+                    </button>
+                    {aberto === d.id && <BlocoCodigo rotulo={`payload ${d.evento}`} codigo={JSON.stringify(d.payload, null, 2)} />}
+                  </li>
+                ))}
+              </ul>
+              <div className="tabela-rodape">
+                <button type="button" className="botao-secundario botao-pequeno" onClick={onLimparLog}>
+                  Limpar log
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {editando && (
+        <EditorWebhook
+          inicial={editando}
+          onFechar={() => setEditando(null)}
+          onSalvar={(w) => {
+            const existe = webhooks.some((x) => x.id === w.id);
+            onSalvar(existe ? webhooks.map((x) => (x.id === w.id ? w : x)) : [...webhooks, w], `${existe ? 'editou' : 'criou'} o webhook “${w.nome}”`);
+            setEditando(null);
+          }}
+        />
+      )}
+      {excluindo && (
+        <ConfirmarModal
+          titulo="Excluir webhook?"
+          mensagem={<p>O webhook <strong>{excluindo.nome}</strong> deixa de receber eventos.</p>}
+          rotuloConfirmar="Excluir webhook"
+          onCancelar={() => setExcluindo(null)}
+          onConfirmar={() => {
+            onSalvar(webhooks.filter((x) => x.id !== excluindo.id), `excluiu o webhook “${excluindo.nome}”`);
+            setExcluindo(null);
+          }}
+        />
+      )}
+    </>
+  );
+}

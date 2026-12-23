@@ -2,24 +2,41 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowUp,
   BookOpen,
+  Boxes,
+  CalendarClock,
+  ChevronDown,
   Download,
+  Ellipsis,
+  ExternalLink,
   House,
+  Inbox,
   Keyboard,
   LayoutDashboard,
+  LayoutGrid,
+  LifeBuoy,
   LogOut,
+  MessageSquareText,
   Moon,
   RotateCcw,
+  ScrollText,
   Search,
+  ShieldCheck,
   SquarePlus,
   Sun,
   Ticket,
+  Webhook,
+  Workflow,
+  Laptop,
   type LucideIcon,
 } from 'lucide-react';
 import {
+  ROTULO_PRIORIDADE,
   calcularMetricas,
   type Anexo,
   type Artigo,
+  type Categoria,
   type Chamado,
+  type Prioridade,
   type ResultadoBusca,
   type Usuario,
 } from './lib/domain';
@@ -34,6 +51,8 @@ import {
 } from './lib/armazenamento';
 import { gerarNotificacoes } from './lib/notificacoes';
 import {
+  EXTRAS_SOLICITANTE,
+  FERRAMENTAS_TECNICO,
   chamadosVisiveisPara,
   podeGerenciar as podeGerenciarPapel,
   telaInicial,
@@ -49,12 +68,29 @@ import {
   type Tecnico,
 } from './lib/repositorio';
 import { supabaseConfigurado } from './lib/supabase';
+import { descreverMudancas } from './lib/auditoria';
+import { aplicarMacro, type Macro } from './lib/macros';
+import {
+  ID_REGRA_ESCALONAMENTO,
+  avaliarRegras,
+  avaliarRegrasPorTempo,
+  type ExecucaoRegra,
+  type GatilhoRegra,
+  type ResultadoRegras,
+} from './lib/regras';
+import { simularDisparos } from './lib/webhooks';
+import { emailParaChamado, montarEmailSaida, type ItemCaixa } from './lib/email';
+import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
+import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
+import { LIMITE_LOG, chavesDaDemo, restaurarEstatisticas, type Escopo } from './lib/operacao';
+import { triar, registrarTriagem } from './lib/triagem';
 import { ArtigoModal, Avatar, Esqueleto, MarcaIcone, Modal } from './componentes';
 import { focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
 import { ProvedorToast, useToast } from './toast';
 import { TelaLogin } from './telas/Login';
+import { useOperacao } from './useOperacao';
 
 // Telas fora do bundle inicial (code-splitting): a primeira pintura é o login.
 const BaseConhecimento = lazy(() =>
@@ -76,13 +112,52 @@ const NovoChamado = lazy(() =>
 const InicioSolicitante = lazy(() =>
   import('./telas/InicioSolicitante').then((m) => ({ default: m.InicioSolicitante })),
 );
+const CaixaEmail = lazy(() => import('./telas/CaixaEmail').then((m) => ({ default: m.CaixaEmail })));
+const TelaMacros = lazy(() => import('./telas/Macros').then((m) => ({ default: m.TelaMacros })));
+const Catalogo = lazy(() => import('./telas/Catalogo').then((m) => ({ default: m.Catalogo })));
+const TelaAtivos = lazy(() => import('./telas/Ativos').then((m) => ({ default: m.TelaAtivos })));
+const MeusEquipamentos = lazy(() => import('./telas/Ativos').then((m) => ({ default: m.MeusEquipamentos })));
+const Automacao = lazy(() => import('./telas/Automacao').then((m) => ({ default: m.Automacao })));
+const TelaExpediente = lazy(() => import('./telas/Expediente').then((m) => ({ default: m.TelaExpediente })));
+const Integracoes = lazy(() => import('./telas/Integracoes').then((m) => ({ default: m.Integracoes })));
+const TelaAuditoria = lazy(() => import('./telas/Auditoria').then((m) => ({ default: m.TelaAuditoria })));
+const Privacidade = lazy(() => import('./telas/Privacidade').then((m) => ({ default: m.Privacidade })));
+const CentralAjuda = lazy(() => import('./telas/CentralAjuda').then((m) => ({ default: m.CentralAjuda })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
+const CHAVE_GRUPO_NAV = 'helpdesk-pro-nav-ferramentas';
 const DESTAQUE_MS = 3000;
+
+/** Autor dos comentários de automação na demonstração (no Supabase, o técnico logado assina). */
+const AUTOMACAO: Usuario = { nome: 'Automação HelpDesk', papel: 'tecnico' };
 
 type Tela = TelaApp;
 type ModoAcesso = 'demo' | 'supabase';
+type GatilhoEvento = Exclude<GatilhoRegra, 'sem_resposta'>;
+
+interface ItemNav {
+  tela: Tela;
+  rotulo: string;
+  curto: string;
+  icone: LucideIcon;
+  atalho?: string;
+  descricao?: string;
+}
+
+/** Ferramentas: rótulo, ícone e uma linha do que fazem (menu "Mais" no celular). */
+const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
+  caixa: { rotulo: 'Caixa de e-mail', curto: 'E-mail', icone: Inbox, descricao: 'E-mails que viram chamados' },
+  macros: { rotulo: 'Macros', curto: 'Macros', icone: MessageSquareText, descricao: 'Respostas prontas com ações' },
+  catalogo: { rotulo: 'Catálogo de serviços', curto: 'Serviços', icone: LayoutGrid, descricao: 'Pedidos padronizados com formulário' },
+  ativos: { rotulo: 'Ativos', curto: 'Ativos', icone: Boxes, descricao: 'Equipamentos, patrimônio e garantia' },
+  automacao: { rotulo: 'Automação e triagem', curto: 'Automação', icone: Workflow, descricao: 'Regras, log e acurácia da triagem' },
+  expediente: { rotulo: 'Expediente e SLA', curto: 'SLA', icone: CalendarClock, descricao: 'Horário comercial e feriados' },
+  integracoes: { rotulo: 'API e webhooks', curto: 'API', icone: Webhook, descricao: 'Documentação e disparos' },
+  auditoria: { rotulo: 'Auditoria', curto: 'Auditoria', icone: ScrollText, descricao: 'Quem fez o quê, quando' },
+  equipamentos: { rotulo: 'Meus equipamentos', curto: 'Equipamentos', icone: Laptop, descricao: 'O que está com você' },
+  privacidade: { rotulo: 'Meus dados (LGPD)', curto: 'Meus dados', icone: ShieldCheck, descricao: 'Exportar ou apagar seus dados' },
+};
 
 const ATALHOS_TECNICO: [string, string][] = [
   ['/', 'Focar a busca da fila de chamados'],
@@ -90,6 +165,7 @@ const ATALHOS_TECNICO: [string, string][] = [
   ['d', 'Dashboard'],
   ['c', 'Chamados'],
   ['k', 'Base de conhecimento'],
+  ['e', 'Caixa de e-mail'],
   ['1', 'Chamados em lista'],
   ['2', 'Chamados em quadro (kanban)'],
   ['Ctrl + K', 'Busca rápida (chamados e artigos)'],
@@ -119,12 +195,50 @@ function inserirOuSubstituir(lista: Chamado[], c: Chamado): Chamado[] {
   return lista.some((x) => x.id === c.id) ? lista.map((x) => (x.id === c.id ? c : x)) : [c, ...lista];
 }
 
+function baixarJson(nome: string, dados: unknown): void {
+  const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function App() {
   return (
     <ProvedorToast>
-      <Aplicacao />
+      <Roteador />
     </ProvedorToast>
   );
+}
+
+/** Rota pública da central de ajuda (#/ajuda) antes de qualquer login. */
+function Roteador() {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const aoMudar = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', aoMudar);
+    return () => window.removeEventListener('hashchange', aoMudar);
+  }, []);
+  const rota = lerRotaAjuda(hash);
+  if (rota) {
+    return (
+      <Suspense
+        fallback={
+          <div className="carregando-tela" role="status">
+            <MarcaIcone />
+            Carregando…
+          </div>
+        }
+      >
+        <CentralAjuda artigoId={rota.artigoId} />
+      </Suspense>
+    );
+  }
+  return <Aplicacao />;
 }
 
 function Aplicacao() {
@@ -152,6 +266,8 @@ function Aplicacao() {
   /** Invalida aplicações de sessão antigas quando a pessoa sai ou escolhe demo. */
   const geracaoSessao = useRef(0);
   const [chamados, setChamados] = useState<Chamado[]>([]);
+  const chamadosRef = useRef(chamados);
+  useEffect(() => { chamadosRef.current = chamados; }, [chamados]);
   const [carregando, setCarregando] = useState(true);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [artigos, setArtigos] = useState<Artigo[]>([]);
@@ -160,6 +276,10 @@ function Aplicacao() {
   const [artigoAbertoId, setArtigoAbertoId] = useState<string | null>(null);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [atalhosAbertos, setAtalhosAbertos] = useState(false);
+  const [maisAberto, setMaisAberto] = useState(false);
+  /** Serviço pré-escolhido ao entrar no catálogo por um atalho (ex.: tela inicial do solicitante). */
+  const [servicoInicial, setServicoInicial] = useState<string | null>(null);
+  const [grupoAberto, setGrupoAberto] = useState(() => localStorage.getItem(CHAVE_GRUPO_NAV) !== 'fechado');
   const [instalarIosAberto, setInstalarIosAberto] = useState(false);
   const instalacao = useInstalacaoPwa();
   const [agora, setAgora] = useState(() => new Date());
@@ -170,6 +290,9 @@ function Aplicacao() {
   const rolou = useRolouAlem(600);
   /** Chamados que esta aba acabou de alterar (evita toast do eco do Realtime). */
   const meusIds = useRef(new Map<string, number>());
+
+  const escopo: Escopo = modoAcesso === 'supabase' ? 'conta' : 'demo';
+  const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp } = useOperacao(escopo, usuario);
 
   // Tema
   useEffect(() => {
@@ -286,51 +409,175 @@ function Aplicacao() {
     });
   }, [idUsuario, modoAcesso, notificar, repositorio, usuario]);
 
-  // Escalonamento automático de SLA: chamado alta/crítica parado em "aberto"
-  // além do limiar do prazo sobe de prioridade e avisa a gestão (histórico +
-  // notificação). Só quem pode gerenciar aplica — no modo real, técnico (RLS).
-  const escalonamentosTentados = useRef(new Set<string>());
-  useEffect(() => {
-    if (!usuario || carregando || !podeGerenciarRef.current) return;
-    const devidos = chamados.filter(
-      (c) => !escalonamentosTentados.current.has(c.id) && avaliarEscalonamento(c, agora),
-    );
-    if (devidos.length === 0) return;
-    devidos.forEach((c) => escalonamentosTentados.current.add(c.id));
-    void (async () => {
-      for (const c of devidos) {
-        marcarMeu(c.id);
-        try {
-          const salvo = await repositorio.atualizarChamado(aplicarEscalonamento(c, agora), c);
-          setChamados((l) => inserirOuSubstituir(l, salvo));
-          notificar(
-            `Escalonamento automático: ${salvo.codigo} subiu de prioridade e a gestão foi avisada.`,
-            'info',
-          );
-        } catch {
-          escalonamentosTentados.current.delete(c.id);
-        }
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chamados, agora, usuario, carregando]);
-
   // Experiência por papel vale em qualquer modo (demo ou conta real):
   // técnico gerencia a operação; solicitante só vê e acompanha os próprios chamados.
   const podeGerenciar = podeGerenciarPapel(usuario);
+  const podeGerenciarRef = useRef(podeGerenciar);
+  useEffect(() => { podeGerenciarRef.current = podeGerenciar; }, [podeGerenciar]);
+  /**
+   * Onde o motor de regras roda: na demo, sempre (simula o servidor); na conta
+   * real, só em sessões de técnico (o RLS só deixa técnico alterar chamados).
+   */
+  const motorAtivo = modoAcesso === 'demo' || podeGerenciar;
+  const motorAtivoRef = useRef(motorAtivo);
+  useEffect(() => { motorAtivoRef.current = motorAtivo; }, [motorAtivo]);
+
+  const marcarMeu = (id: string) => meusIds.current.set(id, Date.now());
+
+  /** Fila única das gravações do motor: uma por vez, sempre sobre o estado mais novo. */
+  const filaMotor = useRef<Promise<unknown>>(Promise.resolve());
+  function enfileirar<T>(fn: () => Promise<T>): Promise<T> {
+    const proxima = filaMotor.current.then(fn, fn);
+    filaMotor.current = proxima.catch(() => undefined);
+    return proxima;
+  }
+
+  /** Webhooks inscritos nos eventos desta mudança — simulados, só registrados no log. */
+  function registrarDisparos(anterior: Chamado | null, novo: Chamado) {
+    const disparos = simularDisparos(opRef.current.webhooks, anterior, novo);
+    if (disparos.length) atualizarOp('disparos', (l) => [...disparos, ...l].slice(0, LIMITE_LOG));
+  }
+
+  function registrarExecucoes(execucoes: ExecucaoRegra[]) {
+    if (!execucoes.length) return;
+    atualizarOp('execucoes', (l) => [...execucoes.slice().reverse(), ...l].slice(0, LIMITE_LOG));
+    for (const ex of execucoes) auditar('automacao.executar', ex.chamadoCodigo, `${ex.regraNome}: ${ex.efeitos.join('; ')}`, 'sistema');
+  }
+
+  function autorAutomacao(): Usuario {
+    return modoAcessoRef.current === 'demo' || !usuario ? AUTOMACAO : usuario;
+  }
+
+  /** Grava o resultado de regras (alterações + comentários automáticos) e registra tudo. */
+  async function persistirRegras(base: Chamado, r: ResultadoRegras): Promise<Chamado> {
+    marcarMeu(base.id);
+    let atual = await repositorio.atualizarChamado(r.chamado, base);
+    for (const texto of r.comentarios) {
+      atual = await repositorio.comentar(atual, { texto, anexos: [], automatico: true }, autorAutomacao());
+    }
+    setChamados((l) => inserirOuSubstituir(l, atual));
+    registrarExecucoes(r.execucoes);
+    registrarDisparos(base, atual);
+    return atual;
+  }
+
+  /** Depois de cada ação: webhooks (simulados) e regras por evento. */
+  async function aposMudanca(
+    anterior: Chamado | null,
+    salvo: Chamado,
+    gatilho: GatilhoEvento | null,
+    textoComentario?: string,
+  ): Promise<Chamado> {
+    registrarDisparos(anterior, salvo);
+    if (!gatilho || !motorAtivoRef.current) return salvo;
+    const r = avaliarRegras(opRef.current.regras, gatilho, salvo, {
+      macros: opRef.current.macros,
+      agora: new Date(),
+      executor: autorAutomacao().nome,
+      textoComentario,
+      tecnicosValidos: tecnicos.length ? tecnicos.map((t) => t.nome) : undefined,
+    });
+    if (r.execucoes.length === 0) return salvo;
+    try {
+      const atual = await enfileirar(() => persistirRegras(salvo, r));
+      notificar(`Automação: ${r.execucoes.map((e) => `“${e.regraNome}”`).join(', ')} em ${salvo.codigo}.`, 'info');
+      return atual;
+    } catch (e) {
+      notificar(`Automação não aplicada: ${mensagemErro(e)}`, 'erro');
+      return salvo;
+    }
+  }
+
+  // Motor por tempo: escalonamento de SLA (regra de sistema) + regras "sem resposta há X horas".
+  // Só sessões de técnico aplicam (no modo real, o RLS exige técnico para alterar).
+  const tentativasTempo = useRef(new Set<string>());
+  useEffect(() => {
+    if (!usuario || carregando || !podeGerenciarRef.current) return;
+    const { regras, macros } = opRef.current;
+    const escalonar = regras.find((r) => r.id === ID_REGRA_ESCALONAMENTO)?.ativa !== false;
+    const ctx = {
+      macros,
+      agora,
+      executor: autorAutomacao().nome,
+      tecnicosValidos: tecnicos.length ? tecnicos.map((t) => t.nome) : undefined,
+    };
+    const devidos = chamados.filter((c) => {
+      const esc = escalonar && !tentativasTempo.current.has(`${c.id}|esc`) && avaliarEscalonamento(c, agora);
+      const tempo = avaliarRegrasPorTempo(regras, [c], ctx).some((r) =>
+        r.execucoes.some((ex) => !tentativasTempo.current.has(`${c.id}|${ex.regraId}`)),
+      );
+      return esc || tempo;
+    });
+    if (devidos.length === 0) return;
+    for (const c of devidos) {
+      tentativasTempo.current.add(`${c.id}|esc`);
+      for (const r of regras) tentativasTempo.current.add(`${c.id}|${r.id}`);
+    }
+    for (const c0 of devidos) {
+      void enfileirar(async () => {
+        const base = chamadosRef.current.find((x) => x.id === c0.id) ?? c0;
+        const agoraExec = new Date();
+        let novo = base;
+        const execucoes: ExecucaoRegra[] = [];
+        const escalonado = escalonar && avaliarEscalonamento(base, agoraExec);
+        if (escalonado) {
+          novo = aplicarEscalonamento(base, agoraExec);
+          execucoes.push({
+            id: `ex-${agoraExec.getTime().toString(36)}-esc-${base.id}`,
+            regraId: ID_REGRA_ESCALONAMENTO,
+            regraNome: 'Escalonamento de SLA',
+            gatilho: 'sem_resposta',
+            chamadoId: base.id,
+            chamadoCodigo: base.codigo,
+            em: agoraExec.toISOString(),
+            efeitos: [
+              escalonado.de === escalonado.para
+                ? 'gestão notificada (já era crítica)'
+                : `prioridade ${ROTULO_PRIORIDADE[escalonado.de]} → ${ROTULO_PRIORIDADE[escalonado.para]}`,
+              'gestão notificada',
+            ],
+            ignoradas: [],
+          });
+        }
+        const [porTempo] = avaliarRegrasPorTempo(regras, [novo], { ...ctx, agora: agoraExec });
+        const resultado: ResultadoRegras = {
+          chamado: porTempo?.chamado ?? novo,
+          comentarios: porTempo?.comentarios ?? [],
+          execucoes: [...execucoes, ...(porTempo?.execucoes ?? [])],
+        };
+        if (resultado.execucoes.length === 0) return;
+        try {
+          const salvo = await persistirRegras(base, resultado);
+          if (escalonado) {
+            notificar(`Escalonamento automático: ${salvo.codigo} subiu de prioridade e a gestão foi avisada.`, 'info');
+          }
+        } catch {
+          tentativasTempo.current.delete(`${c0.id}|esc`);
+          for (const r of regras) tentativasTempo.current.delete(`${c0.id}|${r.id}`);
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chamados, agora, usuario, carregando, op.regras]);
+
   const chamadosVisiveis = useMemo(
     () => (usuario ? chamadosVisiveisPara(chamados, usuario) : []),
     [chamados, usuario],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
-  const metricas = useMemo(() => calcularMetricas(chamadosVisiveis, agora), [chamadosVisiveis, agora]);
-  const podeGerenciarRef = useRef(podeGerenciar);
-  podeGerenciarRef.current = podeGerenciar;
+  // op.politica entra na dependência: mudar o expediente recalcula o SLA.
+  const metricas = useMemo(
+    () => calcularMetricas(chamadosVisiveis, agora),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chamadosVisiveis, agora, op.politica],
+  );
 
   const irPara = useCallback((nova: Tela) => {
     setTela(nova);
     setSelecionadoId(null);
+    setMaisAberto(false);
+    setServicoInicial(null);
   }, []);
 
   const focarBuscaFila = useCallback(() => {
@@ -346,7 +593,8 @@ function Aplicacao() {
 
   const notificacoes = useMemo(
     () => (usuario ? gerarNotificacoes(chamadosVisiveis, usuario, agora) : []),
-    [chamadosVisiveis, usuario, agora],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chamadosVisiveis, usuario, agora, op.politica],
   );
 
   // Tela fora do papel (ex.: solicitante caindo no dashboard) cai na inicial do papel.
@@ -392,6 +640,9 @@ function Aplicacao() {
         case 'c':
           if (tecnico) irPara('chamados');
           break;
+        case 'e':
+          if (tecnico) irPara('caixa');
+          break;
         case 'm':
           if (!tecnico) irPara('inicio');
           break;
@@ -414,8 +665,6 @@ function Aplicacao() {
   }, [usuario, selecionadoId, tela, irPara, focarBuscaFila, mudarVisao]);
 
   // ---- ações ---------------------------------------------------------------
-
-  const marcarMeu = (id: string) => meusIds.current.set(id, Date.now());
 
   function destacar(id: string) {
     setDestacadoId(id);
@@ -452,6 +701,7 @@ function Aplicacao() {
     setArtigos([]);
     setSelecionadoId(null);
     setArtigoAbertoId(null);
+    setMaisAberto(false);
     setTela('dashboard');
     // Se havia sessão real em outra aba enquanto esta estava na demo, ela
     // passa a valer agora que a escolha pela demo terminou.
@@ -469,42 +719,95 @@ function Aplicacao() {
     }
   }
 
-  async function atualizarChamado(novo: Chamado, mensagem: string) {
+  async function atualizarChamado(novo: Chamado, mensagem: string): Promise<Chamado | null> {
     const anterior = chamados.find((c) => c.id === novo.id);
-    if (!anterior) return;
+    if (!anterior) return null;
     marcarMeu(novo.id);
     try {
-      const salvo = await repositorio.atualizarChamado(novo, anterior);
+      const salvo = await enfileirar(() => repositorio.atualizarChamado(novo, anterior));
       setChamados((l) => inserirOuSubstituir(l, salvo));
       destacar(salvo.id);
       notificar(mensagem);
+      const mudancas = descreverMudancas(anterior, salvo);
+      if (mudancas.length) auditar('chamado.alterar', salvo.codigo, mudancas.join('; '));
+      return await aposMudanca(anterior, salvo, anterior.status !== salvo.status ? 'status_alterado' : null);
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
+      return null;
     }
   }
 
-  async function criarChamado(dados: NovoChamadoDados) {
-    if (!usuario) return;
+  async function criarChamado(dados: NovoChamadoDados): Promise<Chamado | null> {
+    if (!usuario) return null;
     try {
-      const novo = await repositorio.criarChamado(dados, usuario);
+      // Triagem automática sempre registrada (mesmo pedidos do catálogo/e-mail).
+      const triagem =
+        dados.triagem ??
+        registrarTriagem(triar({ titulo: dados.titulo, descricao: dados.descricao }), {
+          categoria: dados.categoria,
+          prioridade: dados.prioridade,
+        });
+      const novo = await repositorio.criarChamado({ ...dados, triagem }, usuario);
       marcarMeu(novo.id);
       setChamados((l) => inserirOuSubstituir(l, novo));
       destacar(novo.id);
-      setSelecionadoId(novo.id);
-      setTela(telaInicial(usuario.papel));
-      notificar(`Chamado ${novo.codigo} criado com sucesso.`);
+      auditar(
+        dados.origem === 'email' ? 'email.importar' : 'chamado.criar',
+        novo.codigo,
+        `${novo.titulo}${dados.servicoNome ? ` · serviço ${dados.servicoNome}` : ''}`,
+      );
+      return await aposMudanca(null, novo, 'chamado_criado');
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
+      return null;
     }
   }
 
-  async function comentar(chamado: Chamado, texto: string, anexos: Anexo[]): Promise<boolean> {
+  /** Abertura pelo formulário (portal ou catálogo): abre o detalhe do chamado criado. */
+  async function criarEAbrir(dados: NovoChamadoDados) {
+    if (!usuario) return;
+    const novo = await criarChamado(dados);
+    if (!novo) return;
+    setSelecionadoId(novo.id);
+    setTela(telaInicial(usuario.papel));
+    notificar(`Chamado ${novo.codigo} criado com sucesso.`);
+  }
+
+  async function comentar(
+    chamado: Chamado,
+    texto: string,
+    anexos: Anexo[],
+    canal: 'portal' | 'email' = 'portal',
+  ): Promise<boolean> {
     if (!usuario) return false;
     marcarMeu(chamado.id);
     try {
-      const salvo = await repositorio.comentar(chamado, { texto, anexos }, usuario);
+      let salvo = await enfileirar(() => repositorio.comentar(chamado, { texto, anexos, canal }, usuario));
+      if (canal === 'email') {
+        // Registro de saída: na demo nada é enviado (ver README → e-mail real).
+        const saida = montarEmailSaida(salvo, texto, usuario.nome);
+        const iso = new Date().toISOString();
+        const comHistorico: Chamado = {
+          ...salvo,
+          atualizadoEm: iso,
+          historico: [
+            ...salvo.historico,
+            {
+              id: `ev-${Date.now()}-${salvo.historico.length}-mail`,
+              descricao: `Resposta enviada como e-mail para ${saida.para} — “${saida.assunto}” (simulado: nenhum e-mail sai da demonstração)`,
+              criadoEm: iso,
+            },
+          ],
+        };
+        const base = salvo;
+        salvo = await enfileirar(() => repositorio.atualizarChamado(comHistorico, base));
+        auditar('email.responder', salvo.codigo, `para ${saida.para}`);
+      } else {
+        auditar('chamado.comentar', salvo.codigo, texto.slice(0, 80));
+      }
       setChamados((l) => inserirOuSubstituir(l, salvo));
-      notificar('Comentário enviado.');
+      notificar(canal === 'email' ? 'Resposta registrada e e-mail de saída gerado (simulado).' : 'Comentário enviado.');
+      void aposMudanca(chamado, salvo, 'comentario_adicionado', texto);
       return true;
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
@@ -512,11 +815,29 @@ function Aplicacao() {
     }
   }
 
+  async function aplicarMacroNoChamado(chamado: Chamado, macro: Macro, enviarTexto: boolean): Promise<string> {
+    if (!usuario) return '';
+    const r = aplicarMacro(chamado, macro, usuario);
+    if (r.aplicadas.length) {
+      await atualizarChamado(r.chamado, `Macro “${macro.nome}” aplicada: ${r.aplicadas.join(', ')}.`);
+    }
+    auditar('macro.aplicar', chamado.codigo, `${macro.nome}${r.aplicadas.length ? ` (${r.aplicadas.join(', ')})` : ''}`);
+    if (r.ignoradas.length) notificar(`Não aplicado: ${r.ignoradas.join('; ')}.`, 'info');
+    if (enviarTexto && r.comentario) {
+      const atual = chamadosRef.current.find((c) => c.id === chamado.id) ?? r.chamado;
+      await comentar(atual, r.comentario, []);
+      return '';
+    }
+    if (!r.aplicadas.length && !enviarTexto) notificar(`Texto da macro “${macro.nome}” pronto para revisar.`, 'info');
+    return r.comentario;
+  }
+
   async function avaliar(chamado: Chamado, nota: number) {
     marcarMeu(chamado.id);
     try {
       const salvo = await repositorio.avaliar(chamado, nota);
       setChamados((l) => inserirOuSubstituir(l, salvo));
+      auditar('chamado.avaliar', salvo.codigo, `${nota} de 5`);
       notificar('Obrigado pela avaliação!');
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
@@ -526,7 +847,11 @@ function Aplicacao() {
   async function restaurarDemo() {
     if (!repositorio.restaurarDemo) return;
     setChamados(await repositorio.restaurarDemo());
+    restaurarOp();
+    restaurarEstatisticas();
+    tentativasTempo.current.clear();
     setSelecionadoId(null);
+    setMaisAberto(false);
     notificar('Dados de exemplo restaurados.', 'info');
   }
 
@@ -545,6 +870,83 @@ function Aplicacao() {
     }
   }
 
+  // ---- e-mail → chamado ------------------------------------------------------
+
+  async function converterEmail(item: ItemCaixa, classificacao: { categoria: Categoria; prioridade: Prioridade }, pessoa: string) {
+    if (!usuario) return;
+    const base = emailParaChamado(item, [pessoa]);
+    const sugestao = triar({ titulo: base.titulo, descricao: base.descricao });
+    const novo = await criarChamado({
+      titulo: base.titulo,
+      descricao: base.descricao,
+      categoria: classificacao.categoria,
+      prioridade: classificacao.prioridade,
+      departamento: 'Administrativo',
+      anexos: [],
+      solicitante: base.solicitante,
+      origem: 'email',
+      emailRemetente: base.emailRemetente,
+      triagem: registrarTriagem(sugestao, classificacao),
+    });
+    if (!novo) return;
+    atualizarOp('caixa', (l) => l.map((x) => (x.id === item.id ? { ...x, estado: 'convertido', chamadoCodigo: novo.codigo } : x)));
+    notificar(`E-mail convertido no chamado ${novo.codigo}.`);
+  }
+
+  async function anexarEmail(item: ItemCaixa, chamado: Chamado) {
+    if (!usuario) return;
+    // Na demo, a resposta entra como comentário de quem escreveu; no Supabase, o técnico registra.
+    const autor: Usuario =
+      modoAcesso === 'demo' ? { nome: chamado.solicitante, papel: 'solicitante' } : usuario;
+    const texto = modoAcesso === 'demo' ? item.corpo : `E-mail de ${item.nome} <${item.email}>:\n\n${item.corpo}`;
+    marcarMeu(chamado.id);
+    try {
+      const salvo = await enfileirar(() => repositorio.comentar(chamado, { texto, anexos: [], canal: 'email' }, autor));
+      setChamados((l) => inserirOuSubstituir(l, salvo));
+      atualizarOp('caixa', (l) => l.map((x) => (x.id === item.id ? { ...x, estado: 'anexado', chamadoCodigo: chamado.codigo } : x)));
+      auditar('email.importar', chamado.codigo, `resposta de ${item.email} anexada`);
+      notificar(`Resposta anexada ao ${chamado.codigo}.`);
+      void aposMudanca(chamado, salvo, 'comentario_adicionado', texto);
+    } catch (e) {
+      notificar(mensagemErro(e), 'erro');
+    }
+  }
+
+  // ---- LGPD -----------------------------------------------------------------
+
+  async function apagarMeusDados() {
+    if (!usuario || modoAcesso !== 'demo' || !repositorio.substituirTodos) return;
+    const r = apagarDadosDoTitular(usuario.nome, {
+      chamados: await repositorio.listarChamados(),
+      ativos: op.ativos,
+      auditoria: op.auditoria,
+    });
+    await repositorio.substituirTodos(r.chamados);
+    atualizarOp('ativos', r.ativos);
+    atualizarOp('auditoria', r.auditoria);
+    // Preferências pessoais da demo (lidas, filtros salvos).
+    for (const k of chavesDaDemo()) {
+      if (k.includes(`notificacoes-lidas:${usuario.nome}`) || k === 'helpdesk-pro-filtros-salvos-v1') localStorage.removeItem(k);
+    }
+    auditar('lgpd.apagar', 'titular', `${r.resumo.chamadosRemovidos} chamados removidos, ${r.resumo.comentariosAnonimizados} comentários anonimizados`, 'sistema');
+    setChamados(r.chamados);
+    notificar('Seus dados foram apagados desta demonstração. Você saiu da conta.', 'info');
+    await sair();
+  }
+
+  async function pedirExclusaoReal() {
+    if (!usuario) return;
+    const p = pedidoDeExclusao(usuario);
+    await criarEAbrir({
+      titulo: p.titulo,
+      descricao: p.descricao,
+      categoria: 'Segurança',
+      prioridade: 'media',
+      departamento: usuario.departamento ?? 'Administrativo',
+      anexos: [],
+    });
+  }
+
   // ---- render --------------------------------------------------------------
 
   if (verificandoSessao)
@@ -556,26 +958,279 @@ function Aplicacao() {
     );
   if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
 
-  const itensNav: { tela: Tela; rotulo: string; curto: string; icone: LucideIcon; atalho: string }[] =
-    usuario.papel === 'tecnico'
-      ? [
-          { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
-          { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
-          { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
-          { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
-        ]
-      : [
-          { tela: 'inicio', rotulo: 'Meus chamados', curto: 'Início', icone: House, atalho: 'm' },
-          { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
-          { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
-        ];
+  const tecnico = usuario.papel === 'tecnico';
+  const itensNav: ItemNav[] = tecnico
+    ? [
+        { tela: 'dashboard', rotulo: 'Dashboard', curto: 'Início', icone: LayoutDashboard, atalho: 'd' },
+        { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
+        { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
+        { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
+      ]
+    : [
+        { tela: 'inicio', rotulo: 'Meus chamados', curto: 'Início', icone: House, atalho: 'm' },
+        { tela: 'catalogo', rotulo: 'Catálogo de serviços', curto: 'Serviços', icone: LayoutGrid },
+        { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n' },
+        { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k' },
+      ];
+  const itensGrupo: ItemNav[] = (tecnico ? FERRAMENTAS_TECNICO : EXTRAS_SOLICITANTE).map((t) => ({
+    tela: t,
+    ...META_TELA[t]!,
+  }));
+  const ativoNaNav = (t: Tela) => telaEfetiva === t && !selecionado;
+  const grupoTemAtivo = itensGrupo.some((i) => ativoNaNav(i.tela));
 
   const tipoEsqueleto =
-    telaEfetiva === 'dashboard' ? 'dashboard' : telaEfetiva === 'conhecimento' ? 'artigos' : visao === 'quadro' ? 'quadro' : 'lista';
+    telaEfetiva === 'dashboard' ? 'dashboard' : telaEfetiva === 'conhecimento' ? 'artigos' : visao === 'quadro' && telaEfetiva === 'chamados' ? 'quadro' : 'lista';
   const mostrarEsqueleto = carregando || (!selecionado && telaEfetiva !== 'novo' && esqueletoTela);
   const tituloTela = selecionado
-    ? `${usuario.papel === 'tecnico' ? 'Chamados' : 'Meus chamados'} / ${selecionado.codigo}`
+    ? `${tecnico ? 'Chamados' : 'Meus chamados'} / ${selecionado.codigo}`
     : agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const rotuloVoltar =
+    telaEfetiva === 'chamados' || telaEfetiva === 'dashboard'
+      ? 'Voltar para chamados'
+      : telaEfetiva === 'inicio'
+        ? 'Voltar para meus chamados'
+        : `Voltar para ${META_TELA[telaEfetiva]?.rotulo.toLowerCase() ?? 'a tela anterior'}`;
+  const ativosSelecionaveis = tecnico
+    ? op.ativos.filter((a) => a.situacao !== 'baixado')
+    : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
+  const abrirDetalhe = (id: string) => setSelecionadoId(id);
+
+  function alternarGrupo() {
+    setGrupoAberto((v) => {
+      localStorage.setItem(CHAVE_GRUPO_NAV, v ? 'fechado' : 'aberto');
+      return !v;
+    });
+  }
+
+  function botaoNav(item: ItemNav, extraClasse = '') {
+    const Ic = item.icone;
+    const ativo = ativoNaNav(item.tela);
+    return (
+      <button
+        key={item.tela}
+        className={[ativo ? 'ativo' : '', item.tela === 'novo' ? 'nav-novo' : '', extraClasse].join(' ')}
+        aria-current={ativo ? 'page' : undefined}
+        onClick={() => irPara(item.tela)}
+        title={item.atalho ? `${item.rotulo} (atalho: ${item.atalho})` : item.rotulo}
+      >
+        <Ic size={18} className="icone" />
+        <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
+        <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
+        {(item.tela === 'chamados' || item.tela === 'inicio') && metricas.ativos > 0 && (
+          <span className="contador">{metricas.ativos}</span>
+        )}
+        {item.tela === 'caixa' && op.caixa.filter((x) => x.estado === 'novo').length > 0 && (
+          <span className="contador">{op.caixa.filter((x) => x.estado === 'novo').length}</span>
+        )}
+      </button>
+    );
+  }
+
+  function renderTela() {
+    if (!usuario) return null;
+    const u = usuario;
+    switch (telaEfetiva) {
+      case 'inicio':
+        return (
+          <InicioSolicitante
+            usuario={u}
+            chamados={chamadosVisiveis}
+            artigos={artigos}
+            servicos={op.servicos}
+            agora={agora}
+            onAbrir={abrirDetalhe}
+            onNovo={() => irPara('novo')}
+            onConhecimento={() => irPara('conhecimento')}
+            onCatalogo={(id) => {
+              irPara('catalogo');
+              setServicoInicial(id ?? null);
+            }}
+            onAbrirArtigo={setArtigoAbertoId}
+          />
+        );
+      case 'dashboard':
+        return (
+          <Dashboard
+            chamados={chamadosVisiveis}
+            agora={agora}
+            politica={op.politica}
+            onAbrir={abrirDetalhe}
+            onVerChamados={() => setTela('chamados')}
+            onVerExpediente={() => irPara('expediente')}
+          />
+        );
+      case 'chamados':
+        return (
+          <ListaChamados
+            chamados={chamadosVisiveis}
+            agora={agora}
+            usuario={u}
+            podeGerenciar={podeGerenciar}
+            visao={visao}
+            destacadoId={destacadoId}
+            onMudarVisao={mudarVisao}
+            onAbrir={abrirDetalhe}
+            onNovo={() => setTela('novo')}
+            onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
+          />
+        );
+      case 'conhecimento':
+        return (
+          <BaseConhecimento
+            artigos={artigos}
+            podeGerenciar={podeGerenciar}
+            agora={agora}
+            onAbrirArtigo={setArtigoAbertoId}
+            onNovoChamado={() => irPara('novo')}
+            onAuditar={(detalhe) => auditar('config.alterar', 'Base de conhecimento', detalhe)}
+          />
+        );
+      case 'caixa':
+        return (
+          <CaixaEmail
+            itens={op.caixa}
+            chamados={chamados}
+            modo={escopo}
+            onAtualizarItens={(itens) => atualizarOp('caixa', itens)}
+            onConverter={converterEmail}
+            onAnexar={anexarEmail}
+            onAbrirChamado={abrirDetalhe}
+          />
+        );
+      case 'macros':
+        return (
+          <TelaMacros
+            macros={op.macros}
+            usuario={u}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('macros', lista);
+              auditar('config.alterar', 'Macros', detalhe);
+            }}
+          />
+        );
+      case 'catalogo':
+        return (
+          <Catalogo
+            key={servicoInicial ?? 'catalogo'}
+            servicoInicialId={servicoInicial}
+            servicos={op.servicos}
+            podeGerenciar={podeGerenciar}
+            usuario={u}
+            ativos={ativosSelecionaveis}
+            onPedir={criarEAbrir}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('servicos', lista);
+              auditar('config.alterar', 'Catálogo de serviços', detalhe);
+            }}
+          />
+        );
+      case 'ativos':
+        return (
+          <TelaAtivos
+            ativos={op.ativos}
+            chamados={chamados}
+            agora={agora}
+            modo={escopo}
+            onAbrirChamado={abrirDetalhe}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('ativos', lista);
+              auditar('config.alterar', 'Ativos', detalhe);
+            }}
+          />
+        );
+      case 'equipamentos':
+        return (
+          <MeusEquipamentos
+            ativos={op.ativos}
+            chamados={chamadosVisiveis}
+            usuario={u}
+            agora={agora}
+            modo={escopo}
+            onAbrirChamado={abrirDetalhe}
+            onNovoChamado={() => irPara('novo')}
+          />
+        );
+      case 'automacao':
+        return (
+          <Automacao
+            regras={op.regras}
+            execucoes={op.execucoes}
+            macros={op.macros}
+            tecnicos={tecnicos}
+            chamados={chamados}
+            agora={agora}
+            modo={escopo}
+            onAbrirChamado={abrirDetalhe}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('regras', lista);
+              auditar('config.alterar', 'Regras de automação', detalhe);
+            }}
+            onLimparLog={() => atualizarOp('execucoes', [])}
+          />
+        );
+      case 'expediente':
+        return (
+          <TelaExpediente
+            politica={op.politica}
+            chamados={chamados}
+            agora={agora}
+            onSalvar={(p, detalhe) => {
+              atualizarOp('politica', p);
+              auditar('config.alterar', 'Expediente e SLA', detalhe);
+            }}
+          />
+        );
+      case 'integracoes':
+        return (
+          <Integracoes
+            webhooks={op.webhooks}
+            disparos={op.disparos}
+            modo={escopo}
+            onSalvar={(lista, detalhe) => {
+              atualizarOp('webhooks', lista);
+              auditar('config.alterar', 'Webhooks', detalhe);
+            }}
+            onLimparLog={() => atualizarOp('disparos', [])}
+            onRegistrarDisparo={(d) => atualizarOp('disparos', (l) => [d, ...l].slice(0, LIMITE_LOG))}
+          />
+        );
+      case 'auditoria':
+        return <TelaAuditoria registros={op.auditoria} modo={escopo} />;
+      case 'privacidade':
+        return (
+          <Privacidade
+            usuario={u}
+            modo={escopo}
+            chamados={chamados}
+            ativos={op.ativos}
+            auditoria={op.auditoria}
+            onExportar={(pacote) => {
+              baixarJson(`meus-dados-helpdesk-pro-${new Date().toISOString().slice(0, 10)}.json`, pacote);
+              auditar('lgpd.exportar', 'titular', 'pacote JSON gerado');
+              notificar('Seus dados foram exportados em JSON.');
+            }}
+            onApagar={apagarMeusDados}
+            onPedirExclusao={pedirExclusaoReal}
+          />
+        );
+      default:
+        return (
+          <NovoChamado
+            artigos={artigos}
+            ativos={ativosSelecionaveis}
+            departamentoInicial={u.departamento}
+            podeGerenciar={podeGerenciar}
+            onCriar={criarEAbrir}
+            onCancelar={() => setTela(telaInicial(u.papel))}
+            onAbrirArtigo={setArtigoAbertoId}
+            onEnviarAnexo={enviarAnexo}
+            onVoltarInicio={() => setTela(telaInicial(u.papel))}
+            onCatalogo={() => irPara('catalogo')}
+          />
+        );
+    }
+  }
 
   return (
     <div className={`layout layout-${usuario.papel}`}>
@@ -591,33 +1246,43 @@ function Aplicacao() {
           </div>
         </div>
         <nav aria-label="Navegação principal">
-          {itensNav.map((item) => {
-            const Ic = item.icone;
-            return (
-              <button
-                key={item.tela}
-                className={[
-                  telaEfetiva === item.tela && !selecionado ? 'ativo' : '',
-                  item.tela === 'novo' ? 'nav-novo' : '',
-                ].join(' ')}
-                aria-current={telaEfetiva === item.tela && !selecionado ? 'page' : undefined}
-                onClick={() => irPara(item.tela)}
-                title={`${item.rotulo} (atalho: ${item.atalho})`}
-              >
-                <Ic size={18} className="icone" />
-                <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
-                <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
-                {(item.tela === 'chamados' || item.tela === 'inicio') && metricas.ativos > 0 && (
-                  <span className="contador">{metricas.ativos}</span>
-                )}
-              </button>
-            );
-          })}
+          {itensNav.map((item) => botaoNav(item))}
           <button className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
             <Search size={18} className="icone" />
             <span className="nav-rotulo nav-rotulo-longo">Busca rápida</span>
             <span className="nav-rotulo nav-rotulo-curto">Buscar</span>
             <kbd>Ctrl K</kbd>
+          </button>
+          <div className={`nav-grupo${grupoTemAtivo ? ' nav-grupo-com-ativo' : ''}`}>
+            <button
+              type="button"
+              className="nav-grupo-titulo"
+              aria-expanded={grupoAberto}
+              aria-controls="nav-grupo-itens"
+              onClick={alternarGrupo}
+            >
+              <span>{tecnico ? 'Ferramentas' : 'Minha conta'}</span>
+              <ChevronDown size={15} className="icone nav-grupo-seta" aria-hidden="true" />
+            </button>
+            {(grupoAberto || grupoTemAtivo) && (
+              <div id="nav-grupo-itens" className="nav-grupo-itens">
+                {itensGrupo.map((item) => botaoNav(item, 'nav-item-grupo'))}
+                <a className="nav-externo" href={ROTA_AJUDA} target="_blank" rel="noreferrer">
+                  <LifeBuoy size={18} className="icone" />
+                  <span>Central de ajuda pública</span>
+                  <ExternalLink size={13} className="nav-externo-seta" aria-hidden="true" />
+                </a>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className={`nav-mais${maisAberto || grupoTemAtivo ? ' ativo' : ''}`}
+            onClick={() => setMaisAberto(true)}
+            aria-haspopup="dialog"
+          >
+            <Ellipsis size={18} className="icone" />
+            <span className="nav-rotulo nav-rotulo-curto">Mais</span>
           </button>
         </nav>
         <div className="sidebar-rodape">
@@ -630,7 +1295,7 @@ function Aplicacao() {
             <div>
               <strong>{usuario.nome}</strong>
               <span>
-                {usuario.papel === 'tecnico'
+                {tecnico
                   ? 'Técnico de suporte'
                   : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
               </span>
@@ -696,61 +1361,22 @@ function Aplicacao() {
               agora={agora}
               tecnicos={tecnicos}
               artigos={artigos}
+              macros={op.macros}
+              ativos={op.ativos}
               podeGerenciar={podeGerenciar}
-              rotuloVoltar={usuario.papel === 'tecnico' ? 'Voltar para chamados' : 'Voltar para meus chamados'}
+              rotuloVoltar={rotuloVoltar}
               onVoltar={() => setSelecionadoId(null)}
               onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
-              onComentar={(texto, anexos) => comentar(selecionado, texto, anexos)}
+              onComentar={(texto, anexos, canal) => comentar(selecionado, texto, anexos, canal)}
               onAvaliar={(nota) => void avaliar(selecionado, nota)}
               onEnviarAnexo={enviarAnexo}
+              onAplicarMacro={(macro, enviar) => aplicarMacroNoChamado(selecionado, macro, enviar)}
+              onIrParaAtivos={() => irPara('ativos')}
             />
           </div>
         ) : (
           <div key={telaEfetiva} className="tela-entrada">
-            {telaEfetiva === 'inicio' ? (
-              <InicioSolicitante
-                usuario={usuario}
-                chamados={chamadosVisiveis}
-                artigos={artigos}
-                agora={agora}
-                onAbrir={(id) => setSelecionadoId(id)}
-                onNovo={() => irPara('novo')}
-                onConhecimento={() => irPara('conhecimento')}
-                onAbrirArtigo={setArtigoAbertoId}
-              />
-            ) : telaEfetiva === 'dashboard' ? (
-              <Dashboard
-                chamados={chamadosVisiveis}
-                agora={agora}
-                onAbrir={(id) => setSelecionadoId(id)}
-                onVerChamados={() => setTela('chamados')}
-              />
-            ) : telaEfetiva === 'chamados' ? (
-              <ListaChamados
-                chamados={chamadosVisiveis}
-                agora={agora}
-                usuario={usuario}
-                podeGerenciar={podeGerenciar}
-                visao={visao}
-                destacadoId={destacadoId}
-                onMudarVisao={mudarVisao}
-                onAbrir={(id) => setSelecionadoId(id)}
-                onNovo={() => setTela('novo')}
-                onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
-              />
-            ) : telaEfetiva === 'conhecimento' ? (
-              <BaseConhecimento artigos={artigos} onAbrirArtigo={setArtigoAbertoId} onNovoChamado={() => irPara('novo')} />
-            ) : (
-              <NovoChamado
-                artigos={artigos}
-                departamentoInicial={usuario.departamento}
-                onCriar={criarChamado}
-                onCancelar={() => setTela(telaInicial(usuario.papel))}
-                onAbrirArtigo={setArtigoAbertoId}
-                onEnviarAnexo={enviarAnexo}
-                onVoltarInicio={() => setTela(telaInicial(usuario.papel))}
-              />
-            )}
+            {renderTela()}
           </div>
         )}
         </Suspense>
@@ -768,6 +1394,69 @@ function Aplicacao() {
         </button>
       )}
 
+      {maisAberto && (
+        <Modal titulo={tecnico ? 'Ferramentas' : 'Mais opções'} onFechar={() => setMaisAberto(false)}>
+          <div className="folha-mais">
+            <ul className="folha-mais-lista">
+              {itensGrupo.map((item) => {
+                const Ic = item.icone;
+                return (
+                  <li key={item.tela}>
+                    <button
+                      type="button"
+                      className={ativoNaNav(item.tela) ? 'ativo' : ''}
+                      aria-current={ativoNaNav(item.tela) ? 'page' : undefined}
+                      onClick={() => irPara(item.tela)}
+                    >
+                      <span className="folha-mais-icone" aria-hidden="true">
+                        <Ic size={20} />
+                      </span>
+                      <span>
+                        <strong>{item.rotulo}</strong>
+                        {item.descricao && <small>{item.descricao}</small>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMaisAberto(false);
+                    setBuscaAberta(true);
+                  }}
+                >
+                  <span className="folha-mais-icone" aria-hidden="true">
+                    <Search size={20} />
+                  </span>
+                  <span>
+                    <strong>Busca rápida</strong>
+                    <small>Chamados e artigos</small>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <a href={ROTA_AJUDA} target="_blank" rel="noreferrer">
+                  <span className="folha-mais-icone" aria-hidden="true">
+                    <LifeBuoy size={20} />
+                  </span>
+                  <span>
+                    <strong>Central de ajuda pública</strong>
+                    <small>Abre sem login, em outra aba</small>
+                  </span>
+                </a>
+              </li>
+            </ul>
+            {modoAcesso === 'demo' && (
+              <button type="button" className="botao-secundario folha-mais-restaurar" onClick={() => void restaurarDemo()}>
+                <RotateCcw size={16} className="icone" />
+                Restaurar dados de exemplo
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
       {artigoAberto && (
         <ArtigoModal
           artigo={artigoAberto}
@@ -811,7 +1500,7 @@ function Aplicacao() {
         <Modal titulo="Atalhos de teclado" onFechar={() => setAtalhosAbertos(false)}>
           <p className="texto-suave">Os atalhos de uma tecla não funcionam enquanto você digita em um campo.</p>
           <dl className="lista-atalhos">
-            {(usuario.papel === 'tecnico' ? ATALHOS_TECNICO : ATALHOS_SOLICITANTE).map(([tecla, descricao]) => (
+            {(tecnico ? ATALHOS_TECNICO : ATALHOS_SOLICITANTE).map(([tecla, descricao]) => (
               <div key={tecla}>
                 <dt>
                   <kbd>{tecla}</kbd>
