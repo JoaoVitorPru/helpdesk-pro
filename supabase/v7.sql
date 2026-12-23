@@ -1,5 +1,5 @@
 -- HelpDesk Pro 7.0 — onda 4 no banco: ITIL (problema/mudança), plantão e
--- ORDEM OBRIGATÓRIA: schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql POR ÚLTIMO (rode a v8 depois desta).
+-- ORDEM OBRIGATÓRIA: schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql → v9-seguranca.sql POR ÚLTIMO (rode v8 e v9 depois desta).
 -- cargos finos. Rode DEPOIS de schema.sql (v4/v6 são opcionais e independentes).
 -- Idempotente: pode ser executada mais de uma vez. Não apaga dados.
 --

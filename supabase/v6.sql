@@ -1,5 +1,5 @@
 -- HelpDesk Pro 6.0 — multi-empresa no banco (rode DEPOIS de schema.sql; v4.sql é opcional).
--- ORDEM OBRIGATÓRIA: schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql POR ÚLTIMO (rode a v8 depois desta).
+-- ORDEM OBRIGATÓRIA: schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql → v9-seguranca.sql POR ÚLTIMO (rode v8 e v9 depois desta).
 -- Idempotente: pode ser executada mais de uma vez. Não apaga dados.
 --
 -- O app detecta sozinho se a coluna empresa_id existe

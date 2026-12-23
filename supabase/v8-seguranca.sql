@@ -1,6 +1,6 @@
 -- HelpDesk Pro 7.1.0 — ENDURECIMENTO DE SEGURANÇA (auditoria de 23/12/2026).
 -- ORDEM OBRIGATÓRIA no SQL Editor do Supabase:
---   schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql POR ÚLTIMO.
+--   schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql → v9-seguranca.sql POR ÚLTIMO.
 -- Rodar a v8 antes das outras deixa furos: v4/v6/v7 criam colunas, tabelas
 -- e policies que só a seção 6 da v8 fecha (auditor, DELETE, blindagens).
 -- Idempotente: pode executar mais de uma vez. Não apaga dados.
@@ -10,7 +10,7 @@
 --  1) CRÍTICO: qualquer pessoa podia criar conta escolhendo papel
 --     "tecnico" e passar a ler/alterar TODOS os chamados. Agora conta nova
 --     nasce SEMPRE solicitante; técnico só por promoção manual do admin:
---       update public.perfis set papel = 'tecnico' where id = '<uuid>';
+--       update public.perfis set papel = 'tecnico', cargo = 'tecnico' where id = '<uuid>';
 --  2) CRÍTICO: policies de leitura de chamados/comentarios/historico/anexos
 --     eram `using (true)` — qualquer conta logada lia tudo pela API, mesmo
 --     a interface escondendo. Agora: técnico lê tudo; solicitante só os
@@ -341,7 +341,7 @@ alter table public.anexos      enable row level security;
 
 -- ===========================================================================
 -- 6) Consolidação das 10 varreduras (v7.1.0, 23/12/2026) — ORDEM OBRIGATÓRIA:
---    schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql POR ÚLTIMO.
+--    schema.sql → v4.sql → v6.sql → v7.sql → v8-seguranca.sql → v9-seguranca.sql POR ÚLTIMO.
 --    Esta seção é idempotente e detecta colunas/tabelas das migrações
 --    opcionais; ela também está espelhada no fim do schema.sql para uma
 --    instalação nova já nascer fechada, mas a v8 continua obrigatória por
