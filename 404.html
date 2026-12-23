@@ -4,8 +4,11 @@
     <meta charset="UTF-8" />
     <title>HelpDesk Pro</title>
     <script>
-      // GitHub Pages: qualquer caminho desconhecido volta para a raiz do app.
-      location.replace(location.pathname.replace(/[^/]*$/, ''));
+      // GitHub Pages: caminho desconhecido sobe um nível por vez até a raiz
+      // do app — sem loop quando o caminho termina em barra.
+      var caminho = location.pathname.replace(/\/+$/, '');
+      var pai = caminho.slice(0, caminho.lastIndexOf('/') + 1) || '/';
+      if (pai !== location.pathname) location.replace(pai);
     </script>
   </head>
   <body></body>

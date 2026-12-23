@@ -4,11 +4,13 @@
  * depois da primeira visita) e assets do próprio domínio com
  * stale-while-revalidate. Chamadas ao Supabase (outro domínio) nunca são
  * cacheadas: dado de chamado não pode ficar velho nem vazar para o cache. */
-const VERSAO = 'helpdesk-pro-v7.0.2';
+const VERSAO = 'helpdesk-pro-v7.1.0';
+const PREFIXO_CACHE = 'helpdesk-pro-';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './tema.js',
   './icones/icone-192.png',
   './icones/icone-512.png',
   './icones/icone-maskable-512.png',
@@ -18,6 +20,12 @@ const SHELL = [
 /** Descobre e pré-cacheia os assets do build (JS/CSS, inclusive telas lazy). */
 async function precachearBuild(cache) {
   try {
+    // Manifesto gerado no build (vite.config.ts): todos os chunks lazy.
+    const manifesto = await (await fetch('./precache.json')).json().catch(() => null);
+    if (manifesto && Array.isArray(manifesto.arquivos)) {
+      await Promise.allSettled(manifesto.arquivos.map((u) => cache.add(u)));
+      return;
+    }
     const html = await (await fetch('./index.html')).text();
     const urls = new Set();
     for (const m of html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)) urls.add(m[1]);
@@ -40,7 +48,8 @@ self.addEventListener('install', (evento) => {
     caches
       .open(VERSAO)
       .then(async (cache) => {
-        await cache.addAll(SHELL);
+        // addAll resiliente: um ícone faltando não derruba a instalação.
+        await Promise.allSettled(SHELL.map((u) => cache.add(u)));
         await precachearBuild(cache);
       })
       .then(() => self.skipWaiting()),
@@ -51,7 +60,7 @@ self.addEventListener('activate', (evento) => {
   evento.waitUntil(
     caches
       .keys()
-      .then((chaves) => Promise.all(chaves.filter((c) => c !== VERSAO).map((c) => caches.delete(c))))
+      .then((chaves) => Promise.all(chaves.filter((c) => c.startsWith(PREFIXO_CACHE) && c !== VERSAO).map((c) => caches.delete(c))))
       .then(() => self.clients.claim()),
   );
 });
@@ -68,7 +77,7 @@ self.addEventListener('fetch', (evento) => {
           // gravado aqui envenenava o PWA.
           if (resposta.ok && (resposta.headers.get('content-type') || '').includes('text/html')) {
             const copia = resposta.clone();
-            caches.open(VERSAO).then((cache) => cache.put('./index.html', copia));
+            caches.open(VERSAO).then((cache) => cache.put('./index.html', copia)).catch(() => undefined);
           }
           return resposta;
         })
@@ -82,13 +91,15 @@ self.addEventListener('fetch', (evento) => {
   const caminho = url.pathname;
   if (!caminho.includes('/assets/') && !/\/(index\.html|manifest\.webmanifest|sw\.js)$/.test(caminho) && !caminho.includes('/icones/')) return;
 
+  // Chave sem query: ?v=1, ?v=2… não enche o cache com cópias infinitas.
+  const chaveCache = url.origin + url.pathname;
   evento.respondWith(
-    caches.match(evento.request).then((emCache) => {
+    caches.match(chaveCache).then((emCache) => {
       const rede = fetch(evento.request)
         .then((resposta) => {
           if (resposta.ok) {
             const copia = resposta.clone();
-            caches.open(VERSAO).then((cache) => cache.put(evento.request, copia));
+            caches.open(VERSAO).then((cache) => cache.put(chaveCache, copia)).catch(() => undefined);
           }
           return resposta;
         })

@@ -1,1 +1,0 @@
-import{D as e,E as t,Ki as n}from"./index-futC0fnF.js";var r=t();function i({nome:t,...i}){let a=e[t]??n;return r.jsx(a,{...i})}export{i as t};

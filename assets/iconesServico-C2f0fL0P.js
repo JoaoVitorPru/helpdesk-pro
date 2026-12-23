@@ -1,0 +1,1 @@
+import{D as e,E as t,qi as n}from"./index-Clkq2IIG.js";var r=t();function i({nome:t,...i}){let a=e[t]??n;return r.jsx(a,{...i})}export{i as t};
