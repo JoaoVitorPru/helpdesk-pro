@@ -316,8 +316,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 553 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
-- **Playwright** — 118 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 644 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 131 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -339,7 +339,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (553)
+npm test         # testes das regras de negócio (644)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -428,7 +428,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-591 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+644 testes unitários + 147 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -436,9 +436,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 591 testes (45 arquivos em src/lib)
+# ✓ 644 testes unitários
+npm run test:banco
+# ✓ 147 verificações de banco (cadeia SQL + RLS por papel, Postgres local)
 npm run test:e2e
-# ✓ 129 testes no navegador (incl. 11 da onda 5 em e2e/v85-onda5.spec.ts: onboarding dos dois papéis, MFA rotulado na demo, correlação aceitar/recusar, ESM RH até a fila, assistente desligado por empresa + auditoria/PII, retenção com prévia, SDK/MCP e mobile)
+# ✓ 131 testes no navegador (incl. 11 da onda 5 em e2e/v85-onda5.spec.ts: onboarding dos dois papéis, MFA rotulado na demo, correlação aceitar/recusar, ESM RH até a fila, assistente desligado por empresa + auditoria/PII, retenção com prévia, SDK/MCP e mobile)
 ```
 
 ## Estrutura
@@ -508,6 +510,7 @@ supabase/
   v15-revisao-banco.sql revisão completa do banco: drift, auditor, cargo, índices (executado 24/12/2026)
   v16-completude.sql   cadastros da operação no banco: equipes, ativos, catálogo… (executado 24/12/2026)
   v17-validar-constraints.sql valida as 42 constraints NOT VALID da cadeia, sem forçar dado (pendente)
+  v18-auditoria-onda3.sql varredura v8.1–v8.9: aprovações, chat, cargos, LGPD (pendente)
   v14.sql              onda 5: governança do assistente e retenção + RLS (executado)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
@@ -525,7 +528,7 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 553 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 644 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

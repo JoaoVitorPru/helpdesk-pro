@@ -1,16 +1,24 @@
 # Segurança — HelpDesk Pro
 
-Última auditoria: **24/12/2026**, revisão completa do banco em 4 lentes
-independentes (v8.7.0, `supabase/v15-revisao-banco.sql` +
-`v16-completude.sql`, executados no projeto publicado em 24/12/2026;
-validação reproduzível em `npm run test:banco`). A v8.8 ligou a
+Última auditoria: **24/12/2026** (onda 3, v8.10.0) — varredura de
+segurança/qualidade sobre v8.1–v8.9 em 6 lentes independentes
+(RLS/cargos, XSS/injeção, vazamento entre empresas/papéis, outbox/sync,
+auth/MFA/sessão, qualidade/performance), com escopo/limites declarados
+antes dos achados e evidência por sonda reproduzível. Correções de app
+na v8.10.0; correções de banco em `supabase/v18-auditoria-onda3.sql`,
+**ainda não executada** no projeto publicado (roteiro em
+`workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/`). Antes:
+revisão completa do banco em 4 lentes independentes (v8.7.0,
+`supabase/v15-revisao-banco.sql` + `v16-completude.sql`, executados no
+projeto publicado em 24/12/2026; validação reproduzível em
+`npm run test:banco`). A v8.8 ligou a
 sincronização das telas nas tabelas da v16 com outbox persistente,
 mescla de 3 vias e remoção só por operação explícita. A v8.9 (onda 2)
 preparou `supabase/v17-validar-constraints.sql`: valida as 42
 constraints NOT VALID da cadeia (v9 §7, v15 §9, v16) inventariando
 `pg_constraint` sem lista fixa, com falha isolada por constraint e
 relatório de violadores — sem alterar dado. Provado localmente
-(`npm run test:banco`, 122 verificações: inventário exato, dados nos
+(`npm run test:banco`, hoje 147 verificações com a onda 3: inventário exato, dados nos
 limites, 42 violadores rejeitados, violador antigo isolado); a
 execução no projeto publicado é o passo que falta e só ela prova que
 não há dado antigo violador. Antes: 23/12/2026, em
@@ -40,6 +48,70 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
   `dangerouslySetInnerHTML`/`innerHTML`/`eval` no código. CSP sem script
   inline; CSV com proteção contra injeção de fórmula; importações (`.eml`,
   backup) com teto de tamanho e validação antes de aplicar.
+
+## Achados da varredura onda 3 (v8.10.0, 24/12/2026)
+
+Escopo: código do app + cadeia SQL até v16 em Postgres local (PGlite),
+por papel (anon/solicitante/outro solicitante/técnico/atendente/auditor/
+desativado/admin). **Não olhado**: banco real/PostgREST/Realtime/Storage
+reais, painel Auth/Supabase, aparelho físico, dependências além do óbvio,
+carga multiusuário real. Nada de "tudo certo": o que resistiu está no
+relatório da onda; o que resta aberto, abaixo e nos resíduos.
+
+- **Alto (app, corrigido):** nota interna vazava para o rascunho de
+  resposta sugerido ao solicitante (solução do chamado parecido não
+  excluía `interna`) e chamados de empresa que desligou o assistente
+  alimentavam parecidos/sugestão de outra empresa.
+- **Alto (banco, v18 pendente):** aprovação nascia aprovada pela API
+  (atendente inseria `estado='aprovada'` com solicitante forjado; etapa
+  nascia aprovada com `por_id` do admin). Triggers da v18 forçam
+  pendente e congelam a identidade da solicitação.
+- **Alto (app+banco):** retenção LGPD "anonimizar" na conta real não
+  anonimizava (update comum não alcança comentários/histórico/anexos,
+  trigger congelava `solicitante_id`, auditoria guardava o dado). Agora:
+  RPC `anonimizar_chamado` (só admin/sênior, só fechado) mascara tudo,
+  expurga a cópia-sombra da auditoria e devolve os caminhos dos anexos
+  para o app apagar do Storage; sem a v18, o app avisa e não finge.
+  No local, nome do solicitante sai de título/descrição/comentários/
+  histórico/campos (antes sobrava).
+- **Alto/médio (app, corrigido):** MFA falhava aberto — erro/timeout na
+  checagem AAL entrava sem código, e o fluxo de recuperação de senha
+  pulava o desafio. Agora é fail-closed, com tela de tentar de novo/sair;
+  recovery só define a senha e entra pela porta normal (MFA pedido).
+- **Médio (banco, v18 pendente):** chat forjava mensagem `autor='sistema'`
+  com nome/texto livres e aceitava mensagem em conversa encerrada;
+  atendente/auditor liam caixa de e-mail, contratos, solicitantes
+  importados, ativos/CMDB, integrações, regras, ITIL e buscas sem
+  resultado pela API, fora da matriz de cargos; conta desativada ainda
+  enumerava a equipe e lia o próprio chamado/conversa/artigos.
+- **Médio (app, corrigido):** mascaramento PII deixava passar CPF
+  espaçado/com barra, cartão agrupado/colado, CNPJ colado e fixo colado;
+  merge copiava histórico/anexos/seguidores do duplicado para o principal
+  (visível ao solicitante dele); correlação de chamados era O(n²) no
+  render (1.000 recentes ≈ 25 s) — índice invertido + teto + memo;
+  importação CSV sem tetos (célula de 5 MB, 100 mil colunas, cabeçalho
+  duplicado silencioso, garantia 31/02 aceita).
+- **Baixo (corrigido):** atribuição herdava `tecnicoId` do técnico
+  anterior; outbox aceitava `apagar` forjado para qualquer tabela
+  (whitelist agora); widget sem `sandbox` no iframe; MCP/SDK devolviam
+  comentário sem o campo `interna` (agente não distinguia nota interna);
+  tags/pausas sem teto de tamanho no banco (v18, NOT VALID).
+- **Resistiu (provado por sonda):** XSS (sem HTML cru; artigos são texto
+  puro via React; exportação CSV neutraliza fórmula), status público
+  recortado, solicitante não forja autor/status/empresa nem lê nota
+  interna, técnico não se promove nem aprova a própria mudança, webhook
+  exclui nota interna, SSO sem open redirect, outbox com escopo por conta.
+
+**Continua aberto:** executar v17 e depois v18 no banco real (com o
+inventário conferido antes — a divergência de 22 nomes da onda 2 segue
+sem explicação); técnico sem escopo de empresa (equipe central única;
+se virar MSP, é vazamento); MFA não obrigatório para todas as contas;
+webhook simulado (disparo real exige anti-SSRF + segredo); widget sem
+login e presença entre aparelhos locais; clickjacking no GitHub Pages;
+termo de busca sem resultado pode conter dado pessoal digitado (leitura
+agora restrita a quem cuida da base); matriz de cargos editável da tela
+não reflete no banco (policies impõem o padrão); retenção não cobre
+caixa de e-mail nem solicitantes importados.
 
 ## Achados da revisão do banco de 24/12/2026 (v8.7.0)
 
@@ -113,6 +185,14 @@ para acesso anônimo.
 
 ## O que ainda depende de quem administra (não é código)
 
+0. **Executar a v17 e depois a v18** no projeto publicado (nessa ordem),
+   conferindo o inventário antes e parando se divergir — roteiros em
+   `workspace/proactivity/helpdesk-pro-banco-2026-12-24/` (v17) e
+   `workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/` (v18).
+   Sem a v18, aprovação forjada, chat de sistema forjado, leitura fora
+   da matriz e conta desativada lendo continuam valendo no banco real,
+   e anonimizar pela retenção avisa que não fez. Depois da v18,
+   reexecutar a v17 valida as 3 constraints novas.
 1. **Executar `supabase/v8-seguranca.sql`** no SQL Editor do projeto
    publicado, na ordem schema → v4 → v6 → v7 → **v8 por último** — sem
    isso, os achados 1–5 e 20 continuam valendo no banco real, mesmo com o

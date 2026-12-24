@@ -37,13 +37,23 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     Desde a 8.8 o app sincroniza essas telas (outbox + mescla de 3 vias);
     sem a v16, o app detecta, avisa uma vez e os cadastros ficam locais,
     subindo quando as tabelas existirem.
-11. `supabase/v17-validar-constraints.sql` **por último** — valida as
+11. `supabase/v17-validar-constraints.sql` — valida as
     constraints que nasceram NOT VALID (v9 §7, v15 §9, v16: 42 na
     cadeia). Inventaria `pg_constraint` sem lista fixa, valida uma a uma
     com falha isolada e relatório final; dado antigo violador não é
     alterado nem forçado — a constraint dele segue NOT VALID, nomeada
     com a contagem de violadores. Idempotente: reexecutar depois de
     corrigir o dado fecha o que restou.
+12. `supabase/v18-auditoria-onda3.sql` **por último** — varredura de
+    segurança/qualidade sobre v8.1–v8.9: aprovação não nasce aprovada,
+    chat não forja mensagem de sistema nem recebe em conversa encerrada,
+    conta desativada não lê, leitura por cargo alinhada à matriz padrão
+    (caixa de e-mail fora de atendente/auditor etc.), tetos de
+    tags/pausas/seguidores e a RPC `anonimizar_chamado` da retenção LGPD
+    (só admin/sênior, só chamado fechado; devolve os caminhos dos anexos
+    para o app apagar do Storage). Depois dela, reexecutar a v17 valida
+    as 3 constraints novas. Roteiro:
+    `workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/roteiro-v18-auditoria-onda3.md`.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR): o último arquivo

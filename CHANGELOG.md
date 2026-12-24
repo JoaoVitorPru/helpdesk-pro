@@ -4,6 +4,69 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.10.0] — 2026-12-24
+
+Onda 3: varredura de segurança/qualidade sobre v8.1–v8.9 em 6 lentes
+independentes (RLS/cargos, XSS/injeção, vazamento entre empresas/papéis,
+outbox/sync, auth/MFA/sessão, qualidade/performance), com escopo/limites
+declarados antes dos achados e evidência por sonda. Correções de app
+nesta versão; correções de banco em `supabase/v18-auditoria-onda3.sql`,
+pendente de execução no projeto publicado (depois da v17). Relatório
+completo em `workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/`.
+644 testes unitários + 147 verificações de banco + 131 E2E.
+
+### Corrigido
+- **Nota interna vazava para o rascunho de resposta** ao solicitante
+  (solução do chamado parecido não excluía `interna`) e chamados de
+  empresa que desligou o assistente alimentavam parecidos/sugestão.
+- **MFA falhava aberto**: erro/timeout na checagem AAL entrava sem
+  código e a recuperação de senha pulava o desafio. Agora fail-closed,
+  com tela de tentar de novo/sair; recovery entra pela porta normal.
+- **Retenção LGPD não anonimizava de verdade** na conta real (update
+  comum não alcançava comentários/histórico/anexos e o trigger congelava
+  o solicitante). RPC `anonimizar_chamado` na v18 (só admin/sênior, só
+  fechado) mascara tudo, expurga a cópia-sombra da auditoria e devolve
+  os caminhos dos anexos para o app apagar do Storage; sem a v18, o app
+  avisa que nada foi anonimizado. No local, o nome do solicitante sai
+  de título/descrição/comentários/histórico/campos.
+- **Mascaramento PII** cobre CPF espaçado/com barra, cartão agrupado e
+  colado, CNPJ colado e fixo colado com DDD.
+- **Merge** não copia mais histórico/anexos/seguidores do duplicado para
+  o principal (visível ao solicitante dele).
+- **Correlação de chamados** era O(n²) no render (1.000 recentes ≈ 25 s):
+  índice invertido, teto de 400 recentes e memo só na tela ITIL.
+- **Importação CSV** com tetos (2 MB, 50 colunas, célula de 5.000),
+  cabeçalho duplicado como erro e garantia com data real.
+- **Conta desativada** não entra mais na interface (RPC `conta_ativa()`,
+  tela de bloqueio) e, com a v18, não lê equipe/chamado/conversa/artigos.
+- Atribuição/lote não herdam `tecnicoId`; outbox descarta `apagar`
+  forjado fora da whitelist; widget com `sandbox`; MCP/SDK expõem
+  `interna` e avisam para nunca repassar nota interna; sync de
+  aprovações/chat alinhado aos triggers da v18 (decisão só sobe por
+  gestão, mensagens antes do estado final, atendente fora da caixa).
+
+### Adicionado
+- **`supabase/v18-auditoria-onda3.sql`** (idempotente, transacional):
+  aprovação/etapa não nascem decididas e identidade é imutável; chat de
+  sistema só com os textos do app e conversa encerrada não recebe;
+  leitura por cargo alinhada à matriz padrão (caixa de e-mail fora de
+  atendente/auditor etc.); tetos de tags/pausas/seguidores (NOT VALID);
+  `mascarar_pii` + `anonimizar_chamado`. Roteiro de execução com
+  inventário antes/depois e parada se divergir.
+- Regressões: `src/lib/auditoria-onda3.test.ts` (21 testes), seção onda 3
+  no harness de banco (122 → 147 verificações, v18 duas vezes) e asserts
+  da v18 em `src/lib/sql.test.ts`.
+
+### Notas honestas
+- v17 e v18 **não executadas** no banco real: até lá, aprovação forjada,
+  chat de sistema forjado, leitura fora da matriz e conta desativada
+  lendo continuam valendo lá — o app corrigido não fecha o banco sozinho.
+- Não olhado nesta onda: banco real/PostgREST/Realtime/Storage reais,
+  painel Auth, aparelho físico, dependências além do óbvio, carga
+  multiusuário. Resíduos (técnico sem escopo de empresa, MFA não
+  obrigatório, webhook simulado, widget local, clickjacking no Pages,
+  matriz editável × policies fixas) seguem no `SECURITY.md`.
+
 ## [8.9.0] — 2026-12-24
 
 Onda 2: as 42 constraints que nasceram NOT VALID (v9 §7, v15 §9, v16)
