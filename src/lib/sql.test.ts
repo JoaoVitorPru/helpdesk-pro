@@ -58,7 +58,7 @@ describe('SQL do Supabase — cast ::regclass proibido', () => {
 
 describe('SQL v10 (onda 1) — nota interna barrada no banco', () => {
   it('leitura de comentário interno é só da equipe (RLS)', () => {
-    expect(v10Sql).toContain('not interna and public.eh_solicitante_do_chamado(chamado_id)');
+    expect(v10Sql).toContain('not interna and public.pode_ver_chamado(chamado_id)');
     expect(v10Sql).toContain('add column if not exists interna');
     expect(v10Sql).toContain('add column if not exists pai_id');
     expect(v10Sql).toContain('add column if not exists mesclado_em_id');
@@ -94,5 +94,58 @@ describe('SQL v14 (onda 5) — governança do assistente e retenção', () => {
     expect(v14Sql).toContain("check (acao in ('arquivar', 'anonimizar'))");
     expect(v14Sql).toContain('enable row level security');
     expect(v14Sql).not.toMatch(/delete from|drop table/i);
+  });
+});
+
+describe('SQL v10–v14 — regressões da auditoria do backend (24/12/2026)', () => {
+  const semComentarios = (sql: string) =>
+    sql.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n');
+
+  it('v10 cria perfis.ativo e helpers respeitam técnico desativado', () => {
+    expect(v10Sql).toContain('add column if not exists ativo boolean');
+    expect(v10Sql).toContain('coalesce(ativo, true)');
+    // pode_ver_chamado preserva coerência de empresa; auditor não comenta.
+    expect(v10Sql).toContain('not public.eh_auditor()');
+  });
+
+  it('v12: nenhuma policy sem TO (anon não alcança eh_tecnico sem grant)', () => {
+    for (const sql of [v12Sql, v13Sql, v14Sql]) {
+      const corpo = semComentarios(sql);
+      // Toda criação de policy declara o papel alvo.
+      for (const m of corpo.matchAll(/create policy [^;]+;/gs)) {
+        expect(m[0]).toMatch(/\bto (anon|authenticated)\b/);
+      }
+      // Técnico desativado: nada de exists(perfis papel=tecnico) direto.
+      expect(corpo).not.toMatch(/from public\.perfis p where p\.id = auth\.uid\(\) and p\.papel/);
+    }
+  });
+
+  it('v12: rascunho/arquivado/empresa alheia não vazam na leitura de artigos', () => {
+    expect(v12Sql).toContain("estado = 'publicado'");
+    expect(v12Sql).toContain('empresa_id = public.minha_empresa()');
+  });
+
+  it('v12: NPS/CES com update só do dono e chamado imutável; loop criado pelo solicitante', () => {
+    expect(v12Sql).toContain('avaliacoes_extra_corrigir');
+    expect(v12Sql).toContain('blindar_avaliacao_extra_update');
+    expect(v12Sql).toContain('tarefas_loop_solicitante_cria');
+    expect(v12Sql).toContain('registrar_busca_sem_resultado');
+    expect(v12Sql).toContain('grant select, insert, update on public.avaliacoes_extra to authenticated');
+  });
+
+  it('v13: histórico público filtra pelo serviço pai, nunca using(true)', () => {
+    expect(semComentarios(v13Sql)).not.toContain('using (true)');
+    expect(v13Sql).toContain('sv.empresa_id is null');
+    expect(v13Sql).toContain('grant select on public.status_servicos to anon');
+    expect(v13Sql).toContain('revoke all on public.cmdb_itens from anon');
+    // Chat: autor não se forja.
+    expect(v13Sql).toContain("autor in ('visitante', 'sistema')");
+    expect(v13Sql).toContain("autor in ('tecnico', 'sistema')");
+  });
+
+  it('v14: sem-empresa é a chave vazia (PK não aceita null), grants explícitos', () => {
+    expect(v14Sql).toContain("empresa_id text primary key default ''");
+    expect(v14Sql).toContain('grant select, insert, update, delete on public.governanca_assistente to authenticated');
+    expect(v14Sql).toContain('public.eh_tecnico()');
   });
 });

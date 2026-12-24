@@ -363,7 +363,7 @@ export function GovernancaBase({
           resumo={buscas.length ? `${buscas.length} termos sem resultado` : 'nenhuma busca frustrada registrada'}
         >
           <p className="texto-suave gov-explica">
-            Buscas sem resultado na central pública e na base interna (neste navegador). É a pauta do próximo artigo.
+            Buscas sem resultado na base interna e na central pública de quem está logado. É a pauta do próximo artigo.
           </p>
           {buscas.length === 0 ? (
             <EstadoVazio compacto icone={CalendarCheck} titulo="Nenhuma busca sem resultado ainda" />

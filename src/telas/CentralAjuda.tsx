@@ -9,6 +9,7 @@ import { artigosEfetivos, registrarBuscaSemResultado } from '../lib/onda3';
 import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
 import { ArtigoLeitura, EstadoVazio, MarcaIcone, Modal } from '../componentes';
 import { WidgetChat, useConversasPublicas } from './Chat';
+import { registrarBuscaPublicaNoBanco } from '../lib/sincronizacao';
 
 const CHAVE_VISTOS = 'helpdesk-pro-ajuda-vistos';
 const CHAVE_VOTOS = 'helpdesk-pro-ajuda-votos';
@@ -109,6 +110,9 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
     if (t.length < 3 || lista.length > 0 || registrados.current.has(t.toLowerCase())) return;
     const timer = setTimeout(() => {
       registrados.current.add(t.toLowerCase());
+      // Logado, a busca pública também entra na pauta do banco (RPC v12);
+      // sem login fica só neste navegador — anon não escreve no banco.
+      void registrarBuscaPublicaNoBanco(t);
       setOnda3((atual) => {
         const novo = { ...atual, buscasSemResultado: registrarBuscaSemResultado(atual.buscasSemResultado, t, 'publica') };
         salvarParte('demo', 'onda3', novo);

@@ -151,8 +151,9 @@ create unique index if not exists solicitantes_importados_email_idx
   on public.solicitantes_importados (lower(email)) where email <> '';
 
 -- RLS ---------------------------------------------------------------------------
--- Técnico = perfil com papel 'tecnico' (mesma convenção das migrações anteriores;
--- se a função/helper do seu projeto tiver outro nome, ajuste antes de rodar).
+-- Técnico = public.eh_tecnico() (v8/v9: respeita ativo=false — técnico
+-- desativado perde o acesso; NÃO recriar exists(perfis papel='tecnico'),
+-- que ignorava a desativação).
 alter table public.status_servicos enable row level security;
 alter table public.status_incidentes enable row level security;
 alter table public.status_historico enable row level security;
@@ -164,7 +165,9 @@ alter table public.cmdb_vinculos enable row level security;
 alter table public.ordens_servico enable row level security;
 alter table public.solicitantes_importados enable row level security;
 
--- Status: leitura pública só do que é de todas as empresas.
+-- Status: leitura pública só do que é de todas as empresas. O histórico
+-- NÃO tem empresa_id próprio: filtra pelo serviço pai (using(true) vazava
+-- o histórico de serviço de uma empresa específica para anon).
 drop policy if exists status_servicos_leitura_publica on public.status_servicos;
 create policy status_servicos_leitura_publica on public.status_servicos
   for select to anon, authenticated using (empresa_id is null);
@@ -173,9 +176,32 @@ create policy status_incidentes_leitura_publica on public.status_incidentes
   for select to anon, authenticated using (empresa_id is null);
 drop policy if exists status_historico_leitura_publica on public.status_historico;
 create policy status_historico_leitura_publica on public.status_historico
-  for select to anon, authenticated using (true);
+  for select to anon, authenticated
+  using (exists (
+    select 1 from public.status_servicos sv
+    where sv.id = servico_id and sv.empresa_id is null
+  ));
 
--- Escrita e leitura completa: só técnico autenticado.
+-- Solicitante logado também vê o status da própria empresa (aviso no app).
+drop policy if exists status_servicos_leitura_empresa on public.status_servicos;
+create policy status_servicos_leitura_empresa on public.status_servicos
+  for select to authenticated
+  using (empresa_id is not null and empresa_id = public.minha_empresa());
+drop policy if exists status_incidentes_leitura_empresa on public.status_incidentes;
+create policy status_incidentes_leitura_empresa on public.status_incidentes
+  for select to authenticated
+  using (empresa_id is not null and empresa_id = public.minha_empresa());
+drop policy if exists status_historico_leitura_empresa on public.status_historico;
+create policy status_historico_leitura_empresa on public.status_historico
+  for select to authenticated
+  using (exists (
+    select 1 from public.status_servicos sv
+    where sv.id = servico_id
+      and sv.empresa_id is not null
+      and sv.empresa_id = public.minha_empresa()
+  ));
+
+-- Escrita e leitura completa: só técnico autenticado e ativo.
 do $$
 declare
   t text;
@@ -188,42 +214,79 @@ begin
     execute format('drop policy if exists %I_tecnico_tudo on public.%I', t, t);
     execute format(
       'create policy %I_tecnico_tudo on public.%I for all to authenticated '
-      'using (exists (select 1 from public.perfis p where p.id = auth.uid() and p.papel = ''tecnico'')) '
-      'with check (exists (select 1 from public.perfis p where p.id = auth.uid() and p.papel = ''tecnico''))',
+      'using (public.eh_tecnico()) with check (public.eh_tecnico())',
       t, t
     );
   end loop;
 end $$;
 
--- Chat: visitante logado vê as próprias conversas; técnico vê todas.
--- Visitante sem login (widget/central) continua local até existir uma
--- Edge Function pública com rate limit — não abrir insert anônimo aqui.
+-- Chat: visitante LOGADO vê e cria as próprias conversas; técnico vê e
+-- responde todas. Visitante sem login (widget/central pública) continua
+-- local até existir uma Edge Function pública com rate limit — não abrir
+-- insert anônimo aqui. Mensagem é imutável (sem update/delete) e o autor
+-- não se forja: dono só grava 'visitante'/'sistema', técnico só
+-- 'tecnico'/'sistema'.
 drop policy if exists conversas_chat_dono_ou_tecnico on public.conversas_chat;
-create policy conversas_chat_dono_ou_tecnico on public.conversas_chat
-  for all to authenticated
-  using (
-    visitante_id = auth.uid()
-    or exists (select 1 from public.perfis p where p.id = auth.uid() and p.papel = 'tecnico')
-  )
-  with check (
-    visitante_id = auth.uid()
-    or exists (select 1 from public.perfis p where p.id = auth.uid() and p.papel = 'tecnico')
-  );
+drop policy if exists conversas_chat_leitura on public.conversas_chat;
+create policy conversas_chat_leitura on public.conversas_chat
+  for select to authenticated
+  using (visitante_id = auth.uid() or public.eh_tecnico());
+drop policy if exists conversas_chat_criacao on public.conversas_chat;
+create policy conversas_chat_criacao on public.conversas_chat
+  for insert to authenticated
+  with check (visitante_id = auth.uid());
+drop policy if exists conversas_chat_atualizacao on public.conversas_chat;
+create policy conversas_chat_atualizacao on public.conversas_chat
+  for update to authenticated
+  using (visitante_id = auth.uid() or public.eh_tecnico())
+  with check (visitante_id = auth.uid() or public.eh_tecnico());
 
 drop policy if exists mensagens_chat_dono_ou_tecnico on public.mensagens_chat;
-create policy mensagens_chat_dono_ou_tecnico on public.mensagens_chat
-  for all to authenticated
+drop policy if exists mensagens_chat_leitura on public.mensagens_chat;
+create policy mensagens_chat_leitura on public.mensagens_chat
+  for select to authenticated
   using (exists (
     select 1 from public.conversas_chat c
     where c.id = conversa_id
-      and (c.visitante_id = auth.uid()
-        or exists (select 1 from public.perfis p where p.id = auth.uid() and p.papel = 'tecnico'))
-  ))
+      and (c.visitante_id = auth.uid() or public.eh_tecnico())
+  ));
+drop policy if exists mensagens_chat_criacao on public.mensagens_chat;
+create policy mensagens_chat_criacao on public.mensagens_chat
+  for insert to authenticated
   with check (exists (
     select 1 from public.conversas_chat c
     where c.id = conversa_id
-      and (c.visitante_id = auth.uid()
-        or exists (select 1 from public.perfis p where p.id = auth.uid() and p.papel = 'tecnico'))
+      and (
+        (c.visitante_id = auth.uid() and autor in ('visitante', 'sistema'))
+        or (public.eh_tecnico() and autor in ('tecnico', 'sistema'))
+      )
   ));
+
+-- Grants explícitos: RLS só é alcançada com grant (self-host não depende
+-- do default do Supabase). Anon só lê o status público; o resto é
+-- authenticated, e quem barra é a RLS acima.
+revoke all on public.status_servicos from anon;
+revoke all on public.status_incidentes from anon;
+revoke all on public.status_historico from anon;
+grant select on public.status_servicos to anon;
+grant select on public.status_incidentes to anon;
+grant select on public.status_historico to anon;
+revoke all on public.conversas_chat from anon;
+revoke all on public.mensagens_chat from anon;
+revoke all on public.cmdb_itens from anon;
+revoke all on public.cmdb_relacionamentos from anon;
+revoke all on public.cmdb_vinculos from anon;
+revoke all on public.ordens_servico from anon;
+revoke all on public.solicitantes_importados from anon;
+grant select, insert, update, delete on public.status_servicos to authenticated;
+grant select, insert, update, delete on public.status_incidentes to authenticated;
+grant select, insert, update, delete on public.status_historico to authenticated;
+grant select, insert, update on public.conversas_chat to authenticated;
+grant select, insert on public.mensagens_chat to authenticated;
+grant select, insert, update, delete on public.cmdb_itens to authenticated;
+grant select, insert, update, delete on public.cmdb_relacionamentos to authenticated;
+grant select, insert, update, delete on public.cmdb_vinculos to authenticated;
+grant select, insert, update, delete on public.ordens_servico to authenticated;
+grant select, insert, update, delete on public.solicitantes_importados to authenticated;
 
 commit;

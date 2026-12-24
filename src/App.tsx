@@ -539,7 +539,10 @@ function Aplicacao() {
   const assistenteUsadoRef = useRef(new Set<string>());
 
   const escopo: Escopo = modoAcesso === 'supabase' ? escopoDaConta(usuario?.id ?? 'anon') : 'demo';
-  const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp } = useOperacao(escopo, usuario);
+  const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp, estadoBackend } = useOperacao(escopo, usuario, {
+    contaReal: modoAcesso === 'supabase',
+    aoAvisar: (mensagem) => notificar(mensagem, 'info'),
+  });
 
   // Storage cheio avisa (não falha em silêncio).
   useEffect(() => {
@@ -2183,9 +2186,17 @@ function Aplicacao() {
     : usuario.empresaId
       ? nomeEmpresa(op.empresas, usuario.empresaId)
       : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`;
+  const backendCompleto =
+    estadoBackend !== null && estadoBackend.v12 && estadoBackend.v13 && estadoBackend.v14;
   const seloModo =
     modoAcesso === 'supabase'
-      ? { texto: 'Conta real', titulo: 'Conta real: os dados ficam no Supabase', classe: 'selo-conectado' }
+      ? {
+          texto: 'Conta real',
+          titulo: backendCompleto
+            ? 'Conta real: chamados e cadastros das ondas 3–5 ficam no Supabase'
+            : 'Conta real: chamados ficam no Supabase; cadastros das ondas 3–5 aguardam supabase/v12–v14 e ficam neste navegador',
+          classe: 'selo-conectado',
+        }
       : { texto: 'Demo', titulo: 'Modo demonstração: dados de exemplo, só neste navegador', classe: '' };
 
   function alternarHub(id: IdHub) {

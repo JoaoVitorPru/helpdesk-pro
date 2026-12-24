@@ -4,6 +4,53 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.6.0] — 2026-12-24
+
+Backend Supabase das ondas 3–5: os cadastros que viviam só neste navegador
+passam a sincronizar com o banco real na conta logada. 591 testes
+unitários + 129 E2E. **Passo pendente do dono do projeto:** executar
+`supabase/v10.sql` → `v11.sql` → `v12.sql` → `v13.sql` → `v14.sql` no SQL
+Editor (v10/v11 já executados em 23/12/2026 no projeto publicado; restam
+v12–v14). Até executar, o app detecta a ausência das tabelas, continua
+local e avisa — nada finge ter subido.
+
+### Adicionado
+- **Sincronização conta real × banco** (`src/lib/sincronizacao.ts`):
+  base governada (dono/validade/estado/empresa do artigo), buscas sem
+  resultado, NPS/CES, tarefas de fechamento de loop, página de status,
+  chat logado entre aparelhos, CMDB, ordens de serviço, solicitantes
+  importados, governança do assistente e política de retenção leem e
+  gravam nas tabelas de `v12.sql`/`v13.sql`/`v14.sql`. Primeira entrada
+  sobe o cadastro local que o banco ainda não tem; depois o banco manda
+  e o navegador é espelho. Página pública `#/status` reflete o banco
+  quando a tabela pública responde. Demonstração continua 100% local.
+- **Busca pública sem resultado de quem está logado** entra na pauta do
+  banco pela RPC `registrar_busca_sem_resultado` (incrementa de 1 em 1);
+  sem login continua local — anônimo não escreve no banco.
+
+### Corrigido (auditoria de RLS em v10–v14, validada em Postgres local)
+- Histórico de status de empresa específica vazava para anon
+  (`using (true)`): agora filtra pelo serviço pai; solicitante logado vê
+  o status da própria empresa.
+- Policies de v12 sem `TO authenticated` alcançavam anon (erro em vez de
+  negação); v13/v14 usavam `exists(perfis papel='tecnico')` direto,
+  ignorando técnico desativado — tudo padronizado para
+  `public.eh_tecnico()`, e `v10.sql` cria `perfis.ativo` (a coluna não
+  nascia em projeto novo e "desativar técnico" não desligava nada).
+- Artigo rascunho/arquivado/de outra empresa vazava para solicitante
+  (policy antiga olhava só `publico`): leitura exige publicado + público
+  + empresa dele ou de todas.
+- NPS/CES: solicitante pode corrigir a própria resposta (update/upsert),
+  com trigger impedindo trocar o chamado; técnico não forja avaliação.
+  Tarefa de loop pode ser criada por quem avaliou mal (só concluir é da
+  equipe). Chat: autor não se forja (visitante não grava como técnico),
+  mensagem imutável. Grants explícitos em todas as tabelas novas (RLS só
+  é alcançada com grant); anon só lê o status público.
+- `governanca_assistente.empresa_id` (PK) não aceitava o null do
+  comentário: sem-empresa é a chave `''`, traduzida pelo app.
+- Nota interna (v10) voltou a usar `pode_ver_chamado` (coerência de
+  empresa) e auditor não cria comentário, como na v9.
+
 ## [8.5.0] — 2026-12-24
 
 Onda 5 da análise de concorrência — fechamento do que é implementável sem

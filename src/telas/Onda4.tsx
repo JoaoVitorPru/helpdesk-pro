@@ -71,6 +71,7 @@ import {
 } from '../lib/onda4';
 import { EstadoVazio, MarcaIcone, SeloDemo, TituloComSelo } from '../componentes';
 import { WidgetChat, useConversasPublicas } from './Chat';
+import { carregarStatusPublico } from '../lib/sincronizacao';
 
 type SalvarOnda4 = (dados: DadosOnda4, detalhe: string) => void;
 
@@ -129,7 +130,24 @@ export function AvisoIncidente({ dados, empresaId }: { dados: DadosOnda4; empres
 
 export function PaginaStatusPublica() {
   const [tema, setTema] = useState<Tema>(temaInicial);
-  const [dados] = useState<DadosOnda4>(() => carregarParte('demo', 'onda4'));
+  const [dados, setDados] = useState<DadosOnda4>(() => carregarParte('demo', 'onda4'));
+  const [doBanco, setDoBanco] = useState(false);
+  // Com supabase/v13.sql executado, a página reflete o banco (leitura pública
+  // só do que é de todas as empresas); sem ele, reflete este navegador.
+  useEffect(() => {
+    let ativo = true;
+    carregarStatusPublico().then((remoto) => {
+      if (!ativo || !remoto?.servicos?.length) return;
+      setDoBanco(true);
+      setDados((atual) => ({
+        ...atual,
+        servicos: remoto.servicos!,
+        incidentes: remoto.incidentes ?? atual.incidentes,
+        historico: remoto.historico ?? atual.historico,
+      }));
+    });
+    return () => { ativo = false; };
+  }, []);
   useEffect(() => {
     document.documentElement.dataset.tema = tema;
     salvarTema(tema);
@@ -193,10 +211,14 @@ export function PaginaStatusPublica() {
       <p className="texto-suave">
         Precisa de ajuda? <a href="#/ajuda">Abra a central de ajuda</a> ou fale com a TI pelo chat.
       </p>
-      <p className="texto-suave">
-        <SeloDemo explicacao="Nesta demonstração, a página reflete os serviços guardados neste navegador. Na conta real, publicar o status para todo mundo pede a tabela pública do supabase/v13.sql (versionada, ainda não executada)." />{' '}
-        Página de demonstração: reflete este navegador.
-      </p>
+      {doBanco ? (
+        <p className="texto-suave">Status publicado pela equipe de suporte, direto do banco de dados.</p>
+      ) : (
+        <p className="texto-suave">
+          <SeloDemo explicacao="A tabela pública de status (supabase/v13.sql) ainda não respondeu neste projeto, então a página reflete os serviços guardados neste navegador." />{' '}
+          Página de demonstração: reflete este navegador.
+        </p>
+      )}
     </main>
   );
 }
@@ -222,7 +244,7 @@ export function PaginaWidget() {
         onAtualizar={atualizar}
         origem="widget"
         demo
-        avisoEscopo="Demonstração/local: a conversa fica neste navegador e aparece para o técnico que abrir a demonstração no mesmo navegador (outra aba). Na conta real, atender entre aparelhos pede o chat no banco (supabase/v13.sql, não executado) — nenhum serviço de terceiro é fingido aqui."
+        avisoEscopo="Sem login, a conversa fica neste navegador e aparece para o técnico que abrir a demonstração no mesmo navegador (outra aba). Quem entra na conta conversa entre aparelhos pelo chat no banco — nenhum serviço de terceiro é fingido aqui."
       />
     </main>
   );
@@ -257,10 +279,11 @@ export function SecaoWidget() {
         </a>
       </div>
       <p className="texto-suave">
-        Honestidade: na demonstração a conversa fica neste navegador (o técnico vê abrindo a demonstração
-        no mesmo navegador). Na conta real, atender entre aparelhos pede o chat no banco
-        (<code>supabase/v13.sql</code>, versionado e não executado). O widget não carrega nenhum serviço
-        de terceiro e a página embutida não tem login nem ações de conta.
+        Honestidade: sem login, a conversa do widget fica neste navegador (o técnico vê abrindo a
+        demonstração no mesmo navegador) — abrir escrita anônima no banco seria convite a spam.
+        Quem entra na conta usa o chat logado, que sincroniza entre aparelhos
+        (<code>supabase/v13.sql</code>). O widget não carrega nenhum serviço de terceiro e a página
+        embutida não tem login nem ações de conta.
       </p>
     </section>
   );

@@ -86,9 +86,17 @@ para acesso anônimo.
    conferência no fim da v8.
 2. Painel do Supabase → Auth: manter confirmação de e-mail ligada, senha
    mínima ≥ 8, e avaliar rate limit/CAPTCHA se o cadastro abrir ao público.
-3. Executar (opcional) `v4.sql`/`v6.sql`/`v7.sql` para os recursos das ondas
-   morarem no banco; sem elas, cadastros ficam no navegador do técnico e as
-   permissões finas por cargo valem só na interface.
+3. Executar `v12.sql` → `v13.sql` → `v14.sql` (nesta ordem, depois de
+   v10/v11 já executados em 23/12/2026) para os cadastros das ondas 3–5
+   morarem no banco; sem elas, o app detecta, avisa e mantém esses
+   cadastros no navegador. As migrações são idempotentes e transacionais.
+   A cadeia schema → v14 foi validada num Postgres local (duas passadas)
+   com RLS testada por papel: anon só lê status público (histórico
+   filtrado pelo serviço pai), solicitante não vê nota interna,
+   rascunho/arquivado/artigo de outra empresa, CMDB nem governança;
+   técnico desativado (`perfis.ativo = false`, coluna criada na v10)
+   perde o acesso da equipe; autor de chat e avaliação NPS/CES não se
+   forjam.
 4. Habilitar provedor SSO (Google/Microsoft) se for usar login corporativo.
 5. Validar Realtime no navegador e revisar backups do plano Supabase.
 

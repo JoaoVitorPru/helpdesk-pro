@@ -298,7 +298,7 @@ export function ChatSolicitante({
   const explicacao =
     modo === 'demo'
       ? 'Demonstração: não há técnico de plantão. Para ver os dois lados, entre como técnico em outra aba (Entrada → Chat) ou use “Simular resposta do técnico”. As respostas simuladas aparecem marcadas.'
-      : 'As conversas ficam salvas neste navegador. Conversar entre aparelhos diferentes ainda não está ligado.';
+      : 'Com a conta real, a conversa sincroniza pelo banco (supabase/v13.sql): o técnico responde de outro aparelho. Se as tabelas ainda não foram executadas no projeto, ela fica neste navegador e o app avisa.';
   return (
     <>
       <header className="cabecalho">
@@ -375,7 +375,7 @@ export function TelaChat({
   }
   const explicacao = demo
     ? 'Demonstração: visitantes “(visitante simulado)” e falas marcadas como simulado são geradas pelo app. Para conversar de verdade, abra a central de ajuda pública em outra aba deste navegador e inicie um chat.'
-    : 'A fila mostra as conversas abertas neste navegador. Chat entre aparelhos diferentes exige um serviço em tempo real que ainda não está ligado.';
+    : 'A fila mostra as conversas da conta real sincronizadas pelo banco (supabase/v13.sql), além das deste navegador.';
 
   return (
     <>
