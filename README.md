@@ -31,7 +31,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
   - **Chamados abertos por dia da semana** — enxerga os dias de pico para montar escala
   - **Tempo médio de resolução por categoria** — mostra onde a fila trava
   - **Ranking de técnicos** por chamados resolvidos no período, com tempo médio de cada um
-- **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware): 20 chamados espalhados por ~25 dias, 4 técnicos com resoluções registradas e casos de reabertura, gerados com datas relativas para a demo nascer viva a qualquer momento
+- **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware): 20 chamados contando uma história coerente (19 espalhados por ~25 dias e um fechado antigo, exemplo da retenção LGPD) — todos os status (inclusive *Aguardando solicitante* com o relógio de SLA pausado), SLA dentro do prazo, em risco e vencido, nota interna com @menção que o solicitante não vê, reaberturas e avaliações variadas — gerados com datas relativas para a demo nascer viva a qualquer momento (coerência travada em `src/lib/seed.test.ts`)
 - **Base de conhecimento** com 45 artigos de suporte nível 1/2 em 10 categorias (Microsoft 365, Windows, Rede, Hardware, Impressora, Active Directory, Segurança, Telefonia, Sistemas/ERP e Backup), cada um com sintomas, causa provável, passo a passo e quando escalar; tela agrupada por categoria com contagem, mais consultados e busca; ao abrir um chamado, o sistema **sugere artigos pelo título/descrição/categoria** e permite encerrar ali mesmo se o artigo resolver — menos chamado repetido na fila
 - **Anexo de imagem** no chamado e nos comentários (print do erro), com preview e ampliação
 - **Avaliação de satisfação** de 1 a 5 estrelas pelo solicitante, com média no dashboard
@@ -246,6 +246,20 @@ cliente), presença entre abas, chat/widget sem login e estatísticas da
 central de ajuda. Membro/habilidade de pessoa sem conta fica local com
 aviso — nome não vira usuário inventado.
 
+### Novidades da 8.11 — demo pronta para apresentação
+
+Os dados de exemplo foram revisados para contar uma história coerente na
+hora de mostrar o sistema: o chamado de acesso da colaboradora nova
+(CH-1046) está *Aguardando solicitante* com a pausa de SLA aberta, o
+crítico da Expedição (CH-1045) traz uma **nota interna** com @menção, há
+chamado em risco de SLA (CH-1044), a solicitante da demo tem um chamado
+em atendimento e um resolvido aguardando avaliação, e as datas relativas
+não se contradizem mais (o fechado antigo da retenção LGPD tinha
+histórico de ~12 dias). A coerência
+virou teste (`src/lib/seed.test.ts`, 6 testes; 650 unitários no total).
+Nenhuma mudança de comportamento, banco ou segurança nesta versão — a
+v17/v18 seguem pendentes de execução no projeto publicado.
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -316,7 +330,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 644 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Vitest** — 650 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
 - **Playwright** — 131 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
@@ -339,7 +353,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (644)
+npm test         # testes das regras de negócio (650)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -428,7 +442,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-644 testes unitários + 147 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+650 testes unitários + 147 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -436,7 +450,7 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 644 testes unitários
+# ✓ 650 testes unitários
 npm run test:banco
 # ✓ 147 verificações de banco (cadeia SQL + RLS por papel, Postgres local)
 npm run test:e2e
@@ -528,7 +542,7 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 644 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 650 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

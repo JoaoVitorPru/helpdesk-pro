@@ -4,6 +4,34 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.11.0] — 2026-12-24
+
+Onda 4 (final): demo pronta para apresentação/entrevista. Revisão dos
+dados de exemplo para uma história coerente e roteiros de apresentação
+e estudo atualizados fora do repositório. Sem mudança de comportamento,
+banco ou segurança; v17/v18 seguem pendentes de execução no projeto
+publicado. 650 testes unitários + 147 verificações de banco + 131 E2E.
+
+### Corrigido
+- **Seed incoerente**: CH-1033, o fechado antigo da retenção LGPD
+  (criado há 9.600 h), tinha comentários/histórico de ~12 dias; agora as
+  datas relativas batem em todos os 20 chamados.
+- Fernanda Rocha (solicitante da demo) tinha dois departamentos; agora
+  é Financeiro nos dois chamados, um em atendimento (CH-1048) e um
+  resolvido aguardando avaliação (CH-1029). A colaboradora que "começa
+  amanhã" (CH-1046) não é mais quem já tinha chamados antigos.
+- Chamado reaberto (CH-1035) não parece mais abandonado: comentário de
+  monitoramento recente.
+
+### Adicionado
+- **História completa nos exemplos**: CH-1046 em *Aguardando
+  solicitante* com pausa de SLA aberta, nota interna com @menção no
+  crítico CH-1045 (invisível ao solicitante) e CH-1044 em risco de SLA
+  — todos os status e estados de SLA aparecem na demo.
+- `src/lib/seed.test.ts` (6 testes) trava a coerência: 20 chamados,
+  todos os status, datas dentro da vida de cada chamado, SLA variado,
+  pausa e nota interna.
+
 ## [8.10.0] — 2026-12-24
 
 Onda 3: varredura de segurança/qualidade sobre v8.1–v8.9 em 6 lentes

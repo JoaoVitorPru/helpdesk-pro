@@ -166,7 +166,7 @@ rl.on('line', async (linha) => {
       responder(id, {
         protocolVersion: params?.protocolVersion ?? '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'helpdesk-pro', version: '8.10.0' },
+        serverInfo: { name: 'helpdesk-pro', version: '8.11.0' },
       });
     } else if (method === 'ping') {
       responder(id, {});
