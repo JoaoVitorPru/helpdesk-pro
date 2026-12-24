@@ -31,6 +31,10 @@
   iframe.title = 'Chat com a TI — HelpDesk Pro';
   iframe.style.cssText = 'width:100%;height:100%;border:0';
   iframe.setAttribute('loading', 'lazy');
+  // Sem allow-top-navigation: o chat embutido não redireciona a página
+  // hospedeira. allow-same-origin é preciso para o chat guardar a conversa
+  // no navegador (origem do HelpDesk, não a do site que embute).
+  iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
   caixa.appendChild(iframe);
 
   var aberto = false;
