@@ -25,6 +25,8 @@ import {
 } from '../lib/itil';
 import type { Escopo } from '../lib/operacao';
 import { EstadoVazio, ItemRecolhivel, MarcadorPrioridade, Modal, TituloComSelo } from '../componentes';
+import type { GrupoCorrelacao } from '../lib/onda5';
+import { PainelCorrelacao } from './Onda5';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -47,6 +49,10 @@ interface Props {
   /** Resolver/fechar o problema reflete nos chamados ligados (App persiste). */
   onRefletirProblema: (problema: Problema) => void;
   onAbrirChamado: (codigo: string) => void;
+  /** Onda 5: grupos parecidos recentes sugeridos pela correlação explicável. */
+  correlacoes?: GrupoCorrelacao[];
+  onAceitarCorrelacao?: (grupo: GrupoCorrelacao) => void;
+  onRecusarCorrelacao?: (grupo: GrupoCorrelacao) => void;
 }
 
 export function TelaItil(props: Props) {
@@ -112,7 +118,7 @@ function MetaItil({ children }: { children: ReactNode }) {
 
 // ---- Problemas ---------------------------------------------------------------
 
-function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerenciar, onSalvarProblemas, onRefletirProblema, onAbrirChamado, criando, onFecharCriacao }: PropsAba) {
+function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerenciar, onSalvarProblemas, onRefletirProblema, onAbrirChamado, criando, onFecharCriacao, correlacoes = [], onAceitarCorrelacao, onRecusarCorrelacao }: PropsAba) {
   const recorrencias = candidatosAProblema(chamados).filter(
     (g) => !problemas.some((p) => p.status !== 'fechado' && g.chamados.every((c) => p.chamados.includes(c.codigo))),
   );
@@ -123,6 +129,15 @@ function AbaProblemas({ problemas, chamados, tecnicos, usuarioNome, podeGerencia
 
   return (
     <>
+      {onAceitarCorrelacao && onRecusarCorrelacao && (
+        <PainelCorrelacao
+          grupos={correlacoes}
+          podeGerenciar={podeGerenciar}
+          onAceitar={onAceitarCorrelacao}
+          onRecusar={onRecusarCorrelacao}
+          onAbrirChamado={onAbrirChamado}
+        />
+      )}
       {recorrencias.length > 0 && podeGerenciar && (
         <p className="aviso-simulacao">
           Recorrência: {recorrencias.map((g) => `${g.chamados.length} chamados ativos de ${g.categoria}`).join(' · ')}. Vale

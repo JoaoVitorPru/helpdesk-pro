@@ -188,7 +188,7 @@ function validarBackupInterno(bruto: unknown): ResultadoValidacao {
   // Parcial é recusado explicitamente: restaurar metade apagaria o resto.
   // 'roteamento' (8.1), 'onda2' (8.2) e 'onda3' (8.3): backup antigo sem eles restaura com o padrão.
   const faltando = Object.keys(SPEC_OPERACAO).filter(
-    (parte) => parte !== 'roteamento' && parte !== 'onda2' && parte !== 'onda3' && parte !== 'onda4' && !(parte in opBruta),
+    (parte) => parte !== 'roteamento' && parte !== 'onda2' && parte !== 'onda3' && parte !== 'onda4' && parte !== 'onda5' && !(parte in opBruta),
   );
   if (faltando.length)
     return {
@@ -211,6 +211,10 @@ function validarBackupInterno(bruto: unknown): ResultadoValidacao {
     }
     if (parte === 'onda4' && !(parte in opBruta)) {
       operacao[parte] = { servicos: [], incidentes: [], historico: [], itensCmdb: [], relacionamentos: [], vinculosCmdb: [], ordens: [], solicitantes: [], permissoesAplicadas: false };
+      continue;
+    }
+    if (parte === 'onda5' && !(parte in opBruta)) {
+      operacao[parte] = { assistenteDesligadoEm: [], onboarding: {}, correlacoesRecusadas: [], retencao: { ativa: false, meses: 24, acao: 'anonimizar' }, migracaoAplicada: false };
       continue;
     }
     const r = limparParteOperacao(parte, opBruta[parte], orcamento);

@@ -23,7 +23,13 @@ export interface CampoServico {
   ajuda?: string;
 }
 
+export type AreaAtendimento = 'TI' | 'RH' | 'Facilities' | 'Financeiro';
+
 export interface Servico {
+  /** Área que atende (ESM, v8.5). Ausente = TI, como sempre foi. */
+  area?: AreaAtendimento;
+  /** Fila (equipe) que recebe o pedido. Ausente = fila padrão da categoria. */
+  equipeId?: string;
   id: string;
   nome: string;
   descricao: string;
@@ -188,6 +194,8 @@ export interface PedidoCatalogo {
   servicoId: string;
   servicoNome: string;
   camposServico: CampoPreenchido[];
+  area: AreaAtendimento;
+  equipeId?: string;
 }
 
 /** Título/descrição do chamado a partir do serviço e do formulário. */
@@ -212,6 +220,8 @@ export function montarPedido(servico: Servico, valores: ValoresFormulario, obser
     servicoId: servico.id,
     servicoNome: servico.nome,
     camposServico: campos,
+    area: servico.area ?? 'TI',
+    equipeId: servico.equipeId,
   };
 }
 

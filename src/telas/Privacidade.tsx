@@ -6,6 +6,8 @@ import type { Ativo } from '../lib/ativos';
 import type { RegistroAuditoria } from '../lib/auditoria';
 import { chavesDaDemo, type Escopo } from '../lib/operacao';
 import { Modal } from '../componentes';
+import type { AcaoRetencao, ConfigRetencao } from '../lib/onda5';
+import { PainelRetencao } from './Onda5';
 
 /** Direitos do titular (LGPD): portabilidade e eliminação, com confirmação. */
 export function Privacidade({
@@ -18,6 +20,7 @@ export function Privacidade({
   onExportar,
   onApagar,
   onPedirExclusao,
+  retencao,
 }: {
   usuario: Usuario;
   modo: Escopo;
@@ -28,6 +31,14 @@ export function Privacidade({
   onExportar: (pacote: PacoteDados) => void;
   onApagar: () => Promise<void>;
   onPedirExclusao: () => Promise<void>;
+  /** Onda 5: retenção LGPD (só quem tem a permissão recebe). */
+  retencao?: {
+    config: ConfigRetencao;
+    chamados: Chamado[];
+    agora: Date;
+    onSalvarConfig: (config: ConfigRetencao) => void;
+    onAplicar: (alvos: Chamado[], acao: AcaoRetencao) => Promise<void>;
+  };
 }) {
   const [confirmando, setConfirmando] = useState(false);
   const [frase, setFrase] = useState('');
@@ -148,6 +159,17 @@ export function Privacidade({
           )}
         </section>
       </div>
+
+      {retencao && (
+        <PainelRetencao
+          config={retencao.config}
+          chamados={retencao.chamados}
+          modo={modo}
+          agora={retencao.agora}
+          onSalvarConfig={retencao.onSalvarConfig}
+          onAplicar={retencao.onAplicar}
+        />
+      )}
 
       {confirmando && (
         <Modal titulo="Apagar seus dados?" onFechar={() => setConfirmando(false)}>

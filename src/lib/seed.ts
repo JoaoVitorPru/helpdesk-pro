@@ -351,9 +351,9 @@ function listaSeed(): Chamado[] {
     {
       id: id(),
       codigo: 'CH-1040',
-      titulo: 'Wi-Fi não conecta na sala de reuniões',
+      titulo: 'Wi-Fi caindo na sala de reuniões',
       descricao:
-        'Na sala de reuniões do térreo o notebook não encontra a rede corporativa, só a rede de visitantes. Nos outros lugares conecta normal.',
+        'A conexão Wi-Fi da sala de reuniões cai várias vezes por hora desde ontem. A rede corporativa some e só aparece a rede de visitantes. Outros setores parecem normais.',
       categoria: 'Rede',
       prioridade: 'media',
       status: 'aberto',
@@ -373,7 +373,7 @@ function listaSeed(): Chamado[] {
       codigo: 'CH-1039',
       titulo: 'Tela azul ao conectar o segundo monitor',
       descricao:
-        'Toda vez que conecto o monitor externo via HDMI o Windows dá tela azul e reinicia. Sem o monitor funciona normalmente o dia todo.',
+        'Depois da atualização do Windows, toda vez que conecto o monitor externo via HDMI o Windows dá tela azul e reinicia. A atualização ficou travada e o notebook demora para ligar.',
       categoria: 'Windows',
       prioridade: 'alta',
       status: 'aberto',
@@ -607,9 +607,9 @@ function listaSeed(): Chamado[] {
       solicitante: 'Renata Alves',
       departamento: 'Financeiro',
       tecnico: 'Alex Ribeiro',
-      criadoEm: ha(291),
-      atualizadoEm: ha(268),
-      resolvidoEm: ha(271),
+      criadoEm: ha(9600),
+      atualizadoEm: ha(9570),
+      resolvidoEm: ha(9575),
       reaberturas: 0,
       resolucoes: 1,
       comentarios: [

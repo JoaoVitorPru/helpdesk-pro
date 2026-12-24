@@ -40,6 +40,7 @@ import {
 } from '../componentes';
 import { formatarData, pilhaEsc } from '../lib/util';
 import { chamadosParecidos, resumirChamado, sugerirResposta } from '../lib/assistente';
+import { mascararTexto } from '../lib/onda5';
 import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES } from '../lib/papeis';
 import { descreverAcoes, substituirVariaveis, type Macro } from '../lib/macros';
 import { montarEmailSaida } from '../lib/email';
@@ -229,6 +230,8 @@ export function DetalheChamado({
   onAvaliarExtra,
   podeCriarRascunho = false,
   onCriarRascunhoArtigo,
+  assistenteLigado = true,
+  onUsarAssistente,
 }: {
   chamado: Chamado;
   usuario: Usuario;
@@ -270,6 +273,10 @@ export function DetalheChamado({
   /** 8.3: NPS/CES já respondidos neste chamado (null = ainda não). */
   avaliacaoExtra?: AvaliacaoExtra | null;
   onAvaliarExtra?: (nps: number | null, ces: number | null, comentario: string) => void;
+  /** 8.5: assistente local ligado para a empresa deste chamado (governança). */
+  assistenteLigado?: boolean;
+  /** 8.5: registra o uso do assistente na auditoria (uma vez por tipo). */
+  onUsarAssistente?: (oQue: string) => void;
   /** 8.3: permissão conhecimento.gerenciar para gerar rascunho de artigo. */
   podeCriarRascunho?: boolean;
   onCriarRascunhoArtigo?: () => void;
@@ -400,11 +407,26 @@ export function DetalheChamado({
     );
   }
 
-  const sugestao = podeGerenciar
+  const sugestaoBruta = podeGerenciar && assistenteLigado
     ? sugerirResposta(chamado, artigos, chamadosTodos.length ? chamadosTodos : [chamado], usuario.nome)
     : null;
-  const resumo = podeGerenciar ? resumirChamado(chamado, agora) : null;
-  const parecidos = podeGerenciar ? chamadosParecidos(chamado, chamadosTodos, 3) : [];
+  // Governança (onda 5): CPF/e-mail/telefone do texto não reaparecem na
+  // sugestão, no resumo nem nos casos parecidos — mascarado na exibição.
+  const sugestao = sugestaoBruta ? { ...sugestaoBruta, texto: mascararTexto(sugestaoBruta.texto) } : null;
+  const resumoBruto = podeGerenciar && assistenteLigado ? resumirChamado(chamado, agora) : null;
+  const resumo = resumoBruto
+    ? {
+        ...resumoBruto,
+        pontosChave: resumoBruto.pontosChave.map(mascararTexto),
+        tentativas: resumoBruto.tentativas.map(mascararTexto),
+        proximoPasso: mascararTexto(resumoBruto.proximoPasso),
+      }
+    : null;
+  const parecidos = podeGerenciar && assistenteLigado ? chamadosParecidos(chamado, chamadosTodos, 3) : [];
+  useEffect(() => {
+    if (resumo) onUsarAssistente?.('resumo automático exibido (dados pessoais mascarados)');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chamado.id, assistenteLigado]);
 
   function usarRascunho() {
     if (!sugestao) return;
@@ -412,6 +434,7 @@ export function DetalheChamado({
       setConfirmarRascunho(true);
       return;
     }
+    onUsarAssistente?.('rascunho de resposta do assistente usado (dados pessoais mascarados)');
     setComentario(sugestao.texto);
     setConfirmarRascunho(false);
   }
@@ -1018,7 +1041,7 @@ export function DetalheChamado({
                               )}{' '}
                               <span className="similaridade">{Math.round(similaridade * 100)}% parecido</span>
                             </span>
-                            {sol && <small className="texto-suave">Solução: {sol}</small>}
+                            {sol && <small className="texto-suave">Solução: {mascararTexto(sol)}</small>}
                           </li>
                         ))}
                       </ul>

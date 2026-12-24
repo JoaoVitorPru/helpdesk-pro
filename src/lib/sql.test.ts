@@ -18,6 +18,8 @@ import v9Sql from '../../supabase/v9-seguranca.sql?raw';
 import v10Sql from '../../supabase/v10.sql?raw';
 import v11Sql from '../../supabase/v11.sql?raw';
 import v12Sql from '../../supabase/v12.sql?raw';
+import v13Sql from '../../supabase/v13.sql?raw';
+import v14Sql from '../../supabase/v14.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -30,6 +32,8 @@ const arquivos: Array<[string, string]> = [
   ['v10.sql', v10Sql],
   ['v11.sql', v11Sql],
   ['v12.sql', v12Sql],
+  ['v13.sql', v13Sql],
+  ['v14.sql', v14Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -80,5 +84,15 @@ describe('SQL v12 (onda 3) — base governada, NPS/CES e loop', () => {
     expect(v12Sql).toContain('create table if not exists public.avaliacoes_extra');
     expect(v12Sql).toContain('create table if not exists public.tarefas_loop');
     expect(v12Sql).toContain('enable row level security');
+  });
+});
+
+describe('SQL v14 (onda 5) — governança do assistente e retenção', () => {
+  it('tabelas novas com RLS só da equipe e política sem apagar nada', () => {
+    expect(v14Sql).toContain('create table if not exists public.governanca_assistente');
+    expect(v14Sql).toContain('create table if not exists public.politica_retencao');
+    expect(v14Sql).toContain("check (acao in ('arquivar', 'anonimizar'))");
+    expect(v14Sql).toContain('enable row level security');
+    expect(v14Sql).not.toMatch(/delete from|drop table/i);
   });
 });

@@ -28,7 +28,13 @@ export type AcaoAuditoria =
   | 'plantao.alterar'
   | 'cargos.alterar'
   | 'backup.exportar'
-  | 'backup.restaurar';
+  | 'backup.restaurar'
+  // 8.5 — Onda 5
+  | 'assistente.usar'
+  | 'assistente.alterar'
+  | 'mfa.alterar'
+  | 'correlacao.decidir'
+  | 'retencao.aplicar';
 
 export const ROTULO_ACAO: Record<AcaoAuditoria, string> = {
   'sessao.entrar': 'Entrou',
@@ -55,6 +61,11 @@ export const ROTULO_ACAO: Record<AcaoAuditoria, string> = {
   'cargos.alterar': 'Alterou cargos/permissões',
   'backup.exportar': 'Exportou backup',
   'backup.restaurar': 'Restaurou backup',
+  'assistente.usar': 'Usou o assistente local',
+  'assistente.alterar': 'Ligou/desligou o assistente',
+  'mfa.alterar': 'Alterou a verificação em duas etapas',
+  'correlacao.decidir': 'Decidiu correlação de chamados',
+  'retencao.aplicar': 'Aplicou retenção LGPD',
 };
 
 export interface RegistroAuditoria {

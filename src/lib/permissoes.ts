@@ -46,7 +46,9 @@ export type Permissao =
   | 'status.gerenciar' // página de status e incidentes (onda 4 v8.4)
   | 'campo.gerenciar' // ordens de serviço em campo
   | 'cmdb.gerenciar' // itens de configuração e relacionamentos
-  | 'importacao.gerenciar'; // importação CSV em lote
+  | 'importacao.gerenciar' // importação CSV em lote
+  | 'assistente.gerenciar' // ligar/desligar o assistente local por empresa (onda 5)
+  | 'retencao.gerenciar'; // retenção LGPD de chamados fechados (onda 5)
 
 export const PERMISSOES: { id: Permissao; rotulo: string; grupo: string }[] = [
   { id: 'dashboard.ver', rotulo: 'Ver dashboard de gestão', grupo: 'Operação' },
@@ -78,6 +80,8 @@ export const PERMISSOES: { id: Permissao; rotulo: string; grupo: string }[] = [
   { id: 'campo.gerenciar', rotulo: 'Criar e executar ordens de serviço em campo', grupo: 'Operação' },
   { id: 'cmdb.gerenciar', rotulo: 'Editar CMDB (itens e relacionamentos)', grupo: 'Cadastros' },
   { id: 'importacao.gerenciar', rotulo: 'Importar chamados/ativos/solicitantes por CSV', grupo: 'Cadastros' },
+  { id: 'assistente.gerenciar', rotulo: 'Ligar/desligar o assistente local por empresa', grupo: 'Plataforma' },
+  { id: 'retencao.gerenciar', rotulo: 'Aplicar retenção LGPD em chamados fechados', grupo: 'Plataforma' },
 ];
 
 export interface Cargo {

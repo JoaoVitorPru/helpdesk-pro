@@ -276,6 +276,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     {
       id: 's', nome: 's', descricao: 's', categoria: en(CATEGORIAS), prioridade: en(PRIORIDADES),
       slaHoras: faixa(1, 720), icone: 's', ativo: 'b', aprovacao: enN(['compra', 'acesso']),
+      area: en(['TI', 'RH', 'Facilities', 'Financeiro']), equipeId: 's',
       campos: arr(obj(
         { id: 's', rotulo: 's', tipo: en(['texto', 'texto_longo', 'selecao', 'data', 'sim_nao']), obrigatorio: 'b', opcoes: arr('s'), ajuda: 's' },
         ['id', 'rotulo', 'tipo', 'obrigatorio'],
@@ -331,7 +332,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
   )),
   auditoria: arr(obj({
     id: 's', em: 'd', ator: 's', papel: en(['tecnico', 'solicitante', 'sistema']),
-    acao: en(['sessao.entrar','sessao.sair','chamado.criar','chamado.alterar','chamado.comentar','chamado.avaliar','email.importar','email.responder','macro.aplicar','config.alterar','automacao.executar','lgpd.exportar','lgpd.apagar','demo.restaurar','chamado.transferir','aprovacao.decidir','tempo.apontar','chat.converter','relatorio.exportar','itil.alterar','plantao.alterar','cargos.alterar','backup.exportar','backup.restaurar']),
+    acao: en(['sessao.entrar','sessao.sair','chamado.criar','chamado.alterar','chamado.comentar','chamado.avaliar','email.importar','email.responder','macro.aplicar','config.alterar','automacao.executar','lgpd.exportar','lgpd.apagar','demo.restaurar','chamado.transferir','aprovacao.decidir','tempo.apontar','chat.converter','relatorio.exportar','itil.alterar','plantao.alterar','cargos.alterar','backup.exportar','backup.restaurar','assistente.usar','assistente.alterar','mfa.alterar','correlacao.decidir','retencao.aplicar']),
     alvo: 's', detalhe: 's',
   })),
   caixa: arr(obj(
@@ -425,7 +426,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     {
       id: en(['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor']),
       nome: 's', descricao: 's', papel: en(['tecnico', 'solicitante']),
-      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','conhecimento.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar','status.gerenciar','campo.gerenciar','cmdb.gerenciar','importacao.gerenciar'])),
+      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','conhecimento.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar','status.gerenciar','campo.gerenciar','cmdb.gerenciar','importacao.gerenciar','assistente.gerenciar','retencao.gerenciar'])),
       sistema: 'b',
     },
     ['id', 'nome', 'descricao', 'papel', 'permissoes'],
@@ -501,6 +502,13 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
       id: 's', nome: 's', email: 's', departamento: 's', empresaId: 'sn', importadoEm: 'd',
     })),
     permissoesAplicadas: 'b',
+  }),
+  onda5: obj({
+    assistenteDesligadoEm: arr('s'),
+    onboarding: { mapa: obj({ dispensado: 'b', concluidos: arr('s') }) },
+    correlacoesRecusadas: arr('s'),
+    retencao: obj({ ativa: 'b', meses: faixa(1, 240, true), acao: en(['arquivar', 'anonimizar']) }),
+    migracaoAplicada: 'b',
   }),
   onda2: obj({
     lembreteDias: faixa(0, 90, true),

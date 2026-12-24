@@ -98,16 +98,16 @@ test('técnico: menu da conta é acessível (abre, setas, Esc devolve o foco)', 
   await expect(botao).toHaveAttribute('aria-expanded', 'false');
 
   const menu = await abrirConta(page);
-  for (const item of ['Aplicativo instalável', 'Meus dados (LGPD)', 'Atalhos de teclado', 'Restaurar dados de exemplo', 'Sair']) {
+  for (const item of ['Segurança da conta', 'Aplicativo instalável', 'Meus dados (LGPD)', 'Atalhos de teclado', 'Restaurar dados de exemplo', 'Sair']) {
     await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
   }
   await expect(menu.getByRole('menuitem', { name: /Central de ajuda pública/ })).toHaveAttribute('target', '_blank');
   await expect(menu.getByRole('menuitem', { name: /^Usar tema (claro|escuro)$/ })).toBeVisible();
 
   // Foco no primeiro item; seta para baixo anda; Esc fecha e devolve o foco ao botão.
-  await expect(menu.getByRole('menuitem', { name: 'Aplicativo instalável' })).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Segurança da conta' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'Meus dados (LGPD)' })).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Aplicativo instalável' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(botao).toHaveAttribute('aria-expanded', 'false');
   await expect(botao).toBeFocused();

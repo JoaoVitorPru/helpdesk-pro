@@ -179,6 +179,44 @@ function DocApi() {
         </ul>
       </section>
 
+      <section aria-labelledby="titulo-api-sdk-mcp">
+        <h2 id="titulo-api-sdk-mcp" className="hub-h2">SDK e MCP (exemplos no repositório)</h2>
+        <p>
+          Para operar por fora do app sem custo novo: um cliente de exemplo em JavaScript (
+          <code>examples/sdk-exemplo.mjs</code>) e um servidor MCP local (
+          <code>tools/mcp-server.mjs</code>, Node puro) para um agente de IA listar, buscar, abrir e comentar
+          chamados — sempre com o token de um usuário real e as mesmas regras de acesso (RLS). Não há pacote no
+          npm nem servidor hospedado; o passo a passo honesto está em <code>docs/sdk-mcp.md</code>.
+        </p>
+        <ExemploCodigo
+          rotulo="rodar o exemplo de SDK"
+          codigo={`SUPABASE_URL=${URL_PROJETO} \
+SUPABASE_ANON_KEY=... \
+HELPDESK_EMAIL=voce@empresa.com HELPDESK_SENHA=... \
+node examples/sdk-exemplo.mjs`}
+        />
+        <ExemploCodigo
+          rotulo="configurar o servidor MCP local"
+          codigo={JSON.stringify(
+            {
+              mcpServers: {
+                'helpdesk-pro': {
+                  command: 'node',
+                  args: ['tools/mcp-server.mjs'],
+                  env: {
+                    SUPABASE_URL: URL_PROJETO,
+                    SUPABASE_ANON_KEY: '...',
+                    HELPDESK_TOKEN: '<access_token de um usuário real>',
+                  },
+                },
+              },
+            },
+            null,
+            2,
+          )}
+        />
+      </section>
+
       <div>
         <SecaoRecolhivel id="api-webhook-supabase" titulo="Webhook de mudança de status" resumo="Database Webhooks do Supabase">
           <p>

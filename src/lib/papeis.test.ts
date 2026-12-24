@@ -89,9 +89,9 @@ describe('telas por papel', () => {
       'dashboard', 'chamados', 'novo', 'conhecimento',
       'status', 'campo', 'cmdb', 'importar', 'itil', 'plantao', 'chat', 'caixa', 'empresas', 'equipes', 'aprovacoes', 'contratos', 'relatorios',
       'macros', 'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes',
-      'permissoes', 'backup', 'aplicativo', 'auditoria', 'privacidade',
+      'permissoes', 'backup', 'aplicativo', 'auditoria', 'privacidade', 'seguranca',
     ]);
-    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'conversa', 'equipamentos', 'aplicativo', 'privacidade']);
+    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'conversa', 'equipamentos', 'aplicativo', 'privacidade', 'seguranca']);
   });
 
   it('técnico não cai na tela de chat do solicitante (e vice-versa)', () => {

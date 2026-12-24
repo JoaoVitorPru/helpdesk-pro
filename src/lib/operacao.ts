@@ -32,6 +32,7 @@ import { ROTEAMENTO_PADRAO, type ConfigRoteamento } from './fila';
 import { CONFIG_ONDA2_PADRAO, type ConfigOnda2 } from './onda2';
 import { DADOS_ONDA3_VAZIO, dadosOnda3Exemplo, type DadosOnda3 } from './onda3';
 import { dadosOnda4Exemplo, dadosOnda4Padrao, type DadosOnda4 } from './onda4';
+import { DADOS_ONDA5_PADRAO, EQUIPES_ESM, SERVICOS_ESM, type DadosOnda5 } from './onda5';
 
 /** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
 export type Escopo = 'demo' | `conta:${string}`;
@@ -74,6 +75,8 @@ export interface DadosOperacao {
   onda3: DadosOnda3;
   // 8.4 — Onda 4 (status, widget, CMDB, campo, fluxo visual, importação CSV)
   onda4: DadosOnda4;
+  // 8.5 — Onda 5 (assistente governado, correlação, ESM, retenção, onboarding)
+  onda5: DadosOnda5;
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -89,7 +92,7 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
     case 'macros':
       return MACROS_PADRAO;
     case 'servicos':
-      return SERVICOS_PADRAO;
+      return [...SERVICOS_PADRAO, ...SERVICOS_ESM];
     // Conta real começa sem equipamentos fictícios.
     case 'ativos':
       return escopo === 'demo' ? ativosExemplo(agora) : [];
@@ -103,7 +106,7 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
       return POLITICA_SLA_PADRAO;
     // Conta real: equipes sem membros fictícios, sem contratos/horas/conversas de exemplo.
     case 'equipes':
-      return escopo === 'demo' ? EQUIPES_PADRAO : EQUIPES_PADRAO.map((e) => ({ ...e, membros: [] }));
+      return escopo === 'demo' ? [...EQUIPES_PADRAO, ...EQUIPES_ESM] : [...EQUIPES_PADRAO, ...EQUIPES_ESM].map((e) => ({ ...e, membros: [] }));
     case 'contratos':
       return escopo === 'demo' ? CONTRATOS_PADRAO : [];
     case 'apontamentos':
@@ -133,6 +136,8 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
     case 'onda4':
       // Conta real: serviços padrão operando; sem incidente/ordem/CMDB fictícios.
       return escopo === 'demo' ? dadosOnda4Exemplo(agora) : dadosOnda4Padrao(agora);
+    case 'onda5':
+      return DADOS_ONDA5_PADRAO;
     case 'cargos':
       return CARGOS_PADRAO;
     case 'atribuicoesCargo':
@@ -172,6 +177,7 @@ const PARTES: ParteOperacao[] = [
   'onda2',
   'onda3',
   'onda4',
+  'onda5',
 ];
 
 function ler<T>(chave: string): T | undefined {
@@ -255,6 +261,31 @@ export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): Dado
     dados.onda4 = { ...onda4, permissoesAplicadas: true };
     salvarParte(escopo, 'cargos', migrados);
     salvarParte(escopo, 'onda4', dados.onda4 as DadosOnda4);
+  }
+  // Migração v8.5 (uma vez): permissões do assistente/retenção no sênior,
+  // serviços ESM (RH/Facilities/Financeiro) e filas dessas áreas nos
+  // cadastros já salvos. O marcador impede re-adicionar o que o admin
+  // remover de propósito depois.
+  const onda5 = dados.onda5 as DadosOnda5;
+  if (!onda5.migracaoAplicada) {
+    const cargos = dados.cargos as DadosOperacao['cargos'];
+    const migrados = cargos.map((c) => {
+      if (c.id !== 'tecnico_senior') return c;
+      const add = (['assistente.gerenciar', 'retencao.gerenciar'] as const).filter((p) => !c.permissoes.includes(p));
+      return add.length ? { ...c, permissoes: [...c.permissoes, ...add] } : c;
+    });
+    dados.cargos = migrados;
+    const servicos = dados.servicos as DadosOperacao['servicos'];
+    const faltamServicos = SERVICOS_ESM.filter((sv) => !servicos.some((x) => x.id === sv.id));
+    if (faltamServicos.length) dados.servicos = [...servicos, ...faltamServicos];
+    const equipes = dados.equipes as DadosOperacao['equipes'];
+    const faltamEquipes = EQUIPES_ESM.filter((eq) => !equipes.some((x) => x.id === eq.id));
+    if (faltamEquipes.length) dados.equipes = [...equipes, ...faltamEquipes];
+    dados.onda5 = { ...onda5, migracaoAplicada: true };
+    salvarParte(escopo, 'cargos', migrados);
+    salvarParte(escopo, 'servicos', dados.servicos as DadosOperacao['servicos']);
+    salvarParte(escopo, 'equipes', dados.equipes as DadosOperacao['equipes']);
+    salvarParte(escopo, 'onda5', dados.onda5 as DadosOnda5);
   }
   return dados as unknown as DadosOperacao;
 }

@@ -177,6 +177,24 @@ Permissões novas na matriz (29 no total): *status*, *campo* (técnico e atenden
 
 ![Fluxo visual das regras em blocos](docs/screenshots/fluxo-visual.png)
 
+### Novidades da 8.5 — onda 5 (fechamento sem custo)
+
+1. **Verificação em duas etapas (MFA TOTP)** — no menu da conta, *Segurança da conta*: na **conta real**, ativar com QR/chave do aplicativo autenticador e desativar, tudo pela API do Supabase Auth; quem tem autenticador ativo **confirma o código no login** antes de o app carregar qualquer dado. Se o painel do projeto não permitir TOTP, a tela explica o que ligar (Authentication → MFA). Na **demonstração**, a tela é rotulada e não finge QR nem código.
+2. **Primeiros passos guiados** — solicitante e técnico veem um checklist curto na tela inicial/Hoje, com ação direta em cada passo, progresso e botão *Não mostrar de novo* (persistido por pessoa). Sem modal nem tour por cima da tela.
+3. **Governança do assistente local** — resumo, casos parecidos e rascunho de resposta **mascaram CPF, CNPJ, e-mail e telefone** do texto; o **uso fica na auditoria**; e dá para **desligar o assistente por empresa** em *Empresas* (permissão nova, administrador/sênior). Continua sendo texto local explicável, sem IA externa.
+4. **Correlação de chamados parecidos** — em *Problemas e mudanças*, chamados ativos recentes que parecem a mesma causa são agrupados com **motivos visíveis** (palavras em comum, categoria, departamento, empresa, equipamento). Aceitar cria um **Problema ligado** aos chamados; recusar não sugere o grupo de novo. Mesma categoria sozinha não vira correlação.
+5. **ESM: RH, Facilities e Financeiro** — o catálogo ganha **filtro por área** e 6 serviços dessas áreas (admissão, férias, manutenção, reserva de sala, reembolso, pagamento a fornecedor), cada um com formulário, prazo e **fila própria** em *Equipes e filas*; o pedido nasce direto na fila da área. O editor de serviço permite escolher área e fila de qualquer serviço.
+6. **Retenção LGPD de chamados fechados** — em *Meus dados*, quem tem a permissão nova define **prazo em meses** e ação (**arquivar** ou **anonimizar** quem pediu + mascarar dados pessoais), vê a **prévia com a lista** e só aplica com **confirmação**, registrada na auditoria. **Nada é apagado e nada roda sozinho** — a seleção pela data é automática, a execução é decisão do administrador.
+7. **SDK e MCP documentados** — `examples/sdk-exemplo.mjs` (cliente fino da API REST, Node sem dependências) e `tools/mcp-server.mjs` (**servidor MCP local** por stdio para um agente listar/buscar/abrir/comentar chamados com o token de um usuário real e RLS), com guia e limites em `docs/sdk-mcp.md` e seção em *API e webhooks*. Sem pacote no npm nem servidor hospedado — dito na tela e no guia.
+
+![Primeiros passos da solicitante](docs/screenshots/onda5-primeiros-passos.png)
+
+![Correlação de chamados parecidos com motivos](docs/screenshots/onda5-correlacao.png)
+
+![Catálogo ESM filtrado por área (RH)](docs/screenshots/onda5-esm-catalogo.png)
+
+Permissões novas na matriz (31 no total): *assistente por empresa* e *retenção LGPD* (administrador/sênior), com migração única que também traz os serviços e filas ESM para cadastros já salvos. Na conta real, governança do assistente e política de retenção pedem `supabase/v14.sql` (incluído, **não executado**); MFA não precisa de SQL, só de TOTP permitido no painel.
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -198,6 +216,9 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Assistente (resumo, parecidos, sugestão, previsões) | **real e local**: extração de frases + TF-IDF + médias, sem IA externa | igual (roda no navegador sobre os chamados que a conta lê) |
 | Multi-empresa | isolamento pelas regras do app (testadas) | empresas neste navegador; com `supabase/v6.sql`, isolamento por RLS no banco |
 | Login corporativo (SSO) | **simulado** e rotulado: nenhum provedor é chamado | **real** via Supabase Auth, depois de habilitar o provedor no painel |
+| Verificação em duas etapas (MFA TOTP) | **rotulada**: sem conta, sem QR/código de mentira | **real** via Supabase Auth (ativar/desativar + desafio no login), se TOTP estiver permitido no painel |
+| SDK / MCP | exemplos no repositório; sem variáveis, nada é enviado | **real e local**: cliente da API REST e servidor MCP na máquina de quem usa, com token do usuário e RLS; sem pacote npm nem serviço hospedado |
+| Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política no banco pede `supabase/v14.sql` (não executado) |
 | Marketplace | conectar/desconectar simulado e registrado; nativas já funcionam | igual; WhatsApp oficial exige custo aprovado |
 | Problemas, mudanças e plantão (ITIL) | `localStorage`, com atribuição automática ao plantonista | neste navegador; com `supabase/v7.sql`, tabelas + RLS no banco |
 | Cargos e permissões | matriz aplicada nas regras do app (testada) | idem + RLS técnico/solicitante; cargo fino no banco com `v7.sql` |
@@ -355,7 +376,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-553 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+573 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -363,9 +384,9 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 553 testes (43 arquivos em src/lib)
+# ✓ 573 testes (44 arquivos em src/lib)
 npm run test:e2e
-# ✓ 118 testes no navegador (incl. 8 da onda 4 em e2e/v84-onda4.spec.ts: status público, aviso ao solicitante, publicar incidente, widget, impacto CMDB, campo com assinatura, fluxo visual e importação CSV)
+# ✓ 129 testes no navegador (incl. 11 da onda 5 em e2e/v85-onda5.spec.ts: onboarding dos dois papéis, MFA rotulado na demo, correlação aceitar/recusar, ESM RH até a fila, assistente desligado por empresa + auditoria/PII, retenção com prévia, SDK/MCP e mobile)
 ```
 
 ## Estrutura

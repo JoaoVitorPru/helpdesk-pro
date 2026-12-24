@@ -18,6 +18,8 @@ import { ETAPAS_POR_TIPO, ROTULO_TIPO_APROVACAO, tipoAprovacaoDoServico, type Ti
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { EstadoVazio, Modal } from '../componentes';
+import { AREAS_ATENDIMENTO, ROTULO_AREA, areaDoServico, servicosDaArea, type AreaAtendimento } from '../lib/onda5';
+import type { Equipe } from '../lib/equipes';
 import { ICONES_SERVICO } from '../icones';
 
 /** Prazo em texto corrido: "até 4 horas", "até 1 dia", "até 3 dias". */
@@ -234,11 +236,13 @@ const SERVICO_VAZIO = (): Servico => ({
 function EditorServico({
   inicial,
   existentes,
+  equipes = [],
   onSalvar,
   onFechar,
 }: {
   inicial: Servico;
   existentes: Servico[];
+  equipes?: Equipe[];
   onSalvar: (s: Servico) => void;
   onFechar: () => void;
 }) {
@@ -318,6 +322,32 @@ function EditorServico({
           <label>
             SLA do serviço (horas)
             <input type="number" min={1} max={720} value={s.slaHoras} onChange={(e) => setS({ ...s, slaHoras: Number(e.target.value) })} />
+          </label>
+        </div>
+        <div className="grade-form">
+          <label>
+            Área que atende
+            <select
+              value={s.area ?? 'TI'}
+              onChange={(e) => setS({ ...s, area: e.target.value as AreaAtendimento })}
+            >
+              {AREAS_ATENDIMENTO.map((a) => (
+                <option key={a} value={a}>
+                  {a} — {ROTULO_AREA[a]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Fila que recebe o pedido
+            <select value={s.equipeId ?? ''} onChange={(e) => setS({ ...s, equipeId: e.target.value || undefined })}>
+              <option value="">Fila padrão da categoria</option>
+              {equipes.map((eq) => (
+                <option key={eq.id} value={eq.id}>
+                  {eq.nome}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         <label>
@@ -416,6 +446,7 @@ export function Catalogo({
   podeGerenciar,
   usuario,
   ativos,
+  equipes = [],
   servicoInicialId = null,
   onPedir,
   onSalvar,
@@ -424,16 +455,18 @@ export function Catalogo({
   podeGerenciar: boolean;
   usuario: Usuario;
   ativos: Ativo[];
+  equipes?: Equipe[];
   servicoInicialId?: string | null;
   onPedir: (dados: NovoChamadoDados) => Promise<void>;
   onSalvar: (lista: Servico[], detalhe: string) => void;
 }) {
   const [termo, setTermo] = useState('');
+  const [area, setArea] = useState<AreaAtendimento | 'todas'>('todas');
   const [escolhido, setEscolhido] = useState<string | null>(servicoInicialId);
   const [gerenciar, setGerenciar] = useState(false);
   const [editando, setEditando] = useState<Servico | null>(null);
   const servico = servicos.find((s) => s.id === escolhido && s.ativo);
-  const lista = buscarServicos(servicos, termo, gerenciar && podeGerenciar);
+  const lista = servicosDaArea(buscarServicos(servicos, termo, gerenciar && podeGerenciar), area);
 
   if (servico && !(gerenciar && podeGerenciar)) {
     return <PedidoServico servico={servico} usuario={usuario} ativos={ativos} onVoltar={() => setEscolhido(null)} onPedir={onPedir} />;
@@ -472,6 +505,20 @@ export function Catalogo({
           <input maxLength={120} type="search" aria-label="Buscar serviço" placeholder="Buscar serviço…" value={termo} onChange={(e) => setTermo(e.target.value)} />
         </label>
 
+        <div className="abas abas-discretas catalogo-areas" role="group" aria-label="Área que atende">
+          {(['todas', ...AREAS_ATENDIMENTO] as const).map((a) => (
+            <button
+              key={a}
+              type="button"
+              aria-pressed={area === a}
+              className={area === a ? 'ativo' : ''}
+              onClick={() => setArea(a)}
+            >
+              {a === 'todas' ? 'Todas as áreas' : a}
+            </button>
+          ))}
+        </div>
+
         {lista.length === 0 ? (
           <EstadoVazio icone={LayoutGrid} titulo="Nenhum serviço encontrado" texto="Se não achar, abra um chamado comum descrevendo o pedido." />
         ) : (
@@ -483,7 +530,7 @@ export function Catalogo({
                     <span className="catalogo-texto">
                       <strong>{s.nome}</strong>
                       <small>
-                        {s.categoria} · {ROTULO_PRIORIDADE[s.prioridade]} · prazo {prazoEmTexto(s.slaHoras)} · {s.campos.length}{' '}
+                        {areaDoServico(s)} · {s.categoria} · {ROTULO_PRIORIDADE[s.prioridade]} · prazo {prazoEmTexto(s.slaHoras)} · {s.campos.length}{' '}
                         {s.campos.length === 1 ? 'campo' : 'campos'}
                         {s.ativo ? '' : ' · oculto'}
                       </small>
@@ -511,6 +558,7 @@ export function Catalogo({
                     <span className="catalogo-texto">
                       <strong>{s.nome}</strong>
                       <small>{s.descricao}</small>
+                      <small>Quem atende: {ROTULO_AREA[areaDoServico(s)]}</small>
                       <small className="catalogo-prazo">Prazo: {prazoEmTexto(s.slaHoras)}</small>
                     </span>
                     <span className="catalogo-acao-pedir">
@@ -529,6 +577,7 @@ export function Catalogo({
         <EditorServico
           inicial={editando}
           existentes={servicos}
+          equipes={equipes}
           onFechar={() => setEditando(null)}
           onSalvar={(s) => {
             const existe = servicos.some((x) => x.id === s.id);

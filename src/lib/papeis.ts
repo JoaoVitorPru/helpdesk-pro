@@ -43,7 +43,9 @@ export type TelaApp =
   // v5 — solicitante
   | 'conversa'
   // ambos
-  | 'privacidade';
+  | 'privacidade'
+  // v8.5 — Onda 5 (ambos: segurança da própria conta, MFA)
+  | 'seguranca';
 
 /** Ferramentas do técnico (agrupadas na barra lateral e no menu "Mais" do celular). */
 export const FERRAMENTAS_TECNICO: TelaApp[] = [
@@ -71,10 +73,11 @@ export const FERRAMENTAS_TECNICO: TelaApp[] = [
   'aplicativo',
   'auditoria',
   'privacidade',
+  'seguranca',
 ];
 
 /** Extras do solicitante, fora da navegação principal (menu "Mais"). */
-export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', 'equipamentos', 'aplicativo', 'privacidade'];
+export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', 'equipamentos', 'aplicativo', 'privacidade', 'seguranca'];
 
 // ---- Navegação v8: destinos diários + hubs + conta -------------------------
 
@@ -101,8 +104,8 @@ export const HUBS_TECNICO: HubNav[] = [
 export const TELAS_ENTRADA: TelaApp[] = ['caixa', 'chat'];
 
 /** Telas que moram no menu da conta (rodapé), por papel. */
-export const CONTA_TECNICO: TelaApp[] = ['aplicativo', 'privacidade'];
-export const CONTA_SOLICITANTE: TelaApp[] = ['equipamentos', 'conversa', 'aplicativo', 'privacidade'];
+export const CONTA_TECNICO: TelaApp[] = ['seguranca', 'aplicativo', 'privacidade'];
+export const CONTA_SOLICITANTE: TelaApp[] = ['seguranca', 'equipamentos', 'conversa', 'aplicativo', 'privacidade'];
 
 /** Telas que o filtro de empresa recorta (o seletor só aparece nelas). */
 export const TELAS_COM_FILTRO_EMPRESA: TelaApp[] = ['dashboard', 'chamados', 'relatorios', 'ativos', 'contratos', 'empresas'];

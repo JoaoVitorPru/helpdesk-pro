@@ -106,7 +106,11 @@ para acesso anônimo.
 - Quota de 50 chamados/dia por solicitante entra com a v8 §6 (trigger).
 - GitHub Pages não permite cabeçalhos HTTP: a CSP vai em `<meta>` e
   `X-Frame-Options`/`frame-ancestors` só existem no deploy Docker/nginx.
-- Sem MFA na conta real (o Supabase oferece TOTP; não foi ligado).
+- MFA TOTP disponível na conta real (8.5): ativar/desativar em *Segurança
+  da conta* e desafio no login (aal1 → aal2) via Supabase Auth. Depende de
+  TOTP permitido no painel do projeto (Authentication → MFA); sem isso, o
+  app explica o que ligar. Não é obrigatório para todas as contas — cada
+  pessoa ativa na própria conta.
 
 ## Como reportar
 

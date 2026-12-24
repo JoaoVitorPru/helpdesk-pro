@@ -11,7 +11,7 @@ export const TODAS_TELAS: TelaApp[] = [
   'chat', 'equipes', 'aprovacoes', 'contratos', 'relatorios', 'empresas',
   'itil', 'plantao', 'permissoes', 'backup', 'status', 'campo', 'cmdb', 'importar',
   'aplicativo', 'equipamentos',
-  'conversa', 'privacidade',
+  'conversa', 'privacidade', 'seguranca',
 ];
 
 export interface RotaApp {

@@ -152,7 +152,19 @@ import {
   telasDoCargo,
   type Permissao,
 } from './lib/permissoes';
-import { refletirFechamentoNosChamados, type Problema } from './lib/itil';
+import { novoProblema, refletirFechamentoNosChamados, type Problema } from './lib/itil';
+import {
+  aplicarRetencaoEm,
+  assistenteLigado,
+  atualizarOnboarding,
+  correlacionarChamados,
+  estadoOnboarding,
+  type AcaoRetencao,
+  type ConfigRetencao,
+  type DadosOnda5,
+  type GrupoCorrelacao,
+} from './lib/onda5';
+import { confirmarCodigoTotp, desafioPendente } from './lib/mfa';
 import { tecnicoDoPlantaoPara } from './lib/plantao';
 import {
   escolherTecnico,
@@ -247,6 +259,9 @@ const TelaImportar = lazy(() => import('./telas/Onda4').then((m) => ({ default: 
 const PaginaStatusPublica = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.PaginaStatusPublica })));
 const PaginaWidget = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.PaginaWidget })));
 const AvisoIncidente = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.AvisoIncidente })));
+// 8.5 — Onda 5 (segurança/MFA, primeiros passos)
+const TelaSeguranca = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.TelaSeguranca })));
+const PrimeirosPassos = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.PrimeirosPassos })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
@@ -327,6 +342,7 @@ const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
   campo: { rotulo: 'Serviço em campo', curto: 'Campo', icone: ClipboardList, descricao: 'Ordens, agenda, checklist e assinatura' },
   cmdb: { rotulo: 'CMDB e impacto', curto: 'CMDB', icone: Network, descricao: 'O que depende do quê; se cair X, afeta Y' },
   importar: { rotulo: 'Importar por CSV', curto: 'Importar', icone: FileUp, descricao: 'Chamados, ativos e solicitantes com prévia' },
+  seguranca: { rotulo: 'Segurança da conta', curto: 'Segurança', icone: ShieldCheck, descricao: 'Verificação em duas etapas (autenticador)' },
 };
 
 const ATALHOS_TECNICO: [string, string][] = [
@@ -448,6 +464,13 @@ function Aplicacao() {
   // demo por um instante e trocar para a conta real logo em seguida.
   const [verificandoSessao, setVerificandoSessao] = useState(supabaseConfigurado);
   const [recuperandoSenha, setRecuperandoSenha] = useState(false);
+  /** Desafio MFA pendente: sessão real com autenticador, ainda sem o código. */
+  const [desafioMfa, setDesafioMfa] = useState<{ factorId: string; nome: string } | null>(null);
+  const [codigoMfa, setCodigoMfa] = useState('');
+  const [erroMfa, setErroMfa] = useState('');
+  const [confirmandoMfa, setConfirmandoMfa] = useState(false);
+  const sessaoPendenteMfa = useRef<Awaited<ReturnType<typeof obterSessao>>>(null);
+  const aplicarSessaoRef = useRef<((s: Awaited<ReturnType<typeof obterSessao>>, evento?: string) => Promise<void>) | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [erroNovaSenha, setErroNovaSenha] = useState('');
@@ -512,6 +535,8 @@ function Aplicacao() {
   const rolou = useRolouAlem(600);
   /** Chamados que esta aba acabou de alterar (evita toast do eco do Realtime). */
   const meusIds = useRef(new Map<string, number>());
+  /** Uso do assistente já auditado nesta sessão (onda 5, sem repetir). */
+  const assistenteUsadoRef = useRef(new Set<string>());
 
   const escopo: Escopo = modoAcesso === 'supabase' ? escopoDaConta(usuario?.id ?? 'anon') : 'demo';
   const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp } = useOperacao(escopo, usuario);
@@ -582,6 +607,19 @@ function Aplicacao() {
       ) {
         return;
       }
+      // MFA: conta com autenticador verificado só entra depois do código.
+      // A sessão fica guardada e o app não carrega dado nenhum antes disso.
+      if (evento !== 'PASSWORD_RECOVERY') {
+        const desafio = await desafioPendente().catch(() => null);
+        if (!ativo || geracao !== geracaoSessao.current) return;
+        if (desafio) {
+          sessaoPendenteMfa.current = sessao;
+          setDesafioMfa(desafio);
+          return;
+        }
+      }
+      setDesafioMfa(null);
+      sessaoPendenteMfa.current = null;
       const u = await usuarioDaSessao(sessao);
       if (!ativo || geracao !== geracaoSessao.current) return;
       if (
@@ -601,6 +639,7 @@ function Aplicacao() {
       setModoAcesso('supabase');
       setUsuario(u);
     };
+    aplicarSessaoRef.current = aplicar;
     obterSessao()
       .then(aplicar)
       .catch(() => undefined)
@@ -1332,6 +1371,18 @@ function Aplicacao() {
         const base = novo;
         novo = await enfileirar(() => repositorio.atualizarChamado(comEv, base));
       }
+      // ESM (onda 5): serviço de RH/Facilities/Financeiro nasce na fila da área.
+      if (servico?.equipeId && opRef.current.equipes.some((e) => e.id === servico.equipeId)) {
+        const equipeId = servico.equipeId;
+        atualizarOp('atribuicoes', (l) => [
+          ...l.filter((a) => a.chamadoId !== novo.id),
+          {
+            chamadoId: novo.id,
+            equipeId,
+            historico: [{ de: null, para: equipeId, por: 'Catálogo de serviços', em: new Date().toISOString(), motivo: `Serviço “${servico.nome}” da área ${servico.area ?? 'TI'}` }],
+          },
+        ]);
+      }
       setChamados((l) => inserirOuSubstituir(l, novo));
       destacar(novo.id);
       auditar(
@@ -1901,7 +1952,7 @@ function Aplicacao() {
       for (const parte of Object.keys(opRef.current) as (keyof typeof opRef.current)[]) {
         if (parte === 'backups') continue;
         const valor = opPacote[parte];
-        if (Array.isArray(valor) || (['politica', 'roteamento', 'onda2'].includes(parte) && valor && typeof valor === 'object')) {
+        if (Array.isArray(valor) || (['politica', 'roteamento', 'onda2', 'onda3', 'onda4', 'onda5'].includes(parte) && valor && typeof valor === 'object')) {
           if (!atualizarOp(parte, valor as never)) falhas.push(parte);
         }
       }
@@ -1983,6 +2034,65 @@ function Aplicacao() {
             <button type="submit" className="botao-primario" disabled={salvandoSenha}>{salvandoSenha ? 'Salvando…' : 'Salvar nova senha'}</button>
             <button type="button" className="link-sair" onClick={() => { setRecuperandoSenha(false); void sairSupabase(); }}>
               Cancelar e sair
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+  if (desafioMfa && !usuario) {
+    return (
+      <main className="login-fundo login-fundo-centro">
+        <div className="login-caixa login-caixa-estreita">
+          <div className="marca"><MarcaIcone /><div><strong>HelpDesk Pro</strong><span>Central de suporte de TI</span></div></div>
+          <h1>Confirme que é você</h1>
+          <p className="texto-suave">
+            Esta conta tem verificação em duas etapas ({desafioMfa.nome}). Digite o código de 6 dígitos do
+            aplicativo autenticador para terminar de entrar.
+          </p>
+          <form
+            className="login-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setErroMfa('');
+              setConfirmandoMfa(true);
+              void confirmarCodigoTotp(desafioMfa.factorId, codigoMfa)
+                .then(async () => {
+                  setCodigoMfa('');
+                  const sessao = sessaoPendenteMfa.current;
+                  setDesafioMfa(null);
+                  if (sessao && aplicarSessaoRef.current) await aplicarSessaoRef.current(sessao);
+                })
+                .catch((err) => setErroMfa(err instanceof Error ? err.message : 'Código não confere.'))
+                .finally(() => setConfirmandoMfa(false));
+            }}
+          >
+            <label>
+              Código do autenticador
+              <input
+                maxLength={6}
+                value={codigoMfa}
+                onChange={(e) => setCodigoMfa(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="000000"
+                autoFocus
+              />
+            </label>
+            {erroMfa && <p className="erro" role="alert">{erroMfa}</p>}
+            <button type="submit" className="botao-primario" disabled={confirmandoMfa || codigoMfa.length !== 6}>
+              {confirmandoMfa ? 'Confirmando…' : 'Confirmar e entrar'}
+            </button>
+            <button
+              type="button"
+              className="link-sair"
+              onClick={() => {
+                setDesafioMfa(null);
+                sessaoPendenteMfa.current = null;
+                void sairSupabase();
+              }}
+            >
+              Não sou eu — sair desta conta
             </button>
           </form>
         </div>
@@ -2258,6 +2368,90 @@ function Aplicacao() {
     notificar('Rascunho criado na governança da base. Revise e publique.');
   }
 
+  // ---- Onda 5: assistente governado, correlação, retenção, onboarding ----
+  function registrarUsoAssistente(chamado: Chamado, oQue: string) {
+    const chave = `${chamado.id}:${oQue}`;
+    if (assistenteUsadoRef.current.has(chave)) return;
+    assistenteUsadoRef.current.add(chave);
+    auditar('assistente.usar', chamado.codigo, oQue);
+  }
+
+  function salvarOnda5(dados: DadosOnda5) {
+    atualizarOp('onda5', dados);
+  }
+
+  function aceitarCorrelacao(grupo: GrupoCorrelacao) {
+    if (!pode('itil.gerenciar')) {
+      notificar('Seu cargo não gerencia problemas (ITIL).', 'erro');
+      return;
+    }
+    const maiorPrioridade = grupo.chamados.some((c) => c.prioridade === 'critica')
+      ? 'critica'
+      : grupo.chamados.some((c) => c.prioridade === 'alta')
+        ? 'alta'
+        : 'media';
+    const problema = novoProblema(
+      {
+        titulo: grupo.tituloSugerido,
+        descricao: `Agrupado pela correlação de chamados parecidos: ${grupo.motivos.join('; ')}.`,
+        prioridade: maiorPrioridade,
+        responsavel: usuario?.nome ?? 'Equipe de suporte',
+        chamados: grupo.chamados.map((c) => c.codigo),
+      },
+      opRef.current.problemas,
+    );
+    atualizarOp('problemas', (l) => [problema, ...l]);
+    auditar('correlacao.decidir', problema.codigo, `aceitou agrupar ${grupo.chamados.map((c) => c.codigo).join(', ')}`);
+    notificar(`Problema ${problema.codigo} criado com ${grupo.chamados.length} chamados ligados.`);
+  }
+
+  function recusarCorrelacao(grupo: GrupoCorrelacao) {
+    if (!pode('itil.gerenciar')) {
+      notificar('Seu cargo não gerencia problemas (ITIL).', 'erro');
+      return;
+    }
+    atualizarOp('onda5', (atual) => ({
+      ...atual,
+      correlacoesRecusadas: [...new Set([...atual.correlacoesRecusadas, grupo.assinatura])],
+    }));
+    auditar('correlacao.decidir', grupo.chamados.map((c) => c.codigo).join(', '), 'recusou: não é a mesma causa');
+    notificar('Entendido — este grupo não será sugerido de novo.');
+  }
+
+  async function aplicarRetencao(alvos: Chamado[], acao: AcaoRetencao) {
+    if (!pode('retencao.gerenciar')) {
+      notificar('Seu cargo não aplica retenção LGPD.', 'erro');
+      return;
+    }
+    let feitos = 0;
+    for (const alvo of alvos) {
+      const anterior = chamadosRef.current.find((c) => c.id === alvo.id);
+      if (!anterior || anterior.status !== 'fechado') continue;
+      try {
+        const salvo = await enfileirar(() =>
+          repositorio.atualizarChamado(aplicarRetencaoEm(anterior, acao), anterior),
+        );
+        marcarMeu(salvo.id);
+        setChamados((l) => inserirOuSubstituir(l, salvo));
+        feitos++;
+      } catch (e) {
+        notificar(`${alvo.codigo}: ${mensagemErro(e)}`, 'erro');
+      }
+    }
+    if (feitos) {
+      auditar(
+        'retencao.aplicar',
+        'chamados fechados',
+        `${acao === 'arquivar' ? 'arquivou' : 'anonimizou'} ${feitos} chamado(s) fechado(s) há mais de ${opRef.current.onda5.retencao.meses} meses, com confirmação`,
+      );
+      notificar(
+        acao === 'arquivar'
+          ? `${feitos} chamado(s) arquivado(s) pela retenção.`
+          : `${feitos} chamado(s) anonimizado(s) pela retenção.`,
+      );
+    }
+  }
+
   function renderTela() {
     if (!usuario) return null;
     const u = usuario;
@@ -2357,6 +2551,7 @@ function Aplicacao() {
             key={servicoInicial ?? 'catalogo'}
             servicoInicialId={servicoInicial}
             servicos={op.servicos}
+            equipes={op.equipes}
             podeGerenciar={pode('catalogo.gerenciar')}
             usuario={u}
             ativos={ativosSelecionaveis}
@@ -2518,6 +2713,25 @@ function Aplicacao() {
             agora={agora}
             onFiltrar={filtrarEmpresa}
             onSalvar={(lista, detalhe) => salvarGuardado('empresas.gerenciar', 'empresas', lista, 'config.alterar', 'Empresas', detalhe)}
+            assistente={
+              pode('assistente.gerenciar')
+                ? {
+                    desligadoEm: op.onda5.assistenteDesligadoEm,
+                    onAlternar: (empresaId: string | null, nome: string) => {
+                      const chave = empresaId ?? 'sem-empresa';
+                      const estavaLigado = assistenteLigado(opRef.current.onda5, empresaId);
+                      salvarOnda5({
+                        ...opRef.current.onda5,
+                        assistenteDesligadoEm: estavaLigado
+                          ? [...opRef.current.onda5.assistenteDesligadoEm, chave]
+                          : opRef.current.onda5.assistenteDesligadoEm.filter((e) => e !== chave),
+                      });
+                      auditar('assistente.alterar', nome, estavaLigado ? 'assistente local desligado para esta empresa' : 'assistente local ligado para esta empresa');
+                      notificar(estavaLigado ? `Assistente desligado para ${nome}.` : `Assistente ligado para ${nome}.`);
+                    },
+                  }
+                : undefined
+            }
           />
         );
       case 'itil':
@@ -2534,6 +2748,15 @@ function Aplicacao() {
             onSalvarMudancas={(lista, detalhe) => salvarGuardado('itil.gerenciar', 'mudancas', lista, 'itil.alterar', 'Mudanças', detalhe)}
             onRefletirProblema={(problema) => void refletirProblema(problema)}
             onAbrirChamado={abrirPorCodigo}
+            correlacoes={correlacionarChamados(
+              chamadosOperacao.filter(
+                (c) => !op.problemas.some((p) => p.status !== 'fechado' && p.chamados.includes(c.codigo)),
+              ),
+              agora,
+              op.onda5.correlacoesRecusadas,
+            )}
+            onAceitarCorrelacao={aceitarCorrelacao}
+            onRecusarCorrelacao={recusarCorrelacao}
           />
         );
       case 'plantao':
@@ -2580,6 +2803,15 @@ function Aplicacao() {
         );
       case 'aplicativo':
         return <TelaAplicativo onAviso={(m) => notificar(m, 'info')} />;
+      case 'seguranca':
+        return (
+          <TelaSeguranca
+            usuario={u}
+            modo={escopo}
+            onAuditar={(detalhe) => auditar('mfa.alterar', 'conta', detalhe)}
+            onAviso={(m, tipo) => notificar(m, tipo === 'erro' ? 'erro' : 'info')}
+          />
+        );
       case 'privacidade':
         return (
           <Privacidade
@@ -2596,6 +2828,20 @@ function Aplicacao() {
             }}
             onApagar={apagarMeusDados}
             onPedirExclusao={pedirExclusaoReal}
+            retencao={
+              pode('retencao.gerenciar')
+                ? {
+                    config: op.onda5.retencao,
+                    chamados,
+                    agora,
+                    onSalvarConfig: (config: ConfigRetencao) => {
+                      salvarOnda5({ ...opRef.current.onda5, retencao: config });
+                      auditar('config.alterar', 'Retenção LGPD', `política ${config.ativa ? 'ativa' : 'desligada'}, ${config.meses} meses, ${config.acao}`);
+                    },
+                    onAplicar: aplicarRetencao,
+                  }
+                : undefined
+            }
           />
         );
       case 'status':
@@ -2889,6 +3135,8 @@ function Aplicacao() {
               onAvaliar={(nota) => void avaliar(selecionado, nota)}
               avaliacaoExtra={op.onda3.avaliacoes.find((a) => a.codigo === selecionado.codigo) ?? null}
               onAvaliarExtra={(nps, ces, comentario) => avaliarExtra(selecionado, nps, ces, comentario)}
+              assistenteLigado={assistenteLigado(op.onda5, empresaDeChamado(selecionado))}
+              onUsarAssistente={(oQue) => registrarUsoAssistente(selecionado, oQue)}
               podeCriarRascunho={pode('conhecimento.gerenciar')}
               onCriarRascunhoArtigo={() => criarRascunhoArtigo(selecionado)}
               onEnviarAnexo={enviarAnexo}
@@ -2996,6 +3244,16 @@ function Aplicacao() {
           </div>
         ) : (
           <div key={telaEfetiva} className="tela-entrada">
+            {(telaEfetiva === 'inicio' || telaEfetiva === 'dashboard') && (
+              <PrimeirosPassos
+                papel={usuario.papel}
+                estado={estadoOnboarding(op.onda5, usuario.papel, usuario.nome)}
+                onMudar={(mudanca) =>
+                  salvarOnda5(atualizarOnboarding(opRef.current.onda5, usuario.papel, usuario.nome, mudanca))
+                }
+                onIrPara={(t) => irPara(t as Tela)}
+              />
+            )}
             {renderTela()}
           </div>
         )}

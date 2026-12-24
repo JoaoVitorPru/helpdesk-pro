@@ -1,0 +1,206 @@
+/* Onda 5 (v8.5): MFA, primeiros passos, correlação, retenção, ESM.
+   Mesma identidade "balcão": papel, tinta, verde-petróleo, sem sombra. */
+
+.passos-numerados {
+  margin: 12px 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 6px;
+}
+
+.mfa-cadastro {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.mfa-qr {
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 8px;
+}
+
+.mfa-segredo {
+  font-family: ui-monospace, monospace;
+  font-size: var(--fs-apoio);
+  background: var(--superficie-2);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  padding: 2px 8px;
+  overflow-wrap: anywhere;
+}
+
+.mfa-confirmar {
+  display: grid;
+  gap: 10px;
+  width: min(420px, 100%);
+}
+
+.mfa-confirmar input {
+  letter-spacing: 0.35em;
+  font-size: var(--fs-secao);
+  text-align: center;
+  max-width: 220px;
+}
+
+/* Primeiros passos: faixa calma no topo, sem modal nem card decorativo. */
+.primeiros-passos {
+  margin-bottom: 24px;
+}
+
+.primeiros-passos-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.primeiros-passos-topo h2 {
+  margin: 0;
+}
+
+.primeiros-passos-dispensar {
+  margin-left: auto;
+}
+
+.primeiros-passos-lista {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+}
+
+.primeiros-passos-lista li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--borda);
+  flex-wrap: wrap;
+}
+
+.primeiros-passos-marca {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--borda-campo);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-apoio);
+  color: var(--texto-suave);
+}
+
+.primeiros-passos-lista li.atual .primeiros-passos-marca {
+  border-color: var(--primaria);
+  color: var(--primaria);
+  font-weight: 700;
+}
+
+.primeiros-passos-lista li.feito .primeiros-passos-texto strong {
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.primeiros-passos-texto {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 240px;
+}
+
+.primeiros-passos-texto span {
+  color: var(--texto-suave);
+}
+
+.primeiros-passos-acoes {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Correlação: lista com divisória, motivos em texto. */
+.correlacao {
+  margin-bottom: 24px;
+}
+
+.correlacao-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.correlacao-grupo {
+  padding: 14px 0;
+  border-top: 1px solid var(--borda);
+  display: grid;
+  gap: 8px;
+}
+
+.correlacao-chamados {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+/* Retenção */
+.retencao-config {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 14px 0;
+}
+
+.retencao-config label {
+  display: grid;
+  gap: 6px;
+}
+
+.retencao-config input[type='number'] {
+  width: 110px;
+}
+
+.retencao-previa {
+  margin: 8px 0 14px;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  color: var(--texto-suave);
+}
+
+/* ESM / empresas */
+.catalogo-areas {
+  margin: 4px 0 8px;
+  flex-wrap: wrap;
+}
+
+.empresa-assistente {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 12px 0;
+  text-align: left;
+}
+
+@media (max-width: 820px) {
+  .primeiros-passos-acoes {
+    width: 100%;
+  }
+  .primeiros-passos-acoes .botao-secundario {
+    min-height: 44px;
+  }
+  .retencao-config {
+    display: grid;
+    gap: 12px;
+  }
+  .mfa-confirmar input {
+    max-width: 100%;
+  }
+}
+.v85-form .v85-check { align-self: end; padding-bottom: 10px; }

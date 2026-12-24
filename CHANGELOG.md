@@ -4,6 +4,54 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.5.0] — 2026-12-24
+
+Onda 5 da análise de concorrência — fechamento do que é implementável sem
+custo novo, sem poluição (telas nos lugares existentes, identidade
+"balcão") e sem fingir integração/IA externa. 573 testes unitários +
+129 E2E.
+
+### Adicionado
+- **MFA TOTP na conta real** (menu da conta → *Segurança da conta*):
+  ativar/desativar verificação em duas etapas com QR e chave manual via
+  Supabase Auth (`auth.mfa.enroll/challengeAndVerify/unenroll`), e
+  **desafio no login** quando a conta tem autenticador verificado (sessão
+  aal1 → aal2, sem carregar dado antes do código). Se o painel do projeto
+  não permitir TOTP, o erro vira explicação do que ligar
+  (Authentication → MFA). Na demonstração a tela é rotulada e não finge
+  QR/código.
+- **Onboarding guiado** do solicitante e do técnico: *Primeiros passos*
+  na tela inicial/Hoje, checklist curto com ação direta por passo,
+  avanço/dispensa persistidos por pessoa, sem modal.
+- **Governança do assistente local**: CPF/CNPJ/e-mail/telefone mascarados
+  no resumo, nos casos parecidos e no rascunho de resposta; uso do
+  assistente registrado na auditoria; **ligar/desligar por empresa**
+  (permissão nova `assistente.gerenciar`) em *Empresas*.
+- **Correlação explicável de chamados parecidos** (AIOps simples, sem IA
+  externa): agrupa ativos recentes por palavras em comum, categoria,
+  departamento, empresa e equipamento, com motivos visíveis em
+  *Problemas e mudanças*; técnico aceita (cria Problema ligado) ou recusa
+  (o grupo não volta).
+- **ESM além de TI**: áreas **RH, Facilities e Financeiro** no mesmo
+  catálogo (filtro por área, 6 serviços novos com formulário e prazo) e
+  **fila própria por área** em *Equipes e filas* — pedido do catálogo
+  nasce na fila da área; editor de serviço ganha área e fila.
+- **Retenção LGPD configurável** em *Meus dados*: prazo em meses e ação
+  (arquivar ou anonimizar chamado fechado), **prévia com a lista** e
+  aplicação só com confirmação de quem tem a permissão nova
+  `retencao.gerenciar`, registrada na auditoria. Nada é apagado e nada
+  roda sozinho.
+- **SDK/MCP documentados**: `examples/sdk-exemplo.mjs` (cliente fino da
+  API REST do Supabase, Node sem dependências), `tools/mcp-server.mjs`
+  (servidor MCP local por stdio: listar/buscar/abrir/comentar, com o
+  token do usuário e RLS) e `docs/sdk-mcp.md` com os limites honestos;
+  seção nova em *API e webhooks*.
+- Permissões novas `assistente.gerenciar` e `retencao.gerenciar` (matriz
+  de 31, migração única dos cargos salvos, serviços e filas ESM).
+- `supabase/v14.sql` versionado (governança do assistente e política de
+  retenção com RLS só da equipe) — **não executado** no projeto publicado;
+  MFA não precisa de SQL.
+
 ## [8.4.0] — 2026-12-24
 
 Onda 4 da análise de concorrência: status, widget, CMDB, campo, fluxo visual

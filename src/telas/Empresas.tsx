@@ -93,6 +93,7 @@ export function TelaEmpresas({
   agora,
   onFiltrar,
   onSalvar,
+  assistente,
 }: {
   empresas: Empresa[];
   chamados: Chamado[];
@@ -101,6 +102,8 @@ export function TelaEmpresas({
   agora: Date;
   onFiltrar: (filtro: FiltroEmpresa) => void;
   onSalvar: (lista: Empresa[], detalhe: string) => void;
+  /** Onda 5: governança do assistente local por empresa (só com permissão). */
+  assistente?: { desligadoEm: string[]; onAlternar: (empresaId: string | null, nome: string) => void };
 }) {
   const [editando, setEditando] = useState<Empresa | null>(null);
   const [excluindo, setExcluindo] = useState<Empresa | null>(null);
@@ -185,6 +188,16 @@ export function TelaEmpresas({
                   <dd>{satisfacaoMedia === null ? '—' : `${satisfacaoMedia.toFixed(1).replace('.', ',')}/5`}</dd>
                 </div>
               </dl>
+              {assistente && (
+                <label className="check empresa-assistente">
+                  <input
+                    type="checkbox"
+                    checked={!assistente.desligadoEm.includes(empresa.id)}
+                    onChange={() => assistente.onAlternar(empresa.id, empresa.nome)}
+                  />
+                  Assistente local ligado (resumo e sugestões, com dados pessoais mascarados)
+                </label>
+              )}
               <button
                 type="button"
                 className={filtro === empresa.id ? 'botao-primario botao-pequeno' : 'botao-secundario botao-pequeno'}
@@ -196,6 +209,25 @@ export function TelaEmpresas({
             </li>
           ))}
         </ul>
+      )}
+
+      {assistente && (
+        <section className="painel" aria-labelledby="titulo-assistente-empresas">
+          <h2 id="titulo-assistente-empresas">Assistente local</h2>
+          <p className="texto-suave">
+            O assistente roda neste aparelho, sem IA externa: resume a conversa e sugere resposta a partir de casos
+            parecidos, sempre mascarando CPF, e-mail e telefone. O uso fica registrado na auditoria. Desligue por
+            empresa no cartão dela, ou para chamados sem empresa aqui:
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!assistente.desligadoEm.includes('sem-empresa')}
+              onChange={() => assistente.onAlternar(null, 'chamados sem empresa')}
+            />
+            Assistente ligado para chamados sem empresa
+          </label>
+        </section>
       )}
 
       {editando && (
