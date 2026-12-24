@@ -11,6 +11,10 @@ import {
   type Chamado,
   type PoliticaSla,
 } from '../lib/domain';
+import type { Empresa } from '../lib/empresas';
+import type { Equipe } from '../lib/equipes';
+import type { ConfigOnda2 } from '../lib/onda2';
+import { SecoesConfigOnda2 } from './Onda2';
 import {
   EXPEDIENTE_PADRAO,
   NOMES_DIAS,
@@ -41,11 +45,19 @@ export function TelaExpediente({
   politica,
   agora,
   onSalvar,
+  empresas = [],
+  equipes = [],
+  configOnda2,
+  onSalvarOnda2,
 }: {
   politica: PoliticaSla;
   chamados: Chamado[];
   agora: Date;
   onSalvar: (p: PoliticaSla, detalhe: string) => void;
+  empresas?: Empresa[];
+  equipes?: Equipe[];
+  configOnda2?: ConfigOnda2;
+  onSalvarOnda2?: (c: ConfigOnda2, detalhe: string) => void;
 }) {
   const [p, setP] = useState<PoliticaSla>(politica);
   const [novaData, setNovaData] = useState('');
@@ -126,7 +138,7 @@ export function TelaExpediente({
           {noExpediente ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
           <strong>{noExpediente ? 'Agora: dentro do expediente' : 'Agora: fora do expediente'}</strong>
           <span className="texto-suave">
-            {descreverExpediente(exp)}
+            {' · '}{descreverExpediente(exp)}
             {!noExpediente && ` · volta ${rotuloRetomada(proximoInicioExpediente(agora, exp), agora)}`}
           </span>
         </p>
@@ -151,7 +163,10 @@ export function TelaExpediente({
               <small>Pausa fora do expediente e nos feriados.</small>
             </label>
           </div>
-          <p className="texto-suave">A primeira resposta é sempre medida em horas de expediente.</p>
+          <p className="texto-suave">
+            A primeira resposta é sempre medida em horas de expediente. O expediente vale no fuso fixo
+            de São Paulo (America/Sao_Paulo), não no fuso do navegador de quem abre o app.
+          </p>
         </fieldset>
 
         <div>
@@ -279,6 +294,16 @@ export function TelaExpediente({
               </button>
             </form>
           </SecaoRecolhivel>
+          {configOnda2 && onSalvarOnda2 && (
+            <SecoesConfigOnda2
+              politica={politica}
+              empresas={empresas}
+              equipes={equipes}
+              config={configOnda2}
+              onSalvarPolitica={onSalvar}
+              onSalvarConfig={onSalvarOnda2}
+            />
+          )}
         </div>
       </div>
     </>

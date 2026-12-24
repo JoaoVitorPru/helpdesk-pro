@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import {
   ROTULO_PRIORIDADE,
+  aplicarTransicao,
   type Anexo,
   type Artigo,
   type Categoria,
@@ -157,6 +158,13 @@ import {
   vincularPai,
 } from './lib/fila';
 import { PainelFila } from './telas/Fila';
+import {
+  acaoAguardando,
+  aplicarAutoFechamento,
+  aplicarLembrete,
+  aplicarLote,
+  type AcaoLote,
+} from './lib/onda2';
 import { usePresenca } from './usePresenca';
 import {
   anexarRegistroBackup,
@@ -885,6 +893,47 @@ function Aplicacao() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chamados, agora, usuario, carregando, op.regras]);
 
+  // 8.2: aguardando solicitante — lembrete e auto-fechamento configurados.
+  // Roda no navegador de quem está logado (como o motor de regras); na conta
+  // real, cada chamado é gravado pelo repositório com RLS.
+  const aguardandoRodando = useRef(false);
+  useEffect(() => {
+    if (!usuario || carregando || aguardandoRodando.current) return;
+    const devidos = chamados
+      .map((c) => ({ c, ...acaoAguardando(c, opRef.current.onda2, agora) }))
+      .filter((d) => d.acao !== null)
+      .slice(0, 20);
+    if (!devidos.length) return;
+    aguardandoRodando.current = true;
+    void enfileirar(async () => {
+      try {
+        for (const d of devidos) {
+          const base = chamadosRef.current.find((x) => x.id === d.c.id);
+          if (!base || base.status !== 'aguardando_solicitante') continue;
+          const novo = d.acao === 'fechar'
+            ? aplicarAutoFechamento(base, d.diasParado, new Date())
+            : aplicarLembrete(base, opRef.current.onda2, new Date());
+          try {
+            marcarMeu(base.id);
+            const salvo = await repositorio.atualizarChamado(novo, base);
+            setChamados((l) => inserirOuSubstituir(l, salvo));
+            auditar('automacao.executar', salvo.codigo,
+              d.acao === 'fechar' ? `fechado após ${d.diasParado} dias aguardando o solicitante` : 'lembrete de aguardando solicitante', 'sistema');
+            notificar(
+              d.acao === 'fechar'
+                ? `${salvo.codigo} fechado automaticamente: ${d.diasParado} dias sem resposta do solicitante.`
+                : `${salvo.codigo}: lembrete enviado ao solicitante (aguardando há ${d.diasParado} dias).`,
+              'info',
+            );
+          } catch { /* tenta de novo no próximo ciclo */ }
+        }
+      } finally {
+        aguardandoRodando.current = false;
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chamados, agora, usuario, carregando]);
+
   // Filtro de empresa órfão (demo → conta real, empresa apagada) vale "todas".
   const empresaFiltroEfetivo: FiltroEmpresa =
     empresaFiltro !== 'todas' && op.empresas.length && !op.empresas.some((e) => e.id === empresaFiltro)
@@ -1148,7 +1197,9 @@ function Aplicacao() {
       if (
         novo.tecnico !== anterior.tecnico || novo.prioridade !== anterior.prioridade || novo.categoria !== anterior.categoria ||
         (novo.paiId ?? null) !== (anterior.paiId ?? null) || (novo.mescladoEmId ?? null) !== (anterior.mescladoEmId ?? null) ||
-        JSON.stringify(novo.seguidores ?? []) !== JSON.stringify(anterior.seguidores ?? [])
+        JSON.stringify(novo.seguidores ?? []) !== JSON.stringify(anterior.seguidores ?? []) ||
+        JSON.stringify(novo.tags ?? []) !== JSON.stringify(anterior.tags ?? []) ||
+        JSON.stringify(novo.camposPersonalizados ?? {}) !== JSON.stringify(anterior.camposPersonalizados ?? {})
       ) {
         notificar('Solicitante não muda técnico, prioridade nem categoria.', 'erro');
         return null;
@@ -1332,6 +1383,15 @@ function Aplicacao() {
         auditar('email.responder', salvo.codigo, `para ${saida.para}`);
       } else {
         auditar('chamado.comentar', salvo.codigo, interna ? 'nota interna registrada' : 'comentário publicado'); // sem trecho do texto na trilha
+      }
+      // Solicitante respondeu um chamado aguardando: o relógio retoma sozinho.
+      if (usuario.papel === 'solicitante' && !interna && salvo.status === 'aguardando_solicitante') {
+        try {
+          const retomado = aplicarTransicao(salvo, 'em_atendimento');
+          const baseRetoma = salvo;
+          salvo = await enfileirar(() => repositorio.atualizarChamado(retomado, baseRetoma));
+          auditar('chamado.alterar', salvo.codigo, 'solicitante respondeu; atendimento retomado (SLA despausado)');
+        } catch { /* comentário já gravado; status pode ser retomado pela equipe */ }
       }
       setChamados((l) => inserirOuSubstituir(l, salvo));
       notificar(interna ? 'Nota interna salva (só a equipe vê).' : canal === 'email' ? 'Resposta registrada e e-mail de saída gerado (simulado).' : 'Comentário enviado.');
@@ -1605,6 +1665,55 @@ function Aplicacao() {
     setSelecionadoId(novo.id);
   }
 
+  /** 8.2: ação em lote na fila, respeitando permissão, empresa e máquina de estados. */
+  async function aplicarAcaoLote(selecionados: Chamado[], acao: AcaoLote) {
+    if (!usuario) return;
+    if (!pode('chamados.gerenciar')) {
+      notificar('Seu cargo não altera chamados em lote.', 'erro');
+      return;
+    }
+    const r = aplicarLote(selecionados, acao, { empresaFiltro: empresaFiltroEfetivo });
+    let aplicados = 0;
+    for (const alterado of r.alterados) {
+      const anterior = chamadosRef.current.find((c) => c.id === alterado.id);
+      if (!anterior) continue;
+      const bloqueio = bloqueioPorAprovacao(
+        aprovacaoDoChamado(opRef.current.aprovacoes, alterado.codigo), anterior.status, alterado.status,
+      );
+      if (bloqueio) {
+        r.ignorados.push({ codigo: alterado.codigo, motivo: bloqueio });
+        continue;
+      }
+      try {
+        marcarMeu(alterado.id);
+        const salvo = await enfileirar(() => repositorio.atualizarChamado(alterado, anterior));
+        setChamados((l) => inserirOuSubstituir(l, salvo));
+        aplicados++;
+      } catch (e) {
+        r.ignorados.push({ codigo: alterado.codigo, motivo: mensagemErro(e) });
+      }
+    }
+    // Transferências de equipe do lote (com motivo registrado).
+    for (const t of r.transferencias) {
+      const atual = chamadosRef.current.find((c) => c.id === t.chamado.id) ?? t.chamado;
+      const res = transferirChamado(atual, t.equipeId, usuario.nome, 'ação em lote', opRef.current.equipes, opRef.current.atribuicoes);
+      if (res.ok) {
+        atualizarOp('atribuicoes', res.atribuicoes);
+        opRef.current = { ...opRef.current, atribuicoes: res.atribuicoes };
+      }
+    }
+    auditar('chamado.alterar', 'lote', `${aplicados} chamados alterados em lote`);
+    const fora = r.ignorados.length
+      ? ` Ficaram de fora: ${r.ignorados.map((i) => `${i.codigo} (${i.motivo})`).join('; ')}.`
+      : '';
+    notificar(
+      aplicados
+        ? `${aplicados} ${aplicados === 1 ? 'chamado alterado' : 'chamados alterados'} em lote.${fora}`
+        : `Nenhum chamado foi alterado.${fora}`,
+      aplicados ? 'sucesso' : 'info',
+    );
+  }
+
   function transferirEquipe(chamado: Chamado, paraId: string, motivo: string): string | null {
     if (!usuario) return 'Sessão inválida.';
     if (!pode('chamados.gerenciar')) return 'Seu cargo não transfere chamados.';
@@ -1737,7 +1846,7 @@ function Aplicacao() {
       for (const parte of Object.keys(opRef.current) as (keyof typeof opRef.current)[]) {
         if (parte === 'backups') continue;
         const valor = opPacote[parte];
-        if (Array.isArray(valor) || (parte === 'politica' && valor && typeof valor === 'object')) {
+        if (Array.isArray(valor) || (['politica', 'roteamento', 'onda2'].includes(parte) && valor && typeof valor === 'object')) {
           if (!atualizarOp(parte, valor as never)) falhas.push(parte);
         }
       }
@@ -2054,6 +2163,9 @@ function Aplicacao() {
             onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV da fila')}
             nomeEmpresa={(id) => nomeEmpresa(op.empresas, id)}
             onComentar={(c, texto) => comentar(c, texto, [])}
+            tecnicos={tecnicos.map((t) => t.nome)}
+            equipes={op.equipes}
+            onLote={(selecionados, acao) => void aplicarAcaoLote(selecionados, acao)}
           />
         );
       case 'conhecimento':
@@ -2145,6 +2257,10 @@ function Aplicacao() {
             chamados={chamadosOperacao}
             agora={agora}
             onSalvar={(p, detalhe) => salvarGuardado('config.gerenciar', 'politica', p, 'config.alterar', 'Expediente e SLA', detalhe)}
+            empresas={op.empresas}
+            equipes={op.equipes}
+            configOnda2={op.onda2}
+            onSalvarOnda2={(c, detalhe) => salvarGuardado('config.gerenciar', 'onda2', c, 'config.alterar', 'Aguardando/OLA/campos', detalhe)}
           />
         );
       case 'integracoes':
@@ -2564,6 +2680,10 @@ function Aplicacao() {
               onEnviarAnexo={enviarAnexo}
               onAplicarMacro={(macro, enviar) => aplicarMacroNoChamado(selecionado, macro, enviar)}
               onIrParaAtivos={() => irPara('ativos')}
+              contratos={op.contratos}
+              equipes={op.equipes}
+              atribuicoes={op.atribuicoes}
+              configOnda2={op.onda2}
               statusBloqueados={tecnico ? statusBloqueados(aprovacaoSel, selecionado) : []}
               motivoBloqueio={tecnico && aprovacaoSel ? bloqueioPorAprovacao(aprovacaoSel, selecionado.status, 'em_atendimento') : null}
               faixaExtra={

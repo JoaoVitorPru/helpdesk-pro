@@ -28,7 +28,9 @@ test('rota: link do chamado abre o detalhe e sobrevive ao reload', async ({ page
   await page.getByRole('navigation', { name: 'Navegação principal' })
     .getByRole('button', { name: /^Chamados/ }).click();
   const linha = page.locator('tbody tr').first();
-  const codigo = (await linha.locator('td').first().innerText()).match(/CH-\d+/)?.[0];
+  // A primeira célula é a caixa de seleção em lote (v8.2); o código fica
+  // na célula principal do chamado.
+  const codigo = (await linha.locator('td.celula-principal').innerText()).match(/CH-\d+/)?.[0];
   expect(codigo).toBeTruthy();
   await linha.click();
   await expect(page).toHaveURL(new RegExp(`#/chamado/${codigo}$`));

@@ -31,6 +31,7 @@ type Spec =
   | { e: readonly string[]; anulavel?: boolean }
   | { faixa: readonly [number, number]; inteiro?: boolean; anulavel?: boolean }
   | { arr: Spec }
+  | { mapa: Spec }
   | { obj: Record<string, Spec>; obrigatorios?: string[]; anulavel?: boolean };
 
 interface Ctx {
@@ -77,6 +78,7 @@ const TETO_LISTA: Record<string, { max: number; ultimos?: boolean }> = {
   feriados: { max: 500 },
   campos: { max: 50 }, camposServico: { max: 50 }, opcoes: { max: 50 },
   membros: { max: 200 }, seguidores: { max: 50 }, mencoes: { max: 20 }, habilidades: { max: 200 }, etapas: { max: 20 }, efeitos: { max: 50 },
+  tags: { max: 20 }, pausasSla: { max: 100 }, olaHorasPorEquipe: { max: 50 }, camposPersonalizados: { max: 30 }, slaPorEmpresa: { max: 100 },
   ignoradas: { max: 50 }, motivos: { max: 20 }, permissoes: { max: 50 },
   blocos: { max: 20 }, vinculos: { max: 500 }, categorias: { max: 20 },
   dias: { max: 7 }, acoes: { max: 20 },
@@ -150,6 +152,17 @@ function validar(valor: unknown, spec: Spec, ctx: Ctx, onde: string, profundidad
     }
     return saida;
   }
+  if ('mapa' in spec) {
+    if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return falhar(ctx, onde);
+    const saidaMapa: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(valor as Record<string, unknown>).slice(0, 30)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(k) || k.length > 100) continue;
+      const limpoMapa = validar(v, spec.mapa, ctx, `${onde}.${k}`, profundidade + 1);
+      if (ctx.erro) return null;
+      saidaMapa[k] = limpoMapa;
+    }
+    return saidaMapa;
+  }
   // objeto: só campos conhecidos sobrevivem; obrigatórios precisam existir
   if (valor === null && spec.anulavel) return null;
   if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return falhar(ctx, onde);
@@ -209,15 +222,31 @@ export const SPEC_CHAMADO: Spec = obj(
       obrigatorios: ['categoria', 'prioridade', 'sentimento', 'urgencia', 'motivos', 'categoriaAceita', 'prioridadeAceita'], anulavel: true,
     },
     empresaId: 'sn', paiId: 'sn', mescladoEmId: 'sn', seguidores: arr('s'),
+    pausasSla: arr(obj({ inicio: 'd', fim: 'dn' })),
+    tags: arr('s'),
+    camposPersonalizados: { mapa: 's' },
   },
   ['id', 'codigo', 'titulo', 'descricao', 'categoria', 'prioridade', 'status', 'solicitante', 'departamento', 'tecnico', 'criadoEm', 'atualizadoEm', 'resolvidoEm', 'reaberturas', 'resolucoes', 'comentarios', 'historico'],
 );
 
 const FERIADO = obj({ data: 'dc', nome: 's', tipo: en(['nacional', 'facultativo', 'personalizado']), ativo: 'b' });
-export const SPEC_POLITICA: Spec = obj({
-  modo: en(['corrido', 'comercial']),
-  expediente: obj({ dias: arr(faixa(0, 6, true)), inicio: faixa(0, 1439, true), fim: faixa(1, 1440, true), feriados: arr(FERIADO) }),
-});
+export const SPEC_POLITICA: Spec = obj(
+  {
+    modo: en(['corrido', 'comercial']),
+    expediente: obj({ dias: arr(faixa(0, 6, true)), inicio: faixa(0, 1439, true), fim: faixa(1, 1440, true), feriados: arr(FERIADO) }),
+    slaPorEmpresa: arr(obj(
+      {
+        empresaId: 's',
+        horas: obj(
+          { baixa: faixa(1, 720), media: faixa(1, 720), alta: faixa(1, 720), critica: faixa(1, 720) },
+          [],
+        ),
+      },
+      ['empresaId', 'horas'],
+    )),
+  },
+  ['modo', 'expediente'],
+);
 
 const ACAO_REGRA: Spec = obj(
   {
@@ -403,6 +432,14 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     id: 's', em: 'd', por: 's', tipo: en(['exportado', 'restaurado']),
     arquivo: 's', chamados: 'ni', tamanhoKb: 'n0',
   })),
+  onda2: obj({
+    lembreteDias: faixa(0, 90, true),
+    autoFecharDias: faixa(0, 365, true),
+    olaHorasPorEquipe: arr(obj({ equipeId: 's', horas: faixa(1, 720) })),
+    camposPersonalizados: arr(obj({
+      id: 's', rotulo: 's', tipo: en(['texto', 'selecao']), opcoes: arr('s'), ativo: 'b',
+    })),
+  }),
 };
 
 export type ResultadoLimpeza<T> = { ok: true; valor: T } | { ok: false; erro: string };

@@ -43,8 +43,8 @@ describe('período', () => {
     expect(intervaloDoPeriodo({ periodo: 'mes' }, agora).inicio).toEqual(local(2026, 3, 1));
     const i = intervaloDoPeriodo({ periodo: 'personalizado', de: '2026-01-01', ate: '2026-01-31' }, agora);
     expect(i.inicio).toEqual(local(2026, 1, 1));
-    expect(i.fim!.getDate()).toBe(31);
-    expect(i.fim!.getHours()).toBe(23);
+    // Fim do dia 31 no relógio de São Paulo (23:59 SP = 02:59 UTC do dia 1º).
+    expect(i.fim).toEqual(new Date(local(2026, 1, 31, 23, 59).getTime() + 59_999));
     expect(rotuloPeriodo({ periodo: 'personalizado', de: '2026-01-01', ate: '2026-01-31' })).toBe('01/01/2026 a 31/01/2026');
     expect(rotuloPeriodo({ periodo: 'semana' })).toBe('Esta semana');
   });

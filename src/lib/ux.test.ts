@@ -142,7 +142,7 @@ describe('quadro: validação do drop', () => {
     if (!r.ok) {
       expect(r.motivo).toBe('transicao_invalida');
       expect(r.mensagem).toContain('Aberto');
-      expect(r.mensagem).toContain('Em atendimento ou Fechado');
+      expect(r.mensagem).toContain('Aguardando solicitante');
     }
   });
 

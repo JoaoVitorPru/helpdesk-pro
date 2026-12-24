@@ -132,6 +132,20 @@ Na conta real, nota interna/merge/pai/CC pedem `supabase/v10.sql` (incluído, **
 
 ![Distribuição automática em Equipes e filas](docs/screenshots/distribuicao-automatica.png)
 
+### Novidades da 8.2 — onda 2 (o relógio do SLA pausa)
+
+1. **Aguardando solicitante** — status novo: quando a bola está com quem pediu, o técnico marca **Aguardar solicitante** e o **relógio do SLA pausa** (o prazo é empurrado pelo tempo de espera, nos modos corrido e comercial). O solicitante vê "Precisamos da sua resposta" e, ao responder na conversa, o atendimento **retoma sozinho**. Lembrete após 2 dias e fechamento automático após 7, configuráveis em *Expediente e SLA* (0 desliga).
+2. **SLA por empresa e OLA entre equipes** — meta de resolução própria por empresa × prioridade (vazio = meta geral; o SLA do serviço do catálogo continua valendo se for mais exigente) e **meta interna (OLA)** por equipe, separada da meta do cliente: o detalhe mostra há quanto tempo o chamado está na fila da equipe atual e se está dentro, em risco ou vencida.
+3. **Fuso fixo da empresa** — expediente, horas úteis, feriados, períodos e SLA comercial valem sempre em **America/Sao_Paulo**, não no fuso do navegador de quem abre o app. A exibição de datas/horas continua no fuso do aparelho.
+4. **Timeline 360º do solicitante** — no detalhe, "Quem pediu: …" (recolhido) reúne empresa, contrato, chamados anteriores clicáveis, quantos ainda estão abertos, avaliação média e equipamentos da pessoa.
+5. **Ações em lote, tags e campos personalizados** — seleção por linha na fila com barra para atribuir técnico, mudar status/prioridade e mover de equipe (respeita a máquina de estados e o filtro de empresa; quem fica de fora é listado com o motivo); tags normalizadas (`#vip`) visíveis na fila e filtráveis; campos configuráveis (texto ou seleção) editáveis no detalhe.
+
+Na conta real, status/pausas/tags/campos pedem `supabase/v11.sql` (incluído, **não executado** no projeto publicado). SLA por empresa, OLA, lembrete/auto-fechamento e a definição dos campos são configuração do app e ficam neste navegador, como os outros cadastros.
+
+![Ações em lote na fila](docs/screenshots/acoes-em-lote.png)
+
+![Aguardando solicitante: SLA pausado no detalhe](docs/screenshots/aguardando-solicitante.png)
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -160,6 +174,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Aplicativo (PWA) | instalável, atalhos, offline, notificação local | igual; push com app fechado e lojas **não** incluídos (caminho documentado) |
 | Distribuição automática, nota interna/@menção, seguidores, merge/split, pai/filho | `localStorage`, regras puras em `src/lib/fila.ts` | colunas + RLS de `supabase/v10.sql` (detectadas; sem a migração, recusado com aviso — nota interna nunca vira comentário público); configuração da distribuição neste navegador |
 | Presença (colisão) | entre abas/perfis do mesmo navegador, rotulado na tela | idem por enquanto; entre aparelhos pede Supabase Realtime Presence (passo em `supabase/v10.sql`, não ligado) |
+| Aguardando solicitante (pausa SLA), tags, campos personalizados | `localStorage`, regras puras em `src/lib/onda2.ts` | colunas de `supabase/v11.sql` (incluído, não executado no projeto publicado); lembrete/auto-fechamento rodam no navegador de quem está logado |
+| SLA por empresa, OLA entre equipes, definição dos campos | `localStorage` | ficam **neste navegador**, como os outros cadastros da operação |
 
 **Como ligar um provedor de e-mail de verdade** (não incluído): provedores como SendGrid Inbound Parse, Mailgun Routes ou Postmark Inbound recebem os e-mails do endereço de suporte e fazem `POST` para um endpoint seu. Esse endpoint seria uma **Supabase Edge Function** que valida a assinatura do provedor, procura `[CH-xxxx]` no assunto (mesma regra de `codigoNoAssunto` em `src/lib/email.ts`) e, com a `service_role` guardada como segredo da função, insere o chamado ou o comentário. Para o envio, a mesma função (ou um Database Webhook em `comentarios` com `canal = 'email'`) chamaria a API de envio do provedor. As funções puras de `src/lib/email.ts` (`parsearEml`, `emailParaChamado`, `montarEmailSaida`) já são o núcleo dessa função.
 
@@ -194,19 +210,18 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 502 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
-- **Playwright** — 96 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 518 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
+- **Playwright** — 104 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
 
 ## Limitações conhecidas (honestas)
 
-- **Fuso horário**: expediente e SLA em horário comercial usam o fuso do
-  navegador de quem abre o app, não um fuso fixo da empresa
-  (America/Sao_Paulo). Quem abrir de outro fuso vê vencimentos deslocados.
-  Corrigir de verdade exige guardar o fuso da empresa e recalcular todas as
-  datas — ficou registrado, não fingido.
+- **Fuso horário**: o cálculo (expediente, horas úteis, feriados, períodos
+  e SLA) vale no fuso fixo da empresa (America/Sao_Paulo) desde a 8.2; a
+  **exibição** de datas/horas na tela ainda segue o fuso do aparelho de
+  quem abre o app.
 - **Navegadores**: piso do build (Vite) é Chrome/Edge ≥ 111, Firefox ≥ 121
   (por `:has()`), Safari/iOS ≥ 16.4. Abaixo disso a tela pode ficar em branco.
 - **Simulado × real**: e-mail, webhooks, chat e integrações são simulados e
@@ -307,7 +322,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-502 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+518 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -315,9 +330,9 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 502 testes (37 arquivos em src/lib; cobertura de linhas de src/lib: 82,7%)
+# ✓ 518 testes (41 arquivos em src/lib)
 npm run test:e2e
-# ✓ 69 testes no navegador (63 anteriores + 6 da rodada 3: rota/hash, resolver com solução, erro com foco, impressão, backlog)
+# ✓ 104 testes no navegador (incl. 4 da onda 2 em e2e/v82-onda2.spec.ts: pausa/retomada do SLA, timeline 360º + tags + campo, ações em lote + filtro por tag, configuração de SLA por empresa/OLA/campos)
 ```
 
 ## Estrutura
@@ -433,7 +448,7 @@ diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 - Provedor de e-mail real (entrada e saída) via Edge Function — o núcleo puro já está em `src/lib/email.ts`
 - Levar macros, catálogo, ativos, regras e expediente para tabelas no Supabase (hoje ficam no navegador do técnico na conta real)
 - Motor de regras rodando no servidor (Edge Function + Database Webhook/cron) em vez do navegador do técnico
-- Executar `supabase/v8-seguranca.sql` e `supabase/v9-seguranca.sql` no projeto publicado, nesta ordem (passo manual do administrador; sem elas, as policies antigas continuam valendo no banco real)
+- Executar `supabase/v10.sql` e `supabase/v11.sql` no projeto publicado, nesta ordem (passo manual do administrador; os SQL de segurança v8/v9 já foram executados em 23/12/2026)
 - CI no GitHub Actions: o workflow está pronto localmente (lint, typecheck incluindo E2E, unitários, `npm audit`, build e Playwright), mas **não está rodando no repositório** — o token atual não tem o escopo `workflow` para subir `.github/workflows/ci.yml`. Hoje a verificação é local, antes de cada release
 
 ---

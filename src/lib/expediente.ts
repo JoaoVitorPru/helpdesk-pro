@@ -1,5 +1,7 @@
 // Calendário de atendimento (expediente + feriados) e aritmética de horas úteis.
-// Puro: sem UI, sem armazenamento. Datas no fuso local do navegador.
+// Puro: sem UI, sem armazenamento. O expediente vale SEMPRE no fuso fixo da
+// empresa (America/Sao_Paulo), não no fuso do navegador de quem abre o app:
+// um técnico viajando (ou um navegador em UTC) enxerga o mesmo relógio.
 
 export type TipoFeriado = 'nacional' | 'facultativo' | 'personalizado';
 
@@ -27,18 +29,84 @@ const DIA_MAX_ITERACOES = 3660; // ~10 anos: trava de segurança contra calendá
 export const NOMES_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 export const NOMES_DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-/** AAAA-MM-DD da data no fuso local. */
-export function chaveData(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dia = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${dia}`;
+/** Fuso fixo do expediente/SLA (o da empresa, não o do navegador). */
+export const FUSO_EMPRESA = 'America/Sao_Paulo';
+
+const FORMATADOR_SP = new Intl.DateTimeFormat('en-US', {
+  timeZone: FUSO_EMPRESA,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+
+export interface PartesParede {
+  ano: number; mes: number; dia: number;
+  hora: number; minuto: number; segundo: number;
+  /** 0 = domingo … 6 = sábado, no relógio de parede de São Paulo. */
+  diaSemana: number;
 }
 
-/** Converte AAAA-MM-DD em Date local (00:00); null se inválida. */
+/** Relógio de parede de São Paulo para um instante (independe do navegador). */
+export function partesSaoPaulo(d: Date): PartesParede {
+  const partes: Record<string, number> = {};
+  for (const parte of FORMATADOR_SP.formatToParts(d)) {
+    if (parte.type !== 'literal') partes[parte.type] = Number(parte.value);
+  }
+  const parede = Date.UTC(partes.year, partes.month - 1, partes.day, partes.hour, partes.minute, partes.second);
+  return {
+    ano: partes.year, mes: partes.month, dia: partes.day,
+    hora: partes.hour, minuto: partes.minute, segundo: partes.second,
+    diaSemana: new Date(parede).getUTCDay(),
+  };
+}
+
+/** Deslocamento de São Paulo em relação a UTC no instante (ms; hoje −3h). */
+function deslocamentoSp(instante: number): number {
+  const p = partesSaoPaulo(new Date(instante));
+  const parede = Date.UTC(p.ano, p.mes - 1, p.dia, p.hora, p.minuto, p.segundo);
+  // formatToParts não traz milissegundos: arredonda o instante ao segundo.
+  return parede - Math.floor(instante / 1000) * 1000;
+}
+
+/**
+ * Instante real de um horário de parede de São Paulo
+ * (ex.: 2026-03-09 08:00 em SP = 11:00 UTC). Duas passadas para acertar
+ * perto de virada de horário de verão, se ele um dia voltar.
+ */
+export function instanteDeParedeSp(ano: number, mes: number, dia: number, hora = 0, minuto = 0, segundo = 0): Date {
+  const parede = Date.UTC(ano, mes - 1, dia, hora, minuto, segundo);
+  let instante = parede - deslocamentoSp(parede);
+  instante = parede - deslocamentoSp(instante);
+  return new Date(instante);
+}
+
+/** "Pseudo-data": o relógio de parede de SP lido como UTC, para aritmética. */
+function paredeComoUtc(d: Date): number {
+  const p = partesSaoPaulo(d);
+  const ms = ((d.getTime() % 1000) + 1000) % 1000;
+  return Date.UTC(p.ano, p.mes - 1, p.dia, p.hora, p.minuto, p.segundo) + ms;
+}
+
+/** Volta da pseudo-data (parede SP como UTC) para o instante real. */
+function utcComoInstante(paredeMs: number): Date {
+  const d = new Date(paredeMs);
+  const base = instanteDeParedeSp(
+    d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(),
+    d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(),
+  );
+  return new Date(base.getTime() + d.getUTCMilliseconds());
+}
+
+/** AAAA-MM-DD do instante no relógio de São Paulo. */
+export function chaveData(d: Date): string {
+  const p = partesSaoPaulo(d);
+  return `${p.ano}-${String(p.mes).padStart(2, '0')}-${String(p.dia).padStart(2, '0')}`;
+}
+
+/** Converte AAAA-MM-DD no instante da meia-noite de São Paulo; null se inválida. */
 export function dataDaChave(chave: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(chave);
   if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = instanteDeParedeSp(Number(m[1]), Number(m[2]), Number(m[3]));
   return chaveData(d) === chave ? d : null;
 }
 
@@ -58,11 +126,16 @@ export function pascoa(ano: number): Date {
   const m = Math.floor((a + 11 * h + 22 * l) / 451);
   const mes = Math.floor((h + l - 7 * m + 114) / 31);
   const dia = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(ano, mes - 1, dia);
+  return instanteDeParedeSp(ano, mes, dia);
 }
 
 function deslocar(d: Date, dias: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dias);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + dias));
+}
+
+/** AAAA-MM-DD de uma pseudo-data (parede como UTC) — feriados e Páscoa. */
+function chavePseudo(d: Date): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
 /**
@@ -73,19 +146,19 @@ function deslocar(d: Date, dias: number): Date {
 export function feriadosNacionais(ano: number): Feriado[] {
   const p = pascoa(ano);
   const fixo = (mes: number, dia: number, nome: string): Feriado => ({
-    data: chaveData(new Date(ano, mes - 1, dia)),
+    data: chavePseudo(new Date(Date.UTC(ano, mes - 1, dia))),
     nome,
     tipo: 'nacional',
     ativo: true,
   });
   const lista: Feriado[] = [
     fixo(1, 1, 'Confraternização Universal'),
-    { data: chaveData(deslocar(p, -48)), nome: 'Carnaval (segunda)', tipo: 'facultativo', ativo: false },
-    { data: chaveData(deslocar(p, -47)), nome: 'Carnaval (terça)', tipo: 'facultativo', ativo: false },
-    { data: chaveData(deslocar(p, -2)), nome: 'Sexta-feira Santa', tipo: 'nacional', ativo: true },
+    { data: chavePseudo(deslocar(p, -48)), nome: 'Carnaval (segunda)', tipo: 'facultativo', ativo: false },
+    { data: chavePseudo(deslocar(p, -47)), nome: 'Carnaval (terça)', tipo: 'facultativo', ativo: false },
+    { data: chavePseudo(deslocar(p, -2)), nome: 'Sexta-feira Santa', tipo: 'nacional', ativo: true },
     fixo(4, 21, 'Tiradentes'),
     fixo(5, 1, 'Dia do Trabalho'),
-    { data: chaveData(deslocar(p, 60)), nome: 'Corpus Christi', tipo: 'facultativo', ativo: false },
+    { data: chavePseudo(deslocar(p, 60)), nome: 'Corpus Christi', tipo: 'facultativo', ativo: false },
     fixo(9, 7, 'Independência do Brasil'),
     fixo(10, 12, 'Nossa Senhora Aparecida'),
     fixo(11, 2, 'Finados'),
@@ -96,7 +169,7 @@ export function feriadosNacionais(ano: number): Feriado[] {
   return lista.sort((a, b) => a.data.localeCompare(b.data));
 }
 
-const ANO_ATUAL = new Date().getFullYear();
+const ANO_ATUAL = partesSaoPaulo(new Date()).ano;
 export const EXPEDIENTE_PADRAO: Expediente = {
   dias: [1, 2, 3, 4, 5],
   inicio: 8 * 60,
@@ -108,7 +181,8 @@ export const EXPEDIENTE_PADRAO: Expediente = {
 /** Completa feriados nacionais dos anos que faltam (ex.: expediente salvo antigo). */
 export function completarFeriados(exp: Expediente, agora: Date = new Date()): Expediente {
   const anos = new Set(exp.feriados.map((f) => Number(f.data.slice(0, 4))));
-  const faltam = [agora.getFullYear(), agora.getFullYear() + 1, agora.getFullYear() + 2].filter((a) => !anos.has(a));
+  const anoSp = partesSaoPaulo(agora).ano;
+  const faltam = [anoSp, anoSp + 1, anoSp + 2].filter((a) => !anos.has(a));
   if (!faltam.length) return exp;
   return { ...exp, feriados: [...exp.feriados, ...faltam.flatMap(feriadosNacionais)].sort((a, b) => a.data.localeCompare(b.data)) };
 }
@@ -149,35 +223,42 @@ export function feriadoDoDia(d: Date, exp: Expediente): Feriado | null {
   return exp.feriados.find((f) => f.ativo && f.data === chave) ?? null;
 }
 
-/** Dia de atendimento: dia da semana configurado e sem feriado ativo. */
+/** Dia de atendimento (relógio de SP): dia configurado e sem feriado ativo. */
 export function ehDiaUtil(d: Date, exp: Expediente, ativos: Set<string> = feriadosAtivos(exp)): boolean {
-  return exp.dias.includes(d.getDay()) && !ativos.has(chaveData(d));
+  const p = partesSaoPaulo(d);
+  return exp.dias.includes(p.diaSemana) && !ativos.has(chaveData(d));
 }
 
-/** Instante dentro do expediente (início inclusivo, fim exclusivo). */
+/** Instante dentro do expediente de SP (início inclusivo, fim exclusivo). */
 export function ehHorarioUtil(d: Date, exp: Expediente): boolean {
   if (!ehDiaUtil(d, exp)) return false;
-  const minutos = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  const p = partesSaoPaulo(d);
+  const minutos = p.hora * 60 + p.minuto + p.segundo / 60;
   return minutos >= exp.inicio && minutos < exp.fim;
 }
 
-function janelaDoDia(dia: Date, exp: Expediente): [number, number] {
-  const base = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate());
-  const ini = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, exp.inicio).getTime();
-  const fim = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, exp.fim).getTime();
-  return [ini, fim];
+/** Janela do dia em pseudo-ms (parede de SP como UTC). */
+function janelaDoDia(diaParede: Date, exp: Expediente): [number, number] {
+  const base = Date.UTC(diaParede.getUTCFullYear(), diaParede.getUTCMonth(), diaParede.getUTCDate());
+  return [base + exp.inicio * MIN, base + exp.fim * MIN];
 }
 
-/** Minutos de expediente entre dois instantes (0 se fim <= início). */
+function diaUtilParede(diaParede: Date, exp: Expediente, ativos: Set<string>): boolean {
+  return exp.dias.includes(diaParede.getUTCDay()) && !ativos.has(chavePseudo(diaParede));
+}
+
+/** Minutos de expediente (SP) entre dois instantes (0 se fim <= início). */
 export function minutosUteisEntre(inicio: Date, fim: Date, exp: Expediente): number {
-  const a = inicio.getTime();
-  const b = fim.getTime();
-  if (!Number.isFinite(a) || !Number.isFinite(b) || !(b > a) || infoExpediente(exp).erro) return 0;
+  if (!Number.isFinite(inicio.getTime()) || !Number.isFinite(fim.getTime()) || infoExpediente(exp).erro) return 0;
+  const a = paredeComoUtc(inicio);
+  const b = paredeComoUtc(fim);
+  if (!(b > a)) return 0;
   const ativos = feriadosAtivos(exp);
   let total = 0;
-  let dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
+  let dia = new Date(a);
+  dia = new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), dia.getUTCDate()));
   for (let i = 0; i < DIA_MAX_ITERACOES && dia.getTime() < b; i++) {
-    if (ehDiaUtil(dia, exp, ativos)) {
+    if (diaUtilParede(dia, exp, ativos)) {
       const [ji, jf] = janelaDoDia(dia, exp);
       const s = Math.max(a, ji);
       const e = Math.min(b, jf);
@@ -198,22 +279,23 @@ export function somarMinutosUteis(inicio: Date, minutos: number, exp: Expediente
   if (infoExpediente(exp).erro) return new Date(inicio.getTime() + minutos * MIN);
   const ativos = feriadosAtivos(exp);
   let restante = Math.max(0, minutos);
-  let cursor = inicio.getTime();
-  let dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
+  let cursor = paredeComoUtc(inicio);
+  const inicioParede = new Date(cursor);
+  let dia = new Date(Date.UTC(inicioParede.getUTCFullYear(), inicioParede.getUTCMonth(), inicioParede.getUTCDate()));
   for (let i = 0; i < DIA_MAX_ITERACOES; i++) {
-    if (ehDiaUtil(dia, exp, ativos)) {
+    if (diaUtilParede(dia, exp, ativos)) {
       const [ji, jf] = janelaDoDia(dia, exp);
       const s = Math.max(cursor, ji);
       if (s < jf) {
         const disponivel = (jf - s) / MIN;
-        if (disponivel >= restante) return new Date(s + restante * MIN);
+        if (disponivel >= restante) return utcComoInstante(s + restante * MIN);
         restante -= disponivel;
       }
     }
     dia = deslocar(dia, 1);
     cursor = dia.getTime();
   }
-  return new Date(cursor);
+  return utcComoInstante(cursor);
 }
 
 /** Próximo instante em que o relógio volta a correr (o próprio `d` se já é expediente). */
@@ -239,14 +321,15 @@ export function descreverExpediente(exp: Expediente): string {
   return `${rotuloDias}, ${formatarHoraMinutos(exp.inicio)}–${formatarHoraMinutos(exp.fim)}`;
 }
 
-/** "seg 08:00", "amanhã 08:00" ou "hoje 13:00" — quando o relógio volta a correr. */
+/** "seg 08:00", "amanhã 08:00" ou "hoje 13:00" — no relógio de São Paulo. */
 export function rotuloRetomada(retoma: Date, agora: Date): string {
-  const hora = retoma.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const p = partesSaoPaulo(retoma);
+  const hora = `${String(p.hora).padStart(2, '0')}:${String(p.minuto).padStart(2, '0')}`;
   const hoje = chaveData(agora);
-  const amanha = chaveData(deslocar(agora, 1));
+  const amanha = chavePseudo(deslocar(new Date(`${hoje}T00:00:00Z`), 1));
   const chave = chaveData(retoma);
   if (chave === hoje) return `hoje ${hora}`;
   if (chave === amanha) return `amanhã ${hora}`;
-  const dia = NOMES_DIAS_CURTOS[retoma.getDay()].toLowerCase();
-  return `${dia} ${String(retoma.getDate()).padStart(2, '0')}/${String(retoma.getMonth() + 1).padStart(2, '0')} ${hora}`;
+  const dia = NOMES_DIAS_CURTOS[p.diaSemana].toLowerCase();
+  return `${dia} ${String(p.dia).padStart(2, '0')}/${String(p.mes).padStart(2, '0')} ${hora}`;
 }

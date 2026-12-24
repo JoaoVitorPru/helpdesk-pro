@@ -118,7 +118,7 @@ export function resumirBackup(p: PacoteBackup): ResumoBackup {
     escopo: p.escopo === 'demo' ? 'Demonstração' : 'Conta real (cadastros deste navegador)',
     app: p.app,
     chamados: p.chamados.length,
-    chamadosAtivos: p.chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento').length,
+    chamadosAtivos: p.chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante').length,
     problemas: conta(op.problemas),
     mudancas: conta(op.mudancas),
     empresas: conta(op.empresas),
@@ -186,8 +186,10 @@ function validarBackupInterno(bruto: unknown): ResultadoValidacao {
     return { ok: false, erro: 'Backup sem os cadastros de operação.' };
   const opBruta = p.operacao as unknown as Record<string, unknown>;
   // Parcial é recusado explicitamente: restaurar metade apagaria o resto.
-  // 'roteamento' nasceu na 8.1: backup antigo sem ele restaura com o padrão.
-  const faltando = Object.keys(SPEC_OPERACAO).filter((parte) => parte !== 'roteamento' && !(parte in opBruta));
+  // 'roteamento' (8.1) e 'onda2' (8.2): backup antigo sem eles restaura com o padrão.
+  const faltando = Object.keys(SPEC_OPERACAO).filter(
+    (parte) => parte !== 'roteamento' && parte !== 'onda2' && !(parte in opBruta),
+  );
   if (faltando.length)
     return {
       ok: false,
@@ -197,6 +199,10 @@ function validarBackupInterno(bruto: unknown): ResultadoValidacao {
   for (const parte of Object.keys(SPEC_OPERACAO)) {
     if (parte === 'roteamento' && !(parte in opBruta)) {
       operacao[parte] = { ativo: false, estrategia: 'carga', limitePorTecnico: null, ultimoAtribuido: null, habilidades: [] };
+      continue;
+    }
+    if (parte === 'onda2' && !(parte in opBruta)) {
+      operacao[parte] = { lembreteDias: 2, autoFecharDias: 7, olaHorasPorEquipe: [], camposPersonalizados: [] };
       continue;
     }
     const r = limparParteOperacao(parte, opBruta[parte], orcamento);

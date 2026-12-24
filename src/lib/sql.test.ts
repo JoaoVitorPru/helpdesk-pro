@@ -16,6 +16,7 @@ import v7Sql from '../../supabase/v7.sql?raw';
 import v8Sql from '../../supabase/v8-seguranca.sql?raw';
 import v9Sql from '../../supabase/v9-seguranca.sql?raw';
 import v10Sql from '../../supabase/v10.sql?raw';
+import v11Sql from '../../supabase/v11.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -26,6 +27,7 @@ const arquivos: Array<[string, string]> = [
   ['v8-seguranca.sql', v8Sql],
   ['v9-seguranca.sql', v9Sql],
   ['v10.sql', v10Sql],
+  ['v11.sql', v11Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -55,5 +57,14 @@ describe('SQL v10 (onda 1) — nota interna barrada no banco', () => {
     expect(v10Sql).toContain('add column if not exists pai_id');
     expect(v10Sql).toContain('add column if not exists mesclado_em_id');
     expect(v10Sql).toContain('add column if not exists seguidores');
+  });
+});
+
+describe('SQL v11 (onda 2) — aguardando solicitante, tags e campos', () => {
+  it('status novo na constraint e colunas com teto', () => {
+    expect(v11Sql).toContain("'aguardando_solicitante'");
+    expect(v11Sql).toContain('add column if not exists pausas_sla');
+    expect(v11Sql).toContain('add column if not exists tags');
+    expect(v11Sql).toContain('add column if not exists campos_personalizados');
   });
 });

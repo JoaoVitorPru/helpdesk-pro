@@ -1,6 +1,7 @@
 // Relatórios personalizáveis: a pessoa escolhe blocos (métricas) e período,
 // salva visões com nome e exporta (CSV ou impressão/PDF). Puro.
 
+import { instanteDeParedeSp } from './expediente';
 import {
   CATEGORIAS,
   PRIORIDADES,
@@ -92,11 +93,11 @@ export interface Relatorio {
 function dataLocal(ymd: string, fimDoDia: boolean): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
   if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  // 2026-02-31 não existe: o Date normalizaria para março em silêncio.
-  if (d.getFullYear() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) return null;
-  if (fimDoDia) d.setHours(23, 59, 59, 999);
-  return d;
+  // Dia no relógio de São Paulo; 2026-02-31 não existe.
+  const conferir = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (conferir.getUTCFullYear() !== Number(m[1]) || conferir.getUTCMonth() !== Number(m[2]) - 1 || conferir.getUTCDate() !== Number(m[3])) return null;
+  const d = instanteDeParedeSp(Number(m[1]), Number(m[2]), Number(m[3]), fimDoDia ? 23 : 0, fimDoDia ? 59 : 0, fimDoDia ? 59 : 0);
+  return fimDoDia ? new Date(d.getTime() + 999) : d;
 }
 
 /** Intervalo [inicio, fim] do período (null = sem limite). */
@@ -205,7 +206,7 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
     case 'equipes': {
       const linhas = d.equipes.map((e): CelulaCsv[] => {
         const da = doPeriodo.filter((c) => equipeDoChamado(c, d.equipes, d.atribuicoes)?.id === e.id);
-        const ativos = da.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento');
+        const ativos = da.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante');
         return [e.nome, da.length, ativos.length, ativos.filter((c) => estadoSla(c, agora) === 'vencido').length];
       });
       return { id, titulo, cabecalho: ['Equipe', 'Chamados', 'Ativos', 'Vencidos'], linhas, vazio: 'Nenhuma equipe cadastrada.' };

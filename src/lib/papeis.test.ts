@@ -149,6 +149,7 @@ describe('rótulos simples', () => {
     expect(ROTULO_STATUS_SIMPLES).toEqual({
       aberto: 'Aguardando atendimento',
       em_atendimento: 'Sendo atendido',
+      aguardando_solicitante: 'Precisamos da sua resposta',
       resolvido: 'Resolvido',
       fechado: 'Concluído',
     });

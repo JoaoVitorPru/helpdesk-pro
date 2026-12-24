@@ -1,5 +1,6 @@
 // Fábrica de chamados para os testes unitários (não é importada pelo app).
 import type { Chamado, Comentario } from './domain';
+import { instanteDeParedeSp } from './expediente';
 
 let seq = 0;
 
@@ -41,7 +42,8 @@ export function comentarioTeste(parcial: Partial<Comentario> = {}): Comentario {
   };
 }
 
-/** Data local (mês 1–12) — evita depender do fuso da máquina que roda os testes. */
+/** Horário de parede de São Paulo (mês 1–12) — o expediente vale nesse fuso,
+ *  então os testes falam a língua dele e não dependem da máquina. */
 export function local(ano: number, mes: number, dia: number, hora = 0, minuto = 0): Date {
-  return new Date(ano, mes - 1, dia, hora, minuto);
+  return instanteDeParedeSp(ano, mes, dia, hora, minuto);
 }

@@ -17,7 +17,6 @@ import {
   prazoSla,
   progressoSla,
   situacaoPrimeiraResposta,
-  slaPausado,
   tempoRestanteSla,
   type Anexo,
   type Artigo,
@@ -48,6 +47,10 @@ import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, triar } from '../lib/triagem';
 import { ROTULO_GARANTIA, estadoGarantia, type Ativo } from '../lib/ativos';
 import { rotuloRetomada } from '../lib/expediente';
 import { comentariosVisiveis } from '../lib/fila';
+import type { Contrato } from '../lib/contratos';
+import type { AtribuicaoEquipe, Equipe } from '../lib/equipes';
+import { situacaoOla, type ConfigOnda2 } from '../lib/onda2';
+import { LinhaOla, PainelTagsCampos, PainelTimelineSolicitante } from './Onda2';
 
 /** Descrição sem as linhas do formulário (elas aparecem estruturadas logo abaixo). */
 function descricaoSemFormulario(c: Chamado): string {
@@ -211,6 +214,10 @@ export function DetalheChamado({
   motivoBloqueio = null,
   faixaExtra,
   onRespondendoChange,
+  contratos = [],
+  equipes = [],
+  atribuicoes = [],
+  configOnda2,
 }: {
   chamado: Chamado;
   usuario: Usuario;
@@ -244,6 +251,11 @@ export function DetalheChamado({
   motivoBloqueio?: string | null;
   /** 5.0: aviso logo abaixo do cabeçalho (ex.: aprovação, para o solicitante). */
   faixaExtra?: ReactNode;
+  /** 8.2: contratos/equipes/config para timeline 360º, OLA, tags e campos. */
+  contratos?: Contrato[];
+  equipes?: Equipe[];
+  atribuicoes?: AtribuicaoEquipe[];
+  configOnda2?: ConfigOnda2;
 }) {
   // Rascunho do comentário preservado por chamado (trocar de tela não apaga).
   const chaveRascunho = `helpdesk-pro-rascunho-comentario-${chamado.id}`;
@@ -284,9 +296,9 @@ export function DetalheChamado({
   const progresso = progressoSla(chamado, agora);
   const pct = Math.min(100, Math.round(progresso * 100));
   const politica = politicaSlaAtual();
-  const pausado = slaPausado(chamado, agora);
   const primeira = situacaoPrimeiraResposta(chamado, agora);
   const ativo = ativos.find((a) => a.id === chamado.ativoId) ?? null;
+  const ola = configOnda2 ? situacaoOla(chamado, equipes, atribuicoes, configOnda2, agora) : null;
   const triagem = useMemo(
     () =>
       chamado.triagem
@@ -668,6 +680,12 @@ export function DetalheChamado({
           <strong>{ROTULO_STATUS_SIMPLES[chamado.status]}.</strong> {EXPLICACAO_STATUS_SIMPLES[chamado.status]}
         </p>
       )}
+      {visaoTecnica && chamado.status === 'aguardando_solicitante' && (
+        <p className="detalhe-faixa" role="status">
+          <strong>Aguardando o solicitante.</strong> O relógio do SLA está pausado; quando ele responder
+          na conversa, o atendimento retoma sozinho.
+        </p>
+      )}
       {somenteLeitura && (
         <p className="detalhe-faixa" role="status">
           <strong>Somente leitura.</strong> Seu cargo acompanha este chamado sem alterar status, comentar ou avaliar.
@@ -750,7 +768,6 @@ export function DetalheChamado({
                   <Linha rotulo="Situação">{ROTULO_STATUS_SIMPLES[chamado.status]}</Linha>
                   <Linha rotulo="Prazo de atendimento">
                     {tempoRestanteSla(chamado, agora)}
-                    {pausado && ' · relógio pausado'}
                     <small className="texto-suave bloco">{textoPrazo}</small>
                   </Linha>
                   <Linha rotulo="Quem está cuidando">{chamado.tecnico ?? 'Ainda sem técnico'}</Linha>
@@ -780,12 +797,8 @@ export function DetalheChamado({
               </Linha>
               <Linha rotulo="SLA">
                 <TextoSla chamado={chamado} agora={agora} />
-                {pausado && (
-                  <span className="selo-pausa">
-                    <Pause size={12} aria-hidden="true" /> relógio pausado
-                  </span>
-                )}
                 <small className="texto-suave bloco">{textoPrazo}</small>
+                {ola && <LinhaOla ola={ola} />}
               </Linha>
               <Linha rotulo="Responsável">
                 {podeGerenciar ? (
@@ -860,6 +873,22 @@ export function DetalheChamado({
             </dl>
 
             <div className="detalhe-mais">
+              <PainelTimelineSolicitante
+                chamado={chamado}
+                todos={chamadosTodos}
+                ativos={ativos}
+                contratos={contratos}
+                empresaNome={empresaNome}
+                onAbrirChamado={onAbrirChamado}
+              />
+              {configOnda2 && (
+                <PainelTagsCampos
+                  chamado={chamado}
+                  campos={configOnda2.camposPersonalizados}
+                  podeGerenciar={podeGerenciar}
+                  onAtualizar={onAtualizar}
+                />
+              )}
               {paineisExtras}
 
               {resumo && (

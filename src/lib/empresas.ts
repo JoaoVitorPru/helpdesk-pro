@@ -117,7 +117,7 @@ export function resumoEmpresas(
     return {
       empresa,
       total: daEmpresa.length,
-      ativos: daEmpresa.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento').length,
+      ativos: daEmpresa.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante').length,
       slaVencidos: daEmpresa.filter((c) => estadoSla(c, agora) === 'vencido').length,
       satisfacaoMedia: sat.media,
       avaliacoes: sat.avaliacoes,

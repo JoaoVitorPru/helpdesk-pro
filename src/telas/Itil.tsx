@@ -182,7 +182,7 @@ function CartaoProblema({
   const [vinculando, setVinculando] = useState('');
   const [erro, setErro] = useState('');
   const sujo = rascunho.causaRaiz !== p.causaRaiz || rascunho.solucaoContorno !== p.solucaoContorno || rascunho.solucaoDefinitiva !== p.solucaoDefinitiva;
-  const ativos = chamados.filter((c) => (c.status === 'aberto' || c.status === 'em_atendimento') && !p.chamados.includes(c.codigo));
+  const ativos = chamados.filter((c) => (c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante') && !p.chamados.includes(c.codigo));
 
   function salvarCampos(): Problema {
     const atualizado = { ...p, ...rascunho, atualizadoEm: new Date().toISOString() };
@@ -331,7 +331,7 @@ function EditorProblema({
   const [responsavel, setResponsavel] = useState(usuarioNome);
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [erro, setErro] = useState('');
-  const ativos = chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento');
+  const ativos = chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante');
 
   return (
     <Modal titulo="Novo problema" onFechar={onFechar}>
@@ -620,7 +620,7 @@ function EditorMudanca({
   const [erro, setErro] = useState('');
   const opcoesVinculo = [
     ...problemas.filter((p) => p.status !== 'fechado').map((p) => ({ codigo: p.codigo, rotulo: `${p.codigo} · ${p.titulo}` })),
-    ...chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento').map((c) => ({ codigo: c.codigo, rotulo: `${c.codigo} · ${c.titulo}` })),
+    ...chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante').map((c) => ({ codigo: c.codigo, rotulo: `${c.codigo} · ${c.titulo}` })),
   ];
 
   return (

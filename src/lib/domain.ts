@@ -2,14 +2,16 @@
 import {
   EXPEDIENTE_PADRAO,
   ehHorarioUtil,
+  instanteDeParedeSp,
   minutosUteisEntre,
+  partesSaoPaulo,
   proximoInicioExpediente,
   somarMinutosUteis,
   type Expediente,
 } from './expediente';
 
 export type Prioridade = 'baixa' | 'media' | 'alta' | 'critica';
-export type Status = 'aberto' | 'em_atendimento' | 'resolvido' | 'fechado';
+export type Status = 'aberto' | 'em_atendimento' | 'aguardando_solicitante' | 'resolvido' | 'fechado';
 export type Categoria =
   | 'Windows'
   | 'Microsoft 365'
@@ -118,6 +120,19 @@ export interface Chamado {
   mescladoEmId?: string | null;
   /** Seguidores/CC (nomes): acompanham e são avisados das respostas públicas. */
   seguidores?: string[];
+  /** Pausas do relógio de SLA (períodos aguardando o solicitante). */
+  pausasSla?: PausaSla[];
+  /** Tags livres da equipe (ex.: "vip", "recorrente"). */
+  tags?: string[];
+  /** Valores dos campos personalizados (id do campo → valor). */
+  camposPersonalizados?: Record<string, string>;
+}
+
+/** Intervalo em que o relógio de resolução ficou parado esperando o solicitante. */
+export interface PausaSla {
+  inicio: string; // ISO
+  /** null = pausa aberta (chamado aguardando agora). */
+  fim: string | null;
 }
 
 export type OrigemChamado = 'portal' | 'email' | 'catalogo';
@@ -176,7 +191,7 @@ export interface Artigo {
 }
 
 export const PRIORIDADES: Prioridade[] = ['baixa', 'media', 'alta', 'critica'];
-export const STATUS_LIST: Status[] = ['aberto', 'em_atendimento', 'resolvido', 'fechado'];
+export const STATUS_LIST: Status[] = ['aberto', 'em_atendimento', 'aguardando_solicitante', 'resolvido', 'fechado'];
 export const CATEGORIAS: Categoria[] = [
   'Windows',
   'Microsoft 365',
@@ -201,9 +216,15 @@ export const ROTULO_PRIORIDADE: Record<Prioridade, string> = {
 export const ROTULO_STATUS: Record<Status, string> = {
   aberto: 'Aberto',
   em_atendimento: 'Em atendimento',
+  aguardando_solicitante: 'Aguardando solicitante',
   resolvido: 'Resolvido',
   fechado: 'Fechado',
 };
+
+/** Status em que o chamado ainda está na fila ativa (não encerrado). */
+export function statusAtivo(status: Status): boolean {
+  return status === 'aberto' || status === 'em_atendimento' || status === 'aguardando_solicitante';
+}
 
 export type Periodo = 'hoje' | 'semana' | 'mes' | 'tudo';
 export const PERIODOS: Periodo[] = ['hoje', 'semana', 'mes', 'tudo'];
@@ -216,7 +237,7 @@ export const ROTULO_PERIODO: Record<Periodo, string> = {
 };
 
 /**
- * Início do período no fuso local:
+ * Início do período no relógio de São Paulo (fuso fixo da empresa):
  * - hoje: 00:00 de hoje
  * - semana: segunda-feira 00:00 da semana atual
  * - mes: dia 1 00:00 do mês atual
@@ -224,14 +245,11 @@ export const ROTULO_PERIODO: Record<Periodo, string> = {
  */
 export function inicioPeriodo(periodo: Periodo, agora: Date = new Date()): Date | null {
   if (periodo === 'tudo') return null;
-  const inicio = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
-  if (periodo === 'semana') {
-    const diasDesdeSegunda = (inicio.getDay() + 6) % 7;
-    inicio.setDate(inicio.getDate() - diasDesdeSegunda);
-  } else if (periodo === 'mes') {
-    inicio.setDate(1);
-  }
-  return inicio;
+  const p = partesSaoPaulo(agora);
+  if (periodo === 'mes') return instanteDeParedeSp(p.ano, p.mes, 1);
+  const diasDesdeSegunda = periodo === 'semana' ? (p.diaSemana + 6) % 7 : 0;
+  const base = new Date(Date.UTC(p.ano, p.mes - 1, p.dia - diasDesdeSegunda));
+  return instanteDeParedeSp(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate());
 }
 
 /** Mantém só os chamados criados a partir do início do período ('tudo' retorna todos). */
@@ -239,11 +257,10 @@ export function inicioPeriodo(periodo: Periodo, agora: Date = new Date()): Date 
 export function fimPeriodo(periodo: Periodo, agora: Date = new Date()): Date | null {
   const inicio = inicioPeriodo(periodo, agora);
   if (!inicio) return null;
-  const fim = new Date(inicio);
-  if (periodo === 'hoje') fim.setDate(fim.getDate() + 1);
-  else if (periodo === 'semana') fim.setDate(fim.getDate() + 7);
-  else fim.setMonth(fim.getMonth() + 1);
-  return fim;
+  const p = partesSaoPaulo(inicio);
+  if (periodo === 'mes') return instanteDeParedeSp(p.ano, p.mes + 1, 1);
+  const base = new Date(Date.UTC(p.ano, p.mes - 1, p.dia + (periodo === 'semana' ? 7 : 1)));
+  return instanteDeParedeSp(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate());
 }
 
 export function filtrarPorPeriodo(
@@ -301,6 +318,14 @@ export type ModoSla = 'corrido' | 'comercial';
 export interface PoliticaSla {
   modo: ModoSla;
   expediente: Expediente;
+  /** Meta de resolução própria por empresa (horas por prioridade). Ausente = meta geral. */
+  slaPorEmpresa?: SlaEmpresa[];
+}
+
+/** SLA próprio de uma empresa: só as prioridades informadas mudam. */
+export interface SlaEmpresa {
+  empresaId: string;
+  horas: Partial<Record<Prioridade, number>>;
 }
 
 export const POLITICA_SLA_PADRAO: PoliticaSla = { modo: 'corrido', expediente: EXPEDIENTE_PADRAO };
@@ -316,27 +341,89 @@ export function politicaSlaAtual(): PoliticaSla {
   return politicaAtual;
 }
 
-type ChamadoSla = Pick<Chamado, 'prioridade' | 'criadoEm'> & { slaHoras?: number | null };
+type ChamadoSla = Pick<Chamado, 'prioridade' | 'criadoEm'> & {
+  slaHoras?: number | null;
+  empresaId?: string | null;
+  solicitante?: string;
+  pausasSla?: PausaSla[];
+  status?: Status;
+};
 
-/** Horas de SLA do chamado: o mais exigente entre o da prioridade e o do serviço (se houver). */
-export function horasSla(chamado: ChamadoSla): number {
-  const base = SLA_HORAS[chamado.prioridade];
+/**
+ * Horas de SLA do chamado: meta da empresa (se configurada para a prioridade)
+ * ou a geral, e vale o mais exigente entre ela e o SLA do serviço.
+ */
+export function horasSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAtual): number {
+  const empresaId = chamado.solicitante !== undefined
+    ? empresaIdDoChamado({ empresaId: chamado.empresaId, solicitante: chamado.solicitante })
+    : chamado.empresaId;
+  const daEmpresa = empresaId
+    ? politica.slaPorEmpresa?.find((e) => e.empresaId === empresaId)?.horas[chamado.prioridade]
+    : undefined;
+  const base = typeof daEmpresa === 'number' && Number.isFinite(daEmpresa) && daEmpresa >= 1
+    ? Math.min(daEmpresa, 720)
+    : SLA_HORAS[chamado.prioridade];
   const servico = chamado.slaHoras;
   return typeof servico === 'number' && Number.isFinite(servico) && servico >= 1 ? Math.min(base, Math.min(servico, 720)) : base;
 }
 
-/** Tempo de SLA consumido entre a abertura e `ate`, em ms (úteis no modo comercial). */
-function consumidoMs(chamado: ChamadoSla, ate: Date, politica: PoliticaSla): number {
-  const inicio = new Date(chamado.criadoEm);
-  if (politica.modo === 'comercial') return minutosUteisEntre(inicio, ate, politica.expediente) * 60_000;
-  return ate.getTime() - inicio.getTime();
+/** Pausas válidas e ordenadas (dado antigo/adulterado não envenena o relógio). */
+export function pausasValidas(chamado: Pick<Chamado, 'pausasSla'>): PausaSla[] {
+  if (!Array.isArray(chamado.pausasSla)) return [];
+  return chamado.pausasSla
+    .filter((p) => p && dataIsoValida(p.inicio) && (p.fim === null || dataIsoValida(p.fim)))
+    .filter((p) => p.fim === null || new Date(p.fim).getTime() >= new Date(p.inicio).getTime())
+    .sort((a, b) => a.inicio.localeCompare(b.inicio))
+    .slice(-100);
 }
 
-export function prazoSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAtual): Date {
+/** Ms de pausa dentro de [de, ate] (pausa aberta conta até `ate`). */
+function pausaMsEntre(chamado: ChamadoSla, de: Date, ate: Date, politica: PoliticaSla): number {
+  let total = 0;
+  for (const pausa of pausasValidas(chamado as Chamado)) {
+    const ini = Math.max(new Date(pausa.inicio).getTime(), de.getTime());
+    const fim = Math.min(pausa.fim ? new Date(pausa.fim).getTime() : ate.getTime(), ate.getTime());
+    if (fim <= ini) continue;
+    total += politica.modo === 'comercial'
+      ? minutosUteisEntre(new Date(ini), new Date(fim), politica.expediente) * 60_000
+      : fim - ini;
+  }
+  return total;
+}
+
+/** O relógio de resolução está parado esperando o solicitante agora? */
+export function aguardandoSolicitante(chamado: Pick<Chamado, 'status'>): boolean {
+  return chamado.status === 'aguardando_solicitante';
+}
+
+/** Desde quando espera o solicitante (pausa aberta), ou null. */
+export function aguardandoDesde(chamado: Chamado): Date | null {
+  if (!aguardandoSolicitante(chamado)) return null;
+  const aberta = pausasValidas(chamado).find((p) => p.fim === null);
+  const iso = aberta?.inicio ?? chamado.atualizadoEm;
+  const d = new Date(iso);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
+/** Tempo de SLA consumido até `ate`, sem os períodos aguardando o solicitante. */
+function consumidoMs(chamado: ChamadoSla, ate: Date, politica: PoliticaSla): number {
   const inicio = new Date(chamado.criadoEm);
-  const horas = horasSla(chamado);
-  if (politica.modo === 'comercial') return somarMinutosUteis(inicio, horas * 60, politica.expediente);
-  return new Date(inicio.getTime() + horas * 60 * 60 * 1000);
+  const bruto = politica.modo === 'comercial'
+    ? minutosUteisEntre(inicio, ate, politica.expediente) * 60_000
+    : ate.getTime() - inicio.getTime();
+  return Math.max(0, bruto - pausaMsEntre(chamado, inicio, ate, politica));
+}
+
+/**
+ * Prazo de resolução já empurrado pelas pausas. Com pausa aberta o prazo
+ * anda junto com o relógio (fica "congelado" a X horas de distância).
+ */
+export function prazoSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAtual, agora: Date = new Date()): Date {
+  const inicio = new Date(chamado.criadoEm);
+  const horas = horasSla(chamado, politica);
+  const pausaMin = pausaMsEntre(chamado, inicio, agora, politica) / 60_000;
+  if (politica.modo === 'comercial') return somarMinutosUteis(inicio, horas * 60 + pausaMin, politica.expediente);
+  return new Date(inicio.getTime() + (horas * 60 + pausaMin) * 60_000);
 }
 
 export type EstadoSla = 'dentro' | 'risco' | 'vencido' | 'cumprido' | 'estourado' | 'sem_resolucao' | 'invalido';
@@ -355,16 +442,15 @@ export function estadoSla(
 ): EstadoSla {
   // Data de abertura inválida não é "dentro do prazo": é dado ruim, visível.
   if (!Number.isFinite(new Date(chamado.criadoEm).getTime())) return 'invalido';
-  const prazo = prazoSla(chamado, politica).getTime();
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') {
     // Fechado sem nunca resolver NÃO é SLA cumprido (nem estourado): é
     // encerramento sem resolução e fica fora do denominador da métrica.
     if (!chamado.resolvidoEm || !Number.isFinite(new Date(chamado.resolvidoEm).getTime()))
       return 'sem_resolucao';
-    const fim = new Date(chamado.resolvidoEm).getTime();
-    return fim <= prazo ? 'cumprido' : 'estourado';
+    const consumido = consumidoMs(chamado, new Date(chamado.resolvidoEm), politica);
+    return consumido <= horasSla(chamado, politica) * 3_600_000 ? 'cumprido' : 'estourado';
   }
-  const total = horasSla(chamado) * 3_600_000;
+  const total = horasSla(chamado, politica) * 3_600_000;
   const consumido = consumidoMs(chamado, agora, politica);
   if (consumido >= total) return 'vencido';
   if (consumido / total >= 0.75) return 'risco';
@@ -381,8 +467,9 @@ export function rodapeSlaVencido(vencidos: number, emRisco: number): string {
   return `${emRisco} em risco de vencer`;
 }
 
-/** O relógio de SLA está parado agora (modo comercial fora do expediente)? */
+/** O relógio de SLA está parado agora (aguardando solicitante ou fora do expediente)? */
 export function slaPausado(chamado: Chamado, agora: Date = new Date(), politica: PoliticaSla = politicaAtual): boolean {
+  if (chamado.status === 'aguardando_solicitante') return true;
   if (politica.modo !== 'comercial') return false;
   if (chamado.status === 'resolvido' || chamado.status === 'fechado') return false;
   return !ehHorarioUtil(agora, politica.expediente);
@@ -400,8 +487,9 @@ export const ROTULO_SLA: Record<EstadoSla, string> = {
 
 /** Transições de status permitidas no fluxo de atendimento. */
 export const TRANSICOES: Record<Status, Status[]> = {
-  aberto: ['em_atendimento', 'fechado'],
-  em_atendimento: ['resolvido', 'aberto'],
+  aberto: ['em_atendimento', 'aguardando_solicitante', 'fechado'],
+  em_atendimento: ['aguardando_solicitante', 'resolvido', 'aberto'],
+  aguardando_solicitante: ['em_atendimento', 'resolvido', 'fechado'],
   resolvido: ['fechado', 'em_atendimento'],
   fechado: ['aberto'],
 };
@@ -423,10 +511,19 @@ export function aplicarTransicao(
   }
   const iso = agora.toISOString();
   const estavaEncerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
-  const vaiParaAtivo = para === 'aberto' || para === 'em_atendimento';
+  const vaiParaAtivo = statusAtivo(para);
+  // Entrar em "aguardando solicitante" abre a pausa do SLA; sair fecha.
+  let pausas = pausasValidas(chamado);
+  if (para === 'aguardando_solicitante' && chamado.status !== 'aguardando_solicitante') {
+    pausas = [...pausas, { inicio: iso, fim: null }];
+  } else if (chamado.status === 'aguardando_solicitante' && para !== 'aguardando_solicitante') {
+    pausas = pausas.map((p) => (p.fim === null ? { ...p, fim: iso } : p));
+    if (!pausas.length) pausas = [{ inicio: chamado.atualizadoEm, fim: iso }];
+  }
   return {
     ...chamado,
     status: para,
+    pausasSla: pausas,
     // `?? 0` tolera chamados antigos salvos no localStorage antes destes campos existirem.
     resolucoes: (chamado.resolucoes ?? 0) + (para === 'resolvido' ? 1 : 0),
     reaberturas: (chamado.reaberturas ?? 0) + (estavaEncerrado && vaiParaAtivo ? 1 : 0),
@@ -434,7 +531,7 @@ export function aplicarTransicao(
     resolvidoEm:
       para === 'resolvido'
         ? iso
-        : para === 'aberto' || para === 'em_atendimento'
+        : statusAtivo(para)
           ? null
           : chamado.resolvidoEm,
     historico: [
@@ -452,6 +549,7 @@ export interface Metricas {
   total: number;
   abertos: number;
   emAtendimento: number;
+  aguardandoSolicitante: number;
   resolvidos: number;
   fechados: number;
   ativos: number;
@@ -469,7 +567,7 @@ export interface Metricas {
   resolucoes: number;
   /** reaberturas / resolucoes * 100; null se não houve resoluções. */
   taxaReaberturaPercentual: number | null;
-  /** Chamados criados por dia da semana (fuso local): índice 0 = segunda … 6 = domingo. */
+  /** Chamados criados por dia da semana (São Paulo): índice 0 = segunda … 6 = domingo. */
   porDiaSemana: number[];
   /** Tempo médio de resolução por categoria, da maior média para a menor. */
   tempoMedioPorCategoria: TempoCategoria[];
@@ -505,6 +603,7 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
   >;
   let abertos = 0;
   let emAtendimento = 0;
+  let aguardando = 0;
   let resolvidos = 0;
   let fechados = 0;
   let slaVencidos = 0;
@@ -522,11 +621,12 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
   for (const c of chamados) {
     reaberturas += Math.max(0, Math.floor(c.reaberturas ?? 0) || 0);
     resolucoes += Math.max(0, Math.floor(c.resolucoes ?? 0) || 0);
-    { const d = new Date(c.criadoEm); if (Number.isFinite(d.getTime())) porDiaSemana[(d.getDay() + 6) % 7] += 1; }
+    { const d = new Date(c.criadoEm); if (Number.isFinite(d.getTime())) porDiaSemana[(partesSaoPaulo(d).diaSemana + 6) % 7] += 1; }
     porPrioridade[c.prioridade] += 1;
     porCategoria[c.categoria] += 1;
     if (c.status === 'aberto') abertos += 1;
     if (c.status === 'em_atendimento') emAtendimento += 1;
+    if (c.status === 'aguardando_solicitante') aguardando += 1;
     if (c.status === 'resolvido') resolvidos += 1;
     if (c.status === 'fechado') fechados += 1;
 
@@ -556,9 +656,10 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
     total: chamados.length,
     abertos,
     emAtendimento,
+    aguardandoSolicitante: aguardando,
     resolvidos,
     fechados,
-    ativos: abertos + emAtendimento,
+    ativos: abertos + emAtendimento + aguardando,
     slaVencidos,
     slaEmRisco,
     tempoMedioResolucaoHoras: qtdResolucao ? somaResolucao / qtdResolucao : null,
@@ -627,6 +728,8 @@ export interface Filtros {
   responsavel?: string;
   /** Só chamados desta empresa (multi-empresa). Vazio = todas. */
   empresaId?: string;
+  /** Só chamados com esta tag. Vazio = todas. */
+  tag?: string;
 }
 
 export const FILTROS_VAZIOS: Filtros = {
@@ -639,6 +742,7 @@ export const FILTROS_VAZIOS: Filtros = {
   urgentes: false,
   responsavel: '',
   empresaId: '',
+  tag: '',
 };
 
 export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[] {
@@ -655,17 +759,18 @@ export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[
       if (filtros.prioridade !== 'todas' && c.prioridade !== filtros.prioridade) return false;
       if (filtros.categoria !== 'todas' && c.categoria !== filtros.categoria) return false;
       if (filtros.empresaId && empresaIdDoChamado(c) !== filtros.empresaId) return false;
+      if (filtros.tag && !(c.tags ?? []).some((t) => t.toLowerCase() === filtros.tag!.toLowerCase())) return false;
       if (termo) {
         const alvo =
-          `${c.codigo} ${c.titulo} ${c.descricao} ${c.solicitante} ${c.tecnico ?? ''}`.toLowerCase();
+          `${c.codigo} ${c.titulo} ${c.descricao} ${c.solicitante} ${c.tecnico ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase();
         if (!alvo.includes(termo)) return false;
       }
       return true;
     })
     .sort((a, b) => {
       const peso: Record<Prioridade, number> = { critica: 0, alta: 1, media: 2, baixa: 3 };
-      const ativoA = a.status === 'aberto' || a.status === 'em_atendimento' ? 0 : 1;
-      const ativoB = b.status === 'aberto' || b.status === 'em_atendimento' ? 0 : 1;
+      const ativoA = statusAtivo(a.status) ? 0 : 1;
+      const ativoB = statusAtivo(b.status) ? 0 : 1;
       if (ativoA !== ativoB) return ativoA - ativoB;
       if (peso[a.prioridade] !== peso[b.prioridade])
         return peso[a.prioridade] - peso[b.prioridade];
@@ -690,14 +795,22 @@ export function tempoRestanteSla(
     const e = estadoSla(chamado, agora, politica);
     return e === 'cumprido' ? 'Resolvido no prazo' : e === 'sem_resolucao' ? 'Fechado sem resolução registrada' : 'Resolvido fora do prazo';
   }
+  if (chamado.status === 'aguardando_solicitante') {
+    const total = horasSla(chamado, politica);
+    const consumido = consumidoMs(chamado, agora, politica) / 3_600_000;
+    const restante = total - consumido;
+    return restante < 0
+      ? `Vencido há ${formatarDuracao(-restante)} · relógio pausado aguardando o solicitante`
+      : `Vence em ${formatarDuracao(restante)} · relógio pausado aguardando o solicitante`;
+  }
   if (politica.modo === 'comercial') {
-    const total = horasSla(chamado);
+    const total = horasSla(chamado, politica);
     const consumido = consumidoMs(chamado, agora, politica) / 3_600_000;
     const pausa = slaPausado(chamado, agora, politica) ? ' · relógio pausado' : '';
     if (consumido >= total) return `Vencido há ${formatarDuracao(consumido - total)} úteis${pausa}`;
     return `Vence em ${formatarDuracao(total - consumido)} úteis${pausa}`;
   }
-  const diffHoras = (prazoSla(chamado, politica).getTime() - agora.getTime()) / 3_600_000;
+  const diffHoras = (prazoSla(chamado, politica, agora).getTime() - agora.getTime()) / 3_600_000;
   if (diffHoras < 0) return `Vencido há ${formatarDuracao(-diffHoras)}`;
   return `Vence em ${formatarDuracao(diffHoras)}`;
 }
@@ -847,6 +960,19 @@ export function normalizarChamado(c: Chamado): Chamado {
     paiId: c.paiId ?? null,
     mescladoEmId: c.mescladoEmId ?? null,
     seguidores: Array.isArray(c.seguidores) ? [...new Set(c.seguidores.filter((x) => typeof x === 'string' && x.trim()))].slice(0, 50) : [],
+    pausasSla: pausasValidas(c),
+    tags: Array.isArray(c.tags)
+      ? [...new Set(c.tags.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 40)))].slice(0, 20)
+      : [],
+    camposPersonalizados:
+      c.camposPersonalizados && typeof c.camposPersonalizados === 'object' && !Array.isArray(c.camposPersonalizados)
+        ? Object.fromEntries(
+            Object.entries(c.camposPersonalizados)
+              .filter(([k, v]) => k && !['__proto__', 'constructor', 'prototype'].includes(k) && typeof v === 'string')
+              .slice(0, 30)
+              .map(([k, v]) => [k.slice(0, 100), (v as string).slice(0, 500)]),
+          )
+        : {},
     empresaId: c.empresaId ?? (Object.hasOwn(EMPRESA_POR_SOLICITANTE_SEED, c.solicitante) ? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] : null),
   };
 }
@@ -915,7 +1041,7 @@ export function progressoSla(
   agora: Date = new Date(),
   politica: PoliticaSla = politicaAtual,
 ): number {
-  const total = horasSla(chamado) * 3_600_000;
+  const total = horasSla(chamado, politica) * 3_600_000;
   const encerrado = chamado.status === 'resolvido' || chamado.status === 'fechado';
   const fim = encerrado && chamado.resolvidoEm ? new Date(chamado.resolvidoEm) : agora;
   const fracao = consumidoMs(chamado, fim, politica) / total;
@@ -1195,6 +1321,7 @@ export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date(), n
     'Resolvido em',
     'Reaberturas',
     'Satisfação',
+    'Tags',
   ];
   const linhas = chamados.map((c) => [
     c.codigo,
@@ -1211,6 +1338,7 @@ export function chamadosParaCsv(chamados: Chamado[], agora: Date = new Date(), n
     dataLegivel(c.resolvidoEm),
     c.reaberturas ?? 0,
     c.satisfacao ?? '',
+    (c.tags ?? []).join(', '),
   ]);
   return gerarCsv([cabecalho, ...linhas]);
 }
@@ -1225,6 +1353,7 @@ export function resumoParaCsv(m: Metricas): string {
     ['Total de chamados', m.total],
     ['Abertos', m.abertos],
     ['Em atendimento', m.emAtendimento],
+    ['Aguardando solicitante', m.aguardandoSolicitante],
     ['Resolvidos', m.resolvidos],
     ['Fechados', m.fechados],
     ['SLA vencido', m.slaVencidos],

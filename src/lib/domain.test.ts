@@ -32,6 +32,7 @@ import {
 } from './domain';
 import { ARTIGOS } from './artigos';
 import { chamadosSeed } from './seed';
+import { local } from './fabricaTeste';
 
 const base: Chamado = {
   id: '1',
@@ -184,25 +185,25 @@ describe('filtros', () => {
 
 describe('período', () => {
   // 2026-12-22 é terça-feira; semana começa na segunda 2026-12-21.
-  const agora = new Date(2026, 11, 22, 15, 30);
+  const agora = local(2026, 12, 22, 15, 30); // horário de São Paulo
 
   it('calcula o início de hoje, semana (segunda), mês e tudo', () => {
-    expect(inicioPeriodo('hoje', agora)).toEqual(new Date(2026, 11, 22));
-    expect(inicioPeriodo('semana', agora)).toEqual(new Date(2026, 11, 21));
-    expect(inicioPeriodo('mes', agora)).toEqual(new Date(2026, 11, 1));
+    expect(inicioPeriodo('hoje', agora)).toEqual(local(2026, 12, 22));
+    expect(inicioPeriodo('semana', agora)).toEqual(local(2026, 12, 21));
+    expect(inicioPeriodo('mes', agora)).toEqual(local(2026, 12, 1));
     expect(inicioPeriodo('tudo', agora)).toBeNull();
   });
 
   it('domingo pertence à semana que começou na segunda anterior', () => {
-    expect(inicioPeriodo('semana', new Date(2026, 11, 27, 10))).toEqual(new Date(2026, 11, 21));
+    expect(inicioPeriodo('semana', local(2026, 12, 27, 10))).toEqual(local(2026, 12, 21));
   });
 
   it('filtra chamados criados dentro do período', () => {
     const lista = [
-      { ...base, id: 'a', criadoEm: new Date(2026, 11, 22, 9).toISOString() },
-      { ...base, id: 'b', criadoEm: new Date(2026, 11, 21, 9).toISOString() },
-      { ...base, id: 'c', criadoEm: new Date(2026, 11, 10, 9).toISOString() },
-      { ...base, id: 'd', criadoEm: new Date(2026, 10, 20, 9).toISOString() },
+      { ...base, id: 'a', criadoEm: local(2026, 12, 22, 9).toISOString() },
+      { ...base, id: 'b', criadoEm: local(2026, 12, 21, 9).toISOString() },
+      { ...base, id: 'c', criadoEm: local(2026, 12, 10, 9).toISOString() },
+      { ...base, id: 'd', criadoEm: local(2026, 11, 20, 9).toISOString() },
     ];
     expect(filtrarPorPeriodo(lista, 'hoje', agora).map((c) => c.id)).toEqual(['a']);
     expect(filtrarPorPeriodo(lista, 'semana', agora).map((c) => c.id)).toEqual(['a', 'b']);
@@ -241,8 +242,8 @@ describe('reaberturas e novas métricas', () => {
 
   it('conta chamados por dia da semana com segunda primeiro', () => {
     const lista = [
-      { ...base, id: 'seg', criadoEm: new Date(2026, 11, 21, 9).toISOString() }, // segunda
-      { ...base, id: 'ter1', criadoEm: new Date(2026, 11, 22, 9).toISOString() }, // terça
+      { ...base, id: 'seg', criadoEm: local(2026, 12, 21, 9).toISOString() }, // segunda
+      { ...base, id: 'ter1', criadoEm: local(2026, 12, 22, 9).toISOString() }, // terça
       { ...base, id: 'ter2', criadoEm: new Date(2026, 11, 22, 14).toISOString() },
       { ...base, id: 'dom', criadoEm: new Date(2026, 11, 27, 9).toISOString() }, // domingo
     ];
@@ -273,7 +274,7 @@ describe('reaberturas e novas métricas', () => {
 });
 
 describe('ranking de técnicos', () => {
-  const agora = new Date(2026, 11, 22, 15, 30);
+  const agora = local(2026, 12, 22, 15, 30); // horário de São Paulo
   const resolvidoEm = (id: string, tecnico: string | null, criado: Date, resolvido: Date): Chamado => ({
     ...base,
     id,
@@ -285,9 +286,9 @@ describe('ranking de técnicos', () => {
   const lista = [
     resolvidoEm('a', 'Alex Ribeiro', new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 10)),
     resolvidoEm('b', 'Alex Ribeiro', new Date(2026, 11, 10, 8), new Date(2026, 11, 10, 12)),
-    resolvidoEm('c', 'Marina Costa', new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 9)),
-    resolvidoEm('d', 'Marina Costa', new Date(2026, 11, 22, 9), new Date(2026, 11, 22, 13)),
-    resolvidoEm('e', null, new Date(2026, 11, 22, 8), new Date(2026, 11, 22, 9)),
+    resolvidoEm('c', 'Marina Costa', new Date(2026, 11, 22, 8), local(2026, 12, 22, 9)),
+    resolvidoEm('d', 'Marina Costa', local(2026, 12, 22, 9), new Date(2026, 11, 22, 13)),
+    resolvidoEm('e', null, new Date(2026, 11, 22, 8), local(2026, 12, 22, 9)),
     { ...base, id: 'f', tecnico: 'Rafael Almeida', status: 'aberto' as const },
   ];
 
@@ -544,7 +545,7 @@ describe('gerarCsv', () => {
     expect(linha).toContain('"Erro; ""grave"""');
     expect(linha).toContain('Resolvido');
     expect(linha).toContain('SLA cumprido');
-    expect(linha.endsWith(';0;5')).toBe(true);
+    expect(linha.endsWith(';0;5;')).toBe(true); // + coluna Tags (vazia)
     expect(resto).toBeUndefined();
     expect(chamadosParaCsv([]).split('\r\n')).toHaveLength(1);
   });

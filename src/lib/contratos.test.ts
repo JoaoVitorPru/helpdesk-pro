@@ -64,7 +64,7 @@ describe('saldo do contrato no mês', () => {
     expect(nivelConsumo(5, 0)).toBe('esgotado');
   });
 
-  it('chaveMes usa o fuso local', () => {
+  it('chaveMes usa o relógio de São Paulo', () => {
     expect(chaveMes(local(2026, 1, 31, 23, 30))).toBe('2026-01');
   });
 });

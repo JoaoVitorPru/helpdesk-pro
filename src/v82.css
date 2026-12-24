@@ -1,0 +1,62 @@
+/* v8.2 — Onda 2: aguardando solicitante, SLA por empresa/OLA, timeline,
+   ações em lote, tags e campos personalizados. Identidade "balcão":
+   papel e tinta, cor só onde pede atenção. */
+
+.marcador-status-aguardando_solicitante { --cor-ponto: var(--atencao); }
+.status-aguardando_solicitante { background: var(--b-amarelo-bg); color: var(--b-amarelo-fg); }
+.kanban-seletor-aguardando_solicitante .icone { color: var(--atencao); }
+@media (min-width: 721px) {
+  .kanban { --colunas-kanban: repeat(5, minmax(220px, 1fr)); }
+}
+
+/* Configuração */
+.tabela-sla-empresa input[type='number'] { width: 76px; }
+.lista-campos-personalizados { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.lista-campos-personalizados li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 0; border-bottom: 1px solid var(--borda);
+}
+.lista-campos-personalizados .check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.form-campo-personalizado { display: grid; gap: 8px; margin-bottom: 12px; }
+.form-campo-personalizado .botao-secundario { justify-self: start; }
+
+/* Timeline 360º */
+.timeline-anteriores { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.timeline-anteriores li { border-top: 1px solid var(--borda); padding-top: 8px; }
+
+/* Tags e campos */
+.tags-chamado { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border: 1px solid var(--borda); border-radius: var(--raio-p, 999px);
+  background: var(--selecao-bg); color: var(--texto); font-size: 0.85em; font-weight: 600;
+}
+.tag-chip button {
+  display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border: none; background: none; color: inherit; cursor: pointer; padding: 0;
+}
+.form-nova-tag { display: flex; gap: 6px; margin-top: 10px; }
+.form-nova-tag input { flex: 1; min-width: 0; }
+.campos-personalizados { display: grid; gap: 10px; margin-top: 14px; }
+.campos-personalizados label { display: grid; gap: 4px; font-weight: 600; }
+.fila-tags { color: var(--primaria); font-weight: 600; }
+
+/* OLA */
+.ola-risco { color: var(--atencao); }
+.ola-vencido { color: var(--perigo-texto, var(--perigo)); font-weight: 600; }
+
+/* Ações em lote na fila */
+.coluna-selecao { width: 40px; }
+.celula-selecao { width: 40px; }
+.celula-selecao input, .coluna-selecao input { width: 18px; height: 18px; accent-color: var(--primaria); }
+.barra-lote {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 14px; margin-bottom: 10px;
+  background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio, 10px);
+}
+.barra-lote strong { margin-right: 2px; }
+.barra-lote select { max-width: 190px; }
+@media (max-width: 720px) {
+  .barra-lote select { flex: 1 1 42%; max-width: none; }
+  .barra-lote .botao-primario, .barra-lote .botao-secundario { flex: 1 1 42%; }
+}

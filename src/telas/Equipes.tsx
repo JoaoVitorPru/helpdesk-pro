@@ -202,7 +202,7 @@ export function TelaEquipes({
   const [transferindo, setTransferindo] = useState<Chamado | null>(null);
   const [editando, setEditando] = useState<Equipe | null>(null);
   const carga = useMemo(() => cargaPorEquipe(chamados, equipes, atribuicoes, agora), [chamados, equipes, atribuicoes, agora]);
-  const ativos = chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento');
+  const ativos = chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante');
   const fila = filaDaEquipe(ativos, filtro, equipes, atribuicoes);
 
   return (

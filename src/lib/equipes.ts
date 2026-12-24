@@ -136,7 +136,7 @@ export interface CargaEquipe {
   porTecnico: CargaTecnico[];
 }
 
-const ehAtivo = (c: Pick<Chamado, 'status'>) => c.status === 'aberto' || c.status === 'em_atendimento';
+const ehAtivo = (c: Pick<Chamado, 'status'>) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante';
 
 /** Carga de cada equipe: ativos, vencidos, sem técnico e distribuição por técnico (membros sempre aparecem). */
 export function cargaPorEquipe(chamados: Chamado[], equipes: Equipe[], atribuicoes: AtribuicaoEquipe[], agora: Date = new Date()): CargaEquipe[] {

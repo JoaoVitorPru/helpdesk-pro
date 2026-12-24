@@ -17,6 +17,7 @@ export function estaEncerrado(status: Status): boolean {
 export const PROXIMO_STATUS: Record<Status, Status | null> = {
   aberto: 'em_atendimento',
   em_atendimento: 'resolvido',
+  aguardando_solicitante: 'em_atendimento',
   resolvido: 'fechado',
   fechado: null,
 };
@@ -31,7 +32,9 @@ export interface AcaoRapida {
 
 /** Rótulo do botão que leva o chamado de `de` para `para` (mesmos textos do detalhe). */
 export function rotuloTransicao(de: Status, para: Status): string {
-  if (para === 'em_atendimento') return de === 'aberto' ? 'Iniciar atendimento' : 'Voltar para atendimento';
+  if (para === 'aguardando_solicitante') return 'Aguardar solicitante';
+  if (para === 'em_atendimento')
+    return de === 'aberto' ? 'Iniciar atendimento' : de === 'aguardando_solicitante' ? 'Retomar atendimento' : 'Voltar para atendimento';
   if (para === 'resolvido') return 'Marcar como resolvido';
   if (para === 'fechado') return 'Fechar chamado';
   return de === 'fechado' ? 'Reabrir chamado' : 'Voltar para a fila';
@@ -40,6 +43,7 @@ export function rotuloTransicao(de: Status, para: Status): string {
 const ROTULO_CURTO: Record<Status, string> = {
   aberto: 'Reabrir',
   em_atendimento: 'Iniciar',
+  aguardando_solicitante: 'Aguardar',
   resolvido: 'Resolver',
   fechado: 'Fechar',
 };

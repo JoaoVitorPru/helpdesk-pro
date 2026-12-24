@@ -4,6 +4,64 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.2.0] — 2026-12-23
+
+Onda 2 da análise de concorrência: o relógio do SLA aprende a pausar e a
+operação ganha contexto, sem densidade nova (painéis recolhidos na lateral,
+identidade "balcão" da 8.0). 518 testes unitários + 104 E2E.
+
+### Adicionado
+- **Aguardando solicitante com pausa do SLA**: status novo
+  (`aguardando_solicitante`); entrar abre a pausa do relógio, sair fecha —
+  o tempo esperando a pessoa não conta contra a meta (vale nos modos
+  corrido e comercial, e o prazo é empurrado pelas pausas). O solicitante
+  vê "Precisamos da sua resposta" e, ao responder na conversa, o
+  atendimento **retoma sozinho**. Lembrete após 2 dias e fechamento
+  automático após 7 (configurável em Expediente e SLA, 0 desliga), rodando
+  no navegador de quem está logado, como o motor de regras.
+- **SLA por empresa**: meta de resolução própria por empresa × prioridade
+  em Expediente e SLA; campo vazio vale a meta geral, e o SLA do serviço
+  do catálogo continua valendo se for mais exigente.
+- **OLA entre equipes**: meta interna por equipe (padrão N1 8h, Infra e
+  Sistemas 24h), separada da meta do cliente; o detalhe mostra o tempo na
+  fila da equipe atual (transferiu, o relógio interno recomeça) com
+  estados dentro/risco (≥75%)/vencido.
+- **Timeline 360º do solicitante** no detalhe ("Quem pediu: …", recolhido):
+  empresa, contrato, chamados anteriores (5 mais recentes, clicáveis),
+  quantos ainda abertos, avaliação média e equipamentos da pessoa — só
+  dados que já existiam.
+- **Ações em lote na fila**: caixa de seleção por linha (e "selecionar
+  todos" no cabeçalho), barra com atribuir técnico, mudar status,
+  prioridade e mover de equipe. Respeita a máquina de estados e o filtro
+  de empresa; quem fica de fora é listado com o motivo, e cada chamado
+  registra "Ação em lote" no histórico.
+- **Tags e campos personalizados**: tags normalizadas (`#vip`,
+  `#recorrente`; teto de 20 por chamado) visíveis na fila e filtráveis no
+  Filtrar; campos configuráveis (texto ou seleção; padrão "Impacto no
+  trabalho" e "Local / sala") editáveis no detalhe, com validação.
+- `supabase/v11.sql`: status novo na constraint, `pausas_sla`, `tags` e
+  `campos_personalizados` com tetos e índices. Incluído, **não executado**
+  no projeto publicado; SLA por empresa, OLA, lembrete/auto-fechamento e a
+  definição dos campos são configuração do app (cadastro local da
+  operação, como macros/equipes).
+- Regras puras em `src/lib/onda2.ts` (+14 testes em `onda2.test.ts`) e E2E
+  da onda (`e2e/v82-onda2.spec.ts`, 4 cenários: pausa/retomada, timeline +
+  tags + campo, lote + filtro por tag, configuração).
+
+### Corrigido
+- **Fuso fixo da empresa**: o cálculo de expediente, horas úteis, feriados,
+  períodos (hoje/semana/mês) e SLA comercial agora vale sempre em
+  **America/Sao_Paulo**, não no fuso do navegador de quem abre o app —
+  um técnico viajando (ou um navegador em UTC) enxerga o mesmo relógio.
+  A exibição de datas/horas na tela continua no fuso do aparelho.
+- Texto do SLA no detalhe repetia "relógio pausado" (o selo duplicava o
+  que o próprio texto já diz); separador que faltava em "Agora: fora do
+  expediente · Seg–Sex" e plural da timeline ("1 anterior · 0 ainda
+  abertos").
+- E2E de rota (`e2e/rodada3.spec.ts`) lia o código CH-xxxx da primeira
+  célula da fila, que virou a caixa de seleção em lote; agora lê a célula
+  principal do chamado.
+
 ## [8.1.0] — 2026-12-23
 
 Onda 1 da análise de concorrência: operação de fila madura, na identidade

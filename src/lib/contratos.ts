@@ -2,6 +2,7 @@
 // Saldo do mês e alertas de consumo (80% = atenção, 100% = esgotado). Puro.
 
 import type { Chamado } from './domain';
+import { chaveData } from './expediente';
 
 export interface Contrato {
   id: string;
@@ -51,9 +52,9 @@ export const CONTRATOS_PADRAO: Contrato[] = [
   { id: 'ct-expedicao', cliente: 'Expedição', horasMes: 4, empresaId: 'emp-horizonte' },
 ];
 
-/** "AAAA-MM" no fuso local. */
+/** "AAAA-MM" no relógio de São Paulo. */
 export function chaveMes(data: Date): string {
-  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`;
+  return chaveData(data).slice(0, 7);
 }
 
 /** Apontamentos de exemplo da demonstração, todos no mês corrente e nunca no futuro. */

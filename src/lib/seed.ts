@@ -15,6 +15,9 @@ export function chamadosSeed(): Chamado[] {
   seq = 0;
   return comAvaliacoes(listaSeed()).map((c) => ({
     ...c,
+    // Tags/campos de exemplo (onda 2) em dois chamados, para a fila mostrar.
+    tags: c.codigo === 'CH-1048' ? ['vip'] : c.codigo === 'CH-1041' ? ['recorrente'] : [],
+    camposPersonalizados: (c.codigo === 'CH-1048' ? { 'cp-impacto': 'Minha equipe' } : {}) as Record<string, string>,
     ativoId: (Object.hasOwn(VINCULOS_SEED, c.codigo) ? VINCULOS_SEED[c.codigo] : null) ?? null,
     empresaId: (Object.hasOwn(EMPRESA_POR_SOLICITANTE_SEED, c.solicitante) ? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] : undefined) ?? 'emp-vetor',
   }));

@@ -109,6 +109,10 @@ interface LinhaChamado {
   pai_id?: string | null;
   mesclado_em_id?: string | null;
   seguidores?: string[] | null;
+  // Colunas opcionais de supabase/v11.sql (onda 2: pausa de SLA, tags, campos).
+  pausas_sla?: { inicio: string; fim: string | null }[] | null;
+  tags?: string[] | null;
+  campos_personalizados?: Record<string, string> | null;
   comentarios: {
     id: string;
     texto: string;
@@ -197,6 +201,12 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
     paiId: l.pai_id ?? null,
     mescladoEmId: l.mesclado_em_id ?? null,
     seguidores: Array.isArray(l.seguidores) ? l.seguidores.filter((x) => typeof x === 'string').slice(0, 50) : [],
+    pausasSla: Array.isArray(l.pausas_sla) ? l.pausas_sla.slice(-100) : [],
+    tags: Array.isArray(l.tags) ? l.tags.filter((x) => typeof x === 'string').slice(0, 20) : [],
+    camposPersonalizados:
+      l.campos_personalizados && typeof l.campos_personalizados === 'object' && !Array.isArray(l.campos_personalizados)
+        ? l.campos_personalizados
+        : {},
     anexos: (l.anexos ?? []).slice(0, 50).filter((a) => !a.comentario_id).map(paraAnexo),
     comentarios: [...(l.comentarios ?? [])].slice(-1_000)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
@@ -237,6 +247,7 @@ export function criarRepositorioSupabase(): Repositorio {
   let estendido: { em: number; valor: Promise<boolean> } | null = null;
   let multiEmpresa: { em: number; valor: Promise<boolean> } | null = null;
   let filaV10: { em: number; valor: Promise<boolean> } | null = null;
+  let onda2V11: { em: number; valor: Promise<boolean> } | null = null;
   const SONDA_VALIDADE_MS = 60_000; // erro transitório não rebaixa a sessão para sempre
 
   /** Detecta supabase/v6.sql (coluna empresa_id). Sem ela, nada quebra. */
@@ -265,6 +276,18 @@ export function criarRepositorioSupabase(): Repositorio {
       filaV10 = { em: Date.now(), valor };
     }
     return filaV10.valor;
+  }
+
+  /** Detecta supabase/v11.sql (onda 2). Sem ela, aguardando/tags/campos são recusados com aviso. */
+  function temOnda2V11(): Promise<boolean> {
+    if (!onda2V11 || Date.now() - onda2V11.em > SONDA_VALIDADE_MS) {
+      const valor = comTimeout(
+        (signal) => cliente!.from('chamados').select('pausas_sla, tags, campos_personalizados').limit(1).abortSignal(signal),
+        10_000,
+      ).then((r) => !r.error).catch(() => false);
+      onda2V11 = { em: Date.now(), valor };
+    }
+    return onda2V11.valor;
   }
 
   /**
@@ -451,6 +474,14 @@ export function criarRepositorioSupabase(): Repositorio {
       const v4 = await temRecursosEstendidos();
       const v6 = await temMultiEmpresa();
       const v10 = await temFilaV10();
+      const v11 = await temOnda2V11();
+      const mudouOnda2 =
+        novo.status === 'aguardando_solicitante' ||
+        JSON.stringify(novo.pausasSla ?? []) !== JSON.stringify(anterior.pausasSla ?? []) ||
+        JSON.stringify(novo.tags ?? []) !== JSON.stringify(anterior.tags ?? []) ||
+        JSON.stringify(novo.camposPersonalizados ?? {}) !== JSON.stringify(anterior.camposPersonalizados ?? {});
+      if (mudouOnda2 && !v11)
+        throw new Error('Aguardando solicitante, tags e campos personalizados na conta real pedem supabase/v11.sql. Nada foi gravado.');
       const mudouFila =
         (novo.paiId ?? null) !== (anterior.paiId ?? null) ||
         (novo.mescladoEmId ?? null) !== (anterior.mescladoEmId ?? null) ||
@@ -479,6 +510,7 @@ export function criarRepositorioSupabase(): Repositorio {
             : {}),
           ...(v6 ? { empresa_id: novo.empresaId ?? null } : {}),
           ...(v10 ? { pai_id: novo.paiId ?? null, mesclado_em_id: novo.mescladoEmId ?? null, seguidores: novo.seguidores ?? [] } : {}),
+          ...(v11 ? { pausas_sla: novo.pausasSla ?? [], tags: novo.tags ?? [], campos_personalizados: novo.camposPersonalizados ?? {} } : {}),
           tecnico_id: tecnicoId,
           atualizado_em: novo.atualizadoEm,
           resolvido_em: novo.resolvidoEm,

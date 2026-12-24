@@ -10,6 +10,7 @@ import {
   Lock,
   Mail,
   Monitor,
+  PauseCircle,
   Phone,
   KeyRound,
   Package,
@@ -40,6 +41,7 @@ export const ICONE_CATEGORIA: Record<Categoria, LucideIcon> = {
 export const ICONE_STATUS: Record<Status, LucideIcon> = {
   aberto: CircleDot,
   em_atendimento: Clock,
+  aguardando_solicitante: PauseCircle,
   resolvido: CircleCheck,
   fechado: Lock,
 };

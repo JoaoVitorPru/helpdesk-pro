@@ -75,7 +75,7 @@ export interface DecisaoRoteamento {
 }
 
 const PESO_PRIORIDADE: Record<Chamado['prioridade'], number> = { baixa: 1, media: 1, alta: 2, critica: 3 };
-const ehAtivo = (c: Pick<Chamado, 'status'>) => c.status === 'aberto' || c.status === 'em_atendimento';
+const ehAtivo = (c: Pick<Chamado, 'status'>) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante';
 
 /** Carga atual de cada técnico (só chamados ativos e não mesclados). */
 export function cargaDosTecnicos(nomes: string[], chamados: Chamado[]): Map<string, { carga: number; peso: number }> {

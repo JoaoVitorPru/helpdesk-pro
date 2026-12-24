@@ -25,6 +25,8 @@ import { ICONE_STATUS } from '../icones';
 import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc, prenderFocoTab, tempoRelativo } from '../lib/util';
 import { useToast } from '../toast';
 import { QuadroKanban } from './QuadroKanban';
+import { tagsEmUso, type AcaoLote } from '../lib/onda2';
+import type { Equipe } from '../lib/equipes';
 
 export function ListaChamados({
   chamados,
@@ -41,6 +43,9 @@ export function ListaChamados({
   onExportado,
   nomeEmpresa,
   onComentar,
+  tecnicos = [],
+  equipes = [],
+  onLote,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -58,6 +63,11 @@ export function ListaChamados({
   nomeEmpresa?: (id: string) => string | undefined;
   /** Registra a solução como comentário antes de resolver pela fila. */
   onComentar?: (c: Chamado, texto: string) => Promise<boolean>;
+  /** Nomes para atribuir em lote. */
+  tecnicos?: string[];
+  equipes?: Equipe[];
+  /** Aplica a ação em lote nos selecionados (permissão conferida no App). */
+  onLote?: (selecionados: Chamado[], acao: AcaoLote) => void;
 }) {
   const notificar = useToast();
   const nomeUsuario = usuario.nome;
@@ -84,6 +94,37 @@ export function ListaChamados({
   const semFiltro = filtrosIguais(filtros, FILTROS_VAZIOS);
   /** Gaveta de filtros: painel lateral no computador, folha de baixo no celular (v8: em todos os tamanhos). */
   const [gavetaAberta, setGavetaAberta] = useState(false);
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [loteTecnico, setLoteTecnico] = useState('');
+  const [loteStatus, setLoteStatus] = useState('');
+  const [lotePrioridade, setLotePrioridade] = useState('');
+  const [loteEquipe, setLoteEquipe] = useState('');
+  const tags = tagsEmUso(chamados);
+  const loteAtivo = podeGerenciar && Boolean(onLote);
+  const selecionadosNaLista = lista.filter((c) => selecionados.has(c.id));
+  function alternarSelecao(id: string) {
+    setSelecionados((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+  }
+  function aplicarLote() {
+    if (!onLote || selecionadosNaLista.length === 0) return;
+    const acao: AcaoLote = {};
+    if (loteTecnico) acao.tecnico = loteTecnico === '__nenhum__' ? null : loteTecnico;
+    if (loteStatus) acao.status = loteStatus as Status;
+    if (lotePrioridade) acao.prioridade = lotePrioridade as Chamado['prioridade'];
+    if (loteEquipe) acao.equipeId = loteEquipe;
+    if (Object.keys(acao).length === 0) {
+      notificar('Escolha o que mudar nos chamados selecionados.', 'info');
+      return;
+    }
+    onLote(selecionadosNaLista, acao);
+    setSelecionados(new Set());
+    setLoteTecnico(''); setLoteStatus(''); setLotePrioridade(''); setLoteEquipe('');
+  }
   const botaoFiltrar = useRef<HTMLButtonElement>(null);
   const gaveta = useRef<HTMLDivElement>(null);
   const filtrosAtivos = contarFiltrosAtivos(filtros);
@@ -399,6 +440,20 @@ export function ListaChamados({
               </option>
             ))}
           </select>
+          {tags.length > 0 && (
+            <select
+              aria-label="Filtrar por tag"
+              value={filtros.tag ?? ''}
+              onChange={(e) => setFiltros({ ...filtros, tag: e.target.value })}
+            >
+              <option value="">Todas as tags</option>
+              {tags.map(({ tag, quantidade }) => (
+                <option key={tag} value={tag}>
+                  #{tag} ({quantidade})
+                </option>
+              ))}
+            </select>
+          )}
           <label className="check">
             <input
               type="checkbox"
@@ -461,6 +516,47 @@ export function ListaChamados({
       </section>
       </div>
 
+      {loteAtivo && selecionadosNaLista.length > 0 && (
+        <section className="barra-lote" aria-label="Ações em lote">
+          <strong>
+            {selecionadosNaLista.length} {selecionadosNaLista.length === 1 ? 'selecionado' : 'selecionados'}
+          </strong>
+          <select aria-label="Atribuir em lote" value={loteTecnico} onChange={(e) => setLoteTecnico(e.target.value)}>
+            <option value="">Atribuir para…</option>
+            <option value="__nenhum__">Ninguém (remover)</option>
+            {tecnicos.map((nome) => (
+              <option key={nome} value={nome}>{nome}</option>
+            ))}
+          </select>
+          <select aria-label="Status em lote" value={loteStatus} onChange={(e) => setLoteStatus(e.target.value)}>
+            <option value="">Mudar status…</option>
+            {STATUS_LIST.map((st) => (
+              <option key={st} value={st}>{ROTULO_STATUS[st]}</option>
+            ))}
+          </select>
+          <select aria-label="Prioridade em lote" value={lotePrioridade} onChange={(e) => setLotePrioridade(e.target.value)}>
+            <option value="">Prioridade…</option>
+            {PRIORIDADES.map((pr) => (
+              <option key={pr} value={pr}>{ROTULO_PRIORIDADE[pr]}</option>
+            ))}
+          </select>
+          {equipes.length > 0 && (
+            <select aria-label="Equipe em lote" value={loteEquipe} onChange={(e) => setLoteEquipe(e.target.value)}>
+              <option value="">Mover para equipe…</option>
+              {equipes.map((eq) => (
+                <option key={eq.id} value={eq.id}>{eq.nome}</option>
+              ))}
+            </select>
+          )}
+          <button type="button" className="botao-primario botao-pequeno" onClick={aplicarLote}>
+            Aplicar nos {selecionadosNaLista.length}
+          </button>
+          <button type="button" className="link-acao" onClick={() => setSelecionados(new Set())}>
+            Limpar seleção
+          </button>
+        </section>
+      )}
+
       {lista.length === 0 ? (
         <section className="painel">
           <EstadoVazio
@@ -499,6 +595,18 @@ export function ListaChamados({
             <table className="tabela tabela-fila">
               <thead>
                 <tr>
+                  {loteAtivo && (
+                    <th scope="col" className="coluna-selecao">
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todos os chamados exibidos"
+                        checked={listaExibida.length > 0 && listaExibida.every((c) => selecionados.has(c.id))}
+                        onChange={(e) =>
+                          setSelecionados(e.target.checked ? new Set(listaExibida.map((c) => c.id)) : new Set())
+                        }
+                      />
+                    </th>
+                  )}
                   <th scope="col" className="coluna-chamado">Chamado</th>
                   <th scope="col">Status</th>
                   <th scope="col">Prioridade</th>
@@ -534,6 +642,20 @@ export function ListaChamados({
                       className={`linha-clicavel entrada-escalonada ${c.id === destacadoId ? 'destaque' : ''}`}
                       style={{ '--i': Math.min(i, 12) } as CSSProperties}
                     >
+                      {loteAtivo && (
+                        <td
+                          className="celula-selecao"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar chamado ${c.codigo}`}
+                            checked={selecionados.has(c.id)}
+                            onChange={() => alternarSelecao(c.id)}
+                          />
+                        </td>
+                      )}
                       <td className="celula-principal">
                         <span className="titulo-chamado">{c.titulo}</span>
                         <small className="fila-meta">
@@ -546,6 +668,9 @@ export function ListaChamados({
                           <time dateTime={c.criadoEm} title={`Aberto em ${formatarData(c.criadoEm)}`}>
                             {tempoRelativo(c.criadoEm, agora)}
                           </time>
+                          {c.tags && c.tags.length > 0 && (
+                            <span className="fila-tags"> · {c.tags.map((t) => `#${t}`).join(' ')}</span>
+                          )}
                         </small>
                       </td>
                       <td data-label="Status">
@@ -691,5 +816,6 @@ function contarFiltrosAtivos(f: Filtros): number {
     Boolean(f.semTecnico),
     Boolean(f.urgentes),
     Boolean(f.responsavel),
+    Boolean(f.tag),
   ].filter(Boolean).length;
 }

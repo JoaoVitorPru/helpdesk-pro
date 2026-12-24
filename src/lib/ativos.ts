@@ -2,6 +2,7 @@
 // garantia), vínculo com chamados e histórico por ativo. Puro.
 
 import type { Chamado } from './domain';
+import { chaveData, instanteDeParedeSp } from './expediente';
 
 export type TipoAtivo =
   | 'Notebook'
@@ -59,7 +60,7 @@ export const AVISO_GARANTIA_DIAS = 60;
 export function estadoGarantia(ativo: Pick<Ativo, 'garantiaAte'>, agora: Date = new Date()): EstadoGarantia {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ativo.garantiaAte ?? '');
   if (!m) return 'sem_garantia';
-  const fim = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999).getTime();
+  const fim = instanteDeParedeSp(Number(m[1]), Number(m[2]), Number(m[3]), 23, 59, 59).getTime() + 999;
   const diff = fim - agora.getTime();
   if (diff < 0) return 'vencida';
   if (diff <= AVISO_GARANTIA_DIAS * 86_400_000) return 'vencendo';
@@ -70,9 +71,9 @@ export function estadoGarantia(ativo: Pick<Ativo, 'garantiaAte'>, agora: Date = 
 export function diasDeGarantia(ativo: Pick<Ativo, 'garantiaAte'>, agora: Date = new Date()): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ativo.garantiaAte ?? '');
   if (!m) return null;
-  const fim = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
-  return Math.round((fim.getTime() - hoje.getTime()) / 86_400_000);
+  const fim = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const hoje = Date.parse(`${chaveData(agora)}T00:00:00Z`);
+  return Math.round((fim - hoje) / 86_400_000);
 }
 
 /** Chamados do ativo, do mais recente para o mais antigo. */

@@ -132,6 +132,7 @@ export function telasPermitidas(papel: Papel): TelaApp[] {
 export const ROTULO_STATUS_SIMPLES: Record<Status, string> = {
   aberto: 'Aguardando atendimento',
   em_atendimento: 'Sendo atendido',
+  aguardando_solicitante: 'Precisamos da sua resposta',
   resolvido: 'Resolvido',
   fechado: 'Concluído',
 };
@@ -140,11 +141,13 @@ export const ROTULO_STATUS_SIMPLES: Record<Status, string> = {
 export const EXPLICACAO_STATUS_SIMPLES: Record<Status, string> = {
   aberto: 'Recebemos seu pedido. Em breve um técnico vai começar a cuidar dele.',
   em_atendimento: 'Um técnico está trabalhando no seu pedido. Fique de olho nas mensagens.',
+  aguardando_solicitante:
+    'O técnico precisa de uma informação sua para continuar. Responda na conversa abaixo — enquanto isso, o prazo fica pausado e você não perde tempo de atendimento.',
   resolvido: 'O técnico informou que resolveu. Confira se ficou tudo certo e avalie.',
   fechado: 'Este pedido foi encerrado. Se o problema voltar, abra um novo chamado.',
 };
 
-const ATIVOS: Status[] = ['aberto', 'em_atendimento'];
+const ATIVOS: Status[] = ['aberto', 'em_atendimento', 'aguardando_solicitante'];
 const FINALIZADOS: Status[] = ['resolvido', 'fechado'];
 
 export function chamadoAtivo(c: Pick<Chamado, 'status'>): boolean {

@@ -51,7 +51,7 @@ export function PainelFila({
   const progresso = progressoFilhos(chamado.id, todos);
   const candidatosPai = todos.filter((c) => c.id !== chamado.id && !c.mescladoEmId && c.id !== chamado.paiId);
   const candidatosMerge = todos.filter(
-    (c) => c.id !== chamado.id && !c.mescladoEmId && (c.status === 'aberto' || c.status === 'em_atendimento'),
+    (c) => c.id !== chamado.id && !c.mescladoEmId && (c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante'),
   );
   const dup = candidatosMerge.find((c) => c.id === duplicado) ?? null;
 
