@@ -551,6 +551,43 @@ export function criarRepositorioSupabase(): Repositorio {
       return buscar(novo.id);
     },
 
+    anonimizarChamado: async (chamado) => {
+      // Anonimização de verdade no banco (comentários/histórico/anexos/
+      // auditoria) é a RPC da v18; update comum não alcança essas tabelas
+      // e fingir que anonimizou seria mentira LGPD (auditoria onda 3).
+      const { data, error } = await comTimeout(
+        (signal) => cliente.rpc('anonimizar_chamado', { p_chamado: chamado.id }).abortSignal(signal),
+        30_000,
+        'Não foi possível anonimizar o chamado',
+      );
+      if (error) {
+        const msg = error.message ?? '';
+        if (/anonimizar_chamado|function|schema cache/i.test(msg))
+          throw new Error(
+            'Anonimizar na conta real pede supabase/v18-auditoria-onda3.sql executado no projeto. Nada foi anonimizado.',
+          );
+        throw new Error(`Não foi possível anonimizar o chamado: ${msg}`);
+      }
+      // A RPC devolve os caminhos dos anexos apagados da tabela; o arquivo
+      // sai do Storage aqui (policy de exclusão é admin/sênior).
+      const caminhos = Array.isArray(data)
+        ? data.filter((x): x is string => typeof x === 'string')
+        : [];
+      if (caminhos.length) {
+        const { error: erroStorage } = await comTimeout(
+          cliente.storage.from('anexos').remove(caminhos),
+          20_000,
+          'Não foi possível apagar os anexos do chamado anonimizado',
+        );
+        if (erroStorage)
+          throw new Error(
+            'O chamado foi anonimizado no banco, mas os arquivos anexados não saíram do Storage. ' +
+              'Apague-os manualmente no painel (bucket anexos) para completar a anonimização.',
+          );
+      }
+      return buscar(chamado.id);
+    },
+
     comentar: async (chamado, dados, usuario) => {
       if (!usuario.id) throw new Error('Sessão inválida. Entre novamente.');
       const v4 = await temRecursosEstendidos();

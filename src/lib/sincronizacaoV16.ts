@@ -806,19 +806,36 @@ export async function enviarParteV16(
           x.chamado_id === chamadoId && x.tipo === a.tipo && mesmoInstante(a.criadaEm, x.criada_em));
         let aprovacaoId: string;
         if (!existente) {
+          // Decisão só sobe decidida por gestão (trigger v18 força pendente
+          // para o resto): técnico comum cria pendente e a decisão local
+          // fica só neste navegador até a gestão decidir no banco.
+          const podeDecidir = gestao(usuario);
+          const estadoEnvio = podeDecidir ? estado : 'pendente';
+          if (!podeDecidir && estado !== 'pendente')
+            resultado.avisos.push(
+              `A aprovação do chamado ${a.chamadoCodigo} subiu como pendente: decidir é da gestão (admin/sênior) no banco.`,
+            );
           const [criada] = await inserirLinhas('aprovacoes', [{
-            chamado_id: chamadoId, tipo: a.tipo, estado, origem: a.origem,
+            chamado_id: chamadoId, tipo: a.tipo, estado: estadoEnvio, origem: a.origem,
             solicitante_id: a.solicitanteId && ehUuid(a.solicitanteId) ? a.solicitanteId : null,
-            criada_em: a.criadaEm, decidida_em: decididaEm,
+            criada_em: a.criadaEm, decidida_em: estadoEnvio === 'pendente' ? null : decididaEm,
           }], resultado, 'aprovações');
           if (!criada) continue;
           aprovacaoId = String(criada.id);
-          await inserirLinhas('aprovacao_etapas', a.etapas.map((e, i) => ({
-            aprovacao_id: aprovacaoId, ordem: i + 1, nome: e.nome, estado: e.estado,
-            por_id: e.por ? perfilDe(ctx, e.por) : null,
-            em: e.estado === 'pendente' ? null : e.em ?? agora,
-            comentario: (e.comentario ?? '').slice(0, 2000),
-          })), resultado, 'etapas de aprovação');
+          await inserirLinhas('aprovacao_etapas', a.etapas.map((e, i) => {
+            const porId = e.por ? perfilDe(ctx, e.por) : null;
+            // Etapa decidida só com por_id = quem envia (gestão); decisão de
+            // outra pessoa não se forja na migração — sobe pendente e a
+            // gestão decide no banco (trigger v18 impõe o mesmo).
+            const decidida = podeDecidir && e.estado !== 'pendente' && porId === usuario.id;
+            return {
+              aprovacao_id: aprovacaoId, ordem: i + 1, nome: e.nome,
+              estado: decidida ? e.estado : 'pendente',
+              por_id: decidida ? porId : null,
+              em: decidida ? e.em ?? agora : null,
+              comentario: (e.comentario ?? '').slice(0, 2000),
+            };
+          }), resultado, 'etapas de aprovação');
         } else if (gestao(usuario)) {
           // Decidir é gestão (RLS); técnico comum só cria.
           aprovacaoId = String(existente.id);

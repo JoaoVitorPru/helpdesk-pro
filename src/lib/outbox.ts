@@ -57,6 +57,19 @@ export const MAX_OPERACOES_OUTBOX = 200;
 let seq = 0;
 const novoIdOp = (): string => `op-${Date.now().toString(36)}-${(++seq).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+/** Tabelas que uma operação 'apagar' pode tocar (as coleções que o app
+ *  remove de verdade). Fora da lista = operação forjada/corrompida no
+ *  storage: descarta na leitura em vez de executar delete arbitrário
+ *  com o token da conta (defesa em profundidade; a RLS continua mandando). */
+export const TABELAS_APAGAR_OUTBOX = new Set([
+  'equipes', 'chamado_equipe', 'ativos', 'servicos_catalogo', 'macros',
+  'regras_automacao', 'contratos', 'visoes_relatorio', 'webhooks_saida',
+  'integracoes_conectadas', 'status_servicos', 'status_incidentes',
+  'status_historico', 'cmdb_itens', 'cmdb_relacionamentos', 'cmdb_vinculos',
+  'ordens_servico', 'solicitantes_importados',
+]);
+export const MAX_VALOR_PESSOAL_OUTBOX = 200_000;
+
 function validaOp(v: unknown): OperacaoOutbox | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
@@ -67,14 +80,18 @@ function validaOp(v: unknown): OperacaoOutbox | null {
     proximaEm: typeof o.proximaEm === 'number' && Number.isFinite(o.proximaEm) ? o.proximaEm : 0,
   };
   if (o.tipo === 'parte' && typeof o.parte === 'string') return { ...base, tipo: 'parte', parte: o.parte };
-  if (o.tipo === 'apagar' && typeof o.tabela === 'string' && Array.isArray(o.ids))
+  if (o.tipo === 'apagar' && typeof o.tabela === 'string' && TABELAS_APAGAR_OUTBOX.has(o.tabela) && Array.isArray(o.ids))
     return {
       ...base, tipo: 'apagar', tabela: o.tabela,
-      ids: o.ids.filter((x): x is string => typeof x === 'string').slice(0, 500),
-      rotulo: typeof o.rotulo === 'string' ? o.rotulo : o.tabela,
+      ids: o.ids.filter((x): x is string => typeof x === 'string' && x.length <= 200).slice(0, 500),
+      rotulo: typeof o.rotulo === 'string' ? o.rotulo.slice(0, 120) : o.tabela,
     };
-  if (o.tipo === 'pessoal' && (o.chave === 'filtros' || o.chave === 'lidas'))
+  if (o.tipo === 'pessoal' && (o.chave === 'filtros' || o.chave === 'lidas')) {
+    try {
+      if (JSON.stringify(o.valor)?.length > MAX_VALOR_PESSOAL_OUTBOX) return null;
+    } catch { return null; }
     return { ...base, tipo: 'pessoal', chave: o.chave, valor: o.valor };
+  }
   if (o.tipo === 'voto' && typeof o.artigoId === 'string')
     return { ...base, tipo: 'voto', artigoId: o.artigoId, util: o.util === true };
   return null;

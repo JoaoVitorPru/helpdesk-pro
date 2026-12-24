@@ -21,6 +21,7 @@ import { textoDeCampo } from './texto';
 import { quarentenar } from './armazenamento';
 import { TECNICOS, chamadosSeed } from './seed';
 import { supabase } from './supabase';
+import { aplicarRetencaoEm } from './onda5';
 import { criarRepositorioSupabase } from './repositorioSupabase';
 
 export interface NovoChamadoDados {
@@ -84,6 +85,9 @@ export interface Repositorio {
   atualizarChamado(novo: Chamado, anterior: Chamado): Promise<Chamado>;
   comentar(chamado: Chamado, dados: NovoComentarioDados, usuario: Usuario): Promise<Chamado>;
   avaliar(chamado: Chamado, nota: number): Promise<Chamado>;
+  /** Retenção LGPD: anonimiza de verdade (comentários, histórico, anexos).
+   *  Na conta real exige supabase/v18 (RPC); sem ela, erro honesto. */
+  anonimizarChamado(chamado: Chamado): Promise<Chamado>;
   enviarAnexo(arquivo: File, usuario: Usuario): Promise<Anexo>;
   /** Assina mudanças externas; retorna a função que cancela a assinatura. */
   assinar(aoMudar: (evento: EventoRepositorio) => void): () => void;
@@ -291,6 +295,9 @@ function criarRepositorioLocal(): Repositorio {
       }),
 
     avaliar: async (chamado, nota) => alterar(chamado.id, (atual) => avaliarChamado(atual, nota)),
+
+    anonimizarChamado: async (chamado) =>
+      alterar(chamado.id, (atual) => aplicarRetencaoEm(atual, 'anonimizar')),
 
     enviarAnexo: async (arquivo) => ({
       id: `an-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,

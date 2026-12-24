@@ -8,6 +8,7 @@
 // pode corrigir, editar ou ignorar. O método está descrito no README.
 
 import {
+  empresaIdDoChamado,
   estadoSla,
   normalizarTexto,
   progressoSla,
@@ -188,9 +189,24 @@ const textoDoChamado = (c: Chamado) => palavrasUteis(`${c.titulo} ${c.descricao}
  * Chamados já resolvidos parecidos com este, por similaridade de palavras
  * (TF-IDF). Só entram resolvidos/fechados de verdade — é a "memória" do suporte.
  */
-export function chamadosParecidos(chamado: Chamado, todos: Chamado[], max = 3): ChamadoParecido[] {
+export interface OpcoesParecidos {
+  /** Empresas que desligaram o assistente (governança): o dado delas não
+   *  alimenta resumo/sugestão/parecidos de chamado de outra empresa. */
+  empresasSemAssistente?: string[];
+}
+
+export function chamadosParecidos(
+  chamado: Chamado,
+  todos: Chamado[],
+  max = 3,
+  opcoes: OpcoesParecidos = {},
+): ChamadoParecido[] {
+  const semAssistente = new Set(opcoes.empresasSemAssistente ?? []);
   const resolvidos = todos.filter(
-    (c) => c.id !== chamado.id && (c.status === 'resolvido' || c.status === 'fechado'),
+    (c) =>
+      c.id !== chamado.id &&
+      (c.status === 'resolvido' || c.status === 'fechado') &&
+      !semAssistente.has(empresaIdDoChamado(c)),
   );
   if (resolvidos.length === 0) return [];
   const vetores = vetorTfIdf([textoDoChamado(chamado), ...resolvidos.map(textoDoChamado)]);
@@ -198,10 +214,13 @@ export function chamadosParecidos(chamado: Chamado, todos: Chamado[], max = 3): 
     .map((c, i) => ({
       chamado: c,
       similaridade: cosseno(vetores[0], vetores[i + 1]),
+      // Solução é só comentário PÚBLICO do técnico: nota interna nunca entra
+      // (a sugestão cola este texto num rascunho para o solicitante — onda 3
+      // da auditoria achou nota interna vazando por aqui).
       solucao:
         [...c.comentarios]
           .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
-          .filter((x) => x.papel === 'tecnico' && !x.automatico)
+          .filter((x) => x.papel === 'tecnico' && !x.automatico && !x.interna)
           .at(-1)?.texto ?? null,
     }))
     .filter((r) => r.similaridade >= 0.08)
@@ -262,13 +281,14 @@ export function sugerirResposta(
   artigos: Artigo[],
   todos: Chamado[],
   nomeTecnico: string,
+  opcoes: OpcoesParecidos = {},
 ): SugestaoResposta | null {
   const artigo = sugerirArtigos(
     artigos,
     { titulo: chamado.titulo, descricao: chamado.descricao, categoria: chamado.categoria },
     1,
   )[0];
-  const parecido = chamadosParecidos(chamado, todos, 1)[0];
+  const parecido = chamadosParecidos(chamado, todos, 1, opcoes)[0];
   if (!artigo && !parecido?.solucao) return null;
 
   const fontes: SugestaoResposta['fontes'] = [];

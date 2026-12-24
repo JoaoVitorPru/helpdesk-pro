@@ -23,6 +23,7 @@ import v14Sql from '../../supabase/v14.sql?raw';
 import v15Sql from '../../supabase/v15-revisao-banco.sql?raw';
 import v16Sql from '../../supabase/v16-completude.sql?raw';
 import v17Sql from '../../supabase/v17-validar-constraints.sql?raw';
+import v18Sql from '../../supabase/v18-auditoria-onda3.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -40,6 +41,7 @@ const arquivos: Array<[string, string]> = [
   ['v15-revisao-banco.sql', v15Sql],
   ['v16-completude.sql', v16Sql],
   ['v17-validar-constraints.sql', v17Sql],
+  ['v18-auditoria-onda3.sql', v18Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -198,5 +200,35 @@ describe('SQL v17 (onda 2) — validar constraints NOT VALID sem forçar dado', 
     expect(corpo).toContain('drop table if exists pg_temp.v17_relatorio');
     expect(corpo).not.toMatch(/\b(delete|update|insert into public|drop table public|drop constraint)\b/i);
     expect(corpo).not.toContain('using (true)');
+  });
+});
+
+describe('SQL v18 (auditoria onda 3) — aprovações, chat, cargos, LGPD', () => {
+  const semComentarios = (sql: string) =>
+    sql.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n');
+
+  it('aprovação/etapa não nascem decididas e identidade é imutável', () => {
+    expect(v18Sql).toContain('blindar_aprovacao_insert');
+    expect(v18Sql).toContain('blindar_etapa_insert');
+    expect(v18Sql).toContain('new.solicitante_id := old.solicitante_id');
+  });
+
+  it('chat sistema só com textos do app; encerrada não recebe', () => {
+    expect(v18Sql).toContain("new.nome := 'HelpDesk Pro'");
+    expect(v18Sql).toContain('Você entrou na fila do chat');
+    expect(v18Sql).toContain("interval '5 minutes'");
+  });
+
+  it('leitura por cargo e desativado sem leitura', () => {
+    expect(v18Sql).toContain('public.conta_ativa()');
+    expect(semComentarios(v18Sql)).not.toContain('using (true)');
+    // Caixa de e-mail fora do atendente/auditor:
+    expect(v18Sql).toContain("create policy caixa_email_le");
+  });
+
+  it('anonimização é RPC de gestão com expurgo da auditoria', () => {
+    expect(v18Sql).toContain('create or replace function public.anonimizar_chamado');
+    expect(v18Sql).toContain('delete from public.auditoria');
+    expect(v18Sql).toContain('revoke all on function public.anonimizar_chamado(uuid) from public, anon');
   });
 });

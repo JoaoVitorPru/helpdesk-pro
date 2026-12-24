@@ -93,7 +93,7 @@ describe('matriz de cargos (espelho da RLS v15/v16)', () => {
     expect(podeEnviarParte(u('tecnico'), 'equipes')).toBe(false);
     expect(podeEnviarParte(u('tecnico'), 'ativos')).toBe(true);
     expect(podeEnviarParte(u('atendente'), 'ativos')).toBe(false);
-    expect(podeEnviarParte(u('atendente'), 'caixa')).toBe(true);
+    expect(podeEnviarParte(u('atendente'), 'caixa')).toBe(false); // caixa é email.gerenciar (onda 3)
     expect(podeEnviarParte(u('atendente'), 'atribuicoes')).toBe(true);
     expect(podeEnviarParte(u('tecnico'), 'macros')).toBe(true);
     expect(podeEnviarParte(u('tecnico'), 'webhooks')).toBe(false);

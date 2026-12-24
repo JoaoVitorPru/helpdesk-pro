@@ -411,7 +411,7 @@ export function aplicarLote(
       feitos.push('prioridade');
     }
     if (acao.tecnico !== undefined && acao.tecnico !== c.tecnico) {
-      c = { ...c, tecnico: acao.tecnico, tecnicoId: acao.tecnico ? c.tecnicoId ?? null : null };
+      c = { ...c, tecnico: acao.tecnico, tecnicoId: null }; // id resolve por nome no repositório; nunca herda o anterior
       feitos.push(acao.tecnico ? `atribuído a ${acao.tecnico}` : 'sem técnico');
     }
     if (acao.equipeId) {

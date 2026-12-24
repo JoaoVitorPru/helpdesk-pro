@@ -583,6 +583,13 @@ export function lerCsv(texto: string): string[][] {
   return linhas.map((l) => l.map((c) => c.trim()));
 }
 
+function dataIsoValida(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
 const chaveCabecalho = (s: string) => normalizarTexto(s).replace(/[^a-z0-9]/g, '');
 
 export interface LinhaImportacao {
@@ -643,16 +650,32 @@ function situacaoDe(texto: string): SituacaoAtivo | null {
  * Analisa o arquivo sem gravar nada: prévia linha a linha, erro claro e
  * duplicado marcado (contra o cadastro atual e dentro do próprio arquivo).
  */
+export const MAX_CSV_CARACTERES = 2_000_000;
+export const MAX_CSV_CELULA = 5_000;
+export const MAX_CSV_COLUNAS = 50;
+
 export function analisarImportacao(
   tipo: TipoImportacao,
   texto: string,
   existentes: { ativos?: Ativo[]; solicitantes?: SolicitanteImportado[]; titulosChamados?: string[] } = {},
 ): AnaliseImportacao {
+  // Teto antes de parsear: arquivo gigante travava a aba e célula de
+  // megabytes virava chamado/ativo válido (auditoria onda 3).
+  if (texto.length > MAX_CSV_CARACTERES)
+    return {
+      tipo, colunas: [], linhas: [], validas: [],
+      erroGeral: 'Arquivo grande demais (máximo de 2 MB de texto). Divida em partes menores para conferir com calma.',
+    };
   const grade = lerCsv(texto);
   if (grade.length < 2)
     return { tipo, colunas: [], linhas: [], validas: [], erroGeral: 'Arquivo vazio ou só com cabeçalho. Baixe o modelo e preencha uma linha por item.' };
   const cabecalho = grade[0].map(chaveCabecalho);
+  if (cabecalho.length > MAX_CSV_COLUNAS)
+    return { tipo, colunas: cabecalho, linhas: [], validas: [], erroGeral: `Cabeçalho com mais de ${MAX_CSV_COLUNAS} colunas: confira se o arquivo é mesmo o modelo de importação.` };
   const spec = COLUNAS[tipo];
+  const conhecidasNoCabecalho = cabecalho.filter((c) => spec.conhecidas.includes(c));
+  if (new Set(conhecidasNoCabecalho).size !== conhecidasNoCabecalho.length)
+    return { tipo, colunas: cabecalho, linhas: [], validas: [], erroGeral: 'Cabeçalho com coluna repetida: cada coluna do modelo deve aparecer uma vez só.' };
   const faltando = spec.obrigatorias.filter((c) => !cabecalho.includes(c));
   if (faltando.length)
     return {
@@ -675,6 +698,8 @@ export function analisarImportacao(
     const dados: Record<string, string> = {};
     cabecalho.forEach((col, j) => { if (spec.conhecidas.includes(col)) dados[col] = celulas[j] ?? ''; });
     const erros: string[] = [];
+    if (Object.values(dados).some((v) => v.length > MAX_CSV_CELULA))
+      erros.push(`Célula longa demais (máximo de ${MAX_CSV_CELULA} caracteres por campo).`);
     let duplicado = false;
     const marcarDup = (chave: string, rotulo: string) => {
       if (vistos.has(chave)) { duplicado = true; erros.push(`Duplicado: ${rotulo} já existe (cadastro atual ou linha anterior).`); }
@@ -692,8 +717,8 @@ export function analisarImportacao(
       if (!tipoAtivoDe(dados.tipo ?? '')) erros.push(`Tipo “${dados.tipo}” inválido. Use um destes: ${TIPOS_ATIVO.join(', ')}.`);
       if ((dados.modelo ?? '').trim().length < 2) erros.push('Informe marca e modelo.');
       if (!dados.responsavel?.trim()) erros.push('Informe o responsável (pessoa ou setor).');
-      if (dados.garantiaate && !/^\d{4}-\d{2}-\d{2}$/.test(dados.garantiaate))
-        erros.push('Garantia deve ser uma data AAAA-MM-DD (ex.: 2027-12-31) ou ficar vazia.');
+      if (dados.garantiaate && !dataIsoValida(dados.garantiaate))
+        erros.push('Garantia deve ser uma data real AAAA-MM-DD (ex.: 2027-12-31) ou ficar vazia.');
       if (dados.situacao && !situacaoDe(dados.situacao))
         erros.push(`Situação “${dados.situacao}” inválida. Use: em_uso, estoque, manutencao ou baixado.`);
       if (dados.patrimonio) marcarDup(`pat:${normalizarTexto(dados.patrimonio)}`, `o patrimônio ${dados.patrimonio}`);

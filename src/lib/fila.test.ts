@@ -157,8 +157,11 @@ describe('merge, split e pai/filho', () => {
     expect(nota?.texto).toContain('[de CH-2] também acontece comigo');
     // A nota vinda do duplicado não vaza para o solicitante do principal.
     expect(comentariosVisiveis(r.valor.principal.comentarios, 'solicitante')).toHaveLength(0);
-    expect(r.valor.principal.historico.some((h) => h.descricao.includes('[CH-2]'))).toBe(true);
-    expect(r.valor.principal.seguidores).toContain('Bruno Teixeira');
+    // Histórico/anexos/seguidores do duplicado não copiam (vazariam para o
+    // solicitante do principal); só o evento neutro do merge entra.
+    expect(r.valor.principal.historico.some((h) => h.descricao.includes('Bruno'))).toBe(false);
+    expect(r.valor.principal.historico.at(-1)?.descricao).toContain('CH-2');
+    expect(r.valor.principal.seguidores).toEqual(['Marina Costa']);
   });
 
   it('merge recusa empresas diferentes, ele mesmo e principal encerrado', () => {

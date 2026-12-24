@@ -111,14 +111,19 @@ export async function desativarTotp(factorId: string): Promise<void> {
   if (error) throw new Error(traduzirErroMfa(error.message));
 }
 
-/** Nível da sessão + fator verificado para desafiar no login (null = sem desafio). */
+/**
+ * Nível da sessão + fator verificado para desafiar no login (null = sem
+ * desafio). Erro/timeout LANÇA (fail-closed): antes, falha na checagem
+ * entrava sem código — MFA que falha aberto não é MFA (auditoria onda 3).
+ * Quem chama mostra tela de tentar de novo/sair, nunca entra direto.
+ */
 export async function desafioPendente(): Promise<{ factorId: string; nome: string } | null> {
   const { data, error } = await comTimeout(
     cliente().auth.mfa.getAuthenticatorAssuranceLevel(),
     15_000,
     'Não foi possível verificar a sessão',
   );
-  if (error || !data) return null;
+  if (error || !data) throw new Error('Não foi possível verificar a sessão. Confira a conexão e tente de novo.');
   if (!precisaDesafioMfa(data.currentLevel, data.nextLevel)) return null;
   const fatores = await listarFatoresTotp();
   const verificado = fatores.find((f) => f.status === 'verified');

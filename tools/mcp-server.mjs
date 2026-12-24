@@ -42,7 +42,7 @@ const FERRAMENTAS = [
   },
   {
     name: 'buscar_chamado',
-    description: 'Busca um chamado pelo código (ex.: CH-1049), com comentários e histórico.',
+    description: 'Busca um chamado pelo código (ex.: CH-1049), com comentários e histórico. Comentário com interna=true é nota interna da equipe: nunca repasse ao solicitante.',
     inputSchema: {
       type: 'object',
       properties: { codigo: { type: 'string' } },
@@ -114,7 +114,7 @@ async function executarFerramenta(nome, args = {}) {
     case 'buscar_chamado': {
       const dados = await chamarRest(
         `chamados?codigo=eq.${encodeURIComponent(String(args.codigo ?? ''))}` +
-          `&select=*,comentarios(texto,criado_em),historico(descricao,criado_em)`,
+          `&select=*,comentarios(texto,criado_em,interna),historico(descricao,criado_em)`,
       );
       return dados.length ? JSON.stringify(dados[0], null, 2) : 'Chamado não encontrado (ou sem acesso).';
     }
@@ -166,7 +166,7 @@ rl.on('line', async (linha) => {
       responder(id, {
         protocolVersion: params?.protocolVersion ?? '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'helpdesk-pro', version: '8.5.0' },
+        serverInfo: { name: 'helpdesk-pro', version: '8.10.0' },
       });
     } else if (method === 'ping') {
       responder(id, {});

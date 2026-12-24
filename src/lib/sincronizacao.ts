@@ -89,8 +89,11 @@ export const podeEnviarParte = (usuario: UsuarioSync, parte: string): boolean =>
     case 'ativos':
       return gestao || usuario.cargo === 'tecnico';
     case 'atribuicoes':
-    case 'caixa':
       return gestao || usuario.cargo === 'tecnico' || usuario.cargo === 'atendente';
+    case 'caixa':
+      // Caixa de e-mail é email.gerenciar na matriz: atendente não lê nem
+      // escreve (banco idem na v18) — corpo de e-mail é dado pessoal.
+      return gestao || usuario.cargo === 'tecnico';
     // macros/visões (dono ou gestão), execuções, aprovações (cria; decidir
     // é gestão, tratado no envio), apontamentos (lança o próprio), caixa
     // de auditoria do app (ator = eu): qualquer técnico não-auditor.
@@ -1165,16 +1168,18 @@ async function enviarConversas(
     atualizada_em: c.atualizadaEm,
     encerrada_em: c.encerradaEm ?? null,
   });
+  // Ordem importa (trigger v18): mensagem nova não entra em conversa já
+  // encerrada no banco. Novas nascem abertas, mensagens sobem, e só então
+  // o estado final (inclusive encerrada) é gravado.
   await upsertLote(
     'conversas_chat',
-    subiveis.filter((c) => existentes.has(c.id)).map((c) => linhaConversa(c, false)),
-    'id',
-    resultado,
-    'chat',
-  );
-  await upsertLote(
-    'conversas_chat',
-    subiveis.filter((c) => !existentes.has(c.id)).map((c) => linhaConversa(c, true)),
+    subiveis
+      .filter((c) => !existentes.has(c.id))
+      .map((c) => ({
+        ...linhaConversa(c, true),
+        estado: c.estado === 'encerrada' ? (c.tecnico ? 'em_atendimento' : 'aguardando') : c.estado,
+        encerrada_em: null,
+      })),
     'id',
     resultado,
     'chat',
@@ -1199,6 +1204,13 @@ async function enviarConversas(
     resultado,
     'mensagens do chat',
     true, // mensagem é imutável: já existe = mantém a do banco
+  );
+  await upsertLote(
+    'conversas_chat',
+    subiveis.map((c) => linhaConversa(c, false)),
+    'id',
+    resultado,
+    'chat',
   );
 }
 

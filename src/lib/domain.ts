@@ -38,6 +38,8 @@ export interface Usuario {
   departamento?: string;
   /** Empresa do solicitante (multi-empresa). Técnico atende todas: null/ausente. */
   empresaId?: string | null;
+  /** Conta real desativada pelo administrador (perfis.ativo=false). */
+  ativo?: boolean;
 }
 
 /** Imagem anexada. `url` é um dataURL (modo demo) ou a URL pública do Storage (Supabase). */

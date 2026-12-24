@@ -67,6 +67,18 @@ export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
       .maybeSingle(), 15_000, 'Não foi possível carregar seu perfil');
     data = basico.data ? { ...basico.data, cargo: null, empresa_id: null } : null;
   }
+  // Conta desativada: a coluna perfis.ativo não é legível pelo cliente;
+  // quem responde é a RPC conta_ativa() (security definer, só a própria).
+  // Sem a RPC (banco antigo), assume ativa — o RLS continua mandando.
+  let ativo = true;
+  try {
+    const { data: ativa, error: erroAtiva } = await comTimeout(
+      (signal) => cliente().rpc('conta_ativa').abortSignal(signal),
+      10_000,
+      'Não foi possível verificar a conta',
+    );
+    if (!erroAtiva && ativa === false) ativo = false;
+  } catch { /* mantém ativa; RLS é a barreira de verdade */ }
   const meta = (sessao.user.user_metadata ?? {}) as Record<string, string | undefined>;
   const cargo = data?.cargo ? (data.cargo as CargoId) : undefined; // inválido é preservado p/ falhar fechado (auditor)
   return {
@@ -78,6 +90,7 @@ export async function usuarioDaSessao(sessao: Session): Promise<Usuario> {
     cargo,
     departamento: data?.departamento ?? meta.departamento,
     empresaId: (data?.empresa_id as string | null | undefined) ?? null,
+    ativo,
   };
 }
 

@@ -231,6 +231,7 @@ export function DetalheChamado({
   podeCriarRascunho = false,
   onCriarRascunhoArtigo,
   assistenteLigado = true,
+  empresasSemAssistente = [],
   onUsarAssistente,
 }: {
   chamado: Chamado;
@@ -275,6 +276,8 @@ export function DetalheChamado({
   onAvaliarExtra?: (nps: number | null, ces: number | null, comentario: string) => void;
   /** 8.5: assistente local ligado para a empresa deste chamado (governança). */
   assistenteLigado?: boolean;
+  /** Empresas que desligaram o assistente: dado delas não alimenta parecidos/sugestão. */
+  empresasSemAssistente?: string[];
   /** 8.5: registra o uso do assistente na auditoria (uma vez por tipo). */
   onUsarAssistente?: (oQue: string) => void;
   /** 8.3: permissão conhecimento.gerenciar para gerar rascunho de artigo. */
@@ -373,7 +376,7 @@ export function DetalheChamado({
 
   function atribuir(nome: string) {
     onAtualizar(
-      atribuirChamado(chamado, nome || null),
+      atribuirChamado(chamado, nome || null, new Date(), tecnicos.find((t) => t.nome === nome)?.id ?? null),
       nome ? `Chamado atribuído para ${nome}.` : 'Atribuição removida.',
     );
   }
@@ -408,7 +411,7 @@ export function DetalheChamado({
   }
 
   const sugestaoBruta = podeGerenciar && assistenteLigado
-    ? sugerirResposta(chamado, artigos, chamadosTodos.length ? chamadosTodos : [chamado], usuario.nome)
+    ? sugerirResposta(chamado, artigos, chamadosTodos.length ? chamadosTodos : [chamado], usuario.nome, { empresasSemAssistente })
     : null;
   // Governança (onda 5): CPF/e-mail/telefone do texto não reaparecem na
   // sugestão, no resumo nem nos casos parecidos — mascarado na exibição.
@@ -422,7 +425,7 @@ export function DetalheChamado({
         proximoPasso: mascararTexto(resumoBruto.proximoPasso),
       }
     : null;
-  const parecidos = podeGerenciar && assistenteLigado ? chamadosParecidos(chamado, chamadosTodos, 3) : [];
+  const parecidos = podeGerenciar && assistenteLigado ? chamadosParecidos(chamado, chamadosTodos, 3, { empresasSemAssistente }) : [];
   useEffect(() => {
     if (resumo) onUsarAssistente?.('resumo automático exibido (dados pessoais mascarados)');
     // eslint-disable-next-line react-hooks/exhaustive-deps

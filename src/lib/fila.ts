@@ -279,10 +279,12 @@ function mesmaEmpresa(a: Chamado, b: Chamado): boolean {
 }
 
 /**
- * Junta um duplicado no principal preservando o histórico: as respostas do
- * duplicado entram no principal como notas internas identificadas (não
- * viram resposta pública de outra pessoa), o histórico dele é copiado com
- * o código de origem, seguidores e anexos são unidos. O duplicado fecha
+ * Junta um duplicado no principal: as respostas do duplicado entram no
+ * principal como notas internas identificadas (não viram resposta pública
+ * de outra pessoa). Histórico, anexos e seguidores do duplicado NÃO são
+ * copiados: histórico/anexo são visíveis ao solicitante do principal e
+ * vazariam dado de outra pessoa (auditoria onda 3); ficam no duplicado,
+ * que fecha apontando para o principal.
  * apontando para o principal (`mescladoEmId`) — nada é apagado.
  */
 export function mesclarChamados(
@@ -303,34 +305,22 @@ export function mesclarChamados(
     papel: cm.papel,
     texto: `[de ${duplicado.codigo}] ${cm.texto}`,
     criadoEm: cm.criadoEm,
-    anexos: cm.anexos ?? [],
+    anexos: [], // anexo do duplicado não migra: dono do principal leria pela API
     interna: true,
     ...(cm.mencoes?.length ? { mencoes: cm.mencoes } : {}),
   }));
-  const historicoDoDuplicado = duplicado.historico.map((h, i) => ({
-    id: `ev-merge-${duplicado.id}-${h.id}-${i}`,
-    descricao: `[${duplicado.codigo}] ${h.descricao}`,
-    criadoEm: h.criadoEm,
-  }));
-  const idsAnexos = new Set((principal.anexos ?? []).map((a) => a.id));
   const novoPrincipal: Chamado = {
     ...principal,
     atualizadoEm: iso,
     comentarios: [...principal.comentarios, ...notasDoDuplicado].slice(-1_000),
     historico: [
       ...principal.historico,
-      ...historicoDoDuplicado,
       evento(
-        `Chamado duplicado ${duplicado.codigo} (“${duplicado.titulo}”, de ${duplicado.solicitante}) mesclado aqui por ${por}; respostas dele entraram como notas internas`,
+        `Chamado duplicado ${duplicado.codigo} mesclado aqui por ${por}; respostas dele entraram como notas internas`,
         agora,
         'merge',
       ),
     ].slice(-2_000),
-    anexos: [...(principal.anexos ?? []), ...(duplicado.anexos ?? []).filter((a) => !idsAnexos.has(a.id))].slice(0, 50),
-    seguidores: normalizarSeguidores(
-      [...(principal.seguidores ?? []), ...(duplicado.seguidores ?? []), duplicado.solicitante],
-      principal,
-    ),
   };
   const novoDuplicado: Chamado = {
     ...duplicado,

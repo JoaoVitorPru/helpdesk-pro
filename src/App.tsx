@@ -469,6 +469,10 @@ function Aplicacao() {
   const [codigoMfa, setCodigoMfa] = useState('');
   const [erroMfa, setErroMfa] = useState('');
   const [confirmandoMfa, setConfirmandoMfa] = useState(false);
+  /** Checagem MFA falhou (rede/timeout): fail-closed, tela de tentar de novo. */
+  const [erroVerificacaoMfa, setErroVerificacaoMfa] = useState(false);
+  /** Conta real desativada: não carrega dado nenhum, só a tela de bloqueio. */
+  const [contaDesativada, setContaDesativada] = useState(false);
   const sessaoPendenteMfa = useRef<Awaited<ReturnType<typeof obterSessao>>>(null);
   const aplicarSessaoRef = useRef<((s: Awaited<ReturnType<typeof obterSessao>>, evento?: string) => Promise<void>) | null>(null);
   const [novaSenha, setNovaSenha] = useState('');
@@ -610,17 +614,33 @@ function Aplicacao() {
       ) {
         return;
       }
+      // Recuperação de senha: guarda a sessão e NÃO carrega dado nenhum;
+      // depois de definir a senha, a sessão passa pela checagem MFA normal
+      // (antes, recovery pulava o MFA e entrava direto — auditoria onda 3).
+      if (evento === 'PASSWORD_RECOVERY') {
+        sessaoPendenteMfa.current = sessao;
+        setRecuperandoSenha(true);
+        return;
+      }
       // MFA: conta com autenticador verificado só entra depois do código.
       // A sessão fica guardada e o app não carrega dado nenhum antes disso.
-      if (evento !== 'PASSWORD_RECOVERY') {
-        const desafio = await desafioPendente().catch(() => null);
+      // Falha na checagem é fail-closed: tela de tentar de novo, sem entrar.
+      let desafio: Awaited<ReturnType<typeof desafioPendente>>;
+      try {
+        desafio = await desafioPendente();
+      } catch {
         if (!ativo || geracao !== geracaoSessao.current) return;
-        if (desafio) {
-          sessaoPendenteMfa.current = sessao;
-          setDesafioMfa(desafio);
-          return;
-        }
+        sessaoPendenteMfa.current = sessao;
+        setErroVerificacaoMfa(true);
+        return;
       }
+      if (!ativo || geracao !== geracaoSessao.current) return;
+      if (desafio) {
+        sessaoPendenteMfa.current = sessao;
+        setDesafioMfa(desafio);
+        return;
+      }
+      setErroVerificacaoMfa(false);
       setDesafioMfa(null);
       sessaoPendenteMfa.current = null;
       const u = await usuarioDaSessao(sessao);
@@ -631,6 +651,14 @@ function Aplicacao() {
       ) {
         return;
       }
+      if (u.ativo === false) {
+        // Desativada não entra: sem usuário aplicado, sem carga de dados e
+        // sem sincronizar o espelho local desta conta.
+        limparDados();
+        setContaDesativada(true);
+        return;
+      }
+      setContaDesativada(false);
       usuarioAplicado = sessao.user.id;
       localStorage.removeItem(CHAVE_USUARIO);
       sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
@@ -1033,6 +1061,21 @@ function Aplicacao() {
   const chamadosOperacao = useMemo(
     () => (usuario?.papel === 'tecnico' ? chamadosDaEmpresa(chamados, empresaFiltroEfetivo) : chamados),
     [chamados, usuario, empresaFiltroEfetivo],
+  );
+  // Correlação só na tela ITIL e memoizada: inline no render, com volume,
+  // congelava a tela (auditoria onda 3).
+  const correlacoesItil = useMemo(
+    () =>
+      tela === 'itil'
+        ? correlacionarChamados(
+            chamadosOperacao.filter(
+              (c) => !op.problemas.some((p) => p.status !== 'fechado' && p.chamados.includes(c.codigo)),
+            ),
+            agora,
+            op.onda5.correlacoesRecusadas,
+          )
+        : [],
+    [tela, chamadosOperacao, op.problemas, op.onda5.correlacoesRecusadas, agora],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   // Onda 3: artigos que valem agora (publicados da camada editada por cima),
@@ -2011,11 +2054,15 @@ function Aplicacao() {
               setErroNovaSenha('');
               setSalvandoSenha(true);
               void definirNovaSenha(novaSenha)
-                .then(() => {
+                .then(async () => {
                   setRecuperandoSenha(false);
                   setNovaSenha('');
                   setConfirmarSenha('');
-                  notificar('Senha redefinida. Você já está dentro da conta.');
+                  notificar('Senha redefinida.');
+                  // Entra pela porta normal: se a conta tem MFA, o código
+                  // do autenticador é pedido agora (recovery não pula).
+                  const sessao = sessaoPendenteMfa.current ?? (await obterSessao().catch(() => null));
+                  if (sessao && aplicarSessaoRef.current) await aplicarSessaoRef.current(sessao);
                 })
                 .catch((err) => setErroNovaSenha(err instanceof Error ? err.message : 'Não foi possível redefinir. O link pode ter expirado — peça um novo em "Esqueci minha senha".'))
                 .finally(() => setSalvandoSenha(false));
@@ -2039,6 +2086,42 @@ function Aplicacao() {
               Cancelar e sair
             </button>
           </form>
+        </div>
+      </main>
+    );
+  }
+  if (erroVerificacaoMfa && !usuario) {
+    return (
+      <main className="login-fundo login-fundo-centro">
+        <div className="login-caixa login-caixa-estreita">
+          <div className="marca"><MarcaIcone /><div><strong>HelpDesk Pro</strong><span>Central de suporte de TI</span></div></div>
+          <h1>Não foi possível verificar a sessão</h1>
+          <p className="texto-suave">
+            A checagem de segurança (verificação em duas etapas) não respondeu. Por segurança, a conta
+            não entra sem essa confirmação. Confira a conexão e tente de novo.
+          </p>
+          <button
+            type="button"
+            className="botao-primario"
+            onClick={() => {
+              setErroVerificacaoMfa(false);
+              const sessao = sessaoPendenteMfa.current;
+              if (sessao && aplicarSessaoRef.current) void aplicarSessaoRef.current(sessao);
+            }}
+          >
+            Tentar de novo
+          </button>
+          <button
+            type="button"
+            className="link-sair"
+            onClick={() => {
+              setErroVerificacaoMfa(false);
+              sessaoPendenteMfa.current = null;
+              void sairSupabase();
+            }}
+          >
+            Sair desta conta
+          </button>
         </div>
       </main>
     );
@@ -2098,6 +2181,27 @@ function Aplicacao() {
               Não sou eu — sair desta conta
             </button>
           </form>
+        </div>
+      </main>
+    );
+  }
+  if (contaDesativada && !usuario) {
+    return (
+      <main className="login-fundo login-fundo-centro">
+        <div className="login-caixa login-caixa-estreita">
+          <div className="marca"><MarcaIcone /><div><strong>HelpDesk Pro</strong><span>Central de suporte de TI</span></div></div>
+          <h1>Conta desativada</h1>
+          <p className="texto-suave">
+            Esta conta foi desativada por quem administra o HelpDesk Pro e não acessa mais os chamados.
+            Se foi engano, fale com a equipe de suporte.
+          </p>
+          <button
+            type="button"
+            className="botao-primario"
+            onClick={() => { setContaDesativada(false); void sairSupabase(); }}
+          >
+            Sair
+          </button>
         </div>
       </main>
     );
@@ -2440,7 +2544,9 @@ function Aplicacao() {
       if (!anterior || anterior.status !== 'fechado') continue;
       try {
         const salvo = await enfileirar(() =>
-          repositorio.atualizarChamado(aplicarRetencaoEm(anterior, acao), anterior),
+          acao === 'anonimizar'
+            ? repositorio.anonimizarChamado(anterior)
+            : repositorio.atualizarChamado(aplicarRetencaoEm(anterior, acao), anterior),
         );
         marcarMeu(salvo.id);
         setChamados((l) => inserirOuSubstituir(l, salvo));
@@ -2759,13 +2865,7 @@ function Aplicacao() {
             onSalvarMudancas={(lista, detalhe) => salvarGuardado('itil.gerenciar', 'mudancas', lista, 'itil.alterar', 'Mudanças', detalhe)}
             onRefletirProblema={(problema) => void refletirProblema(problema)}
             onAbrirChamado={abrirPorCodigo}
-            correlacoes={correlacionarChamados(
-              chamadosOperacao.filter(
-                (c) => !op.problemas.some((p) => p.status !== 'fechado' && p.chamados.includes(c.codigo)),
-              ),
-              agora,
-              op.onda5.correlacoesRecusadas,
-            )}
+            correlacoes={correlacoesItil}
             onAceitarCorrelacao={aceitarCorrelacao}
             onRecusarCorrelacao={recusarCorrelacao}
           />
@@ -3147,6 +3247,7 @@ function Aplicacao() {
               avaliacaoExtra={op.onda3.avaliacoes.find((a) => a.codigo === selecionado.codigo) ?? null}
               onAvaliarExtra={(nps, ces, comentario) => avaliarExtra(selecionado, nps, ces, comentario)}
               assistenteLigado={assistenteLigado(op.onda5, empresaDeChamado(selecionado))}
+              empresasSemAssistente={op.onda5.assistenteDesligadoEm}
               onUsarAssistente={(oQue) => registrarUsoAssistente(selecionado, oQue)}
               podeCriarRascunho={pode('conhecimento.gerenciar')}
               onCriarRascunhoArtigo={() => criarRascunhoArtigo(selecionado)}

@@ -1168,6 +1168,14 @@ export function TelaImportar({
               onChange={(e) => {
                 const arquivo = e.target.files?.[0];
                 if (!arquivo) return;
+                if (arquivo.size > 2_000_000) {
+                  setAnalise({
+                    tipo, colunas: [], linhas: [], validas: [],
+                    erroGeral: 'Arquivo grande demais (máximo de 2 MB). Divida em partes menores para conferir com calma.',
+                  });
+                  e.target.value = '';
+                  return;
+                }
                 void arquivo.text().then((conteudo) => { setTexto(conteudo); analisar(conteudo, tipo); });
                 e.target.value = '';
               }}

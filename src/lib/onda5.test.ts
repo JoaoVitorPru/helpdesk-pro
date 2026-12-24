@@ -34,9 +34,9 @@ describe('mascaramento de PII do assistente', () => {
     expect(r.tipos).toEqual(expect.arrayContaining(['cpf', 'cnpj', 'email', 'telefone']));
   });
 
-  it('mascara 11 dígitos colados, mas não protocolo maior nem código de chamado', () => {
+  it('mascara 11 dígitos colados e número longo tipo cartão, mas não código de chamado', () => {
     expect(mascararPii('documento 12345678909').texto).toContain('[número mascarado]');
-    expect(mascararPii('protocolo 123456789012345').texto).toContain('123456789012345');
+    expect(mascararPii('protocolo 123456789012345').texto).toContain('[cartão mascarado]'); // 15 dígitos colados = cartão (onda 3)
     expect(mascararPii('chamado CH-1042 vencido').texto).toBe('chamado CH-1042 vencido');
   });
 

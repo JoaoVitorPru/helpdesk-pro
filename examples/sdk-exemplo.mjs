@@ -59,7 +59,7 @@ export class HelpDeskPro {
   buscarPorCodigo(codigo) {
     return this.#chamar(
       `chamados?codigo=eq.${encodeURIComponent(codigo)}` +
-        `&select=*,comentarios(texto,criado_em),historico(descricao,criado_em)`,
+        `&select=*,comentarios(texto,criado_em,interna),historico(descricao,criado_em)`,
     );
   }
 

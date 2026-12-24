@@ -80,7 +80,8 @@ export function atribuirChamado(chamado: Chamado, tecnico: string | null, agora:
   return {
     ...chamado,
     tecnico,
-    tecnicoId: tecnico ? (tecnicoId ?? chamado.tecnicoId ?? null) : null,
+    // Trocar de técnico sem id novo NÃO herda o id do anterior.
+    tecnicoId: tecnico ? (tecnicoId ?? (tecnico === chamado.tecnico ? chamado.tecnicoId ?? null : null)) : null,
     atualizadoEm: iso,
     historico: [
       ...chamado.historico,
