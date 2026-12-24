@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Eye, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { ARTIGOS } from '../lib/artigos';
 import { CATEGORIAS, buscarArtigos, type Artigo, type Categoria } from '../lib/domain';
 import { buscarArtigosAproximado } from '../lib/assistente';
 import { governanca, hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
-import { carregarEstatisticas, salvarEstatisticas } from '../lib/operacao';
+import { carregarEstatisticas, carregarParte, salvarEstatisticas, salvarParte } from '../lib/operacao';
+import { artigosEfetivos, registrarBuscaSemResultado } from '../lib/onda3';
 import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
 import { ArtigoLeitura, EstadoVazio, MarcaIcone, Modal } from '../componentes';
 import { WidgetChat, useConversasPublicas } from './Chat';
@@ -45,7 +46,14 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
   const [categoria, setCategoria] = useState<Categoria | 'todas'>('todas');
   const [stats, setStats] = useState(() => carregarEstatisticas());
   const [votos, setVotos] = useState(() => lerSet(CHAVE_VOTOS, localStorage));
-  const artigo = artigoId ? ARTIGOS.find((a) => a.id === artigoId) ?? null : null;
+  // Artigos publicados no app (onda 3) valem aqui também; rascunho, arquivado
+  // e artigo de uma empresa só não aparecem na central pública.
+  const [onda3, setOnda3] = useState(() => carregarParte('demo', 'onda3'));
+  const artigosPublicos = useMemo(
+    () => artigosEfetivos(ARTIGOS, onda3.artigos, { publico: true }),
+    [onda3.artigos],
+  );
+  const artigo = artigoId ? artigosPublicos.find((a) => a.id === artigoId) ?? null : null;
   const [chatAberto, setChatAberto] = useState(false);
   const [conversas, atualizarConversas] = useConversasPublicas();
 
@@ -78,8 +86,8 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
 
   // Busca aproximada com termo: sinônimos e erro de digitação de 1 letra.
   const aproximados = useMemo(
-    () => (termo.trim() ? buscarArtigosAproximado(ARTIGOS, termo, 45) : []),
-    [termo],
+    () => (termo.trim() ? buscarArtigosAproximado(artigosPublicos, termo, 45) : []),
+    [termo, artigosPublicos],
   );
   const lista = useMemo(
     () =>
@@ -87,16 +95,33 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
         ? aproximados
             .filter((r) => categoria === 'todas' || r.artigo.categoria === categoria)
             .map((r) => r.artigo)
-        : buscarArtigos(ARTIGOS, termo, categoria),
-    [termo, categoria, aproximados],
+        : buscarArtigos(artigosPublicos, termo, categoria),
+    [termo, categoria, aproximados, artigosPublicos],
   );
   const motivosBusca = [...new Set(aproximados.flatMap((r) => r.motivos))];
-  const usadas = CATEGORIAS.filter((c) => ARTIGOS.some((a) => a.categoria === c));
+  const usadas = CATEGORIAS.filter((c) => artigosPublicos.some((a) => a.categoria === c));
+
+  // Busca pública sem resultado: registra para a governança da base
+  // (neste navegador), uma vez por termo depois de parar de digitar.
+  const registrados = useRef(new Set<string>());
+  useEffect(() => {
+    const t = termo.trim();
+    if (t.length < 3 || lista.length > 0 || registrados.current.has(t.toLowerCase())) return;
+    const timer = setTimeout(() => {
+      registrados.current.add(t.toLowerCase());
+      setOnda3((atual) => {
+        const novo = { ...atual, buscasSemResultado: registrarBuscaSemResultado(atual.buscasSemResultado, t, 'publica') };
+        salvarParte('demo', 'onda3', novo);
+        return novo;
+      });
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [termo, lista.length]);
   // Os 6 mais lidos (contagem de exemplo + visualizações deste navegador). O resto, pela busca ou categoria.
   const [abertaEm] = useState(() => new Date());
   const maisConsultados = useMemo(
-    () => governanca(ARTIGOS, stats, abertaEm, 6).maisVistos.map((l) => l.artigo),
-    [stats, abertaEm],
+    () => governanca(artigosPublicos, stats, abertaEm, 6).maisVistos.map((l) => l.artigo),
+    [stats, abertaEm, artigosPublicos],
   );
   const semFiltro = !termo.trim() && categoria === 'todas';
 
@@ -198,8 +223,8 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
               </label>
               <p className="ajuda-contagem" aria-live="polite">
                 {semFiltro
-                  ? `${ARTIGOS.length} artigos em ${usadas.length} categorias`
-                  : lista.length > 0 && buscarArtigos(ARTIGOS, termo, categoria).length === 0
+                  ? `${artigosPublicos.length} artigos em ${usadas.length} categorias`
+                  : lista.length > 0 && buscarArtigos(artigosPublicos, termo, categoria).length === 0
                     ? `Nenhum artigo com todas essas palavras — ${lista.length} parecido${lista.length === 1 ? '' : 's'}:`
                     : `${lista.length} ${lista.length === 1 ? 'artigo' : 'artigos'}`}
                 {motivosBusca.length > 0 && <> · Busca aproximada: {motivosBusca.join(' · ')}</>}

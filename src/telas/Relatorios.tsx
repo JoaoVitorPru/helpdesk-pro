@@ -15,6 +15,8 @@ import {
 import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { ConfirmarModal, SecaoRecolhivel, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
+import type { DadosOnda3 } from '../lib/onda3';
+import { QualidadeVoz } from './Qualidade';
 
 /** Relatórios personalizáveis: blocos + período, visões salvas, CSV e impressão/PDF. */
 export function TelaRelatorios({
@@ -24,6 +26,11 @@ export function TelaRelatorios({
   modo,
   onSalvarVisoes,
   onExportado,
+  dadosOnda3,
+  empresaFiltro = 'todas',
+  podeGerenciarLoop = false,
+  onConcluirTarefaLoop,
+  onAbrirChamado,
 }: {
   dados: DadosRelatorio;
   visoes: VisaoRelatorio[];
@@ -31,6 +38,11 @@ export function TelaRelatorios({
   modo: Escopo;
   onSalvarVisoes: (lista: VisaoRelatorio[], detalhe: string) => void;
   onExportado: (formato: 'CSV' | 'impressão', nome: string) => void;
+  dadosOnda3?: DadosOnda3;
+  empresaFiltro?: string | 'todas';
+  podeGerenciarLoop?: boolean;
+  onConcluirTarefaLoop?: (id: string) => void;
+  onAbrirChamado?: (id: string) => void;
 }) {
   const [atual, setAtual] = useState<VisaoRelatorio>(() => visoes[0] ?? { id: novaVisaoId(agora), nome: '', blocos: ['resumo'], periodo: 'mes' });
   const [erro, setErro] = useState('');
@@ -214,6 +226,18 @@ export function TelaRelatorios({
           )}
         </article>
       </div>
+
+      {dadosOnda3 && (
+        <QualidadeVoz
+          chamados={dados.chamados}
+          dados={dadosOnda3}
+          agora={agora}
+          empresaFiltro={empresaFiltro}
+          podeGerenciar={podeGerenciarLoop}
+          onConcluirTarefa={onConcluirTarefaLoop}
+          onAbrirChamado={onAbrirChamado}
+        />
+      )}
 
       {excluindo && (
         <ConfirmarModal

@@ -4,6 +4,42 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.3.0] — 2026-12-23
+
+Onda 3 da análise de concorrência: conhecimento governado e voz do cliente,
+sem densidade nova (governança na Base, qualidade recolhível em Relatórios,
+identidade "balcão" da 8.0) e sem fingir IA externa. 535 testes unitários +
+110 E2E.
+
+### Adicionado
+- **Base governada**: dono e validade/revisão por artigo, alerta de vencido/
+  vencendo com renovação em 1 clique, e **editor completo no app**
+  (criar/editar/publicar/arquivar, categoria, palavras-chave, empresa —
+  artigo de uma empresa só não aparece na central pública nem para outra
+  empresa) atrás da permissão nova `conhecimento.gerenciar` (matriz de 25;
+  administrador, sênior e técnico, com migração única dos cargos salvos).
+  Publicar exige dono e validade.
+- **Busca sem resultado**: o que procuraram e não acharam é registrado na
+  central pública e na base interna (termo, origem, vezes) e aparece na
+  governança com botão de criar o artigo. **Lacunas da base**: categorias
+  com muito chamado e pouco artigo.
+- **Rascunho de artigo de chamado resolvido**: 1 clique gera rascunho
+  editável pelo método local explicado (descrição + respostas públicas do
+  técnico; nota interna nunca entra; não é IA generativa), revisado e
+  publicado na governança.
+- **NPS + CES além do CSAT 1–5**, com **fechamento de loop**: nota baixa
+  (satisfação ≤2, NPS ≤6 ou esforço ≤2) cria tarefa para o responsável com
+  prazo de 2 dias e aviso no sininho; sentimento do comentário exibido como
+  sinal inferido por palavras, não como fato.
+- **AutoQA local por regras explicáveis** (primeira resposta, clareza,
+  resolução, tom; nota interna vazando na resposta pública zera a nota),
+  rotulado como avaliação automática por regras — no detalhe e resumido em
+  Relatórios, junto da **voz do cliente**: temas em alta por
+  categoria/tag/palavra (30×30 dias), pico, reclamações e defeitos.
+- `supabase/v12.sql` versionado (dono/validade/estado do artigo, buscas sem
+  resultado, NPS/CES, tarefas de loop, com RLS) — **não executado** no
+  projeto publicado; até lá esses cadastros ficam neste navegador.
+
 ## [8.2.0] — 2026-12-23
 
 Onda 2 da análise de concorrência: o relógio do SLA aprende a pausar e a

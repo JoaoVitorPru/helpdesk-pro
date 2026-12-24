@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlarmClock, ArrowUpCircle, ArrowRightLeft, AtSign, Bell, BellOff, MessageSquare, TriangleAlert, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ArrowUpCircle, ArrowRightLeft, AtSign, Bell, BellOff, MessageSquare, HeartHandshake, TriangleAlert, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
 import type { Usuario } from '../lib/domain';
 import {
   agruparPorTipo,
@@ -25,6 +25,7 @@ const ICONE: Record<TipoNotificacao, LucideIcon> = {
   automacao: Workflow,
   comentario: MessageSquare,
   mencao: AtSign,
+  loop: HeartHandshake,
 };
 
 /** Linha de um aviso solto (também usada dentro de um grupo aberto). */

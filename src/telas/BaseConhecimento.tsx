@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookX, ExternalLink, Search } from 'lucide-react';
 import { GovernancaBase } from './Governanca';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 import { CATEGORIAS, buscarArtigos, type Artigo, type Categoria } from '../lib/domain';
 import { buscarArtigosAproximado } from '../lib/assistente';
+import type { DadosOnda3 } from '../lib/onda3';
+import type { Chamado } from '../lib/domain';
+import type { Empresa } from '../lib/empresas';
 import { EstadoVazio, TituloComSelo } from '../componentes';
 
 /** id estável do grupo, para a âncora de categoria rolar até ele. */
@@ -41,19 +44,38 @@ function ListaTitulos({
 export function BaseConhecimento({
   artigos,
   podeGerenciar = false,
+  podeEditar = false,
   agora,
   onAbrirArtigo,
   onNovoChamado,
   onAuditar,
+  dadosOnda3,
+  chamados = [],
+  empresas = [],
+  usuarioNome = '',
+  abrirGovernanca = 0,
+  onSalvarOnda3,
+  onBuscaSemResultado,
 }: {
   artigos: Artigo[];
   podeGerenciar?: boolean;
+  podeEditar?: boolean;
   agora: Date;
   onAbrirArtigo: (id: string) => void;
   onNovoChamado: () => void;
   onAuditar?: (detalhe: string) => void;
+  dadosOnda3?: DadosOnda3;
+  chamados?: Chamado[];
+  empresas?: Empresa[];
+  usuarioNome?: string;
+  /** Sinal externo (ex.: rascunho criado no chamado) para abrir a governança. */
+  abrirGovernanca?: number;
+  onSalvarOnda3?: (dados: DadosOnda3, detalhe: string) => void;
+  onBuscaSemResultado?: (termo: string) => void;
 }) {
-  const [vista, setVista] = useState<'artigos' | 'governanca'>('artigos');
+  const [vista, setVista] = useState<'artigos' | 'governanca'>(
+    abrirGovernanca > 0 && podeGerenciar ? 'governanca' : 'artigos',
+  );
   const [termo, setTermo] = useState('');
   const comTermo = Boolean(termo.trim());
   // Com termo, busca aproximada: entende sinônimos (internet ≈ rede) e erro de
@@ -62,6 +84,27 @@ export function BaseConhecimento({
   const lista = comTermo ? aproximados.map((r) => r.artigo) : buscarArtigos(artigos, '', 'todas');
   const motivosBusca = [...new Set(aproximados.flatMap((r) => r.motivos))];
   const usadas = CATEGORIAS.filter((c) => artigos.some((a) => a.categoria === c));
+
+  // Rascunho criado a partir de um chamado: cai direto na governança
+  // (ajuste durante a renderização, como o hub automático do App).
+  const [sinalAnterior, setSinalAnterior] = useState(abrirGovernanca);
+  if (abrirGovernanca !== sinalAnterior) {
+    setSinalAnterior(abrirGovernanca);
+    if (podeGerenciar) setVista('governanca');
+  }
+
+  // Busca interna sem resultado entra na governança (uma vez por termo,
+  // depois de a pessoa parar de digitar).
+  const registrados = useRef(new Set<string>());
+  useEffect(() => {
+    const t = termo.trim();
+    if (t.length < 3 || lista.length > 0 || registrados.current.has(t.toLowerCase())) return;
+    const timer = setTimeout(() => {
+      registrados.current.add(t.toLowerCase());
+      onBuscaSemResultado?.(t);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [termo, lista.length, onBuscaSemResultado]);
 
   function irParaCategoria(c: Categoria) {
     const titulo = document.getElementById(`${idDoGrupo(c)}-titulo`);
@@ -84,7 +127,18 @@ export function BaseConhecimento({
             />
           </div>
         </header>
-        <GovernancaBase artigos={artigos} agora={agora} onAbrirArtigo={onAbrirArtigo} onAuditar={onAuditar} />
+        <GovernancaBase
+          artigos={artigos}
+          agora={agora}
+          onAbrirArtigo={onAbrirArtigo}
+          onAuditar={onAuditar}
+          dados={dadosOnda3}
+          chamados={chamados}
+          empresas={empresas}
+          podeEditar={podeEditar}
+          usuarioNome={usuarioNome}
+          onSalvar={onSalvarOnda3}
+        />
       </>
     );
   }

@@ -66,7 +66,7 @@ const TETO_CAMPO: Record<string, number> = {
   solucaoDefinitiva: 5_000, planoRetorno: 5_000, comentarioAprovacao: 2_000,
   resultado: 5_000, janelaInicio: 64, janelaFim: 64, tipo: 100,
   trocadoCom: 120, usuarioId: 100, motivo: 500, de: 120, para: 120,
-  aprovadaPor: 120, origem: 100,
+  aprovadaPor: 120, origem: 100, dono: 120, termo: 120, comentario: 2000, conteudo: 20000,
 };
 
 /** Tetos de cardinalidade por nome de campo (excesso trunca, não recusa). */
@@ -81,7 +81,8 @@ const TETO_LISTA: Record<string, { max: number; ultimos?: boolean }> = {
   tags: { max: 20 }, pausasSla: { max: 100 }, olaHorasPorEquipe: { max: 50 }, camposPersonalizados: { max: 30 }, slaPorEmpresa: { max: 100 },
   ignoradas: { max: 50 }, motivos: { max: 20 }, permissoes: { max: 50 },
   blocos: { max: 20 }, vinculos: { max: 500 }, categorias: { max: 20 },
-  dias: { max: 7 }, acoes: { max: 20 },
+  dias: { max: 7 }, acoes: { max: 20 }, artigos: { max: 500 }, buscasSemResultado: { max: 200 },
+  avaliacoes: { max: 2000 }, tarefasLoop: { max: 500 }, palavrasChave: { max: 30 },
 };
 
 function nomeDoCampo(onde: string): string {
@@ -416,7 +417,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     {
       id: en(['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor']),
       nome: 's', descricao: 's', papel: en(['tecnico', 'solicitante']),
-      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar'])),
+      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','conhecimento.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar'])),
       sistema: 'b',
     },
     ['id', 'nome', 'descricao', 'papel', 'permissoes'],
@@ -432,6 +433,25 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     id: 's', em: 'd', por: 's', tipo: en(['exportado', 'restaurado']),
     arquivo: 's', chamados: 'ni', tamanhoKb: 'n0',
   })),
+  onda3: obj({
+    artigos: arr(obj({
+      id: 's', titulo: 's', categoria: en(CATEGORIAS), palavrasChave: arr('s'), conteudo: 's',
+      dono: 's', validadeEm: 'dc', estado: en(['rascunho', 'publicado', 'arquivado']),
+      empresaId: 'sn', origemChamadoCodigo: 'sn', atualizadoEm: 'd',
+    })),
+    buscasSemResultado: arr(obj({
+      termo: 's', origem: en(['publica', 'interna']), vezes: faixa(1, 1000000, true), ultimaEm: 'd',
+    })),
+    avaliacoes: arr(obj({
+      chamadoId: 's', codigo: 's', nps: faixaN(0, 10), ces: faixaN(1, 5),
+      comentario: 's', sentimento: en(['negativo', 'neutro', 'positivo']), em: 'd', empresaId: 's',
+    })),
+    tarefasLoop: arr(obj({
+      id: 's', chamadoId: 's', codigo: 's', responsavel: 's', prazoEm: 'd', motivo: 's',
+      estado: en(['aberta', 'concluida']), criadaEm: 'd', concluidaEm: 'dn',
+    })),
+    permissaoConhecimentoAplicada: 'b',
+  }),
   onda2: obj({
     lembreteDias: faixa(0, 90, true),
     autoFecharDias: faixa(0, 365, true),

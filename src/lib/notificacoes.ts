@@ -22,7 +22,8 @@ export type TipoNotificacao =
   | 'status'
   | 'escalonamento'
   | 'automacao'
-  | 'mencao';
+  | 'mencao'
+  | 'loop'; // nota baixa: tarefa de fechamento de loop (onda 3)
 
 export interface Notificacao {
   id: string;
@@ -65,6 +66,7 @@ export function gerarNotificacoes(
   chamados: Chamado[],
   usuario: Pick<Usuario, 'nome' | 'papel'>,
   agora: Date = new Date(),
+  tarefasLoop: { id: string; chamadoId: string; codigo: string; responsavel: string; prazoEm: string; motivo: string; estado: string; criadaEm: string }[] = [],
 ): Notificacao[] {
   const nome = usuario.nome;
   const corte = agora.getTime() - JANELA_NOTIFICACAO_HORAS * 3_600_000;
@@ -170,6 +172,25 @@ export function gerarNotificacoes(
     }
   }
 
+  // Fechamento de loop: tarefa aberta do responsável vira aviso (sem janela
+  // de 72h — ela fica até ser concluída; vencida ganha o selo no texto).
+  if (usuario.papel === 'tecnico') {
+    for (const t of tarefasLoop) {
+      if (t.estado !== 'aberta' || t.responsavel !== nome) continue;
+      const chamado = chamados.find((c) => c.codigo === t.codigo);
+      const vencida = new Date(t.prazoEm).getTime() < agora.getTime();
+      lista.push({
+        chamadoId: chamado?.id ?? t.chamadoId,
+        codigo: t.codigo,
+        titulo: chamado?.titulo ?? 'Nota baixa para recuperar',
+        id: `loop:${t.id}`,
+        tipo: 'loop',
+        texto: `Nota baixa (${t.motivo}) — fale com a pessoa ${vencida ? '— prazo vencido' : 'dentro do prazo'}`,
+        criadoEm: t.criadaEm,
+      });
+    }
+  }
+
   const ordenada = lista.sort(
     (a, b) => new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime() || a.id.localeCompare(b.id),
   );
@@ -259,6 +280,8 @@ function textoDoGrupo(itens: Notificacao[]): string {
       return `${emChamados} ${chamados === 1 ? 'escalonado' : 'escalonados'} automaticamente`;
     case 'mencao':
       return `${plural(itens.length, 'menção', 'menções')} em nota interna em ${emChamados}`;
+    case 'loop':
+      return `${plural(itens.length, 'nota baixa', 'notas baixas')} para recuperar em ${emChamados}`;
     case 'automacao': {
       const regra = regraDoAviso(n.texto);
       return regra ? `${emChamados}: automação “${regra}”` : `${emChamados} com aviso da automação`;

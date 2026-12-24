@@ -1,0 +1,25 @@
+/* v8.3 — onda 3: governança/editor da base, NPS/CES, AutoQA. Tokens do DESIGN.md. */
+.gov-acoes { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.gov-titulo-texto { display: block; }
+.gov-editor { display: grid; gap: 14px; max-width: var(--largura-leitura, 760px); }
+.gov-editor label { display: grid; gap: 6px; font-weight: 600; }
+.gov-editor input, .gov-editor select, .gov-editor textarea {
+  font: inherit; font-weight: 400; color: var(--texto); background: var(--painel);
+  border: 1px solid var(--borda-campo); border-radius: var(--raio); padding: 9px 11px; width: 100%;
+  box-sizing: border-box;
+}
+.gov-editor-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.nps-ces-grupo { border: 0; padding: 0; margin: 14px 0; }
+.nps-ces-grupo legend { font-weight: 600; margin-bottom: 8px; }
+.nps-escala { display: flex; flex-wrap: wrap; gap: 6px; }
+.nps-nota, .ces-nota {
+  font: inherit; min-width: 44px; min-height: 44px; padding: 8px 10px; cursor: pointer;
+  color: var(--texto); background: var(--painel); border: 1px solid var(--borda-campo); border-radius: var(--raio-p, 6px);
+}
+.nps-nota:hover, .ces-nota:hover { background: var(--hover); }
+.nps-nota.ativa, .ces-nota.ativa { background: var(--selecao-bg); border-color: var(--primaria); font-weight: 650; }
+.autoqa-criterios { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 10px; }
+@media (max-width: 720px) {
+  .gov-linha { flex-wrap: wrap; }
+  .gov-acoes .botao-secundario { flex: 1 1 auto; }
+}

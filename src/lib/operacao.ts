@@ -30,6 +30,7 @@ import { quarentenar } from './armazenamento';
 import { completarFeriados } from './expediente';
 import { ROTEAMENTO_PADRAO, type ConfigRoteamento } from './fila';
 import { CONFIG_ONDA2_PADRAO, type ConfigOnda2 } from './onda2';
+import { DADOS_ONDA3_VAZIO, dadosOnda3Exemplo, type DadosOnda3 } from './onda3';
 
 /** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
 export type Escopo = 'demo' | `conta:${string}`;
@@ -68,6 +69,8 @@ export interface DadosOperacao {
   roteamento: ConfigRoteamento;
   // 8.2 — Onda 2 (aguardando solicitante, OLA, campos personalizados)
   onda2: ConfigOnda2;
+  // 8.3 — Onda 3 (base governada, NPS/CES, loop; AutoQA/VoC são cálculo)
+  onda3: DadosOnda3;
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -121,6 +124,9 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
       return escopo === 'demo' ? ROTEAMENTO_PADRAO : { ...ROTEAMENTO_PADRAO, habilidades: [] };
     case 'onda2':
       return CONFIG_ONDA2_PADRAO;
+    case 'onda3':
+      // Conta real: sem busca/avaliação/tarefa de exemplo.
+      return escopo === 'demo' ? dadosOnda3Exemplo(agora) : DADOS_ONDA3_VAZIO;
     case 'cargos':
       return CARGOS_PADRAO;
     case 'atribuicoesCargo':
@@ -158,6 +164,7 @@ const PARTES: ParteOperacao[] = [
   'backups',
   'roteamento',
   'onda2',
+  'onda3',
 ];
 
 function ler<T>(chave: string): T | undefined {
@@ -206,6 +213,22 @@ export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): Dado
   const regras = dados.regras as Regra[];
   const sistema = REGRAS_PADRAO.find((r) => r.sistema);
   if (sistema && !regras.some((r) => r.id === sistema.id)) dados.regras = [sistema, ...regras];
+  // Migração v8.3 (uma vez): cargos salvos antes da permissão
+  // conhecimento.gerenciar ganham o padrão novo (sênior e técnico). O marcador
+  // impede re-adicionar se o admin remover depois de propósito.
+  const onda3 = dados.onda3 as DadosOnda3;
+  if (!onda3.permissaoConhecimentoAplicada) {
+    const cargos = dados.cargos as DadosOperacao['cargos'];
+    const migrados = cargos.map((c) =>
+      (c.id === 'tecnico_senior' || c.id === 'tecnico') && !c.permissoes.includes('conhecimento.gerenciar')
+        ? { ...c, permissoes: [...c.permissoes, 'conhecimento.gerenciar' as const] }
+        : c,
+    );
+    dados.cargos = migrados;
+    dados.onda3 = { ...onda3, permissaoConhecimentoAplicada: true };
+    salvarParte(escopo, 'cargos', migrados);
+    salvarParte(escopo, 'onda3', dados.onda3 as DadosOnda3);
+  }
   return dados as unknown as DadosOperacao;
 }
 

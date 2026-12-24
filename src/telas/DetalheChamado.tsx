@@ -51,6 +51,13 @@ import type { Contrato } from '../lib/contratos';
 import type { AtribuicaoEquipe, Equipe } from '../lib/equipes';
 import { situacaoOla, type ConfigOnda2 } from '../lib/onda2';
 import { LinhaOla, PainelTagsCampos, PainelTimelineSolicitante } from './Onda2';
+import {
+  METODO_AUTOQA,
+  METODO_RASCUNHO,
+  ROTULO_AUTOQA,
+  autoQa,
+  type AvaliacaoExtra,
+} from '../lib/onda3';
 
 /** Descrição sem as linhas do formulário (elas aparecem estruturadas logo abaixo). */
 function descricaoSemFormulario(c: Chamado): string {
@@ -218,6 +225,10 @@ export function DetalheChamado({
   equipes = [],
   atribuicoes = [],
   configOnda2,
+  avaliacaoExtra = null,
+  onAvaliarExtra,
+  podeCriarRascunho = false,
+  onCriarRascunhoArtigo,
 }: {
   chamado: Chamado;
   usuario: Usuario;
@@ -256,6 +267,12 @@ export function DetalheChamado({
   equipes?: Equipe[];
   atribuicoes?: AtribuicaoEquipe[];
   configOnda2?: ConfigOnda2;
+  /** 8.3: NPS/CES já respondidos neste chamado (null = ainda não). */
+  avaliacaoExtra?: AvaliacaoExtra | null;
+  onAvaliarExtra?: (nps: number | null, ces: number | null, comentario: string) => void;
+  /** 8.3: permissão conhecimento.gerenciar para gerar rascunho de artigo. */
+  podeCriarRascunho?: boolean;
+  onCriarRascunhoArtigo?: () => void;
 }) {
   // Rascunho do comentário preservado por chamado (trocar de tela não apaga).
   const chaveRascunho = `helpdesk-pro-rascunho-comentario-${chamado.id}`;
@@ -282,6 +299,9 @@ export function DetalheChamado({
   const [comoEmail, setComoEmail] = useState(chamado.origem === 'email');
   const [aplicandoMacro, setAplicandoMacro] = useState<string | null>(null);
   const [notaInterna, setNotaInterna] = useState(false);
+  const [npsPendente, setNpsPendente] = useState<number | null>(null);
+  const [cesPendente, setCesPendente] = useState<number | null>(null);
+  const [comentarioAvaliacao, setComentarioAvaliacao] = useState('');
   // Conversa que ESTE papel pode ler: nota interna nunca aparece ao solicitante.
   const conversa = comentariosVisiveis(chamado.comentarios, usuario.papel);
   useEffect(() => {
@@ -486,6 +506,60 @@ export function DetalheChamado({
           )}
         </>
       )}
+    </section>
+  );
+
+  const mostrarNpsCes =
+    encerrado && !visaoTecnica && !somenteLeitura && !avaliacaoExtra && podeAvaliar(chamado, usuario.nome) && onAvaliarExtra;
+  const blocoNpsCes = mostrarNpsCes && (
+    <section className="detalhe-avaliar" aria-labelledby="titulo-nps-ces">
+      <h2 id="titulo-nps-ces">Mais duas perguntas rápidas</h2>
+      <fieldset className="nps-ces-grupo">
+        <legend>Você recomendaria nosso suporte para um colega? (0 = de jeito nenhum, 10 = com certeza)</legend>
+        <div className="nps-escala" role="group" aria-label="Nota de recomendação de 0 a 10">
+          {Array.from({ length: 11 }, (_, n) => (
+            <button
+              key={n}
+              type="button"
+              className={npsPendente === n ? 'nps-nota ativa' : 'nps-nota'}
+              aria-pressed={npsPendente === n}
+              onClick={() => setNpsPendente(n)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="nps-ces-grupo">
+        <legend>Foi fácil resolver isso com a gente?</legend>
+        <div className="nps-escala" role="group" aria-label="Esforço de 1 a 5">
+          {['Muito difícil', 'Difícil', 'Normal', 'Fácil', 'Muito fácil'].map((rotulo, i) => (
+            <button
+              key={rotulo}
+              type="button"
+              className={cesPendente === i + 1 ? 'ces-nota ativa' : 'ces-nota'}
+              aria-pressed={cesPendente === i + 1}
+              onClick={() => setCesPendente(i + 1)}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label>
+        Quer contar mais alguma coisa? (opcional)
+        <textarea maxLength={2000} rows={2} value={comentarioAvaliacao} onChange={(e) => setComentarioAvaliacao(e.target.value)} />
+      </label>
+      <div className="acoes-form">
+        <button
+          type="button"
+          className="botao-primario"
+          disabled={npsPendente === null && cesPendente === null}
+          onClick={() => onAvaliarExtra?.(npsPendente, cesPendente, comentarioAvaliacao.trim())}
+        >
+          Enviar respostas
+        </button>
+      </div>
     </section>
   );
 
@@ -755,6 +829,14 @@ export function DetalheChamado({
           </section>
 
           {blocoAvaliacao}
+          {blocoNpsCes}
+          {!visaoTecnica && avaliacaoExtra && (
+            <div className="detalhe-avaliado">
+              Obrigado pelas respostas
+              {avaliacaoExtra.nps !== null ? ` · recomendação ${avaliacaoExtra.nps} de 10` : ''}
+              {avaliacaoExtra.ces !== null ? ` · esforço ${avaliacaoExtra.ces} de 5` : ''}.
+            </div>
+          )}
           {!visaoTecnica && avaliacaoRegistrada && (
             <div className="detalhe-avaliado">Você avaliou o atendimento: {avaliacaoRegistrada}</div>
           )}
@@ -985,6 +1067,43 @@ export function DetalheChamado({
                         </button>
                       )}
                     </div>
+                  )}
+                </SecaoRecolhivel>
+              )}
+
+              {visaoTecnica && (
+                <SecaoRecolhivel
+                  id="detalhe-autoqa"
+                  titulo={ROTULO_AUTOQA}
+                  resumo={`${autoQa(chamado).nota} de 100`}
+                >
+                  <p className="texto-suave">{METODO_AUTOQA}</p>
+                  <ul className="autoqa-criterios">
+                    {autoQa(chamado).criterios.map((c) => (
+                      <li key={c.id}>
+                        <strong>
+                          {c.rotulo}
+                          {c.maximo > 0 ? `: ${c.pontos} de ${c.maximo}` : ''}
+                        </strong>
+                        <small className="texto-suave bloco">{c.explicacao}</small>
+                      </li>
+                    ))}
+                  </ul>
+                  {avaliacaoExtra && (
+                    <p className="texto-suave">
+                      NPS/CES do solicitante: recomendação {avaliacaoExtra.nps ?? '—'} de 10 · esforço{' '}
+                      {avaliacaoExtra.ces ?? '—'} de 5
+                      {avaliacaoExtra.comentario ? ` · “${avaliacaoExtra.comentario}”` : ''} (sentimento do texto é
+                      sinal inferido por palavras, não fato)
+                    </p>
+                  )}
+                  {encerrado && podeCriarRascunho && onCriarRascunhoArtigo && (
+                    <>
+                      <p className="texto-suave">{METODO_RASCUNHO}</p>
+                      <button type="button" className="botao-secundario" onClick={onCriarRascunhoArtigo}>
+                        Criar rascunho de artigo desta solução
+                      </button>
+                    </>
                   )}
                 </SecaoRecolhivel>
               )}

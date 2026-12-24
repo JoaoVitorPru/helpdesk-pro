@@ -167,6 +167,14 @@ import {
 } from './lib/onda2';
 import { usePresenca } from './usePresenca';
 import {
+  artigosEfetivos,
+  rascunhoDeChamado,
+  registrarBuscaSemResultado,
+  sentimentoDoTexto,
+  tarefaLoopSeNotaBaixa,
+  type DadosOnda3,
+} from './lib/onda3';
+import {
   anexarRegistroBackup,
   montarBackup,
   nomeArquivoBackup,
@@ -953,9 +961,19 @@ function Aplicacao() {
     [chamados, usuario, empresaFiltroEfetivo],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
+  // Onda 3: artigos que valem agora (publicados da camada editada por cima),
+  // recortados pela empresa — solicitante só a própria + os de todas.
+  const artigosValidos = useMemo(
+    () =>
+      artigosEfetivos(artigos, op.onda3.artigos, {
+        empresaId: usuario?.papel === 'tecnico' ? empresaFiltroEfetivo : (usuario?.empresaId ?? 'todas'),
+      }),
+    [artigos, op.onda3.artigos, usuario, empresaFiltroEfetivo],
+  );
+  const [abrirGovernancaSinal, setAbrirGovernancaSinal] = useState(0);
   // Onda 1: presença/collision no chamado aberto (abas/perfis deste navegador).
   const presenca = usePresenca(selecionado?.id ?? null, usuario);
-  const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
+  const artigoAberto = artigosValidos.find((a) => a.id === artigoAbertoId) ?? null;
 
   const irPara = useCallback((nova: Tela) => {
     setTela(nova);
@@ -976,9 +994,9 @@ function Aplicacao() {
   }, []);
 
   const notificacoes = useMemo(
-    () => (usuario ? gerarNotificacoes(chamadosVisiveis, usuario, agora) : []),
+    () => (usuario ? gerarNotificacoes(chamadosVisiveis, usuario, agora, op.onda3.tarefasLoop) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chamadosVisiveis, usuario, agora, op.politica],
+    [chamadosVisiveis, usuario, agora, op.politica, op.onda3.tarefasLoop],
   );
 
   // Tela fora do papel (ex.: solicitante caindo no dashboard) cai na inicial do papel.
@@ -1435,6 +1453,11 @@ function Aplicacao() {
       const salvo = await repositorio.avaliar(chamado, nota);
       setChamados((l) => inserirOuSubstituir(l, salvo));
       auditar('chamado.avaliar', salvo.codigo, `${nota} de 5`);
+      // Nota baixa no CSAT também fecha o loop (tarefa com prazo).
+      atualizarOp('onda3', (atual) => {
+        const tarefa = tarefaLoopSeNotaBaixa(salvo, { nps: null, ces: null }, atual.tarefasLoop);
+        return tarefa ? { ...atual, tarefasLoop: [...atual.tarefasLoop, tarefa] } : atual;
+      });
       notificar('Obrigado pela avaliação!');
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
@@ -2114,6 +2137,70 @@ function Aplicacao() {
     auditar(acao, alvo, detalhe);
   }
 
+  // ---- Onda 3: base governada, NPS/CES, loop, rascunho de artigo ----------
+  function salvarOnda3(dados: DadosOnda3, detalhe: string) {
+    salvarGuardado('conhecimento.gerenciar', 'onda3', dados, 'config.alterar', 'Base de conhecimento', detalhe);
+  }
+
+  function registrarBuscaInterna(termo: string) {
+    atualizarOp('onda3', (atual) => ({
+      ...atual,
+      buscasSemResultado: registrarBuscaSemResultado(atual.buscasSemResultado, termo, 'interna'),
+    }));
+  }
+
+  function avaliarExtra(chamado: Chamado, nps: number | null, ces: number | null, comentario: string) {
+    const avaliacao = {
+      chamadoId: chamado.id,
+      codigo: chamado.codigo,
+      nps,
+      ces,
+      comentario,
+      sentimento: sentimentoDoTexto(comentario),
+      em: new Date().toISOString(),
+      empresaId: empresaDeChamado(chamado),
+    };
+    atualizarOp('onda3', (atual) => {
+      if (atual.avaliacoes.some((a) => a.codigo === chamado.codigo)) return atual;
+      const tarefa = tarefaLoopSeNotaBaixa(chamado, avaliacao, atual.tarefasLoop);
+      return {
+        ...atual,
+        avaliacoes: [...atual.avaliacoes, avaliacao],
+        tarefasLoop: tarefa ? [...atual.tarefasLoop, tarefa] : atual.tarefasLoop,
+      };
+    });
+    auditar('chamado.avaliar', chamado.codigo, `NPS ${nps ?? '—'} · esforço ${ces ?? '—'}`);
+    notificar('Obrigado pelas respostas!');
+  }
+
+  function concluirTarefaLoop(id: string) {
+    if (!podeGerenciar) {
+      notificar('Seu cargo não conclui tarefas de fechamento de loop.', 'erro');
+      return;
+    }
+    atualizarOp('onda3', (atual) => ({
+      ...atual,
+      tarefasLoop: atual.tarefasLoop.map((t) =>
+        t.id === id ? { ...t, estado: 'concluida' as const, concluidaEm: new Date().toISOString() } : t,
+      ),
+    }));
+    auditar('config.alterar', 'Fechamento de loop', 'tarefa de nota baixa concluída');
+  }
+
+  function criarRascunhoArtigo(chamado: Chamado) {
+    if (!pode('conhecimento.gerenciar')) {
+      notificar('Seu cargo não edita artigos da base.', 'erro');
+      return;
+    }
+    const rascunho = rascunhoDeChamado(chamado, usuario?.nome ?? 'Equipe de suporte');
+    atualizarOp('onda3', (atual) => ({ ...atual, artigos: [...atual.artigos, rascunho] }));
+    auditar('config.alterar', 'Base de conhecimento', `rascunho de artigo gerado do ${chamado.codigo}`);
+    setSelecionadoId(null);
+    setTela('conhecimento');
+    setAbrirGovernancaSinal((n) => n + 1);
+    notificar('Rascunho criado na governança da base. Revise e publique.');
+  }
+
   function renderTela() {
     if (!usuario) return null;
     const u = usuario;
@@ -2123,7 +2210,7 @@ function Aplicacao() {
           <InicioSolicitante
             usuario={u}
             chamados={chamadosVisiveis}
-            artigos={artigos}
+            artigos={artigosValidos}
             agora={agora}
             onAbrir={abrirDetalhe}
             onConhecimento={() => irPara('conhecimento')}
@@ -2171,12 +2258,20 @@ function Aplicacao() {
       case 'conhecimento':
         return (
           <BaseConhecimento
-            artigos={artigos}
-            podeGerenciar={pode('catalogo.gerenciar')}
+            artigos={artigosValidos}
+            podeGerenciar={pode('conhecimento.gerenciar') || pode('catalogo.gerenciar')}
+            podeEditar={pode('conhecimento.gerenciar')}
             agora={agora}
             onAbrirArtigo={setArtigoAbertoId}
             onNovoChamado={() => irPara('novo')}
             onAuditar={(detalhe) => auditar('config.alterar', 'Base de conhecimento', detalhe)}
+            dadosOnda3={op.onda3}
+            chamados={chamadosOperacao}
+            empresas={op.empresas}
+            usuarioNome={u.nome}
+            abrirGovernanca={abrirGovernancaSinal}
+            onSalvarOnda3={salvarOnda3}
+            onBuscaSemResultado={registrarBuscaInterna}
           />
         );
       case 'caixa':
@@ -2349,6 +2444,11 @@ function Aplicacao() {
             modo={escopo}
             onSalvarVisoes={(lista, detalhe) => salvarGuardado('relatorios.ver', 'visoesRelatorio', lista, 'config.alterar', 'Relatórios personalizados', detalhe)}
             onExportado={(formato, nome) => auditar('relatorio.exportar', nome, formato)}
+            dadosOnda3={op.onda3}
+            empresaFiltro={empresaFiltroEfetivo}
+            podeGerenciarLoop={podeGerenciar}
+            onConcluirTarefaLoop={concluirTarefaLoop}
+            onAbrirChamado={abrirDetalhe}
           />
         );
       case 'empresas':
@@ -2444,7 +2544,7 @@ function Aplicacao() {
       default:
         return (
           <NovoChamado
-            artigos={artigos}
+            artigos={artigosValidos}
             ativos={ativosSelecionaveis}
             departamentoInicial={u.departamento}
             podeGerenciar={podeGerenciar}
@@ -2663,7 +2763,7 @@ function Aplicacao() {
               usuario={usuario}
               agora={agora}
               tecnicos={tecnicos}
-              artigos={artigos}
+              artigos={artigosValidos}
               macros={op.macros}
               ativos={op.ativos}
               chamadosTodos={tecnico ? chamados : chamadosVisiveis}
@@ -2677,6 +2777,10 @@ function Aplicacao() {
               onComentar={(texto, anexos, canal, interna) => comentar(selecionado, texto, anexos, canal, interna)}
               onRespondendoChange={presenca.setRespondendo}
               onAvaliar={(nota) => void avaliar(selecionado, nota)}
+              avaliacaoExtra={op.onda3.avaliacoes.find((a) => a.codigo === selecionado.codigo) ?? null}
+              onAvaliarExtra={(nps, ces, comentario) => avaliarExtra(selecionado, nps, ces, comentario)}
+              podeCriarRascunho={pode('conhecimento.gerenciar')}
+              onCriarRascunhoArtigo={() => criarRascunhoArtigo(selecionado)}
               onEnviarAnexo={enviarAnexo}
               onAplicarMacro={(macro, enviar) => aplicarMacroNoChamado(selecionado, macro, enviar)}
               onIrParaAtivos={() => irPara('ativos')}
@@ -2887,7 +2991,7 @@ function Aplicacao() {
         <Suspense fallback={null}>
         <BuscaGlobal
           chamados={chamadosVisiveis}
-          artigos={artigos}
+          artigos={artigosValidos}
           onFechar={() => setBuscaAberta(false)}
           onEscolher={escolherResultado}
         />

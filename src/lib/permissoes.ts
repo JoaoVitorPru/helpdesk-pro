@@ -26,6 +26,7 @@ export type Permissao =
   | 'chat.atender'
   | 'email.gerenciar'
   | 'catalogo.gerenciar'
+  | 'conhecimento.gerenciar' // criar/editar/publicar/arquivar artigos da base
   | 'ativos.gerenciar'
   | 'automacao.gerenciar'
   | 'itil.ver'
@@ -52,6 +53,7 @@ export const PERMISSOES: { id: Permissao; rotulo: string; grupo: string }[] = [
   { id: 'chat.atender', rotulo: 'Atender o chat ao vivo', grupo: 'Canais' },
   { id: 'email.gerenciar', rotulo: 'Gerenciar a caixa de e-mail', grupo: 'Canais' },
   { id: 'catalogo.gerenciar', rotulo: 'Editar o catálogo de serviços', grupo: 'Cadastros' },
+  { id: 'conhecimento.gerenciar', rotulo: 'Editar e publicar artigos da base', grupo: 'Cadastros' },
   { id: 'ativos.gerenciar', rotulo: 'Editar ativos/equipamentos', grupo: 'Cadastros' },
   { id: 'automacao.gerenciar', rotulo: 'Editar regras de automação', grupo: 'Cadastros' },
   { id: 'itil.ver', rotulo: 'Ver problemas e mudanças (ITIL)', grupo: 'ITIL e plantão' },
@@ -112,6 +114,7 @@ export const CARGOS_PADRAO: Cargo[] = [
       'chamados.gerenciar',
       'chat.atender',
       'email.gerenciar',
+      'conhecimento.gerenciar',
       'itil.ver',
       'plantao.ver',
       'relatorios.ver',

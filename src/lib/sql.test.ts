@@ -17,6 +17,7 @@ import v8Sql from '../../supabase/v8-seguranca.sql?raw';
 import v9Sql from '../../supabase/v9-seguranca.sql?raw';
 import v10Sql from '../../supabase/v10.sql?raw';
 import v11Sql from '../../supabase/v11.sql?raw';
+import v12Sql from '../../supabase/v12.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -28,6 +29,7 @@ const arquivos: Array<[string, string]> = [
   ['v9-seguranca.sql', v9Sql],
   ['v10.sql', v10Sql],
   ['v11.sql', v11Sql],
+  ['v12.sql', v12Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -66,5 +68,17 @@ describe('SQL v11 (onda 2) — aguardando solicitante, tags e campos', () => {
     expect(v11Sql).toContain('add column if not exists pausas_sla');
     expect(v11Sql).toContain('add column if not exists tags');
     expect(v11Sql).toContain('add column if not exists campos_personalizados');
+  });
+});
+
+describe('SQL v12 (onda 3) — base governada, NPS/CES e loop', () => {
+  it('dono/validade/estado no artigo e tabelas novas com RLS', () => {
+    expect(v12Sql).toContain('add column if not exists dono');
+    expect(v12Sql).toContain('add column if not exists validade_em');
+    expect(v12Sql).toContain("check (estado in ('rascunho', 'publicado', 'arquivado'))");
+    expect(v12Sql).toContain('create table if not exists public.buscas_sem_resultado');
+    expect(v12Sql).toContain('create table if not exists public.avaliacoes_extra');
+    expect(v12Sql).toContain('create table if not exists public.tarefas_loop');
+    expect(v12Sql).toContain('enable row level security');
   });
 });
