@@ -22,6 +22,7 @@ import v13Sql from '../../supabase/v13.sql?raw';
 import v14Sql from '../../supabase/v14.sql?raw';
 import v15Sql from '../../supabase/v15-revisao-banco.sql?raw';
 import v16Sql from '../../supabase/v16-completude.sql?raw';
+import v17Sql from '../../supabase/v17-validar-constraints.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -38,6 +39,7 @@ const arquivos: Array<[string, string]> = [
   ['v14.sql', v14Sql],
   ['v15-revisao-banco.sql', v15Sql],
   ['v16-completude.sql', v16Sql],
+  ['v17-validar-constraints.sql', v17Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -170,5 +172,31 @@ describe('SQL v10–v14 — regressões da auditoria do backend (24/12/2026)', (
     }
     expect(semComentarios(v16Sql)).not.toContain('using (true)');
     expect(v16Sql).toContain('SEM segredo aqui');
+  });
+});
+
+describe('SQL v17 (onda 2) — validar constraints NOT VALID sem forçar dado', () => {
+  const semComentarios = (sql: string) =>
+    sql.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n');
+
+  it('inventaria por pg_constraint/convalidated, sem lista fixa de nomes', () => {
+    expect(v17Sql).toContain('from pg_constraint c');
+    expect(v17Sql).toContain('not c.convalidated');
+    expect(v17Sql).toContain("n.nspname = 'public'");
+    // Nenhum nome de constraint da cadeia hardcoded: drift também valida.
+    expect(semComentarios(v17Sql)).not.toContain('chamados_ativo_fk');
+    expect(semComentarios(v17Sql)).not.toContain('_id_teto');
+  });
+
+  it('valida uma a uma com falha isolada e relatório, sem tocar dado', () => {
+    expect(v17Sql).toContain('validate constraint %I');
+    expect(v17Sql).toContain('exception when others');
+    expect(v17Sql).toContain('pg_temp.v17_relatorio');
+    expect(v17Sql).toContain('NAO validada');
+    const corpo = semComentarios(v17Sql);
+    // Único drop permitido: a tabela temporária do relatório (pg_temp).
+    expect(corpo).toContain('drop table if exists pg_temp.v17_relatorio');
+    expect(corpo).not.toMatch(/\b(delete|update|insert into public|drop table public|drop constraint)\b/i);
+    expect(corpo).not.toContain('using (true)');
   });
 });

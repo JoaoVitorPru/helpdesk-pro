@@ -505,8 +505,9 @@ supabase/
   v11.sql              onda 2: aguardando solicitante, pausas SLA, tags, campos (executado 23/12/2026)
   v12.sql              onda 3: base governada, buscas, NPS/CES, loop + RLS (executado 24/12/2026)
   v13.sql              onda 4: status público, chat logado, CMDB, ordens, importados + RLS (executado)
-  v15-revisao-banco.sql revisão completa do banco: drift, auditor, cargo, índices (pendente)
-  v16-completude.sql   cadastros da operação no banco: equipes, ativos, catálogo… (pendente)
+  v15-revisao-banco.sql revisão completa do banco: drift, auditor, cargo, índices (executado 24/12/2026)
+  v16-completude.sql   cadastros da operação no banco: equipes, ativos, catálogo… (executado 24/12/2026)
+  v17-validar-constraints.sql valida as 42 constraints NOT VALID da cadeia, sem forçar dado (pendente)
   v14.sql              onda 5: governança do assistente e retenção + RLS (executado)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore

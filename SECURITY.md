@@ -5,7 +5,15 @@ independentes (v8.7.0, `supabase/v15-revisao-banco.sql` +
 `v16-completude.sql`, executados no projeto publicado em 24/12/2026;
 validação reproduzível em `npm run test:banco`). A v8.8 ligou a
 sincronização das telas nas tabelas da v16 com outbox persistente,
-mescla de 3 vias e remoção só por operação explícita. Antes: 23/12/2026, em
+mescla de 3 vias e remoção só por operação explícita. A v8.9 (onda 2)
+preparou `supabase/v17-validar-constraints.sql`: valida as 42
+constraints NOT VALID da cadeia (v9 §7, v15 §9, v16) inventariando
+`pg_constraint` sem lista fixa, com falha isolada por constraint e
+relatório de violadores — sem alterar dado. Provado localmente
+(`npm run test:banco`, 122 verificações: inventário exato, dados nos
+limites, 42 violadores rejeitados, violador antigo isolado); a
+execução no projeto publicado é o passo que falta e só ela prova que
+não há dado antigo violador. Antes: 23/12/2026, em
 duas rodadas de dez varreduras (v7.1.0 e v7.2.0)
 (as duas primeiras guiadas por 5 skills de segurança: Claude
 Security/Anthropic, OWASP, Supabase official, Cloudflare security-audit e

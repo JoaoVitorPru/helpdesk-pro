@@ -4,6 +4,49 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.9.0] — 2026-12-24
+
+Onda 2: as 42 constraints que nasceram NOT VALID (v9 §7, v15 §9, v16)
+ganham validação segura em `supabase/v17-validar-constraints.sql`,
+pendente de execução no projeto publicado. Sem mudança de
+comportamento do app (só a versão exibida); demonstração intocada.
+618 testes unitários + 122 verificações de banco + 131 E2E.
+
+### Adicionado
+- **v17 valida sem forçar**: inventaria `pg_constraint` onde
+  `convalidated = false` no schema `public` — sem lista fixa de nomes,
+  então cobre também drift de painel — e valida uma a uma, cada uma em
+  subtransação própria. Constraint com dado antigo violador continua
+  NOT VALID, nomeada no relatório final com a contagem de violadores e
+  o erro exato; as demais validam mesmo assim. Não apaga, não altera e
+  não corrige dado; idempotente e transacional (reexecutar depois de
+  corrigir o dado fecha o que restou, relatório vazio quando não resta
+  nada).
+- **Prova local no harness** (`npm run test:banco`, 70 → 122
+  verificações): inventário NOT VALID da cadeia conferido nome a nome
+  (42), dados representativos nos limites que demo/seed/sync geram
+  (tetos no valor exato, chamado fechado com ativo/serviço/campos,
+  assinatura de 200.000, ids de 100), um violador rejeitado por
+  constraint nomeando a constraint (42/42), v17 validando as 42 e
+  sendo no-op na segunda vez, e cenário de violador antigo (check +
+  FK órfã) isolado sem travar as demais e sem alterar o dado.
+- Regressão da v17 em `src/lib/sql.test.ts` (inventário dinâmico, falha
+  isolada, nenhum delete/update/drop em tabela pública) e runbook
+  atualizado (`docs/backend.md` passo 11, `SECURITY.md`, README).
+
+### Notas honestas
+- Nenhuma constraint da cadeia estava errada contra os caminhos do app
+  (tetos espelham os cortes do cliente; coerências espelham triggers e
+  transições) — por isso não há correção de definição nesta onda. O
+  risco real é dado antigo: FK de ativo/serviço/equipe apontando para
+  cadastro local ainda não sincronizado. Só a execução no banco real
+  prova; roteiro com inventário antes/depois e parada obrigatória se
+  aparecer nome fora da cadeia acompanha a entrega.
+- A lista de 42 nomes reportada na execução de v15+v16 divergia do
+  código (22 nomes sem tabela correspondente na cadeia, 22 da cadeia
+  ausentes da lista) — a v17 dinâmica e o inventário do roteiro são a
+  resposta a essa divergência, não uma lista nova hardcoded.
+
 ## [8.8.0] — 2026-12-24
 
 Onda 1: os cadastros da operação ligam nas tabelas da v16 e a

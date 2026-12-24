@@ -284,6 +284,325 @@ ok('anon não lê chamados', !!r.erro);
 r = await comoAnon(`select id from public.artigos limit 1`);
 ok('anon não lê artigos direto (central usa app)', !!r.erro);
 
+// --- Onda 2: constraints NOT VALID (v9 §7 + v15 §9 + v16) -------------------
+// Inventário exato da cadeia, dados representativos nos limites que o app
+// gera (seed/demo/sync), um violador rejeitado por constraint e a v17
+// validando tudo — inclusive com violador antigo isolado sem travar as
+// demais. Superusuário local (auth.uid() nulo = caminho SQL Editor).
+await db.exec(`select set_config('test.uid', '', false); reset role;`);
+const ESPERADAS_NOT_VALID = [
+  'anexos_url_formato', 'artigos_categoria_palavras_teto',
+  'chamados_ativo_fk', 'chamados_campos_personalizados_teto',
+  'chamados_campos_servico_lista', 'chamados_codigo_formato',
+  'chamados_datas_coerentes', 'chamados_departamento_teto',
+  'chamados_pai_mesclado_distintos', 'chamados_resolvido_em_coerente',
+  'chamados_servico_fk', 'chamados_triagem_teto', 'cmdb_itens_ativo_fk',
+  'cmdb_itens_id_teto', 'cmdb_relacionamentos_id_teto',
+  'cmdb_vinculos_id_teto', 'comentarios_mencoes_teto',
+  'conversas_chat_id_teto', 'conversas_encerramento_coerente',
+  'empresas_id_teto', 'empresas_segmento_cidade_teto',
+  'incidentes_resolucao_coerente', 'incidentes_servicos_teto',
+  'mensagens_chat_id_teto', 'mudancas_aprovacao_coerente',
+  'mudancas_id_teto', 'mudancas_responsavel_array_teto',
+  'ordens_assinatura_teto', 'ordens_conclusao_coerente',
+  'ordens_jsonb_forma', 'ordens_servico_id_teto',
+  'plantoes_equipe_fk', 'plantoes_id_teto', 'plantoes_texto_teto',
+  'problemas_fechamento_coerente', 'problemas_id_teto',
+  'problemas_responsavel_array_teto', 'solicitantes_importados_id_teto',
+  'status_historico_id_teto', 'status_incidentes_id_teto',
+  'status_servicos_id_teto', 'tarefas_loop_conclusao_coerente',
+].sort();
+async function naoValidadas() {
+  const rows = await q(
+    `select c.conname from pg_constraint c
+       join pg_class rel on rel.oid = c.conrelid
+       join pg_namespace n on n.oid = rel.relnamespace
+      where n.nspname = 'public' and not c.convalidated order by 1`);
+  return rows.map((x) => x.conname);
+}
+const inventario = await naoValidadas();
+ok('onda2: inventário NOT VALID da cadeia é exatamente 42',
+  JSON.stringify(inventario) === JSON.stringify(ESPERADAS_NOT_VALID),
+  JSON.stringify(inventario));
+
+// Dados representativos nos limites (o que demo/seed/sync geram, no teto).
+const id100 = (p) => (p + 'x'.repeat(100)).slice(0, 100);
+const erroSeed = await tentar(`
+  update public.empresas set segmento = repeat('s', 200),
+    cidade = repeat('c', 200) where id = 'emp-a';
+  insert into public.empresas (id, nome) values ('${id100('emp-')}', 'Empresa Limite');
+  insert into public.ativos (id, patrimonio) values ('ativo-1', 'PAT-001');
+  insert into public.servicos_catalogo (id, nome, categoria)
+    values ('svc-cat-1', 'Suporte Windows', 'Windows');
+  insert into public.cmdb_itens (id, nome, tipo, ativo_id)
+    values ('${id100('cmdb-')}', 'Notebook do financeiro', 'ativo', 'ativo-1'),
+           ('cmdb-2', 'Servidor de arquivos', 'sistema', null);
+  insert into public.cmdb_relacionamentos (id, de_id, para_id, tipo)
+    values ('${id100('rel-')}', '${id100('cmdb-')}', 'cmdb-2', 'conectado_a');
+  insert into public.cmdb_vinculos (id, item_id, tipo, codigo)
+    values ('${id100('vinc-')}', 'cmdb-2', 'chamado', 'CH-1001');
+  insert into public.problemas
+    (id, codigo, titulo, status, responsavel, chamados, fechado_em)
+    values ('${id100('pb-')}', 'PB-901', 'Rede lenta recorrente', 'fechado',
+            repeat('r', 200),
+            (select array_agg('CH-' || g) from generate_series(1, 500) g),
+            now());
+  insert into public.mudancas
+    (id, codigo, titulo, status, responsavel, janela_inicio, janela_fim,
+     vinculos, aprovada_por, aprovada_em, comentario_aprovacao)
+    values ('${id100('gm-')}', 'GM-901', 'Trocar switch do andar', 'aprovada',
+            repeat('r', 200), now(), now() + interval '2 hours',
+            (select array_agg('CH-' || g) from generate_series(1, 500) g),
+            'Admin', now(), repeat('a', 5000));
+  insert into public.plantoes (id, tecnico, equipe_id, inicio, fim, observacao)
+    values ('${id100('plantao-')}', repeat('t', 200), 'eq-1',
+            now(), now() + interval '8 hours', repeat('o', 5000));
+  insert into public.status_servicos (id, nome)
+    values ('${id100('svc-')}', 'Servico Limite');
+  insert into public.status_incidentes
+    (id, titulo, mensagem, estado, servico_ids, resolvido_em)
+    values ('${id100('inc-')}', 'Instabilidade na rede',
+            'Rede instavel no andar inteiro.', 'resolvido',
+            (select array_agg('svc-' || g) from generate_series(1, 100) g),
+            now());
+  insert into public.status_historico (id, servico_id, servico_nome, de, para)
+    values ('${id100('hist-')}', 'svc-x', 'Servico X', 'operando', 'degradado');
+  insert into public.conversas_chat (id, visitante, origem, estado, encerrada_em)
+    values ('${id100('conv-')}', 'Visitante Limite', 'portal', 'encerrada', now());
+  insert into public.mensagens_chat (id, conversa_id, autor, nome, texto)
+    values ('${id100('msg-')}', 'conv-1', 'visitante', 'Sol A', 'Ola, preciso de ajuda.');
+  insert into public.ordens_servico
+    (id, codigo, chamado_codigo, titulo, tecnico, agendada_para, estado,
+     checklist, evidencias, assinatura, concluida_em)
+    values ('${id100('os-')}', 'OS-901', 'CH-1001', 'Trocar toner', 'Tecnico',
+            now(), 'concluida',
+            (select jsonb_agg(jsonb_build_object('id', 'ck-' || g, 'feito', true))
+               from generate_series(1, 50) g),
+            (select jsonb_agg(jsonb_build_object('id', 'ev-' || g))
+               from generate_series(1, 20) g),
+            repeat('a', 200000), now());
+  insert into public.solicitantes_importados (id, nome)
+    values ('${id100('sol-')}', 'Solicitante Importado');
+  insert into public.tarefas_loop
+    (id, chamado_id, responsavel, prazo_em, motivo, estado, concluida_em)
+    values ('loop-limite-1', '${chamadoA}', 'Tecnico', now(),
+            'NPS baixo', 'concluida', now());
+  insert into public.artigos (titulo, categoria, conteudo, palavras_chave)
+    values ('Artigo limite', repeat('c', 100), 'Conteudo do artigo limite.',
+            (select array_agg('palavra-' || g) from generate_series(1, 50) g));
+  insert into public.anexos (chamado_id, nome, url)
+    values ('${chamadoA}', 'foto.jpg', '${U.solA}/foto.jpg');
+  insert into public.comentarios (chamado_id, autor_id, texto, mencoes)
+    values ('${chamadoA}', '${U.tecnico}', 'Nota com mencoes no teto.',
+            (select array_agg('Pessoa ' || g) from generate_series(1, 20) g));
+`);
+ok('onda2: dados representativos nos limites entram', !erroSeed,
+  erroSeed ? String(erroSeed.message).slice(0, 300) : '');
+const [chamadoLimite] = await q(`
+  insert into public.chamados
+    (titulo, descricao, categoria, solicitante_id, departamento, status,
+     resolvido_em, ativo_id, servico_id, campos_servico, triagem,
+     campos_personalizados)
+  values ('Notebook nao liga de manha',
+          'O notebook do financeiro nao liga desde cedo hoje.',
+          'Hardware', '${U.solA}', repeat('d', 200), 'fechado', now(),
+          'ativo-1', 'svc-cat-1',
+          (select jsonb_agg(jsonb_build_object('campo', 'c' || g, 'valor', 'v'))
+             from generate_series(1, 50) g),
+          jsonb_build_object('resumo', repeat('t', 4000)),
+          jsonb_build_object('campo', repeat('p', 9000)))
+  returning id`);
+await db.exec(
+  `update public.chamados set pai_id = '${chamadoA}' where id = '${chamadoLimite.id}';`);
+ok('onda2: chamado fechado com ativo/servico/campos nos limites entra',
+  !!chamadoLimite.id);
+
+// Um violador por constraint: linha nova é rejeitada nomeando a constraint.
+const id101 = (p) => (p + 'x'.repeat(101)).slice(0, 101);
+const NEGATIVAS = [
+  ['empresas_segmento_cidade_teto',
+   `update public.empresas set segmento = repeat('s', 201) where id = 'emp-b'`],
+  ['problemas_responsavel_array_teto',
+   `insert into public.problemas (id, codigo, titulo, responsavel)
+    values ('pb-neg', 'PB-902', 'Problema negativo', repeat('r', 201))`],
+  ['mudancas_responsavel_array_teto',
+   `insert into public.mudancas (id, codigo, titulo, janela_inicio, janela_fim, comentario_aprovacao)
+    values ('gm-neg', 'GM-902', 'Mudanca negativa', now(), now() + interval '1 hour', repeat('a', 5001))`],
+  ['plantoes_texto_teto',
+   `insert into public.plantoes (id, tecnico, equipe_id, inicio, fim, observacao)
+    values ('plantao-neg', 'Tecnico', 'eq-1', now(), now() + interval '1 hour', repeat('o', 5001))`],
+  ['artigos_categoria_palavras_teto',
+   `insert into public.artigos (titulo, categoria, conteudo)
+    values ('Artigo negativo', repeat('c', 101), 'Conteudo.')`],
+  ['anexos_url_formato',
+   `insert into public.anexos (chamado_id, nome, url)
+    values ('${chamadoA}', 'x.png', 'https://exemplo.com/x.png')`],
+  ['chamados_departamento_teto',
+   `update public.chamados set departamento = repeat('d', 201) where id = '${chamadoA}'`],
+  ['chamados_resolvido_em_coerente',
+   `update public.chamados set status = 'aberto' where id = '${chamadoA}'`],
+  ['chamados_datas_coerentes',
+   `update public.chamados set atualizado_em = criado_em - interval '1 day' where id = '${chamadoA}'`],
+  ['chamados_codigo_formato',
+   `insert into public.chamados (codigo, titulo, descricao, categoria, solicitante_id)
+    values ('XX-1', 'Chamado codigo errado', 'Descricao longa o bastante aqui.', 'Rede', '${U.solA}')`],
+  ['chamados_campos_servico_lista',
+   `update public.chamados set campos_servico =
+      (select jsonb_agg(g) from generate_series(1, 51) g) where id = '${chamadoA}'`],
+  ['chamados_triagem_teto',
+   `update public.chamados set triagem = jsonb_build_object('resumo', repeat('t', 6000)) where id = '${chamadoA}'`],
+  ['chamados_campos_personalizados_teto',
+   `update public.chamados set campos_personalizados = jsonb_build_object('campo', repeat('p', 11000)) where id = '${chamadoA}'`],
+  ['chamados_pai_mesclado_distintos',
+   `update public.chamados set mesclado_em_id = '${chamadoA}' where id = '${chamadoLimite.id}'`],
+  ['comentarios_mencoes_teto',
+   `insert into public.comentarios (chamado_id, autor_id, texto, mencoes)
+    values ('${chamadoA}', '${U.tecnico}', 'Mencoes demais.',
+            (select array_agg('Pessoa ' || g) from generate_series(1, 21) g))`],
+  ['tarefas_loop_conclusao_coerente',
+   `insert into public.tarefas_loop (id, chamado_id, responsavel, prazo_em, motivo, estado)
+    values ('loop-neg', '${chamadoA}', 'Tecnico', now(), 'Motivo', 'concluida')`],
+  ['ordens_conclusao_coerente',
+   `insert into public.ordens_servico (id, codigo, chamado_codigo, titulo, tecnico, agendada_para, estado)
+    values ('os-neg-1', 'OS-902', 'CH-1001', 'Ordem negativa', 'Tecnico', now(), 'concluida')`],
+  ['ordens_jsonb_forma',
+   `insert into public.ordens_servico (id, codigo, chamado_codigo, titulo, tecnico, agendada_para, checklist)
+    values ('os-neg-2', 'OS-903', 'CH-1001', 'Ordem negativa', 'Tecnico', now(),
+            (select jsonb_agg(g) from generate_series(1, 51) g))`],
+  ['ordens_assinatura_teto',
+   `insert into public.ordens_servico (id, codigo, chamado_codigo, titulo, tecnico, agendada_para, assinatura)
+    values ('os-neg-3', 'OS-904', 'CH-1001', 'Ordem negativa', 'Tecnico', now(), repeat('a', 200001))`],
+  ['conversas_encerramento_coerente',
+   `insert into public.conversas_chat (id, visitante, origem, estado)
+    values ('conv-neg', 'Visitante Negativo', 'portal', 'encerrada')`],
+  ['incidentes_resolucao_coerente',
+   `insert into public.status_incidentes (id, titulo, mensagem, estado)
+    values ('inc-neg', 'Incidente negativo', 'Mensagem do incidente.', 'resolvido')`],
+  ['incidentes_servicos_teto',
+   `insert into public.status_incidentes (id, titulo, mensagem, servico_ids)
+    values ('inc-neg-2', 'Incidente negativo', 'Mensagem do incidente.',
+            (select array_agg('svc-' || g) from generate_series(1, 101) g))`],
+  ['mudancas_aprovacao_coerente',
+   `insert into public.mudancas (id, codigo, titulo, janela_inicio, janela_fim, status)
+    values ('gm-neg-2', 'GM-903', 'Mudanca negativa', now(), now() + interval '1 hour', 'aprovada')`],
+  ['problemas_fechamento_coerente',
+   `insert into public.problemas (id, codigo, titulo, status)
+    values ('pb-neg-2', 'PB-903', 'Problema negativo', 'fechado')`],
+  ['empresas_id_teto',
+   `insert into public.empresas (id, nome) values ('${id101('emp-')}', 'Empresa Negativa')`],
+  ['problemas_id_teto',
+   `insert into public.problemas (id, codigo, titulo) values ('${id101('pb-')}', 'PB-904', 'Problema negativo')`],
+  ['mudancas_id_teto',
+   `insert into public.mudancas (id, codigo, titulo, janela_inicio, janela_fim)
+    values ('${id101('gm-')}', 'GM-904', 'Mudanca negativa', now(), now() + interval '1 hour')`],
+  ['plantoes_id_teto',
+   `insert into public.plantoes (id, tecnico, equipe_id, inicio, fim)
+    values ('${id101('plantao-')}', 'Tecnico', 'eq-1', now(), now() + interval '1 hour')`],
+  ['status_servicos_id_teto',
+   `insert into public.status_servicos (id, nome) values ('${id101('svc-')}', 'Servico Negativo')`],
+  ['status_incidentes_id_teto',
+   `insert into public.status_incidentes (id, titulo, mensagem)
+    values ('${id101('inc-')}', 'Incidente negativo', 'Mensagem do incidente.')`],
+  ['status_historico_id_teto',
+   `insert into public.status_historico (id, servico_id, servico_nome, de, para)
+    values ('${id101('hist-')}', 'svc-x', 'Servico X', 'operando', 'fora')`],
+  ['conversas_chat_id_teto',
+   `insert into public.conversas_chat (id, visitante, origem)
+    values ('${id101('conv-')}', 'Visitante Negativo', 'portal')`],
+  ['mensagens_chat_id_teto',
+   `insert into public.mensagens_chat (id, conversa_id, autor, nome, texto)
+    values ('${id101('msg-')}', 'conv-1', 'visitante', 'Sol A', 'Mensagem negativa.')`],
+  ['cmdb_itens_id_teto',
+   `insert into public.cmdb_itens (id, nome, tipo) values ('${id101('cmdb-')}', 'Item negativo', 'ativo')`],
+  ['cmdb_relacionamentos_id_teto',
+   `insert into public.cmdb_relacionamentos (id, de_id, para_id, tipo)
+    values ('${id101('rel-')}', 'cmdb-1', 'cmdb-2', 'roda_em')`],
+  ['cmdb_vinculos_id_teto',
+   `insert into public.cmdb_vinculos (id, item_id, tipo, codigo)
+    values ('${id101('vinc-')}', 'cmdb-2', 'problema', 'PB-901')`],
+  ['ordens_servico_id_teto',
+   `insert into public.ordens_servico (id, codigo, chamado_codigo, titulo, tecnico, agendada_para)
+    values ('${id101('os-')}', 'OS-905', 'CH-1001', 'Ordem negativa', 'Tecnico', now())`],
+  ['solicitantes_importados_id_teto',
+   `insert into public.solicitantes_importados (id, nome) values ('${id101('sol-')}', 'Solicitante Negativo')`],
+  ['plantoes_equipe_fk',
+   `insert into public.plantoes (id, tecnico, equipe_id, inicio, fim)
+    values ('plantao-fk', 'Tecnico', 'eq-fantasma', now(), now() + interval '1 hour')`],
+  ['chamados_ativo_fk',
+   `update public.chamados set ativo_id = 'ativo-fantasma' where id = '${chamadoA}'`],
+  ['chamados_servico_fk',
+   `update public.chamados set servico_id = 'svc-fantasma' where id = '${chamadoA}'`],
+  ['cmdb_itens_ativo_fk',
+   `update public.cmdb_itens set ativo_id = 'ativo-fantasma' where id = 'cmdb-2'`],
+];
+for (const [nome, sql] of NEGATIVAS) {
+  const erro = await tentar(sql);
+  ok(`onda2: violador rejeitado (${nome})`,
+    !!erro && String(erro.message).includes(nome),
+    erro ? String(erro.message).slice(0, 200) : 'sem erro');
+}
+ok('onda2: 42 negativas cobrem o inventário inteiro',
+  NEGATIVAS.length === 42
+  && JSON.stringify(NEGATIVAS.map(([n]) => n).sort()) === JSON.stringify(ESPERADAS_NOT_VALID));
+
+// v17 valida tudo com os dados representativos; segunda vez é no-op.
+const v17 = readFileSync(join(raiz, 'supabase', 'v17-validar-constraints.sql'), 'utf8');
+let erroV17 = await tentar(v17);
+ok('onda2: v17 executa', !erroV17, erroV17 ? String(erroV17.message).slice(0, 300) : '');
+const relatorio = await q(
+  `select resultado, count(*)::int n from pg_temp.v17_relatorio group by 1`);
+ok('onda2: v17 validou as 42, nenhuma restante',
+  relatorio.length === 1 && relatorio[0].resultado === 'validada'
+  && relatorio[0].n === 42 && (await naoValidadas()).length === 0,
+  JSON.stringify(relatorio));
+erroV17 = await tentar(v17);
+const relatorio2 = await q('select count(*)::int n from pg_temp.v17_relatorio');
+ok('onda2: v17 de novo é idempotente (relatório vazio)',
+  !erroV17 && relatorio2[0].n === 0 && (await naoValidadas()).length === 0);
+
+// Violador antigo: uma constraint não valida, a outra valida, nada some.
+await db.exec(`
+  alter table public.empresas drop constraint empresas_segmento_cidade_teto;
+  update public.empresas set segmento = repeat('s', 201) where id = 'emp-b';
+  alter table public.empresas add constraint empresas_segmento_cidade_teto
+    check (char_length(segmento) <= 200 and char_length(cidade) <= 200) not valid;
+  alter table public.artigos drop constraint artigos_categoria_palavras_teto;
+  alter table public.artigos add constraint artigos_categoria_palavras_teto
+    check (char_length(categoria) <= 100 and cardinality(palavras_chave) <= 50) not valid;
+  alter table public.chamados drop constraint chamados_ativo_fk;
+  update public.chamados set ativo_id = 'ativo-orfa' where id = '${chamadoA}';
+  alter table public.chamados add constraint chamados_ativo_fk
+    foreign key (ativo_id) references public.ativos (id)
+    on delete set null not valid;
+`);
+erroV17 = await tentar(v17);
+const relatorio3 = await q(
+  `select constraint_nome, resultado, violadores from pg_temp.v17_relatorio
+    order by constraint_nome`);
+ok('onda2: violador antigo isola — limpa valida, sujas (check+FK) ficam NOT VALID contadas',
+  !erroV17 && relatorio3.length === 3
+  && relatorio3[0].constraint_nome === 'artigos_categoria_palavras_teto'
+  && relatorio3[0].resultado === 'validada'
+  && relatorio3[1].constraint_nome === 'chamados_ativo_fk'
+  && relatorio3[1].resultado.startsWith('NAO validada')
+  && Number(relatorio3[1].violadores) === 1
+  && relatorio3[2].constraint_nome === 'empresas_segmento_cidade_teto'
+  && relatorio3[2].resultado.startsWith('NAO validada')
+  && Number(relatorio3[2].violadores) === 1
+  && JSON.stringify(await naoValidadas())
+     === JSON.stringify(['chamados_ativo_fk', 'empresas_segmento_cidade_teto']),
+  JSON.stringify(relatorio3));
+const [{ segmento }] = await q(
+  `select char_length(segmento)::int segmento from public.empresas where id = 'emp-b'`);
+ok('onda2: v17 não alterou o dado violador', segmento === 201);
+await db.exec(`
+  update public.empresas set segmento = 'Varejo' where id = 'emp-b';
+  update public.chamados set ativo_id = null where id = '${chamadoA}';
+`);
+erroV17 = await tentar(v17);
+ok('onda2: corrigido o dado, v17 fecha a última',
+  !erroV17 && (await naoValidadas()).length === 0);
+
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }
 await db.close();

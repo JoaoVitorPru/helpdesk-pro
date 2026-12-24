@@ -31,12 +31,19 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
 9. `supabase/v15-revisao-banco.sql` — revisão completa: mata policies
    legadas permissivas, auditor somente-leitura em tudo, escrita por
    cargo, desativado perde cargo, blindagens e índices.
-10. `supabase/v16-completude.sql` **por último** — cadastros da operação
+10. `supabase/v16-completude.sql` — cadastros da operação
     no banco (equipes/fila, ativos, catálogo, macros, regras, aprovações,
     contratos, caixa de e-mail, SLA/feriados, roteamento, cargos).
     Desde a 8.8 o app sincroniza essas telas (outbox + mescla de 3 vias);
     sem a v16, o app detecta, avisa uma vez e os cadastros ficam locais,
     subindo quando as tabelas existirem.
+11. `supabase/v17-validar-constraints.sql` **por último** — valida as
+    constraints que nasceram NOT VALID (v9 §7, v15 §9, v16: 42 na
+    cadeia). Inventaria `pg_constraint` sem lista fixa, valida uma a uma
+    com falha isolada e relatório final; dado antigo violador não é
+    alterado nem forçado — a constraint dele segue NOT VALID, nomeada
+    com a contagem de violadores. Idempotente: reexecutar depois de
+    corrigir o dado fecha o que restou.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR): o último arquivo
