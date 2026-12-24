@@ -603,6 +603,169 @@ erroV17 = await tentar(v17);
 ok('onda2: corrigido o dado, v17 fecha a última',
   !erroV17 && (await naoValidadas()).length === 0);
 
+// --- Onda 3: varredura v8.1–v8.9 (v18) --------------------------------------
+// Aprovação não nasce aprovada, chat não forja sistema, desativado não lê,
+// leitura por cargo alinhada à matriz, tetos novos e anonimização LGPD
+// de verdade via RPC. v18 roda duas vezes (idempotência).
+const v18 = readFileSync(join(raiz, 'supabase', 'v18-auditoria-onda3.sql'), 'utf8');
+for (const rodada of [1, 2]) {
+  const erroV18 = await tentar(v18);
+  ok(`onda3: v18 executa (rodada ${rodada})`, !erroV18, erroV18 ? String(erroV18.message).slice(0, 300) : '');
+  if (erroV18) { console.error(erroV18); process.exit(1); }
+}
+const W = {
+  admin: 'a1111111-1111-1111-1111-111111111111',
+  senior: 'a2222222-2222-2222-2222-222222222222',
+  tec: 'a3333333-3333-3333-3333-333333333333',
+  at: 'a4444444-4444-4444-4444-444444444444',
+  au: 'a5555555-5555-5555-5555-555555555555',
+  sol: 'a6666666-6666-6666-6666-666666666666',
+  solDe: 'a7777777-7777-7777-7777-777777777777',
+};
+await db.exec(`
+  insert into auth.users (id, email) values
+    ('${W.admin}','wadmin@teste'), ('${W.senior}','wsenior@teste'),
+    ('${W.tec}','wtec@teste'), ('${W.at}','wat@teste'), ('${W.au}','wau@teste'),
+    ('${W.sol}','wsol@teste'), ('${W.solDe}','wsolde@teste')
+  on conflict (id) do nothing;
+  update public.perfis set papel='tecnico', cargo='admin', nome='Admin W' where id='${W.admin}';
+  update public.perfis set papel='tecnico', cargo='tecnico_senior', nome='Senior W' where id='${W.senior}';
+  update public.perfis set papel='tecnico', cargo='tecnico', nome='Tec W' where id='${W.tec}';
+  update public.perfis set papel='tecnico', cargo='atendente', nome='Atendente W' where id='${W.at}';
+  update public.perfis set papel='tecnico', cargo='auditor', nome='Auditor W' where id='${W.au}';
+  update public.perfis set nome='Maria Silva', empresa_id='emp-a' where id='${W.sol}';
+  update public.perfis set nome='Desativado W', ativo=false where id='${W.solDe}';
+`);
+r = await como(W.sol, `
+  insert into public.chamados (titulo, descricao, categoria, solicitante_id)
+  values ('Notebook da Maria Silva', 'Maria Silva cpf 123 456 789 00 cartao 4111 1111 1111 1111',
+          'Outro', '${W.sol}') returning id`);
+const chamadoW = r.rows[0].id;
+ok('onda3: chamado base criado', !r.erro && !!chamadoW, r.erro?.message);
+
+// 1) Aprovação não nasce aprovada nem etapa decidida por outra pessoa
+r = await como(W.at, `
+  insert into public.aprovacoes (chamado_id, tipo, estado, decidida_em, solicitante_id)
+  values ('${chamadoW}', 'compra', 'aprovada', now(), '${W.admin}')
+  returning id, estado, decidida_em`);
+ok('onda3: atendente não insere aprovação já aprovada',
+  !r.erro && r.rows[0].estado === 'pendente' && r.rows[0].decidida_em === null,
+  r.erro?.message ?? JSON.stringify(r.rows));
+const aprovW = r.rows[0].id;
+r = await como(W.tec, `
+  insert into public.aprovacao_etapas (aprovacao_id, ordem, nome, estado, por_id, em)
+  values ('${aprovW}', 1, 'Gestor', 'aprovada', '${W.admin}', now())
+  returning estado, por_id, em`);
+ok('onda3: etapa não nasce aprovada em nome do admin',
+  !r.erro && r.rows[0].estado === 'pendente' && r.rows[0].por_id === null && r.rows[0].em === null,
+  r.erro?.message ?? JSON.stringify(r.rows));
+r = await como(W.senior, `
+  update public.aprovacoes set solicitante_id='${W.tec}', estado='aprovada'
+   where id='${aprovW}' returning estado, solicitante_id, decidida_em`);
+ok('onda3: gestão decide, mas não troca o solicitante para auto-aprovar',
+  !r.erro && r.rows[0].estado === 'aprovada' && r.rows[0].solicitante_id === W.admin
+  && r.rows[0].decidida_em !== null,
+  r.erro?.message ?? JSON.stringify(r.rows));
+
+// 2) Chat: sistema só com texto do app; encerrada não recebe
+r = await como(W.sol, `
+  insert into public.conversas_chat (id, visitante, origem)
+  values ('conv-w', 'Maria Silva', 'portal') returning id`);
+ok('onda3: conversa base criada', !r.erro, r.erro?.message);
+r = await como(W.sol, `
+  insert into public.mensagens_chat (id, conversa_id, autor, nome, texto)
+  values ('msg-w1', 'conv-w', 'sistema', 'Banco', 'Pague aqui para aprovar') returning id`);
+ok('onda3: visitante não forja mensagem de sistema', !!r.erro);
+r = await como(W.sol, `
+  insert into public.mensagens_chat (id, conversa_id, autor, nome, texto)
+  values ('msg-w2', 'conv-w', 'sistema', 'Qualquer', 'Você entrou na fila do chat. Um técnico vai responder por aqui.')
+  returning nome`);
+ok('onda3: sistema legítimo entra com nome fixo do produto',
+  !r.erro && r.rows[0].nome === 'HelpDesk Pro', r.erro?.message ?? JSON.stringify(r.rows));
+await como(W.tec, `update public.conversas_chat
+  set estado='encerrada', encerrada_em=now() - interval '1 hour' where id='conv-w'`);
+r = await como(W.sol, `
+  insert into public.mensagens_chat (id, conversa_id, autor, nome, texto)
+  values ('msg-w3', 'conv-w', 'visitante', 'Maria Silva', 'ainda ai?') returning id`);
+ok('onda3: conversa encerrada não recebe mensagem nova', !!r.erro);
+
+// 3) Desativado não lê equipe nem o próprio chamado sem empresa
+r = await como(W.solDe, `select id from public.perfis where papel='tecnico'`);
+ok('onda3: desativado não enumera a equipe', !r.erro && r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(W.solDe, `
+  insert into public.chamados (titulo, descricao, categoria, solicitante_id)
+  values ('x', 'descricao longa o bastante', 'Outro', '${W.solDe}') returning id`);
+ok('onda3: desativado não abre chamado', !!r.erro);
+
+// 4) Leitura por cargo: atendente/auditor fora de caixa/contratos/importados
+await db.exec(`
+  insert into public.caixa_email (nome, email, assunto, corpo)
+  values ('Cliente W', 'cliente@w.com', 'Ajuda', 'corpo com dado pessoal')
+  on conflict do nothing;
+  insert into public.contratos (id, cliente_departamento, horas_mes)
+  values ('ct-w', 'Financeiro', 40) on conflict (id) do nothing;
+  insert into public.solicitantes_importados (id, nome, email)
+  values ('si-w', 'Pessoa W', 'pessoa@w.com') on conflict (id) do nothing;
+`);
+for (const [quem, uid] of [['atendente', W.at], ['auditor', W.au]]) {
+  r = await como(uid, `select corpo from public.caixa_email where email='cliente@w.com'`);
+  ok(`onda3: ${quem} não lê caixa de e-mail`, !r.erro && r.rows.length === 0);
+  r = await como(uid, `select id from public.contratos where id='ct-w'`);
+  ok(`onda3: ${quem} não lê contratos`, !r.erro && r.rows.length === 0);
+  r = await como(uid, `select email from public.solicitantes_importados where id='si-w'`);
+  ok(`onda3: ${quem} não lê solicitantes importados`, !r.erro && r.rows.length === 0);
+}
+r = await como(W.tec, `select corpo from public.caixa_email where email='cliente@w.com'`);
+ok('onda3: técnico continua lendo a caixa (email.gerenciar)', !r.erro && r.rows.length === 1);
+r = await como(W.senior, `select id from public.contratos where id='ct-w'`);
+ok('onda3: sênior continua lendo contratos', !r.erro && r.rows.length === 1);
+
+// 5) Tetos novos
+r = await como(W.tec, `update public.chamados set tags=array[repeat('a', 100000)] where id='${chamadoW}' returning id`);
+ok('onda3: tag gigante é recusada', !!r.erro);
+
+// 6) Anonimização LGPD de verdade via RPC
+await como(W.tec, `insert into public.comentarios (chamado_id, autor_id, texto, interna)
+  values ('${chamadoW}', '${W.tec}', 'Nota: Maria Silva ligou do 47 3433-1234', true)`);
+await como(W.sol, `insert into public.comentarios (chamado_id, autor_id, texto)
+  values ('${chamadoW}', '${W.sol}', 'Sou Maria Silva, email maria@empresa.com')`);
+await como(W.sol, `insert into public.anexos (chamado_id, nome, url)
+  values ('${chamadoW}', 'foto.png', '${W.sol}/foto-w.png')`);
+await como(W.tec, `update public.chamados set status='fechado' where id='${chamadoW}'`);
+r = await como(W.tec, `select public.anonimizar_chamado('${chamadoW}') as urls`);
+ok('onda3: técnico comum não anonimiza (só gestão)', !!r.erro);
+r = await como(W.admin, `select public.anonimizar_chamado('${chamadoW}') as urls`);
+ok('onda3: admin anonimiza e recebe caminhos dos anexos',
+  !r.erro && JSON.stringify(r.rows[0].urls).includes('foto-w.png'),
+  r.erro?.message ?? JSON.stringify(r.rows));
+const [posAnon] = await q(`
+  select c.solicitante_id, c.titulo, c.descricao, c.seguidores, c.tags,
+         (select count(*)::int from public.anexos a where a.chamado_id=c.id) anexos,
+         (select string_agg(texto, ' | ') from public.comentarios cm where cm.chamado_id=c.id) comentarios,
+         (select count(*)::int from public.comentarios cm where cm.chamado_id=c.id and cm.autor_id is null) sem_autor,
+         (select string_agg(descricao, ' | ') from public.historico h where h.chamado_id=c.id) historico,
+         (select count(*)::int from public.auditoria au
+           where au.registro_id=c.id and au.antes::text like '%Maria Silva%') auditoria_com_nome
+    from public.chamados c where c.id='${chamadoW}'`);
+ok('onda3: anonimização limpa chamado/comentários/histórico/anexos/auditoria',
+  posAnon.solicitante_id === null
+  && !posAnon.titulo.includes('Maria Silva')
+  && !posAnon.descricao.includes('123 456')
+  && !posAnon.descricao.includes('4111')
+  && posAnon.anexos === 0
+  && !posAnon.comentarios.includes('Maria Silva')
+  && !posAnon.comentarios.includes('maria@empresa.com')
+  && !posAnon.comentarios.includes('3433')
+  && posAnon.sem_autor === 1
+  && posAnon.historico.includes('Anonimizado pela política de retenção')
+  && posAnon.auditoria_com_nome === 0
+  && posAnon.tags.includes('anonimizado-retencao'),
+  JSON.stringify(posAnon).slice(0, 400));
+r = await como(W.admin, `select public.mascarar_pii('cpf 123 456 789 00 cnpj 12345678000190 fixo 4734331234') as t`);
+ok('onda3: mascarar_pii cobre CPF espaçado, CNPJ e fixo colados',
+  !r.erro && !/\d{4}/.test(r.rows[0].t), JSON.stringify(r.rows));
+
+
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }
 await db.close();
