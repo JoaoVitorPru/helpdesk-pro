@@ -13,6 +13,7 @@ import {
   type TipoNotificacao,
 } from '../lib/notificacoes';
 import { carregarLidas, gravarLidas } from '../lib/armazenamento';
+import { enfileirarPessoal } from '../lib/pessoalSync';
 import { pilhaEsc, tempoRelativo } from '../lib/util';
 import { Avatar, EstadoVazio } from '../componentes';
 
@@ -84,6 +85,7 @@ export function CentralNotificacoes({
   function salvar(novas: Set<string>) {
     setLidas(novas);
     gravarLidas(chave, podarLidas(novas));
+    enfileirarPessoal(usuario, 'lidas', podarLidas(novas));
   }
 
   function alternar() {

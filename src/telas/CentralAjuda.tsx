@@ -10,6 +10,7 @@ import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
 import { ArtigoLeitura, EstadoVazio, MarcaIcone, Modal } from '../componentes';
 import { WidgetChat, useConversasPublicas } from './Chat';
 import { registrarBuscaPublicaNoBanco } from '../lib/sincronizacao';
+import { registrarVotoArtigoBanco } from '../lib/pessoalSync';
 
 const CHAVE_VISTOS = 'helpdesk-pro-ajuda-vistos';
 const CHAVE_VOTOS = 'helpdesk-pro-ajuda-votos';
@@ -139,6 +140,7 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
     setVotos(v);
     localStorage.setItem(CHAVE_VOTOS, JSON.stringify([...v]));
     localStorage.setItem(`${CHAVE_VOTOS}:${artigo.id}`, util ? 'sim' : 'nao');
+    void registrarVotoArtigoBanco(artigo.id, util);
   }
 
   const votoDado = artigo ? localStorage.getItem(`${CHAVE_VOTOS}:${artigo.id}`) : null;

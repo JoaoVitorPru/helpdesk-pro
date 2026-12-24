@@ -19,6 +19,7 @@ import {
   type Usuario,
 } from '../lib/domain';
 import { carregarFiltrosSalvos, filtroJaSalvo, gravarFiltrosSalvos, type VisaoChamados } from '../lib/armazenamento';
+import { enfileirarPessoal } from '../lib/pessoalSync';
 import { assumirChamado, exigeConfirmacao, podeAssumir, proximaAcao } from '../lib/fluxo';
 import { ConfirmarModal, EstadoVazio, MarcadorPrioridade, MarcadorStatus, TextoSla } from '../componentes';
 import { ICONE_STATUS } from '../icones';
@@ -160,6 +161,7 @@ export function ListaChamados({
     const novos = [...salvos, { id: `fs-${Date.now()}`, nome, filtros }];
     setSalvos(novos);
     gravarFiltrosSalvos(novos);
+    enfileirarPessoal(usuario, 'filtros', novos);
     setNomeNovo(null);
     notificar(`Filtro “${nome}” salvo.`);
   }
@@ -168,6 +170,7 @@ export function ListaChamados({
     const novos = salvos.filter((s) => s.id !== f.id);
     setSalvos(novos);
     gravarFiltrosSalvos(novos);
+    enfileirarPessoal(usuario, 'filtros', novos);
     notificar(`Filtro “${f.nome}” excluído.`, 'info');
   }
 

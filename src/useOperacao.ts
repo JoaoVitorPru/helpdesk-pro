@@ -1,14 +1,23 @@
-// Estado React dos cadastros de operação (macros, catálogo, ativos, regras,
-// webhooks, auditoria, caixa de e-mail, expediente), persistido por escopo.
+// Estado React dos cadastros de operação, persistido por escopo.
 //
-// Conta real (v8.6): onda3/onda4/onda5/conversas também sincronizam com o
-// Supabase (supabase/v12–v14, ver lib/sincronizacao.ts). O localStorage é o
-// espelho/cache do escopo; se as tabelas ainda não existem no projeto, tudo
-// continua local e o usuário é avisado uma vez — nada finge ter subido.
-// Demonstração nunca sincroniza.
+// Conta real (v8.6 + v8.8): TODOS os cadastros sincronizam com o Supabase —
+// onda3/onda4/onda5/conversas (v12–v14) e os cadastros da operação
+// (equipes, ativos, catálogo, macros, regras, aprovações, contratos, caixa,
+// SLA, roteamento, cargos, visões, webhooks, integrações, backups,
+// auditoria, empresas — v16) mais o pessoal (filtros, lidas, votos).
+// O localStorage é o espelho/cache do escopo; toda edição vira operação no
+// outbox persistente (lib/outbox.ts) antes de ir à rede, com retry e aviso
+// honesto quando não grava. Remoção no banco só por operação explícita
+// capturada na edição — nunca por diferença de coleção. Se as tabelas
+// ainda não existem no projeto, tudo continua local e o usuário é avisado
+// uma vez — nada finge ter subido. Demonstração nunca sincroniza.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { carregarFiltrosSalvos, carregarLidas, gravarFiltrosSalvos, gravarLidas } from './lib/armazenamento';
 import { anexarAuditoria, novoRegistro, type AcaoAuditoria } from './lib/auditoria';
-import { definirPoliticaSla, type Usuario } from './lib/domain';
+import { definirPoliticaSla, type PoliticaSla, type Usuario } from './lib/domain';
+import { chaveLidas, podarLidas } from './lib/notificacoes';
+import { CONFIG_ONDA2_PADRAO, type ConfigOnda2 } from './lib/onda2';
+import type { ConfigRoteamento } from './lib/fila';
 import {
   carregarOperacao,
   chaveOperacao,
@@ -20,16 +29,47 @@ import {
   type ParteOperacao,
 } from './lib/operacao';
 import {
+  enfileirarOutbox,
+  flushOutbox,
+  idsApagandoPendentes,
+  lerOutbox,
+  temPartePendente,
+  type OperacaoOutbox,
+  type ResultadoExecucao,
+} from './lib/outbox';
+import {
+  apagarNoBanco,
   carregarBackend,
   enviarParteBackend,
   mesclarConversas,
   mesclarOnda3,
   mesclarOnda4,
   mesclarOnda5,
+  novoResultadoEnvio,
+  podeEnviarParte,
+  sondarBackend,
   type EstadoBackend,
   type ParteSincronizavel,
   type UsuarioSync,
 } from './lib/sincronizacao';
+import {
+  baseDaParte,
+  carregarContextoV16,
+  carregarFiltrosBanco,
+  carregarLidasBanco,
+  carregarParteV16,
+  chaveItemV16,
+  enviarFiltrosBanco,
+  enviarLidasBanco,
+  enviarParteV16,
+  enviarVotoBanco,
+  mesclarParteV16,
+  PARTES_V16,
+  PARTES_V16_SOLICITANTE,
+  TABELA_APAGAR_V16,
+  type ContextoV16,
+  type ParteV16,
+} from './lib/sincronizacaoV16';
 
 export type AtualizarOperacao = <K extends ParteOperacao>(
   parte: K,
@@ -38,9 +78,76 @@ export type AtualizarOperacao = <K extends ParteOperacao>(
 
 export type Auditar = (acao: AcaoAuditoria, alvo: string, detalhe?: string, ator?: Pick<Usuario, 'nome' | 'papel'> | 'sistema') => void;
 
-const PARTES_SYNC: ParteSincronizavel[] = ['onda3', 'onda4', 'onda5', 'conversas'];
-const ehParteSync = (parte: ParteOperacao): parte is ParteSincronizavel =>
-  (PARTES_SYNC as string[]).includes(parte);
+const PARTES_ANTIGAS: ParteSincronizavel[] = ['onda3', 'onda4', 'onda5', 'conversas'];
+const ehParteAntiga = (parte: string): parte is ParteSincronizavel =>
+  (PARTES_ANTIGAS as string[]).includes(parte);
+const ehParteV16 = (parte: string): parte is ParteV16 => (PARTES_V16 as string[]).includes(parte);
+
+const ROTULO_PARTE: Record<string, string> = {
+  onda3: 'a base de conhecimento', onda4: 'status/CMDB/ordens', onda5: 'a governança',
+  conversas: 'o chat', empresas: 'as empresas', equipes: 'as equipes',
+  atribuicoes: 'a fila dos chamados', ativos: 'os ativos', servicos: 'o catálogo',
+  macros: 'as macros', regras: 'as regras de automação', execucoes: 'as execuções de regra',
+  aprovacoes: 'as aprovações', contratos: 'os contratos', apontamentos: 'os apontamentos',
+  caixa: 'a caixa de e-mail', politica: 'a política de SLA', onda2: 'a configuração de prazos',
+  roteamento: 'o roteamento', cargos: 'a matriz de cargos', visoesRelatorio: 'as visões de relatório',
+  webhooks: 'os webhooks', integracoesConectadas: 'as integrações', backups: 'os registros de backup',
+  auditoria: 'a auditoria', filtros: 'os filtros salvos', lidas: 'as notificações lidas',
+  voto: 'o voto no artigo',
+};
+
+// --- Base da última sincronização (hash por item, para a mescla de 3 vias) --
+type BasesSync = Partial<Record<ParteV16, Record<string, string>>>;
+const chaveBase = (escopo: Escopo) => `helpdesk-pro-base-sync:${escopo}`;
+function lerBases(escopo: Escopo): BasesSync {
+  try {
+    const bruto = localStorage.getItem(chaveBase(escopo));
+    const valor = bruto ? (JSON.parse(bruto) as unknown) : null;
+    return valor && typeof valor === 'object' ? (valor as BasesSync) : {};
+  } catch {
+    return {};
+  }
+}
+function gravarBase(escopo: Escopo, parte: ParteV16, valor: unknown): void {
+  try {
+    const bases = lerBases(escopo);
+    bases[parte] = baseDaParte(parte, valor);
+    localStorage.setItem(chaveBase(escopo), JSON.stringify(bases));
+  } catch { /* sem espaço: próxima mescla cai na regra sem base */ }
+}
+
+/** Configuração local ainda é a de fábrica? (primeira sincronização) */
+function configLocalPadrao(parte: ParteV16, valor: unknown): boolean {
+  if (parte === 'politica') {
+    const p = valor as PoliticaSla;
+    return p.modo === 'corrido' && !(p.slaPorEmpresa?.length) &&
+      p.expediente.inicio === 480 && p.expediente.fim === 1080;
+  }
+  if (parte === 'onda2') {
+    const c = valor as ConfigOnda2;
+    return c.lembreteDias === CONFIG_ONDA2_PADRAO.lembreteDias &&
+      c.autoFecharDias === CONFIG_ONDA2_PADRAO.autoFecharDias &&
+      JSON.stringify(c.olaHorasPorEquipe) === JSON.stringify(CONFIG_ONDA2_PADRAO.olaHorasPorEquipe) &&
+      JSON.stringify(c.camposPersonalizados) === JSON.stringify(CONFIG_ONDA2_PADRAO.camposPersonalizados);
+  }
+  if (parte === 'roteamento') {
+    const c = valor as ConfigRoteamento;
+    return !c.ativo && c.habilidades.length === 0 && !c.ultimoAtribuido;
+  }
+  return false;
+}
+
+/** Coleções da onda4 com remoção explícita (tabela, itens). */
+const COLECOES_ONDA4: { tabela: string; rotulo: string; itens: (d: DadosOperacao['onda4']) => { id: string }[] }[] = [
+  { tabela: 'status_servicos', rotulo: 'página de status', itens: (d) => d.servicos },
+  { tabela: 'status_incidentes', rotulo: 'incidentes de status', itens: (d) => d.incidentes },
+  { tabela: 'status_historico', rotulo: 'histórico de status', itens: (d) => d.historico },
+  { tabela: 'cmdb_itens', rotulo: 'CMDB', itens: (d) => d.itensCmdb },
+  { tabela: 'cmdb_relacionamentos', rotulo: 'relacionamentos do CMDB', itens: (d) => d.relacionamentos },
+  { tabela: 'cmdb_vinculos', rotulo: 'vínculos do CMDB', itens: (d) => d.vinculosCmdb },
+  { tabela: 'ordens_servico', rotulo: 'ordens de serviço', itens: (d) => d.ordens },
+  { tabela: 'solicitantes_importados', rotulo: 'solicitantes importados', itens: (d) => d.solicitantes },
+];
 
 export function useOperacao(
   escopo: Escopo,
@@ -50,24 +157,17 @@ export function useOperacao(
   const [op, setOp] = useState<DadosOperacao>(() => carregarOperacao(escopo));
   const [escopoCarregado, setEscopoCarregado] = useState(escopo);
   const [estadoBackend, setEstadoBackend] = useState<EstadoBackend | null>(null);
-  // Troca de modo (demo ↔ conta real): carrega o outro escopo durante a renderização.
   if (escopoCarregado !== escopo) {
     setEscopoCarregado(escopo);
     setOp(carregarOperacao(escopo));
     setEstadoBackend(null);
   }
   const opRef = useRef(op);
-  useEffect(() => {
-    opRef.current = op;
-  }, [op]);
+  useEffect(() => { opRef.current = op; }, [op]);
   const usuarioRef = useRef(usuario);
-  useEffect(() => {
-    usuarioRef.current = usuario;
-  }, [usuario]);
+  useEffect(() => { usuarioRef.current = usuario; }, [usuario]);
   const aoAvisarRef = useRef(opcoes.aoAvisar);
-  useEffect(() => {
-    aoAvisarRef.current = opcoes.aoAvisar;
-  }, [opcoes.aoAvisar]);
+  useEffect(() => { aoAvisarRef.current = opcoes.aoAvisar; }, [opcoes.aoAvisar]);
 
   const contaReal = Boolean(opcoes.contaReal && escopo !== 'demo' && usuario?.id);
   const usuarioSync: UsuarioSync | null =
@@ -77,16 +177,20 @@ export function useOperacao(
   const usuarioSyncRef = useRef(usuarioSync);
   usuarioSyncRef.current = usuarioSync;
 
-  // --- Sincronização com o banco (só conta real) ---------------------------
-  const filaSync = useRef<Promise<unknown>>(Promise.resolve());
-  const timersSync = useRef(new Map<ParteSincronizavel, ReturnType<typeof setTimeout>>());
   const avisosDados = useRef(new Set<string>());
-  const partesMexidas = useRef(new Set<ParteSincronizavel>());
+  const partesMexidas = useRef(new Set<string>());
   const cargaBackend = useRef<Promise<void> | null>(null);
+  const contextoV16 = useRef<Promise<ContextoV16> | null>(null);
+  const flushEmAndamento = useRef(false);
+  const timerFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const partesComFalha = useRef(new Set<string>());
 
   const avisar = useCallback((mensagem: string) => {
     if (avisosDados.current.has(mensagem)) return;
     avisosDados.current.add(mensagem);
+    aoAvisarRef.current?.(mensagem);
+  }, []);
+  const avisarSempre = useCallback((mensagem: string) => {
     aoAvisarRef.current?.(mensagem);
   }, []);
 
@@ -99,56 +203,150 @@ export function useOperacao(
     [escopo],
   );
 
-  const enviarParte = useCallback(
-    (parte: ParteSincronizavel) => {
+  const obterContexto = useCallback((): Promise<ContextoV16> => {
+    if (!contextoV16.current) {
+      contextoV16.current = carregarContextoV16().catch((erro) => {
+        contextoV16.current = null;
+        throw erro;
+      });
+    }
+    return contextoV16.current;
+  }, []);
+
+  // --- Executor do outbox ---------------------------------------------------
+  const executarOperacao = useCallback(
+    async (operacao: OperacaoOutbox): Promise<ResultadoExecucao> => {
       const quem = usuarioSyncRef.current;
-      if (!quem) return;
-      const tarefa = async () => {
-        // Espera a carga inicial: enviar antes da mescla poderia sobrescrever
-        // o banco com o espelho velho deste navegador.
-        if (cargaBackend.current) await cargaBackend.current.catch(() => undefined);
-        const r = await enviarParteBackend(parte, opRef.current[parte], quem);
-        setEstadoBackend(r.estado);
-        for (const aviso of r.avisos) avisar(aviso);
-        if (parte === 'onda3' && r.artigosRemapeados.size) {
-          const atual = opRef.current.onda3;
-          aplicarParte('onda3', {
-            ...atual,
-            artigos: atual.artigos.map((a) =>
-              r.artigosRemapeados.has(a.id) ? { ...a, id: r.artigosRemapeados.get(a.id)! } : a,
-            ),
-          });
+      if (!quem) return { ok: false, adiar: true };
+      if (cargaBackend.current) await cargaBackend.current.catch(() => undefined);
+      const estado = await sondarBackend();
+      setEstadoBackend(estado);
+
+      const concluir = (rotuloChave: string, falhas: number, permanente: boolean, avisos: string[]): ResultadoExecucao => {
+        for (const aviso of avisos) avisar(aviso);
+        if (falhas === 0) {
+          if (partesComFalha.current.delete(rotuloChave))
+            avisarSempre(`${ROTULO_PARTE[rotuloChave] ?? rotuloChave} sincronizou com o banco.`);
+          return { ok: true };
         }
+        partesComFalha.current.add(rotuloChave);
+        avisar(
+          `Não foi possível sincronizar ${ROTULO_PARTE[rotuloChave] ?? rotuloChave} com o banco agora. ` +
+            'A alteração ficou guardada neste navegador e será tentada de novo automaticamente.',
+        );
+        return { ok: false, permanente };
       };
-      filaSync.current = filaSync.current.then(tarefa, tarefa).catch(() => undefined);
+
+      if (operacao.tipo === 'parte') {
+        const parte = operacao.parte;
+        if (ehParteAntiga(parte)) {
+          const disponivel = parte === 'onda3' ? estado.v12 : parte === 'onda5' ? estado.v14 : estado.v13;
+          if (!disponivel) return { ok: false, adiar: true };
+          const r = await enviarParteBackend(parte, opRef.current[parte], quem);
+          if (parte === 'onda3' && r.artigosRemapeados.size) {
+            const atual = opRef.current.onda3;
+            aplicarParte('onda3', {
+              ...atual,
+              artigos: atual.artigos.map((a) =>
+                r.artigosRemapeados.has(a.id) ? { ...a, id: r.artigosRemapeados.get(a.id)! } : a,
+              ),
+            });
+          }
+          return concluir(parte, r.falhas, r.permanente, r.avisos);
+        }
+        if (ehParteV16(parte)) {
+          if (!estado.v16) return { ok: false, adiar: true };
+          if (!podeEnviarParte(quem, parte)) return { ok: true }; // cargo mudou: não tenta o que a RLS recusa
+          const ctx = await obterContexto();
+          const valor = opRef.current[parte];
+          const r = await enviarParteV16(parte, valor, quem, ctx);
+          if (r.falhas === 0) {
+            gravarBase(escopo, parte, valor);
+            if (parte === 'empresas' || parte === 'equipes') contextoV16.current = null;
+          }
+          return concluir(parte, r.falhas, r.permanente, r.avisos);
+        }
+        return { ok: true }; // parte desconhecida de versão antiga: descarta
+      }
+      if (operacao.tipo === 'apagar') {
+        const tabelaV16 = Object.values(TABELA_APAGAR_V16).some((t) => t?.tabela === operacao.tabela);
+        if (tabelaV16 && !estado.v16) return { ok: false, adiar: true };
+        if (!tabelaV16 && !estado.v13) return { ok: false, adiar: true };
+        const resultado = novoResultadoEnvio();
+        const coluna = Object.values(TABELA_APAGAR_V16).find((t) => t?.tabela === operacao.tabela)?.coluna ?? 'id';
+        await apagarNoBanco(operacao.tabela, operacao.ids, resultado, operacao.rotulo, coluna);
+        return concluir(operacao.rotulo, resultado.falhas, resultado.permanente, resultado.avisos);
+      }
+      if (!estado.v16) return { ok: false, adiar: true };
+      if (operacao.tipo === 'pessoal') {
+        const r = operacao.chave === 'filtros'
+          ? await enviarFiltrosBanco(operacao.valor as never, quem)
+          : await enviarLidasBanco(operacao.valor as string[], quem);
+        return concluir(operacao.chave, r.falhas, r.permanente, r.avisos);
+      }
+      const r = await enviarVotoBanco(operacao.artigoId, operacao.util, quem);
+      return concluir('voto', r.falhas, r.permanente, r.avisos);
     },
-    [aplicarParte, avisar],
+    [aplicarParte, avisar, avisarSempre, escopo, obterContexto],
   );
 
-  const agendarEnvio = useCallback(
-    (parte: ParteSincronizavel) => {
-      if (!usuarioSyncRef.current) return;
-      clearTimeout(timersSync.current.get(parte));
-      // Agrupa mexidas seguidas (checklist, chat) num envio só.
-      timersSync.current.set(
-        parte,
-        setTimeout(() => {
-          timersSync.current.delete(parte);
-          enviarParte(parte);
-        }, 800),
-      );
+  const flush = useCallback(async () => {
+    if (!usuarioSyncRef.current || flushEmAndamento.current) return;
+    flushEmAndamento.current = true;
+    try {
+      const r = await flushOutbox({ escopo, executar: executarOperacao });
+      for (const falha of r.falhas)
+        if (falha.desistiu)
+          avisarSempre(
+            'Uma sincronização com o banco foi recusada e não será repetida. ' +
+              'O dado continua neste navegador; edite o cadastro para tentar de novo.',
+          );
+    } catch {
+      /* flushOutbox já trata; aqui é só proteção */
+    } finally {
+      flushEmAndamento.current = false;
+    }
+  }, [escopo, executarOperacao, avisarSempre]);
+
+  const agendarFlush = useCallback(() => {
+    if (!usuarioSyncRef.current) return;
+    if (timerFlush.current) clearTimeout(timerFlush.current);
+    // Agrupa mexidas seguidas (checklist, chat, auditoria) num envio só.
+    timerFlush.current = setTimeout(() => { void flush(); }, 800);
+  }, [flush]);
+
+  const enfileirarParte = useCallback(
+    (parte: string) => {
+      const quem = usuarioSyncRef.current;
+      if (!quem || !podeEnviarParte(quem, parte)) return;
+      enfileirarOutbox(escopo, { tipo: 'parte', parte });
+      agendarFlush();
     },
-    [enviarParte],
+    [escopo, agendarFlush],
   );
 
-  // Carga inicial da conta real: banco → mescla → espelho local; dado local
-  // que o banco ainda não tem sobe na primeira vez (migração).
+  // Retry periódico + ao voltar a conexão/aba (o backoff do outbox decide).
+  useEffect(() => {
+    if (!contaReal) return;
+    const tentar = () => { void flush(); };
+    const intervalo = setInterval(tentar, 60_000);
+    window.addEventListener('online', tentar);
+    document.addEventListener('visibilitychange', tentar);
+    return () => {
+      clearInterval(intervalo);
+      window.removeEventListener('online', tentar);
+      document.removeEventListener('visibilitychange', tentar);
+    };
+  }, [contaReal, flush]);
+
+  // --- Carga inicial da conta real -------------------------------------------
   const chaveSync = usuarioSync ? `${escopo}:${usuarioSync.id}` : null;
   useEffect(() => {
     if (!chaveSync || !usuarioSyncRef.current) return;
     const quem = usuarioSyncRef.current;
     let ativo = true;
     partesMexidas.current.clear();
+    contextoV16.current = null;
     const carga = (async () => {
       try {
         const remoto = await carregarBackend(quem);
@@ -158,50 +356,133 @@ export function useOperacao(
           !remoto.estado.v12 && 'v12',
           !remoto.estado.v13 && 'v13',
           !remoto.estado.v14 && 'v14',
+          !remoto.estado.v16 && 'v16-completude',
         ].filter(Boolean);
         if (faltam.length)
           avisar(
-            `O backend das ondas 3–5 ainda não foi executado neste projeto (supabase/${faltam.join(', ')}.sql). ` +
-              'Base governada, status, chat, CMDB, ordens e governança ficam neste navegador por enquanto.',
+            `Parte do backend ainda não foi executada neste projeto (supabase/${faltam.join(', ')}.sql). ` +
+              'Os cadastros correspondentes ficam neste navegador por enquanto e sobem quando as tabelas existirem.',
           );
-        const local = opRef.current;
-        const enviarDepois: ParteSincronizavel[] = [];
-        if (remoto.estado.v12 && !partesMexidas.current.has('onda3')) {
-          const m = mesclarOnda3(local.onda3, remoto.onda3, quem.papel);
+        const fila = lerOutbox(escopo);
+        const pendente = (parte: string) =>
+          partesMexidas.current.has(parte) || temPartePendente(fila, parte);
+        const enviarDepois: string[] = [];
+        if (remoto.estado.v12 && !pendente('onda3')) {
+          const m = mesclarOnda3(opRef.current.onda3, remoto.onda3, quem.papel);
           aplicarParte('onda3', m.dados);
           if (m.enviar) enviarDepois.push('onda3');
         }
-        if (remoto.estado.v13 && !partesMexidas.current.has('onda4')) {
+        if (remoto.estado.v13 && !pendente('onda4')) {
           const m = mesclarOnda4(opRef.current.onda4, remoto.onda4, quem.papel);
           aplicarParte('onda4', m.dados);
           if (m.enviar) enviarDepois.push('onda4');
         }
-        if (remoto.estado.v13 && !partesMexidas.current.has('conversas')) {
+        if (remoto.estado.v13 && !pendente('conversas')) {
           const m = mesclarConversas(opRef.current.conversas, remoto.conversas);
           aplicarParte('conversas', m.dados);
           if (m.enviar) enviarDepois.push('conversas');
         }
-        if (remoto.estado.v14 && !partesMexidas.current.has('onda5')) {
+        if (remoto.estado.v14 && !pendente('onda5')) {
           const m = mesclarOnda5(opRef.current.onda5, remoto.onda5, quem.papel);
           aplicarParte('onda5', m.dados);
           if (m.enviar) enviarDepois.push('onda5');
         }
-        for (const parte of enviarDepois) agendarEnvio(parte);
+
+        if (remoto.estado.v16) {
+          const ctx = await obterContexto();
+          if (!ativo) return;
+          const bases = lerBases(escopo);
+          const partesLeitura = quem.papel === 'tecnico' ? PARTES_V16 : PARTES_V16_SOLICITANTE;
+          await Promise.all(partesLeitura.map(async (parte) => {
+            if (pendente(parte)) return; // edição não enviada manda; o flush sobe
+            let valorRemoto: unknown;
+            try {
+              valorRemoto = await carregarParteV16(parte, quem, ctx);
+            } catch {
+              avisar(`Não foi possível carregar ${ROTULO_PARTE[parte]} do banco agora; segue o que está neste navegador.`);
+              return;
+            }
+            if (!ativo) return;
+            const local = opRef.current[parte];
+            if (valorRemoto === undefined) {
+              // Sem leitura (config nunca tocada / cargo sem acesso): se pode
+              // escrever e é configuração, o local é a primeira versão.
+              if ((parte === 'politica' || parte === 'onda2' || parte === 'roteamento' || parte === 'cargos') &&
+                  podeEnviarParte(quem, parte))
+                enviarDepois.push(parte);
+              return;
+            }
+            if (quem.papel !== 'tecnico') {
+              // Solicitante só lê: banco manda quando tem dado; aprovações unem.
+              if (parte === 'aprovacoes') {
+                const chavesRemotas = new Set((valorRemoto as unknown[]).map((i) => chaveItemV16(parte, i)));
+                const soLocais = (local as unknown[]).filter((i) => !chavesRemotas.has(chaveItemV16(parte, i)));
+                aplicarParte(parte, [...(valorRemoto as unknown[]), ...soLocais] as never);
+              } else if (parte === 'politica' || (Array.isArray(valorRemoto) && valorRemoto.length)) {
+                aplicarParte(parte, valorRemoto as never);
+              }
+              return;
+            }
+            let localMescla: unknown = local;
+            if (parte === 'empresas' && Array.isArray(valorRemoto) && valorRemoto.length) {
+              // "Minha empresa" de fábrica não sobe quando o banco já tem empresas.
+              localMescla = (local as { id: string; nome: string }[]).filter(
+                (e) => !(e.id === 'emp-propria' && e.nome === 'Minha empresa'),
+              );
+            }
+            const tabelaApagar = TABELA_APAGAR_V16[parte]?.tabela;
+            const m = mesclarParteV16(parte, localMescla, valorRemoto, bases[parte], {
+              idsApagando: tabelaApagar ? idsApagandoPendentes(fila, tabelaApagar) : undefined,
+              configLocalPadrao: configLocalPadrao(parte, local),
+            });
+            aplicarParte(parte, m.valor as never);
+            if (m.conflitos)
+              avisar(
+                `${ROTULO_PARTE[parte]} mudou neste navegador e no banco. Valeu a versão deste navegador e ela foi enviada; confira se está certa.`,
+              );
+            if (m.enviar && podeEnviarParte(quem, parte)) enviarDepois.push(parte);
+            else gravarBase(escopo, parte, m.valor);
+          }));
+
+          // Pessoal: filtros salvos e notificações lidas unem local × banco.
+          try {
+            const [filtrosBanco, lidasBanco] = await Promise.all([
+              carregarFiltrosBanco(quem), carregarLidasBanco(),
+            ]);
+            if (ativo) {
+              const filtrosLocais = carregarFiltrosSalvos();
+              const chaveFiltro = (f: { nome: string; filtros: unknown }) => `${f.nome}|${JSON.stringify(f.filtros)}`;
+              const doBanco = new Set(filtrosBanco.map(chaveFiltro));
+              const soLocais = filtrosLocais.filter((f) => !doBanco.has(chaveFiltro(f)));
+              const unidos = [...filtrosBanco, ...soLocais];
+              gravarFiltrosSalvos(unidos);
+              if (soLocais.length) enfileirarOutbox(escopo, { tipo: 'pessoal', chave: 'filtros', valor: unidos });
+              const chave = chaveLidas({ id: quem.id, nome: quem.nome });
+              const lidasLocais = carregarLidas(chave);
+              const unidas = new Set([...lidasBanco, ...lidasLocais]);
+              gravarLidas(chave, podarLidas(unidas));
+              if ([...lidasLocais].some((id) => !lidasBanco.includes(id)))
+                enfileirarOutbox(escopo, { tipo: 'pessoal', chave: 'lidas', valor: [...unidas] });
+            }
+          } catch {
+            avisar('Não foi possível carregar filtros salvos e notificações lidas do banco agora; seguem neste navegador.');
+          }
+        }
+        for (const parte of enviarDepois) enfileirarParte(parte);
+        agendarFlush(); // sobe o que ficou pendente de sessões anteriores
       } catch {
         if (ativo)
           avisar(
-            'Não foi possível carregar os cadastros do banco agora; eles seguem neste navegador e tentam de novo ao alterar.',
+            'Não foi possível carregar os cadastros do banco agora; eles seguem neste navegador e tentam de novo automaticamente.',
           );
       }
     })();
     cargaBackend.current = carga;
-    return () => {
-      ativo = false;
-    };
+    return () => { ativo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveSync]);
 
-  // Outra aba gravou (ex.: visitante escrevendo no chat da central de ajuda): atualiza só aquela parte.
+  // Outra aba gravou: atualiza só aquela parte.
   useEffect(() => {
     const aoMudar = (e: StorageEvent) => {
       const r = lerParteDaChave(escopo, e.key, e.newValue);
@@ -211,15 +492,11 @@ export function useOperacao(
     return () => window.removeEventListener('storage', aoMudar);
   }, [escopo]);
 
-  // A política de SLA vale para todas as funções de domínio desta aba.
   definirPoliticaSla(op.politica);
 
   const atualizar: AtualizarOperacao = useCallback(
     (parte, valor) => {
       const atual = opRef.current;
-      // Outra aba pode ter gravado esta parte depois do nosso snapshot:
-      // relê do storage antes de aplicar a função, para não reverter o
-      // trabalho dela com a parte inteira velha (rodada 3 nº 29).
       let base = atual[parte];
       if (typeof valor === 'function') {
         try {
@@ -233,18 +510,41 @@ export function useOperacao(
           ? (valor as (a: DadosOperacao[typeof parte]) => DadosOperacao[typeof parte])(base)
           : valor;
       const gravou = salvarParte(escopo, parte, novo);
-      // Sem gravar, estado NÃO muda: mostrar dado que some no reload (e
-      // ressuscita na próxima gravação) era divergência estado×storage.
       if (!gravou) return false;
       opRef.current = { ...atual, [parte]: novo };
       setOp(opRef.current);
-      if (ehParteSync(parte)) {
+
+      const quem = usuarioSyncRef.current;
+      if (quem && (ehParteAntiga(parte) || ehParteV16(parte))) {
         partesMexidas.current.add(parte);
-        agendarEnvio(parte);
+        // Remoção explícita: o que saiu NESTA edição apaga no banco.
+        if (ehParteV16(parte) && TABELA_APAGAR_V16[parte] && podeEnviarParte(quem, parte)) {
+          const antes = new Set((Array.isArray(base) ? (base as unknown[]) : []).map((i) => chaveItemV16(parte, i)));
+          const depois = new Set((Array.isArray(novo) ? (novo as unknown[]) : []).map((i) => chaveItemV16(parte, i)));
+          const removidos = [...antes].filter((id) => id && !depois.has(id));
+          // Atribuição de chamado local (sem uuid) nunca esteve no banco.
+          const validos = parte === 'atribuicoes'
+            ? removidos.filter((id) => /^[0-9a-f-]{36}$/i.test(id)) : removidos;
+          if (validos.length)
+            enfileirarOutbox(escopo, {
+              tipo: 'apagar', tabela: TABELA_APAGAR_V16[parte]!.tabela,
+              ids: validos, rotulo: TABELA_APAGAR_V16[parte]!.rotulo,
+            });
+        }
+        if (parte === 'onda4' && podeEnviarParte(quem, parte)) {
+          for (const colecao of COLECOES_ONDA4) {
+            const depois = new Set(colecao.itens(novo as DadosOperacao['onda4']).map((i) => i.id));
+            const removidos = colecao.itens(base as DadosOperacao['onda4'])
+              .map((i) => i.id).filter((id) => !depois.has(id));
+            if (removidos.length)
+              enfileirarOutbox(escopo, { tipo: 'apagar', tabela: colecao.tabela, ids: removidos, rotulo: colecao.rotulo });
+          }
+        }
+        enfileirarParte(parte);
       }
       return true;
     },
-    [escopo, agendarEnvio],
+    [escopo, enfileirarParte],
   );
 
   const auditar: Auditar = useCallback(
@@ -260,6 +560,7 @@ export function useOperacao(
   const restaurar = useCallback(() => {
     const novo = restaurarOperacao(escopo);
     setOp(novo);
+    opRef.current = novo;
     return novo;
   }, [escopo]);
 
