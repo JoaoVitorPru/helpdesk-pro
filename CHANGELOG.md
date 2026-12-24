@@ -4,6 +4,56 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.7.0] — 2026-12-24
+
+Revisão completa do banco em 4 lentes independentes (segurança/RLS,
+integridade/performance, coerência app×banco, testes/idempotência) e
+completude dos cadastros da operação. 595 testes unitários + 70
+verificações de banco (`npm run test:banco`, harness versionado em
+`tests/banco.mjs`: cadeia inteira duas vezes num Postgres local + RLS
+por papel) + 129 E2E. **Passo pendente do dono:** executar
+`supabase/v15-revisao-banco.sql` → `supabase/v16-completude.sql` no SQL
+Editor (v10–v14 foram executados em 24/12/2026). Escopo honesto: a
+revisão é do banco como código; painel (Auth/bucket/Realtime/default
+privileges) e volume real seguem para conferência no roteiro.
+
+### Corrigido (v15)
+- **Crítico:** 3 policies legadas permissivas no banco real fora da
+  cadeia (`anexos_insert`, `historico_insert`, `perfis_select`, todas
+  `true`) anulavam as restritivas por OR — derrubadas, junto com nomes
+  antigos que somariam se voltassem.
+- **Alto:** auditor escrevia/apagava nas tabelas v12–v14 (`eh_tecnico`
+  inclui auditor) e a sincronização podia apagar coleções por
+  diferença; escrita agora segue a matriz de cargos e o app não envia
+  como auditor. `meu_cargo()` ignorava `ativo=false` (desativado
+  escrevia onde a policy checa cargo). Mudança ITIL nascia aprovada
+  pela API (auto-aprovação).
+- **Médio:** `aguardando_solicitante → resolvido` não carimbava
+  `resolvido_em` nem contava resolução; solicitante criava chamado
+  mesclado/com pausas de SLA forjadas; dono do chat forjava
+  técnico/datas; solicitante apagava anexo do técnico; avaliação/tarefa
+  ignoravam empresa; RPC de busca sem normalização/quota;
+  `politica_retencao` divergente no banco real reconciliada sem apagar
+  colunas legadas.
+- Integridade/performance: coerência estado×carimbo, tetos JSONB/texto,
+  unicidade de vínculo CMDB, auditoria por trigger nas tabelas v12–v14
+  e índices dos caminhos reais (listagem, embeds, quotas, policies,
+  cascades, sincronização).
+
+### Adicionado (v16)
+- Cadastros da operação ganham tabela + RLS por cargo + auditoria:
+  equipes/membros/fila do chamado (+histórico), ativos, catálogo de
+  serviços, macros, regras/execuções, aprovações/etapas, contratos/
+  apontamentos, caixa de e-mail, política de SLA/feriados/SLA por
+  empresa, OLA, definição de campos, roteamento/habilidades, matriz de
+  cargos, filtros salvos, notificações lidas, visões, webhooks (config
+  sem segredo), integrações, registros de backup, eventos de auditoria
+  do app e votos de artigo. FKs que faltavam e códigos PB/GM/OS por
+  sequence. **Honestidade:** a sincronização das telas para estas
+  tabelas é a próxima onda; até lá o app continua local e avisa.
+- Harness de banco versionado (`tests/banco.mjs`) — antes a validação
+  em Postgres local não era reproduzível a partir do repo.
+
 ## [8.6.0] — 2026-12-24
 
 Backend Supabase das ondas 3–5: os cadastros que viviam só neste navegador

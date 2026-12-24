@@ -44,7 +44,7 @@ const ehParteSync = (parte: ParteOperacao): parte is ParteSincronizavel =>
 
 export function useOperacao(
   escopo: Escopo,
-  usuario: (Pick<Usuario, 'nome' | 'papel'> & { id?: string | null }) | null,
+  usuario: (Pick<Usuario, 'nome' | 'papel' | 'cargo'> & { id?: string | null }) | null,
   opcoes: { contaReal?: boolean; aoAvisar?: (mensagem: string) => void } = {},
 ) {
   const [op, setOp] = useState<DadosOperacao>(() => carregarOperacao(escopo));
@@ -72,7 +72,7 @@ export function useOperacao(
   const contaReal = Boolean(opcoes.contaReal && escopo !== 'demo' && usuario?.id);
   const usuarioSync: UsuarioSync | null =
     contaReal && usuario?.id
-      ? { id: usuario.id, nome: usuario.nome, papel: usuario.papel }
+      ? { id: usuario.id, nome: usuario.nome, papel: usuario.papel, cargo: usuario.cargo }
       : null;
   const usuarioSyncRef = useRef(usuarioSync);
   usuarioSyncRef.current = usuarioSync;

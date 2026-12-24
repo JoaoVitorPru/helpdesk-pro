@@ -1,6 +1,10 @@
 # Segurança — HelpDesk Pro
 
-Última auditoria: **23/12/2026**, em duas rodadas de dez varreduras (v7.1.0 e v7.2.0)
+Última auditoria: **24/12/2026**, revisão completa do banco em 4 lentes
+independentes (v8.7.0, `supabase/v15-revisao-banco.sql` +
+`v16-completude.sql`, pendentes de execução no projeto publicado;
+validação reproduzível em `npm run test:banco`). Antes: 23/12/2026, em
+duas rodadas de dez varreduras (v7.1.0 e v7.2.0)
 (as duas primeiras guiadas por 5 skills de segurança: Claude
 Security/Anthropic, OWASP, Supabase official, Cloudflare security-audit e
 Trail of Bits supply-chain). Este arquivo registra o modelo de segurança,
@@ -26,6 +30,25 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
   `dangerouslySetInnerHTML`/`innerHTML`/`eval` no código. CSP sem script
   inline; CSV com proteção contra injeção de fórmula; importações (`.eml`,
   backup) com teto de tamanho e validação antes de aplicar.
+
+## Achados da revisão do banco de 24/12/2026 (v8.7.0)
+
+- **Crítico (drift):** o banco real tinha 3 policies permissivas fora da
+  cadeia (`anexos_insert`, `historico_insert`, `perfis_select`, todas
+  `true` para autenticado) que anulavam as restritivas por OR. A v15 as
+  derruba. Lição registrada: conferir `pg_policies` contra o repo a cada
+  execução — policy criada no painel não aparece no git.
+- **Alto:** auditor escrevia/apagava nas tabelas v12–v14; `meu_cargo()`
+  ignorava desativação; mudança ITIL nascia aprovada pela API. Corrigidos
+  na v15 (escrita por cargo conforme a matriz; app não sincroniza como
+  auditor).
+- **Continua aberto, sem maquiagem:** técnico não tem escopo de empresa
+  (equipe central única é a decisão atual — se virar MSP, é vazamento
+  entre empresas); cadastro aberto/domínio corporativo dependem do
+  painel Auth; presença entre aparelhos e widget sem login seguem locais
+  até Realtime/endpoint com rate limit; sincronização por coleção ainda
+  pode perder edição não enviada (outbox é a próxima onda); tabelas da
+  v16 nascem com RLS, mas a sincronização das telas ainda não foi ligada.
 
 ## Achados da auditoria de 23/12/2026
 

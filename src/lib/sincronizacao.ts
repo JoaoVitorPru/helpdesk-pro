@@ -52,7 +52,18 @@ export interface UsuarioSync {
   id: string;
   nome: string;
   papel: 'tecnico' | 'solicitante';
+  /** Cargo fino do perfil (v15: a RLS escreve por cargo; auditor nunca envia). */
+  cargo?: string;
 }
+
+/** Quem pode escrever cada parte no banco (espelho da RLS v15/v16). */
+export const podeEnviarParte = (usuario: UsuarioSync, parte: string): boolean => {
+  if (usuario.cargo === 'auditor') return false;
+  if (usuario.papel !== 'tecnico') return parte === 'onda3' || parte === 'conversas';
+  const gestao = usuario.cargo === 'admin' || usuario.cargo === 'tecnico_senior';
+  if (parte === 'onda5') return gestao;
+  return true;
+};
 
 export interface EstadoBackend {
   v12: boolean;
@@ -1103,6 +1114,9 @@ export async function enviarParteBackend(
   const estado = await sondarBackend();
   const resultado = novoResultado();
   if (!supabase) return { ...resultado, estado };
+  // Auditor é somente leitura também na sincronização (v15): sem isto, o
+  // espelho local dele tentava apagar coleções do banco por diferença.
+  if (!podeEnviarParte(usuario, parte)) return { ...resultado, estado };
   if (parte === 'onda3' && estado.v12) await enviarOnda3(valor as DadosOnda3, usuario, resultado);
   else if (parte === 'onda4' && estado.v13) await enviarOnda4(valor as DadosOnda4, usuario, resultado);
   else if (parte === 'onda5' && estado.v14) await enviarOnda5(valor as DadosOnda5, usuario, resultado);

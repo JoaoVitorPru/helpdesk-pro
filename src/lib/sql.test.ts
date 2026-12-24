@@ -20,6 +20,8 @@ import v11Sql from '../../supabase/v11.sql?raw';
 import v12Sql from '../../supabase/v12.sql?raw';
 import v13Sql from '../../supabase/v13.sql?raw';
 import v14Sql from '../../supabase/v14.sql?raw';
+import v15Sql from '../../supabase/v15-revisao-banco.sql?raw';
+import v16Sql from '../../supabase/v16-completude.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -34,6 +36,8 @@ const arquivos: Array<[string, string]> = [
   ['v12.sql', v12Sql],
   ['v13.sql', v13Sql],
   ['v14.sql', v14Sql],
+  ['v15-revisao-banco.sql', v15Sql],
+  ['v16-completude.sql', v16Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -147,5 +151,24 @@ describe('SQL v10–v14 — regressões da auditoria do backend (24/12/2026)', (
     expect(v14Sql).toContain("empresa_id text primary key default ''");
     expect(v14Sql).toContain('grant select, insert, update, delete on public.governanca_assistente to authenticated');
     expect(v14Sql).toContain('public.eh_tecnico()');
+  });
+
+  it('v15: mata policies legadas permissivas e auditor não escreve', () => {
+    expect(v15Sql).toContain('drop policy if exists anexos_insert on public.anexos');
+    expect(v15Sql).toContain('drop policy if exists historico_insert on public.historico');
+    expect(v15Sql).toContain('drop policy if exists perfis_select on public.perfis');
+    expect(v15Sql).toContain('blindar_mudanca_insert');
+    expect(v15Sql).toContain('conta_ativa()');
+    expect(semComentarios(v15Sql)).not.toContain('using (true)');
+  });
+
+  it('v16: cadastros da operação ganham tabela com RLS por cargo', () => {
+    for (const t of ['equipes', 'chamado_equipe', 'ativos', 'servicos_catalogo',
+      'macros', 'regras_automacao', 'aprovacoes', 'contratos', 'caixa_email',
+      'politica_sla', 'feriados', 'cargos_permissoes', 'eventos_auditoria_app']) {
+      expect(v16Sql).toContain(`create table if not exists public.${t}`);
+    }
+    expect(semComentarios(v16Sql)).not.toContain('using (true)');
+    expect(v16Sql).toContain('SEM segredo aqui');
   });
 });

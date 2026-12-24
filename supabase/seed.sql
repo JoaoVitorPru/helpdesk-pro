@@ -1,6 +1,7 @@
 -- HelpDesk Pro — base de conhecimento inicial (gerado a partir de src/lib/artigos.ts).
 -- 45 artigos de suporte nível 1/2, conteúdo genérico, sem dados pessoais.
--- Idempotente: não duplica artigos pelo título. Execute depois de supabase/schema.sql.
+-- Idempotente: não duplica artigos pelo título. Execute depois de supabase/schema.sql
+-- (a partir da v15 também roda depois da cadeia inteira: validade tem default).
 
 begin;
 

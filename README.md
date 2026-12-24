@@ -154,7 +154,7 @@ Na conta real, status/pausas/tags/campos vivem no banco (`supabase/v11.sql`, exe
 4. **NPS + CES além do CSAT** — depois da resolução, o solicitante responde recomendação (0–10) e esforço (1–5) com comentário opcional. **Nota baixa fecha o loop**: satisfação ≤2, NPS ≤6 ou esforço ≤2 cria **tarefa para o responsável com prazo de 2 dias** e aviso no sininho; o sentimento do texto aparece como **sinal inferido por palavras, não como fato**.
 5. **AutoQA local por regras + voz do cliente** — em *Relatórios* (hub Gestão), a seção recolhível **Qualidade e voz do cliente** mostra NPS/CES/CSAT, tarefas de loop, comentários, a **avaliação automática por regras** das conversas (primeira resposta, clareza, resolução e tom, com critérios visíveis; **nota interna vazando na resposta pública zera a nota**; rotulado como regra, não IA — também no detalhe de cada chamado) e **temas em alta** por categoria/tag/palavra (30 dias × 30 anteriores), pico, reclamações e defeitos.
 
-Na conta real, dono/validade/estado do artigo, buscas sem resultado, NPS/CES e tarefas de loop sincronizam com o banco (`supabase/v12.sql`, **pendente de execução** no projeto publicado — até executar, o app detecta, avisa e mantém neste navegador). AutoQA e voz do cliente são cálculo local sobre os chamados que a conta já lê.
+Na conta real, dono/validade/estado do artigo, buscas sem resultado, NPS/CES e tarefas de loop sincronizam com o banco (`supabase/v12.sql`, executado no projeto publicado em 24/12/2026). AutoQA e voz do cliente são cálculo local sobre os chamados que a conta já lê.
 
 ![Governança da base: validade vencida e dono por artigo](docs/screenshots/governanca-base.png)
 
@@ -163,13 +163,13 @@ Na conta real, dono/validade/estado do artigo, buscas sem resultado, NPS/CES e t
 ### Novidades da 8.4 — onda 4 (status, widget, CMDB, campo, fluxo visual, CSV)
 
 1. **Página de status pública** (`#/status`, sem login) — serviços com estado *operando / degradado / fora do ar*, incidentes em andamento (com vínculo a problema/chamado/mudança e marca de **incidente maior**), histórico recente e resumo no topo. Quem atualiza é quem tem a permissão nova *Atualizar página de status e incidentes* (administrador e sênior), em *Operação → Página de status*, com motivo registrado no histórico. Incidente ativo vira **aviso dentro do app** para os solicitantes (dispensável, volta se o incidente for atualizado).
-2. **Widget de chat embutível próprio** — uma linha de `<script>` (documentada e copiável na tela de status) coloca o botão *Falar com a TI* em qualquer site e abre o chat da central (`#/widget`) num iframe, com **pré-chat de nome e e-mail**; a conversa entra na fila do chat e pode virar chamado. Sem serviço de terceiro. Honestidade: sem login a conversa fica neste navegador; na conta real, o chat logado sincroniza entre aparelhos pelas tabelas do `supabase/v13.sql` (pendente de execução no projeto publicado). A página do widget é a **única** que pode ser embutida — o resto do app continua bloqueado em iframe.
+2. **Widget de chat embutível próprio** — uma linha de `<script>` (documentada e copiável na tela de status) coloca o botão *Falar com a TI* em qualquer site e abre o chat da central (`#/widget`) num iframe, com **pré-chat de nome e e-mail**; a conversa entra na fila do chat e pode virar chamado. Sem serviço de terceiro. Honestidade: sem login a conversa fica neste navegador; na conta real, o chat logado sincroniza entre aparelhos pelas tabelas do `supabase/v13.sql` (executado em 24/12/2026). A página do widget é a **única** que pode ser embutida — o resto do app continua bloqueado em iframe.
 3. **CMDB simples com impacto** (*Gestão → CMDB e impacto*) — itens de configuração (serviço/sistema/ativo, com vínculo ao inventário) ligados por *depende de / roda em / conectado a*; **“se cair X, afeta Y”** é calculado pelo grafo de dependências (direto e por tabela, testado), com ciclo de dependência recusado e vínculo a chamado/problema/mudança. **Discovery automático não existe** — é agente/operação à parte, documentado na tela.
 4. **Serviço em campo** (*Operação → Serviço em campo*) — **ordem de serviço a partir do chamado**, **agenda do dia** do técnico, **checklist**, **foto de evidência** (mesma compressão sem EXIF dos anexos) e **assinatura na tela** (canvas, com nome de quem recebeu); concluir exige checklist completo + assinatura. Funciona **offline no PWA**: mexer sem rede marca *aguardando sincronizar* e sincroniza (local) quando a rede volta. **Sem GPS/roteirização paga.**
 5. **Workflow visual das regras** — em *Automação e triagem → Fluxo visual*, cada regra do motor existente vira blocos **Quando → Se → Então** com **edição guiada bloco a bloco** (gatilho, condições, ações), sem biblioteca de canvas nova e sem mudar o motor: as regras continuam puras e testadas em `src/lib/regras.ts`.
 6. **Importação CSV com prévia** (*Gestão → Importar por CSV*) — **chamados, ativos e solicitantes** com modelo para baixar, prévia **linha a linha**, erro claro por linha e **duplicado marcado** (contra o cadastro e dentro do arquivo); só as linhas válidas entram, e chamado importado passa pela mesma abertura de sempre (triagem, regras, plantão). Exportação já existia (fila, dashboard, relatórios, auditoria) e ganhou exportar ativos/solicitantes cadastrados. Importar solicitante **não cria conta de login**.
 
-Permissões novas na matriz (29 no total): *status*, *campo* (técnico e atendente executam), *CMDB* (técnico edita) e *importação* (sênior), com migração única dos cargos salvos. Na conta real, status/chat logado/CMDB/ordens/solicitantes sincronizam com o banco (`supabase/v13.sql`, **pendente de execução**); até executar, ficam neste navegador e a página pública reflete este navegador, dito na própria página.
+Permissões novas na matriz (29 no total): *status*, *campo* (técnico e atendente executam), *CMDB* (técnico edita) e *importação* (sênior), com migração única dos cargos salvos. Na conta real, status/chat logado/CMDB/ordens/solicitantes sincronizam com o banco (`supabase/v13.sql`, executado em 24/12/2026).
 
 ![Página de status pública](docs/screenshots/status-publico.png)
 
@@ -193,7 +193,7 @@ Permissões novas na matriz (29 no total): *status*, *campo* (técnico e atenden
 
 ![Catálogo ESM filtrado por área (RH)](docs/screenshots/onda5-esm-catalogo.png)
 
-Permissões novas na matriz (31 no total): *assistente por empresa* e *retenção LGPD* (administrador/sênior), com migração única que também traz os serviços e filas ESM para cadastros já salvos. Na conta real, governança do assistente e política de retenção sincronizam com o banco (`supabase/v14.sql`, **pendente de execução**); MFA não precisa de SQL, só de TOTP permitido no painel.
+Permissões novas na matriz (31 no total): *assistente por empresa* e *retenção LGPD* (administrador/sênior), com migração única que também traz os serviços e filas ESM para cadastros já salvos. Na conta real, governança do assistente e política de retenção sincronizam com o banco (`supabase/v14.sql`, executado em 24/12/2026); MFA não precisa de SQL, só de TOTP permitido no painel.
 
 ### Novidades da 8.6 — backend Supabase das ondas 3–5
 
@@ -241,7 +241,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Login corporativo (SSO) | **simulado** e rotulado: nenhum provedor é chamado | **real** via Supabase Auth, depois de habilitar o provedor no painel |
 | Verificação em duas etapas (MFA TOTP) | **rotulada**: sem conta, sem QR/código de mentira | **real** via Supabase Auth (ativar/desativar + desafio no login), se TOTP estiver permitido no painel |
 | SDK / MCP | exemplos no repositório; sem variáveis, nada é enviado | **real e local**: cliente da API REST e servidor MCP na máquina de quem usa, com token do usuário e RLS; sem pacote npm nem serviço hospedado |
-| Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política sincroniza com `supabase/v14.sql` (pendente de execução) |
+| Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política sincroniza com `supabase/v14.sql` (executado) |
 | Marketplace | conectar/desconectar simulado e registrado; nativas já funcionam | igual; WhatsApp oficial exige custo aprovado |
 | Problemas, mudanças e plantão (ITIL) | `localStorage`, com atribuição automática ao plantonista | neste navegador; com `supabase/v7.sql`, tabelas + RLS no banco |
 | Cargos e permissões | matriz aplicada nas regras do app (testada) | idem + RLS técnico/solicitante; cargo fino no banco com `v7.sql` |
@@ -251,9 +251,9 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Presença (colisão) | entre abas/perfis do mesmo navegador, rotulado na tela | idem por enquanto; entre aparelhos pede Supabase Realtime Presence (passo em `supabase/v10.sql`, não ligado) |
 | Aguardando solicitante (pausa SLA), tags, campos personalizados | `localStorage`, regras puras em `src/lib/onda2.ts` | colunas de `supabase/v11.sql` (executado em 23/12/2026); lembrete/auto-fechamento rodam no navegador de quem está logado |
 | SLA por empresa, OLA entre equipes, definição dos campos | `localStorage` | ficam **neste navegador**, como os outros cadastros da operação |
-| Página de status, chat logado, CMDB, ordens de campo, solicitantes importados | `localStorage`, regras puras em `src/lib/onda4.ts`; página pública e widget refletem este navegador | sincronizam com tabelas + RLS de `supabase/v13.sql` (pendente de execução; até lá, neste navegador, com aviso). Widget sem login continua local. Sem discovery automático nem GPS/roteirização fingidos |
-| Base governada (dono/validade/editor), busca sem resultado, NPS/CES, tarefas de loop | `localStorage`, regras puras em `src/lib/onda3.ts` | sincronizam com colunas/tabelas de `supabase/v12.sql` (pendente de execução; até lá, neste navegador, com aviso). AutoQA/voz do cliente: cálculo local explicável, sem IA externa |
-| Governança do assistente + política de retenção | `localStorage`, regras puras em `src/lib/onda5.ts` | sincronizam com `supabase/v14.sql` (pendente de execução; até lá, neste navegador, com aviso). Onboarding e correlações recusadas ficam locais |
+| Página de status, chat logado, CMDB, ordens de campo, solicitantes importados | `localStorage`, regras puras em `src/lib/onda4.ts`; página pública e widget refletem este navegador | sincronizam com tabelas + RLS de `supabase/v13.sql` (executado). Widget sem login continua local. Sem discovery automático nem GPS/roteirização fingidos |
+| Base governada (dono/validade/editor), busca sem resultado, NPS/CES, tarefas de loop | `localStorage`, regras puras em `src/lib/onda3.ts` | sincronizam com colunas/tabelas de `supabase/v12.sql` (executado). AutoQA/voz do cliente: cálculo local explicável, sem IA externa |
+| Governança do assistente + política de retenção | `localStorage`, regras puras em `src/lib/onda5.ts` | sincronizam com `supabase/v14.sql` (executado). Onboarding e correlações recusadas ficam locais |
 
 **Como ligar um provedor de e-mail de verdade** (não incluído): provedores como SendGrid Inbound Parse, Mailgun Routes ou Postmark Inbound recebem os e-mails do endereço de suporte e fazem `POST` para um endpoint seu. Esse endpoint seria uma **Supabase Edge Function** que valida a assinatura do provedor, procura `[CH-xxxx]` no assunto (mesma regra de `codigoNoAssunto` em `src/lib/email.ts`) e, com a `service_role` guardada como segredo da função, insere o chamado ou o comentário. Para o envio, a mesma função (ou um Database Webhook em `comentarios` com `canal = 'email'`) chamaria a API de envio do provedor. As funções puras de `src/lib/email.ts` (`parsearEml`, `emailParaChamado`, `montarEmailSaida`) já são o núcleo dessa função.
 
@@ -475,9 +475,11 @@ supabase/
   v9-seguranca.sql     segurança da rodada 3: cargo, quotas, auditoria (executado 23/12/2026)
   v10.sql              onda 1: nota interna/@menção, pai/filho, merge, CC, perfis.ativo + RLS (executado 23/12/2026; reexecutar a 8.6)
   v11.sql              onda 2: aguardando solicitante, pausas SLA, tags, campos (executado 23/12/2026)
-  v12.sql              onda 3: base governada, buscas, NPS/CES, loop + RLS (pendente de execução)
-  v13.sql              onda 4: status público, chat logado, CMDB, ordens, importados + RLS (pendente)
-  v14.sql              onda 5: governança do assistente e retenção + RLS (pendente)
+  v12.sql              onda 3: base governada, buscas, NPS/CES, loop + RLS (executado 24/12/2026)
+  v13.sql              onda 4: status público, chat logado, CMDB, ordens, importados + RLS (executado)
+  v15-revisao-banco.sql revisão completa do banco: drift, auditor, cargo, índices (pendente)
+  v16-completude.sql   cadastros da operação no banco: equipes, ativos, catálogo… (pendente)
+  v14.sql              onda 5: governança do assistente e retenção + RLS (executado)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 1–4, completude)

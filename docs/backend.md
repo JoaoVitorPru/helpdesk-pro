@@ -22,12 +22,24 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
 5. `supabase/v7.sql` — ITIL (problemas/mudanças), plantão, cargo fino.
 6. `supabase/v8-seguranca.sql` — fecha o que v4/v6/v7 abrem (auditor
    somente-leitura, DELETE fechado, blindagens, tetos).
-7. `supabase/v9-seguranca.sql` **por último** — coerência papel⇄cargo,
+7. `supabase/v9-seguranca.sql` — coerência papel⇄cargo,
    policies por cargo, `pode_ver_chamado` com empresa, quotas, DELETE de
    anexo, auditoria mascarada/restrita, `on delete`/LGPD, grants explícitos.
+8. `supabase/v10.sql` → `v11.sql` → `v12.sql` → `v13.sql` → `v14.sql` —
+   nota interna/merge, pausa de SLA, base governada/NPS, status/chat/
+   CMDB/campo, governança/retenção.
+9. `supabase/v15-revisao-banco.sql` — revisão completa: mata policies
+   legadas permissivas, auditor somente-leitura em tudo, escrita por
+   cargo, desativado perde cargo, blindagens e índices.
+10. `supabase/v16-completude.sql` **por último** — cadastros da operação
+    no banco (equipes/fila, ativos, catálogo, macros, regras, aprovações,
+    contratos, caixa de e-mail, SLA/feriados, roteamento, cargos).
 
-Rodar v8/v9 antes das outras deixa furos. Todos são idempotentes e
-transacionais (v8/v9): rodar de novo não apaga dados.
+Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
+novos reabre furos** (policy permissiva soma por OR): o último arquivo
+executado deve ser sempre o mais novo. v8 em diante são transacionais;
+schema/v4/v6/v7 não têm begin/commit. Validação reproduzível da cadeia
+inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
 
 ## 3. Configurar o Auth no painel
 
