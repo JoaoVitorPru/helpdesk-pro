@@ -77,7 +77,8 @@ export function eventosDaMudanca(anterior: Chamado | null, novo: Chamado): Event
   if (anterior.status !== novo.status) eventos.push('chamado.status_alterado');
   if (anterior.tecnico !== novo.tecnico && novo.tecnico) eventos.push('chamado.atribuido');
   if (anterior.prioridade !== novo.prioridade) eventos.push('chamado.prioridade_alterada');
-  if (novo.comentarios.length > anterior.comentarios.length) eventos.push('chamado.comentado');
+  const publicos = (c: Chamado) => c.comentarios.filter((cm) => !cm.interna).length;
+  if (publicos(novo) > publicos(anterior)) eventos.push('chamado.comentado');
   return eventos;
 }
 
@@ -106,7 +107,7 @@ export function montarPayload(
   if (anterior && evento === 'chamado.atribuido') payload.anterior = { tecnico: anterior.tecnico };
   if (anterior && evento === 'chamado.prioridade_alterada') payload.anterior = { prioridade: anterior.prioridade };
   if (evento === 'chamado.comentado') {
-    const ultimo = novo.comentarios[novo.comentarios.length - 1];
+    const ultimo = [...novo.comentarios].reverse().find((cm) => !cm.interna);
     if (ultimo) payload.comentario = { autor: ultimo.autor, texto: ultimo.texto.slice(0, 280) };
   }
   return payload;

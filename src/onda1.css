@@ -1,0 +1,105 @@
+/* Onda 1 (8.1) — fila madura. Só tokens do DESIGN.md: papel, tinta,
+   verde-petróleo; nota interna se distingue por faixa lateral e fundo
+   neutro, sem cor nova competindo com o chamado. */
+
+.resposta-tipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.resposta-tipo button {
+  border: 1px solid var(--borda-campo);
+  background: var(--painel);
+  color: var(--texto);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  cursor: pointer;
+  min-height: 36px;
+}
+.resposta-tipo button.ativo {
+  background: var(--selecao-bg);
+  border-color: var(--primaria);
+  color: var(--texto);
+  font-weight: 600;
+}
+.resposta-interna textarea {
+  background: var(--superficie-2);
+  border-left: 3px solid var(--primaria);
+}
+.mencoes-rapidas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.chip-mencao {
+  border: 1px solid var(--borda);
+  background: var(--painel);
+  color: var(--primaria);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 32px;
+}
+.detalhe-conversa .comentarios li.nota-interna {
+  background: var(--superficie-2);
+  border-left: 3px solid var(--primaria);
+  padding-left: 12px;
+  border-radius: 0 8px 8px 0;
+}
+.faixa-presenca {
+  border-left: 3px solid var(--atencao);
+}
+.fila-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 10px 0;
+}
+.fila-form label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+.fila-form select,
+.fila-form input {
+  min-height: 40px;
+  font-size: 15px;
+  color: var(--texto);
+}
+.lista-seguidores,
+.lista-filhos {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.lista-seguidores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.roteamento {
+  margin-top: 24px;
+  display: grid;
+  gap: 12px;
+}
+.habilidades-tecnico {
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.habilidades-grade {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}

@@ -28,6 +28,7 @@ import type { RegistroBackup } from './backup';
 import { limparParteOperacao } from './validacao';
 import { quarentenar } from './armazenamento';
 import { completarFeriados } from './expediente';
+import { ROTEAMENTO_PADRAO, type ConfigRoteamento } from './fila';
 
 /** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
 export type Escopo = 'demo' | `conta:${string}`;
@@ -62,6 +63,8 @@ export interface DadosOperacao {
   cargos: Cargo[];
   atribuicoesCargo: AtribuicaoCargo[];
   backups: RegistroBackup[];
+  // 8.1 — Onda 1 (fila madura)
+  roteamento: ConfigRoteamento;
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -110,6 +113,9 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
       return escopo === 'demo' ? mudancasExemplo(agora) : [];
     case 'plantoes':
       return escopo === 'demo' ? plantaoExemplo(agora) : [];
+    case 'roteamento':
+      // Conta real: sem habilidades de pessoas fictícias.
+      return escopo === 'demo' ? ROTEAMENTO_PADRAO : { ...ROTEAMENTO_PADRAO, habilidades: [] };
     case 'cargos':
       return CARGOS_PADRAO;
     case 'atribuicoesCargo':
@@ -145,6 +151,7 @@ const PARTES: ParteOperacao[] = [
   'cargos',
   'atribuicoesCargo',
   'backups',
+  'roteamento',
 ];
 
 function ler<T>(chave: string): T | undefined {

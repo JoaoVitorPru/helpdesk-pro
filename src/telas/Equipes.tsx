@@ -12,6 +12,8 @@ import {
 import type { Tecnico } from '../lib/repositorio';
 import { BadgePrioridade, BadgeSla, BadgeStatus, EstadoVazio, Modal, TituloComSelo } from '../componentes';
 import type { Escopo } from '../lib/operacao';
+import type { ConfigRoteamento } from '../lib/fila';
+import { ConfigRoteamentoSecao } from './Fila';
 
 type Aba = 'carga' | 'fila' | 'cadastro';
 
@@ -180,6 +182,8 @@ export function TelaEquipes({
   onTransferir,
   onSalvarEquipes,
   onAbrirChamado,
+  roteamento,
+  onSalvarRoteamento,
 }: {
   equipes: Equipe[];
   atribuicoes: AtribuicaoEquipe[];
@@ -190,6 +194,8 @@ export function TelaEquipes({
   onTransferir: (chamado: Chamado, paraId: string, motivo: string) => string | null;
   onSalvarEquipes: (lista: Equipe[], detalhe: string) => void;
   onAbrirChamado: (id: string) => void;
+  roteamento: ConfigRoteamento;
+  onSalvarRoteamento: (config: ConfigRoteamento, detalhe: string) => void;
 }) {
   const [aba, setAba] = useState<Aba>('carga');
   const [filtro, setFiltro] = useState<string | null>(null);
@@ -366,6 +372,7 @@ export function TelaEquipes({
         </>
       )}
 
+      <ConfigRoteamentoSecao config={roteamento} tecnicos={tecnicos} onSalvar={onSalvarRoteamento} />
       {transferindo && (
         <Modal titulo={`Transferir ${transferindo.codigo}`} onFechar={() => setTransferindo(null)}>
           <TransferirEquipe

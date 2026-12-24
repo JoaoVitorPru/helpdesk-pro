@@ -186,7 +186,8 @@ function validarBackupInterno(bruto: unknown): ResultadoValidacao {
     return { ok: false, erro: 'Backup sem os cadastros de operação.' };
   const opBruta = p.operacao as unknown as Record<string, unknown>;
   // Parcial é recusado explicitamente: restaurar metade apagaria o resto.
-  const faltando = Object.keys(SPEC_OPERACAO).filter((parte) => !(parte in opBruta));
+  // 'roteamento' nasceu na 8.1: backup antigo sem ele restaura com o padrão.
+  const faltando = Object.keys(SPEC_OPERACAO).filter((parte) => parte !== 'roteamento' && !(parte in opBruta));
   if (faltando.length)
     return {
       ok: false,
@@ -194,6 +195,10 @@ function validarBackupInterno(bruto: unknown): ResultadoValidacao {
     };
   const operacao = {} as Record<string, unknown>;
   for (const parte of Object.keys(SPEC_OPERACAO)) {
+    if (parte === 'roteamento' && !(parte in opBruta)) {
+      operacao[parte] = { ativo: false, estrategia: 'carga', limitePorTecnico: null, ultimoAtribuido: null, habilidades: [] };
+      continue;
+    }
     const r = limparParteOperacao(parte, opBruta[parte], orcamento);
     if (!r.ok)
       return { ok: false, erro: `Backup com cadastro inválido (${r.erro}). Nada foi alterado.` };

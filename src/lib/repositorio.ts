@@ -42,6 +42,9 @@ export interface NovoChamadoDados {
   triagem?: RegistroTriagem | null;
   /** Empresa dona do chamado (multi-empresa). */
   empresaId?: string | null;
+  /** Chamado pai, quando nasce de um split/vínculo (onda 1). */
+  paiId?: string | null;
+  seguidores?: string[];
 }
 
 export interface NovoComentarioDados {
@@ -49,6 +52,9 @@ export interface NovoComentarioDados {
   anexos: Anexo[];
   canal?: 'portal' | 'email';
   automatico?: boolean;
+  /** Nota interna da equipe (solicitante nunca vê). */
+  interna?: boolean;
+  mencoes?: string[];
 }
 
 /** Primeira linha do histórico conforme a origem do chamado. */
@@ -230,6 +236,9 @@ function criarRepositorioLocal(): Repositorio {
         ativoId: dados.ativoId ?? null,
         triagem: dados.triagem ?? null,
         empresaId: dados.empresaId ?? usuario.empresaId ?? null,
+        paiId: dados.paiId ?? null,
+        mescladoEmId: null,
+        seguidores: dados.seguidores ?? [],
         status: 'aberto',
         solicitante,
         solicitanteId: solicitante === usuario.nome ? (usuario.id ?? null) : null,
@@ -274,6 +283,8 @@ function criarRepositorioLocal(): Repositorio {
               anexos: dados.anexos,
               ...(dados.canal ? { canal: dados.canal } : {}),
               ...(dados.automatico ? { automatico: true } : {}),
+              ...(dados.interna ? { interna: true } : {}),
+              ...(dados.mencoes?.length ? { mencoes: dados.mencoes } : {}),
             },
           ],
         };

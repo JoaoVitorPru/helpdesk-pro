@@ -76,7 +76,7 @@ const TETO_LISTA: Record<string, { max: number; ultimos?: boolean }> = {
   mensagens: { max: 1_000, ultimos: true },
   feriados: { max: 500 },
   campos: { max: 50 }, camposServico: { max: 50 }, opcoes: { max: 50 },
-  membros: { max: 200 }, etapas: { max: 20 }, efeitos: { max: 50 },
+  membros: { max: 200 }, seguidores: { max: 50 }, mencoes: { max: 20 }, habilidades: { max: 200 }, etapas: { max: 20 }, efeitos: { max: 50 },
   ignoradas: { max: 50 }, motivos: { max: 20 }, permissoes: { max: 50 },
   blocos: { max: 20 }, vinculos: { max: 500 }, categorias: { max: 20 },
   dias: { max: 7 }, acoes: { max: 20 },
@@ -182,7 +182,7 @@ const ANEXO = obj({ id: 's', nome: 's', url: 'url' });
 const COMENTARIO = obj(
   {
     id: 's', autor: 's', papel: en(['solicitante', 'tecnico']), texto: 's', criadoEm: 'd',
-    anexos: arr(ANEXO), canal: en(['portal', 'email']), automatico: 'b',
+    anexos: arr(ANEXO), canal: en(['portal', 'email']), automatico: 'b', interna: 'b', mencoes: arr('s'),
   },
   ['id', 'autor', 'papel', 'texto', 'criadoEm'],
 );
@@ -208,7 +208,7 @@ export const SPEC_CHAMADO: Spec = obj(
       },
       obrigatorios: ['categoria', 'prioridade', 'sentimento', 'urgencia', 'motivos', 'categoriaAceita', 'prioridadeAceita'], anulavel: true,
     },
-    empresaId: 'sn',
+    empresaId: 'sn', paiId: 'sn', mescladoEmId: 'sn', seguidores: arr('s'),
   },
   ['id', 'codigo', 'titulo', 'descricao', 'categoria', 'prioridade', 'status', 'solicitante', 'departamento', 'tecnico', 'criadoEm', 'atualizadoEm', 'resolvidoEm', 'reaberturas', 'resolucoes', 'comentarios', 'historico'],
 );
@@ -305,6 +305,16 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     ['id', 'nome', 'email', 'assunto', 'corpo', 'recebidoEm', 'estado'],
   )),
   politica: SPEC_POLITICA,
+  roteamento: obj(
+    {
+      ativo: 'b',
+      estrategia: en(['carga', 'rodizio', 'habilidade']),
+      limitePorTecnico: faixaN(1, 200),
+      ultimoAtribuido: 'sn',
+      habilidades: arr(obj({ tecnico: 's', categorias: arr(en(CATEGORIAS)) })),
+    },
+    ['ativo', 'estrategia', 'habilidades'],
+  ),
   equipes: arr(obj({ id: 's', nome: 's', descricao: 's', categorias: arr(en(CATEGORIAS)), membros: arr('s') })),
   atribuicoes: arr(obj({
     chamadoId: 's', equipeId: 's',

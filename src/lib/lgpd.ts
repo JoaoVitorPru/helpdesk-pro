@@ -69,7 +69,10 @@ export function montarPacoteDados(
     geradoEm: agora.toISOString(),
     modo: dados.modo === 'demo' ? 'demonstração local' : 'conta real (Supabase)',
     titular: { nome, papel: usuario.papel, departamento: usuario.departamento ?? null },
-    chamadosAbertos: dados.chamados.filter((c) => ehTitular(c.solicitanteId, c.solicitante)),
+    chamadosAbertos: dados.chamados
+      .filter((c) => ehTitular(c.solicitanteId, c.solicitante))
+      // Nota interna da equipe não entra na exportação de quem pediu ajuda.
+      .map((c) => (usuario.papel === 'tecnico' ? c : { ...c, comentarios: c.comentarios.filter((cm) => !cm.interna) })),
     comentariosEmOutrosChamados: dados.chamados
       .filter((c) => !ehTitular(c.solicitanteId, c.solicitante))
       .flatMap((c) =>

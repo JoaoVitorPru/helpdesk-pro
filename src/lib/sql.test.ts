@@ -15,6 +15,7 @@ import v6Sql from '../../supabase/v6.sql?raw';
 import v7Sql from '../../supabase/v7.sql?raw';
 import v8Sql from '../../supabase/v8-seguranca.sql?raw';
 import v9Sql from '../../supabase/v9-seguranca.sql?raw';
+import v10Sql from '../../supabase/v10.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -24,6 +25,7 @@ const arquivos: Array<[string, string]> = [
   ['v7.sql', v7Sql],
   ['v8-seguranca.sql', v8Sql],
   ['v9-seguranca.sql', v9Sql],
+  ['v10.sql', v10Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -43,5 +45,15 @@ describe('SQL do Supabase — cast ::regclass proibido', () => {
     expect(sql).toContain("conrelid = to_regclass('public.' || r.tabela)");
     expect(sql).toContain("con.conrelid = to_regclass('public.' || r.tabela)");
     expect(sql).toContain("con.confrelid = to_regclass('public.' || r.referencia)");
+  });
+});
+
+describe('SQL v10 (onda 1) — nota interna barrada no banco', () => {
+  it('leitura de comentário interno é só da equipe (RLS)', () => {
+    expect(v10Sql).toContain('not interna and public.eh_solicitante_do_chamado(chamado_id)');
+    expect(v10Sql).toContain('add column if not exists interna');
+    expect(v10Sql).toContain('add column if not exists pai_id');
+    expect(v10Sql).toContain('add column if not exists mesclado_em_id');
+    expect(v10Sql).toContain('add column if not exists seguidores');
   });
 });

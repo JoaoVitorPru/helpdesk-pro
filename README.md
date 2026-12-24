@@ -119,6 +119,19 @@ Na conta real, problemas/mudanças/plantão/cargos ficam neste navegador por enq
 
 ![Aplicativo instalável](docs/screenshots/aplicativo.png)
 
+### Novidades da 8.1 — onda 1 (operação de fila madura)
+
+1. **Distribuição automática (roteamento)** — em *Equipes e filas*, ligue e escolha como o chamado novo sem técnico é distribuído entre os membros da equipe da categoria: **menos carga primeiro** (crítico/alto pesam mais), **rodízio** (um para cada um) ou **quem entende do assunto** (habilidades por técnico/categoria cadastradas na mesma tela), com **limite de chamados ativos por técnico** opcional. Regra de automação e plantão continuam tendo prioridade; se ninguém da equipe tem a habilidade, cai para a menor carga e o motivo diz isso. Toda distribuição **explica o porquê** no histórico do chamado e no aviso na tela. Também dá para distribuir na mão um chamado sem técnico em *Organizar chamado*, no detalhe.
+2. **Presença / aviso de colisão** — se outro técnico está **vendo ou respondendo** o mesmo chamado, o detalhe avisa (“Beatriz Santos está respondendo este chamado agora”) para ninguém duplicar o atendimento. **Honestidade:** hoje a presença funciona entre **abas/perfis do mesmo navegador** (localStorage + BroadcastChannel) e a faixa diz isso; entre aparelhos diferentes, o caminho é o **Supabase Realtime Presence**, documentado em `supabase/v10.sql` — ainda não ligado, nada é fingido.
+3. **Nota interna com @menção e seguidores/CC** — no campo de resposta, o técnico alterna entre **Resposta ao solicitante** e **Nota interna** (só a equipe vê, com faixa lateral e rótulo). `@Nome` menciona um colega (chips rápidos), que recebe notificação de menção; **seguidores/CC** acompanham e são avisados das respostas públicas. A nota interna **não vaza**: some da conversa do solicitante, não conta como primeira resposta, não dispara webhook, não entra na exportação LGPD de quem pediu ajuda e, na conta real, a RLS de `supabase/v10.sql` barra a leitura no banco.
+4. **Mesclar duplicado, dividir e pai/filho** — em *Organizar chamado*: **juntar um duplicado** neste chamado (ele fecha apontando para o principal, as respostas dele entram como notas internas identificadas e o histórico é preservado — nada é apagado), **dividir um assunto** em chamado novo filho deste, e **vincular como filho** de outro chamado (com progresso “x de y filhos resolvidos” e trava contra ciclo e outra empresa).
+
+Na conta real, nota interna/merge/pai/CC pedem `supabase/v10.sql` (incluído, **não executado** no projeto publicado): sem a migração, o app **recusa com aviso** em vez de gravar nota interna como comentário público. A configuração da distribuição fica neste navegador, como os outros cadastros.
+
+![Nota interna com @menção no detalhe](docs/screenshots/nota-interna.png)
+
+![Distribuição automática em Equipes e filas](docs/screenshots/distribuicao-automatica.png)
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -145,6 +158,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Cargos e permissões | matriz aplicada nas regras do app (testada) | idem + RLS técnico/solicitante; cargo fino no banco com `v7.sql` |
 | Backup | arquivo JSON completo da demonstração, restaurável | arquivo dos cadastros locais; backup do banco é o do Supabase (não substituído) |
 | Aplicativo (PWA) | instalável, atalhos, offline, notificação local | igual; push com app fechado e lojas **não** incluídos (caminho documentado) |
+| Distribuição automática, nota interna/@menção, seguidores, merge/split, pai/filho | `localStorage`, regras puras em `src/lib/fila.ts` | colunas + RLS de `supabase/v10.sql` (detectadas; sem a migração, recusado com aviso — nota interna nunca vira comentário público); configuração da distribuição neste navegador |
+| Presença (colisão) | entre abas/perfis do mesmo navegador, rotulado na tela | idem por enquanto; entre aparelhos pede Supabase Realtime Presence (passo em `supabase/v10.sql`, não ligado) |
 
 **Como ligar um provedor de e-mail de verdade** (não incluído): provedores como SendGrid Inbound Parse, Mailgun Routes ou Postmark Inbound recebem os e-mails do endereço de suporte e fazem `POST` para um endpoint seu. Esse endpoint seria uma **Supabase Edge Function** que valida a assinatura do provedor, procura `[CH-xxxx]` no assunto (mesma regra de `codigoNoAssunto` em `src/lib/email.ts`) e, com a `service_role` guardada como segredo da função, insere o chamado ou o comentário. Para o envio, a mesma função (ou um Database Webhook em `comentarios` com `canal = 'email'`) chamaria a API de envio do provedor. As funções puras de `src/lib/email.ts` (`parsearEml`, `emailParaChamado`, `montarEmailSaida`) já são o núcleo dessa função.
 
@@ -179,7 +194,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 485 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
+- **Vitest** — 502 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
 - **Playwright** — 96 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
@@ -203,7 +218,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (485)
+npm test         # testes das regras de negócio (502)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -292,7 +307,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-485 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+502 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -300,7 +315,7 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 485 testes (37 arquivos em src/lib; cobertura de linhas de src/lib: 82,7%)
+# ✓ 502 testes (37 arquivos em src/lib; cobertura de linhas de src/lib: 82,7%)
 npm run test:e2e
 # ✓ 69 testes no navegador (63 anteriores + 6 da rodada 3: rota/hash, resolver com solução, erro com foco, impressão, backlog)
 ```
@@ -365,9 +380,10 @@ supabase/
   v7.sql               ITIL, plantão e cargo fino: tabelas e RLS (opcional, não executado)
   v8-seguranca.sql     endurecimento das rodadas 1–2 (executar no projeto publicado)
   v9-seguranca.sql     segurança da rodada 3: cargo, quotas, auditoria (idem)
+  v10.sql              onda 1: nota interna/@menção, pai/filho, merge, CC + RLS (opcional, não executado)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
-e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 2, 3 e 4, completude)
+e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 1–4, completude)
 docs/screenshots/      capturas das telas para este README
 ```
 
@@ -381,7 +397,7 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 485 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 502 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

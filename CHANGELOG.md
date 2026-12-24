@@ -4,6 +4,38 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.1.0] — 2026-12-23
+
+Onda 1 da análise de concorrência: operação de fila madura, na identidade
+"balcão" da 8.0 (nada de densidade nova: painéis recolhidos na lateral).
+502 testes unitários + 100 E2E.
+
+### Adicionado
+- **Distribuição automática (roteamento)** em Equipes e filas: menos carga
+  primeiro (peso por prioridade), rodízio ou por habilidade
+  (técnico × categoria), limite de ativos por técnico, explicação da
+  escolha no histórico e no aviso. Regra/plantão têm prioridade; botão
+  "Distribuir agora" no detalhe para chamado sem técnico.
+- **Presença/collision detection**: aviso quando outro técnico está vendo
+  ou respondendo o mesmo chamado. Transporte honesto: abas/perfis do
+  mesmo navegador (rotulado na faixa); entre aparelhos, passo do Supabase
+  Realtime Presence documentado em `supabase/v10.sql`, ainda não ligado.
+- **Nota interna com @menção** no campo de resposta (só a equipe vê;
+  notificação de menção) e **seguidores/CC** avisados das respostas
+  públicas. Nota interna fora da conversa do solicitante, da primeira
+  resposta, de webhook e da exportação LGPD do solicitante.
+- **Mesclar duplicado** (fecha apontando para o principal, respostas viram
+  notas internas identificadas, histórico preservado), **dividir assunto**
+  em chamado filho e **pai/filho** com progresso e trava de ciclo/empresa.
+- `supabase/v10.sql`: colunas de nota interna/menções/pai/merge/CC e RLS
+  que barra nota interna para solicitante no banco. Sem a migração, a
+  conta real recusa essas ações com aviso (nunca grava público).
+- Regras puras em `src/lib/fila.ts` (+15 testes) e E2E da onda
+  (`e2e/onda1.spec.ts`, 4 cenários, incl. não-vazamento e presença).
+
+### Corrigido
+- `VERSAO_APP` estava parado em 7.3.0 (backup carimbava versão velha).
+
 ## [8.0.0] — 2026-12-23
 
 Reformulação completa do front-end, sem perder nenhuma funcionalidade:

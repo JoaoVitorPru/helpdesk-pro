@@ -56,6 +56,10 @@ export interface Comentario {
   canal?: 'portal' | 'email';
   /** Comentário gerado por automação/macro de regra (não conta como primeira resposta humana). */
   automatico?: boolean;
+  /** Nota interna da equipe: NUNCA aparece para o solicitante (regra em lib/fila.ts). */
+  interna?: boolean;
+  /** Técnicos mencionados com @ na nota interna (nomes). */
+  mencoes?: string[];
 }
 
 export interface EventoHistorico {
@@ -108,6 +112,12 @@ export interface Chamado {
   triagem?: RegistroTriagem | null;
   /** Empresa dona do chamado (multi-empresa). Ausente nos dados antigos. */
   empresaId?: string | null;
+  /** Chamado pai (vínculo pai/filho, onda 1). Null/ausente = chamado comum. */
+  paiId?: string | null;
+  /** Se foi mesclado (duplicado), id do chamado principal que ficou valendo. */
+  mescladoEmId?: string | null;
+  /** Seguidores/CC (nomes): acompanham e são avisados das respostas públicas. */
+  seguidores?: string[];
 }
 
 export type OrigemChamado = 'portal' | 'email' | 'catalogo';
@@ -719,7 +729,7 @@ export function primeiraResposta(chamado: Chamado): Comentario | null {
   return (
     [...chamado.comentarios]
       .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
-      .find((c) => c.papel === 'tecnico' && !c.automatico) ?? null
+      .find((c) => c.papel === 'tecnico' && !c.automatico && !c.interna) ?? null
   );
 }
 
@@ -834,6 +844,9 @@ export function normalizarChamado(c: Chamado): Chamado {
     ativoId: c.ativoId ?? null,
     servicoId: c.servicoId ?? null,
     triagem: c.triagem ?? null,
+    paiId: c.paiId ?? null,
+    mescladoEmId: c.mescladoEmId ?? null,
+    seguidores: Array.isArray(c.seguidores) ? [...new Set(c.seguidores.filter((x) => typeof x === 'string' && x.trim()))].slice(0, 50) : [],
     empresaId: c.empresaId ?? (Object.hasOwn(EMPRESA_POR_SOLICITANTE_SEED, c.solicitante) ? EMPRESA_POR_SOLICITANTE_SEED[c.solicitante] : null),
   };
 }

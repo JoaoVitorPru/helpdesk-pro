@@ -105,12 +105,18 @@ interface LinhaChamado {
   triagem?: RegistroTriagem | null;
   // Coluna opcional de supabase/v6.sql (multi-empresa).
   empresa_id?: string | null;
+  // Colunas opcionais de supabase/v10.sql (onda 1: pai/filho, merge, CC).
+  pai_id?: string | null;
+  mesclado_em_id?: string | null;
+  seguidores?: string[] | null;
   comentarios: {
     id: string;
     texto: string;
     criado_em: string;
     canal?: 'portal' | 'email' | null;
     automatico?: boolean | null;
+    interna?: boolean | null;
+    mencoes?: string[] | null;
     autor: { nome: string; papel: 'tecnico' | 'solicitante' } | null;
     anexos: LinhaAnexo[] | null;
   }[];
@@ -118,8 +124,8 @@ interface LinhaChamado {
   anexos: LinhaAnexo[];
 }
 
-function selectChamado(estendido: boolean): string {
-  const extrasComentario = estendido ? ', canal, automatico' : '';
+function selectChamado(estendido: boolean, fila = false): string {
+  const extrasComentario = `${estendido ? ', canal, automatico' : ''}${fila ? ', interna, mencoes' : ''}`;
   return `
   *,
   solicitante:perfis!chamados_solicitante_id_fkey(nome),
@@ -188,6 +194,9 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
     ativoId: l.ativo_id ?? null,
     triagem: validarTriagemJson(l.triagem),
     empresaId: l.empresa_id ?? null,
+    paiId: l.pai_id ?? null,
+    mescladoEmId: l.mesclado_em_id ?? null,
+    seguidores: Array.isArray(l.seguidores) ? l.seguidores.filter((x) => typeof x === 'string').slice(0, 50) : [],
     anexos: (l.anexos ?? []).slice(0, 50).filter((a) => !a.comentario_id).map(paraAnexo),
     comentarios: [...(l.comentarios ?? [])].slice(-1_000)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
@@ -200,6 +209,8 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
         anexos: (c.anexos ?? []).slice(0, 50).map(paraAnexo),
         ...(c.canal === 'email' ? { canal: 'email' as const } : {}),
         ...(c.automatico ? { automatico: true } : {}),
+        ...(c.interna ? { interna: true } : {}),
+        ...(Array.isArray(c.mencoes) && c.mencoes.length ? { mencoes: c.mencoes.filter((x) => typeof x === 'string').slice(0, 20) } : {}),
       })),
     historico: [...(l.historico ?? [])].slice(-2_000)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
@@ -225,6 +236,7 @@ export function criarRepositorioSupabase(): Repositorio {
   let tecnicos: Tecnico[] = [];
   let estendido: { em: number; valor: Promise<boolean> } | null = null;
   let multiEmpresa: { em: number; valor: Promise<boolean> } | null = null;
+  let filaV10: { em: number; valor: Promise<boolean> } | null = null;
   const SONDA_VALIDADE_MS = 60_000; // erro transitório não rebaixa a sessão para sempre
 
   /** Detecta supabase/v6.sql (coluna empresa_id). Sem ela, nada quebra. */
@@ -241,6 +253,18 @@ export function criarRepositorioSupabase(): Repositorio {
       multiEmpresa = { em: Date.now(), valor };
     }
     return multiEmpresa.valor;
+  }
+
+  /** Detecta supabase/v10.sql (onda 1). Sem ela, nota interna/merge/pai/CC são recusados com aviso — nunca viram dado público. */
+  function temFilaV10(): Promise<boolean> {
+    if (!filaV10 || Date.now() - filaV10.em > SONDA_VALIDADE_MS) {
+      const valor = Promise.all([
+        comTimeout((signal) => cliente!.from('chamados').select('pai_id, mesclado_em_id, seguidores').limit(1).abortSignal(signal), 10_000),
+        comTimeout((signal) => cliente!.from('comentarios').select('interna, mencoes').limit(1).abortSignal(signal), 10_000),
+      ]).then(([a, b]) => !a.error && !b.error).catch(() => false);
+      filaV10 = { em: Date.now(), valor };
+    }
+    return filaV10.valor;
   }
 
   /**
@@ -288,7 +312,7 @@ export function criarRepositorioSupabase(): Repositorio {
   }
 
   async function buscar(id: string): Promise<Chamado> {
-    const sel = selectChamado(await temRecursosEstendidos());
+    const sel = selectChamado(await temRecursosEstendidos(), await temFilaV10());
     const { data, error } = await comTimeout((signal) => cliente!.from('chamados').select(sel).eq('id', id).abortSignal(signal).single(), 20_000, 'Não foi possível carregar o chamado');
     falhou(error, 'Não foi possível carregar o chamado');
     const linha = data as unknown as LinhaChamado;
@@ -312,7 +336,7 @@ export function criarRepositorioSupabase(): Repositorio {
     modo: 'supabase',
 
     listarChamados: async () => {
-      const sel = selectChamado(await temRecursosEstendidos());
+      const sel = selectChamado(await temRecursosEstendidos(), await temFilaV10());
       // Paginado: o PostgREST corta em 1.000 linhas em silêncio sem range.
       const linhas: LinhaChamado[] = [];
       const PAGINA = 500;
@@ -346,6 +370,9 @@ export function criarRepositorioSupabase(): Repositorio {
       if (!usuario.id) throw new Error('Sessão inválida. Entre novamente.');
       const v4 = await temRecursosEstendidos();
       const v6 = await temMultiEmpresa();
+      const v10 = await temFilaV10();
+      if ((dados.paiId || dados.seguidores?.length) && !v10)
+        throw new Error('Para chamado filho/CC na conta real, rode supabase/v10.sql no projeto. Nada foi criado.');
       // RLS: quem cria é sempre o próprio usuário. Pedido em nome de outra pessoa (e-mail)
       // fica registrado no texto e no histórico.
       const quem = dados.solicitante?.trim() || usuario.nome;
@@ -359,6 +386,7 @@ export function criarRepositorioSupabase(): Repositorio {
           departamento: dados.departamento,
           solicitante_id: usuario.id,
           ...(v6 ? { empresa_id: dados.empresaId ?? usuario.empresaId ?? null } : {}),
+          ...(v10 ? { pai_id: dados.paiId ?? null, seguidores: dados.seguidores ?? [] } : {}),
           ...(v4
             ? {
                 origem: dados.origem ?? 'portal',
@@ -404,6 +432,7 @@ export function criarRepositorioSupabase(): Repositorio {
           camposServico: dados.camposServico ?? [], slaHoras: dados.slaHoras ?? null,
           ativoId: dados.ativoId ?? null, triagem: dados.triagem ?? null,
           empresaId: dados.empresaId ?? usuario.empresaId ?? null,
+          paiId: dados.paiId ?? null, mescladoEmId: null, seguidores: dados.seguidores ?? [],
         });
       }
     },
@@ -421,6 +450,16 @@ export function criarRepositorioSupabase(): Repositorio {
       }
       const v4 = await temRecursosEstendidos();
       const v6 = await temMultiEmpresa();
+      const v10 = await temFilaV10();
+      const mudouFila =
+        (novo.paiId ?? null) !== (anterior.paiId ?? null) ||
+        (novo.mescladoEmId ?? null) !== (anterior.mescladoEmId ?? null) ||
+        JSON.stringify(novo.seguidores ?? []) !== JSON.stringify(anterior.seguidores ?? []);
+      if (mudouFila && !v10)
+        throw new Error('Pai/filho, merge e seguidores/CC na conta real pedem supabase/v10.sql. Nada foi gravado.');
+      // Comentários novos trazidos na atualização (ex.: notas do merge) só
+      // entram no banco com a v10; sem ela o merge já foi recusado acima.
+      const comentariosNovos = novo.comentarios.filter((cm) => !anterior.comentarios.some((a) => a.id === cm.id));
       const { data: linhas, error } = await comTimeout((signal) => cliente
         .from('chamados')
         .update({
@@ -439,6 +478,7 @@ export function criarRepositorioSupabase(): Repositorio {
               }
             : {}),
           ...(v6 ? { empresa_id: novo.empresaId ?? null } : {}),
+          ...(v10 ? { pai_id: novo.paiId ?? null, mesclado_em_id: novo.mescladoEmId ?? null, seguidores: novo.seguidores ?? [] } : {}),
           tecnico_id: tecnicoId,
           atualizado_em: novo.atualizadoEm,
           resolvido_em: novo.resolvidoEm,
@@ -453,6 +493,20 @@ export function criarRepositorioSupabase(): Repositorio {
       // histórico NÃO pode afirmar uma mudança que não aconteceu.
       if (!linhas || linhas.length === 0)
         throw new Error('Sem permissão para alterar este chamado (nenhuma linha foi gravada).');
+      if (v10 && comentariosNovos.length > 0) {
+        // Notas do merge: autor original pode ser outra pessoa; na conta real
+        // quem grava é o técnico logado (RLS), com a origem no texto ([de CH-x]).
+        const uid = (await cliente.auth.getUser()).data.user?.id;
+        if (uid) {
+          const ins = await comTimeout((signal) => cliente.from('comentarios').insert(
+            comentariosNovos.slice(0, 100).map((cm) => ({
+              chamado_id: novo.id, autor_id: uid, texto: textoDeCampo(cm.texto, 20_000),
+              interna: true, mencoes: cm.mencoes ?? [],
+            })),
+          ).abortSignal(signal), 15_000, 'Não foi possível gravar as notas do chamado mesclado');
+          falhou(ins.error, 'Não foi possível gravar as notas do chamado mesclado');
+        }
+      }
       const conhecidos = new Set(anterior.historico.map((h) => h.id));
       const novos = novo.historico.filter((h) => !conhecidos.has(h.id));
       if (novos.length > 0) {
@@ -468,6 +522,9 @@ export function criarRepositorioSupabase(): Repositorio {
     comentar: async (chamado, dados, usuario) => {
       if (!usuario.id) throw new Error('Sessão inválida. Entre novamente.');
       const v4 = await temRecursosEstendidos();
+      const v10 = await temFilaV10();
+      if (dados.interna && !v10)
+        throw new Error('Nota interna na conta real pede supabase/v10.sql — ela NÃO foi enviada como comentário público.');
       const { data, error } = await comTimeout((signal) => cliente
         .from('comentarios')
         .insert({
@@ -477,6 +534,7 @@ export function criarRepositorioSupabase(): Repositorio {
           ...(v4
             ? { canal: dados.canal ?? 'portal', automatico: Boolean(dados.automatico) }
             : {}),
+          ...(v10 ? { interna: Boolean(dados.interna), mencoes: dados.mencoes ?? [] } : {}),
         })
         .select('id')
         .abortSignal(signal)

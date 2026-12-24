@@ -149,6 +149,16 @@ import {
 import { refletirFechamentoNosChamados, type Problema } from './lib/itil';
 import { tecnicoDoPlantaoPara } from './lib/plantao';
 import {
+  escolherTecnico,
+  extrairMencoes,
+  mesclarChamados,
+  normalizarSeguidores,
+  prepararDivisao,
+  vincularPai,
+} from './lib/fila';
+import { PainelFila } from './telas/Fila';
+import { usePresenca } from './usePresenca';
+import {
   anexarRegistroBackup,
   montarBackup,
   nomeArquivoBackup,
@@ -894,6 +904,8 @@ function Aplicacao() {
     [chamados, usuario, empresaFiltroEfetivo],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
+  // Onda 1: presença/collision no chamado aberto (abas/perfis deste navegador).
+  const presenca = usePresenca(selecionado?.id ?? null, usuario);
   const artigoAberto = artigos.find((a) => a.id === artigoAbertoId) ?? null;
 
   const irPara = useCallback((nova: Tela) => {
@@ -1133,7 +1145,11 @@ function Aplicacao() {
     if (usuario?.papel === 'solicitante') {
       const dono = anterior.solicitanteId && usuario.id ? anterior.solicitanteId === usuario.id : anterior.solicitante === usuario.nome;
       if (!dono) { notificar('Você só altera os seus próprios chamados.', 'erro'); return null; }
-      if (novo.tecnico !== anterior.tecnico || novo.prioridade !== anterior.prioridade || novo.categoria !== anterior.categoria) {
+      if (
+        novo.tecnico !== anterior.tecnico || novo.prioridade !== anterior.prioridade || novo.categoria !== anterior.categoria ||
+        (novo.paiId ?? null) !== (anterior.paiId ?? null) || (novo.mescladoEmId ?? null) !== (anterior.mescladoEmId ?? null) ||
+        JSON.stringify(novo.seguidores ?? []) !== JSON.stringify(anterior.seguidores ?? [])
+      ) {
         notificar('Solicitante não muda técnico, prioridade nem categoria.', 'erro');
         return null;
       }
@@ -1240,6 +1256,11 @@ function Aplicacao() {
         auditar('plantao.alterar', novo.codigo, `urgente atribuído ao plantonista ${destino.tecnico} (${destino.equipeNome})`, 'sistema');
         notificar(`Chamado urgente: ${destino.tecnico} está de plantão (${destino.equipeNome}) e já assumiu ${novo.codigo}.`, 'info');
       }
+      // Onda 1: distribuição automática (se ligada e ninguém assumiu ainda).
+      if (!novo.tecnico && opRef.current.roteamento.ativo && motorAtivoRef.current) {
+        const distribuido = await distribuirChamado(novo, true);
+        if (distribuido) novo = distribuido;
+      }
       return novo;
       } catch (ePos) {
         setChamados((l) => inserirOuSubstituir(l, novo));
@@ -1267,6 +1288,7 @@ function Aplicacao() {
     texto: string,
     anexos: Anexo[],
     canal: 'portal' | 'email' = 'portal',
+    interna = false,
   ): Promise<boolean> {
     if (!usuario) return false;
     if (!pode('chamados.comentar')) {
@@ -1277,6 +1299,7 @@ function Aplicacao() {
       const dono = chamado.solicitanteId && usuario.id ? chamado.solicitanteId === usuario.id : chamado.solicitante === usuario.nome;
       if (!dono) { notificar('Você só comenta nos seus próprios chamados.', 'erro'); return false; }
       if (canal === 'email') { notificar('Resposta por e-mail é só da equipe.', 'erro'); return false; }
+      if (interna) { notificar('Nota interna é só da equipe.', 'erro'); return false; }
     }
     if (canal === 'email' && !pode('email.gerenciar')) {
       notificar('Seu cargo não responde por e-mail.', 'erro');
@@ -1284,7 +1307,10 @@ function Aplicacao() {
     }
     marcarMeu(chamado.id);
     try {
-      let salvo = await enfileirar(() => repositorio.comentar(chamado, { texto, anexos, canal }, usuario));
+      const mencoes = interna ? extrairMencoes(texto, tecnicos.map((t) => t.nome)) : [];
+      let salvo = await enfileirar(() =>
+        repositorio.comentar(chamado, { texto, anexos, canal, interna, mencoes }, usuario),
+      );
       if (canal === 'email') {
         // Registro de saída: na demo nada é enviado (ver README → e-mail real).
         const saida = montarEmailSaida(salvo, texto, usuario.nome);
@@ -1305,11 +1331,11 @@ function Aplicacao() {
         salvo = await enfileirar(() => repositorio.atualizarChamado(comHistorico, base));
         auditar('email.responder', salvo.codigo, `para ${saida.para}`);
       } else {
-        auditar('chamado.comentar', salvo.codigo, 'comentário publicado'); // sem trecho do texto na trilha
+        auditar('chamado.comentar', salvo.codigo, interna ? 'nota interna registrada' : 'comentário publicado'); // sem trecho do texto na trilha
       }
       setChamados((l) => inserirOuSubstituir(l, salvo));
-      notificar(canal === 'email' ? 'Resposta registrada e e-mail de saída gerado (simulado).' : 'Comentário enviado.');
-      void aposMudanca(chamado, salvo, 'comentario_adicionado', texto);
+      notificar(interna ? 'Nota interna salva (só a equipe vê).' : canal === 'email' ? 'Resposta registrada e e-mail de saída gerado (simulado).' : 'Comentário enviado.');
+      if (!interna) void aposMudanca(chamado, salvo, 'comentario_adicionado', texto); // regra não reage a nota interna
       return true;
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
@@ -1500,6 +1526,83 @@ function Aplicacao() {
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
     }
+  }
+
+  /** Onda 1: distribui um chamado sem técnico pela regra configurada, com o porquê no histórico. */
+  async function distribuirChamado(chamado: Chamado, silencioso = false): Promise<Chamado | null> {
+    if (!usuario || chamado.tecnico || chamado.mescladoEmId) return null;
+    const equipe = equipeDoChamado(chamado, opRef.current.equipes, opRef.current.atribuicoes);
+    const membros = (equipe?.membros ?? []).filter((nome) =>
+      modoAcessoRef.current === 'demo' || tecnicos.some((t) => t.nome === nome),
+    );
+    const candidatos = membros.length ? membros : tecnicos.map((t) => t.nome);
+    const decisao = escolherTecnico(chamado, candidatos, chamadosRef.current, opRef.current.roteamento);
+    if (!decisao) {
+      if (!silencioso) notificar('Nenhum técnico disponível para distribuir (equipe sem membros cadastrados).', 'erro');
+      return null;
+    }
+    const escolhido = tecnicos.find((t) => t.nome === decisao.tecnico);
+    const comTecnico = comEvento(
+      { ...chamado, tecnico: decisao.tecnico, tecnicoId: escolhido?.id ?? null },
+      `Distribuído automaticamente para ${decisao.tecnico}: ${decisao.motivo}`,
+    );
+    const salvo = await enfileirar(() => repositorio.atualizarChamado(comTecnico, chamado));
+    setChamados((l) => inserirOuSubstituir(l, salvo));
+    atualizarOp('roteamento', (r) => ({ ...r, ultimoAtribuido: decisao.tecnico }));
+    auditar('chamado.alterar', salvo.codigo, `distribuição automática para ${decisao.tecnico}`, 'sistema');
+    notificar(`${salvo.codigo} distribuído para ${decisao.tecnico}. ${decisao.motivo}`, 'info');
+    return salvo;
+  }
+
+  function guardarFila(): boolean {
+    if (!usuario) return false;
+    if (!pode('chamados.gerenciar')) {
+      notificar('Seu cargo não organiza chamados.', 'erro');
+      return false;
+    }
+    return true;
+  }
+
+  async function mesclarDuplicado(principal: Chamado, duplicadoId: string) {
+    if (!guardarFila() || !usuario) return;
+    const duplicado = chamadosRef.current.find((c) => c.id === duplicadoId);
+    if (!duplicado) return;
+    const r = mesclarChamados(principal, duplicado, usuario.nome);
+    if (!r.ok) { notificar(r.erro, 'erro'); return; }
+    try {
+      const dupSalvo = await enfileirar(() => repositorio.atualizarChamado(r.valor.duplicado, duplicado));
+      const priSalvo = await enfileirar(() => repositorio.atualizarChamado(r.valor.principal, principal));
+      setChamados((l) => inserirOuSubstituir(inserirOuSubstituir(l, dupSalvo), priSalvo));
+      auditar('chamado.alterar', priSalvo.codigo, `duplicado ${dupSalvo.codigo} mesclado aqui`);
+      notificar(`${dupSalvo.codigo} mesclado em ${priSalvo.codigo}. O histórico foi preservado.`);
+    } catch (e) {
+      notificar(mensagemErro(e), 'erro');
+    }
+  }
+
+  async function dividirChamado(origem: Chamado, titulo: string) {
+    if (!guardarFila() || !usuario) return;
+    const r = prepararDivisao(origem, titulo, '', usuario.nome);
+    if (!r.ok) { notificar(r.erro, 'erro'); return; }
+    const novo = await criarChamado({
+      titulo: r.valor.novo.titulo,
+      descricao: r.valor.novo.descricao,
+      categoria: origem.categoria,
+      prioridade: origem.prioridade,
+      departamento: origem.departamento,
+      anexos: [],
+      solicitante: origem.solicitante,
+      empresaId: origem.empresaId ?? null,
+      paiId: r.valor.novo.paiId,
+      seguidores: origem.seguidores ?? [],
+    });
+    if (!novo) return;
+    const origemAtual = chamadosRef.current.find((c) => c.id === origem.id) ?? origem;
+    await atualizarChamado(
+      { ...r.valor.origem, historico: [...origemAtual.historico, ...r.valor.origem.historico.slice(origem.historico.length)] },
+      `${origem.codigo}: assunto separado em ${novo.codigo}.`,
+    );
+    setSelecionadoId(novo.id);
   }
 
   function transferirEquipe(chamado: Chamado, paraId: string, motivo: string): string | null {
@@ -2084,6 +2187,8 @@ function Aplicacao() {
             agora={agora}
             modo={escopo}
             onTransferir={transferirEquipe}
+            roteamento={op.roteamento}
+            onSalvarRoteamento={(config, detalhe) => salvarGuardado('config.gerenciar', 'roteamento', config, 'config.alterar', 'Distribuição automática', detalhe)}
             onSalvarEquipes={(lista, detalhe) => salvarGuardado('config.gerenciar', 'equipes', lista, 'config.alterar', 'Equipes', detalhe)}
             onAbrirChamado={abrirDetalhe}
           />
@@ -2453,7 +2558,8 @@ function Aplicacao() {
               rotuloVoltar={rotuloVoltar}
               onVoltar={() => setSelecionadoId(null)}
               onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
-              onComentar={(texto, anexos, canal) => comentar(selecionado, texto, anexos, canal)}
+              onComentar={(texto, anexos, canal, interna) => comentar(selecionado, texto, anexos, canal, interna)}
+              onRespondendoChange={presenca.setRespondendo}
               onAvaliar={(nota) => void avaliar(selecionado, nota)}
               onEnviarAnexo={enviarAnexo}
               onAplicarMacro={(macro, enviar) => aplicarMacroNoChamado(selecionado, macro, enviar)}
@@ -2461,11 +2567,38 @@ function Aplicacao() {
               statusBloqueados={tecnico ? statusBloqueados(aprovacaoSel, selecionado) : []}
               motivoBloqueio={tecnico && aprovacaoSel ? bloqueioPorAprovacao(aprovacaoSel, selecionado.status, 'em_atendimento') : null}
               faixaExtra={
-                !tecnico && aprovacaoSel ? (
-                  <p className={`sol-aprovacao-faixa aprovacao-faixa-${estadoAprovacao(aprovacaoSel)}`} role="status">
-                    <ClipboardCheck size={16} aria-hidden="true" /> {resumoAprovacao(aprovacaoSel)}
-                  </p>
-                ) : null
+                <>
+                  {selecionado.mescladoEmId && (
+                    <p className="detalhe-faixa" role="status">
+                      Este chamado foi mesclado como duplicado
+                      {(() => {
+                        const principal = chamados.find((c) => c.id === selecionado.mescladoEmId);
+                        return principal ? (
+                          <>
+                            {' '}em{' '}
+                            <button type="button" className="link-acao" onClick={() => abrirDetalhe(principal.id)}>
+                              {principal.codigo} — {principal.titulo}
+                            </button>
+                            . O atendimento continua lá.
+                          </>
+                        ) : '.';
+                      })()}
+                    </p>
+                  )}
+                  {presenca.aviso && (
+                    <p className="detalhe-faixa faixa-presenca" role="status">
+                      {presenca.aviso}{' '}
+                      <span className="texto-suave">
+                        (presença entre abas/perfis deste navegador{escopo === 'demo' ? ', na demonstração' : '; entre aparelhos, via Realtime — ver README'})
+                      </span>
+                    </p>
+                  )}
+                  {!tecnico && aprovacaoSel ? (
+                    <p className={`sol-aprovacao-faixa aprovacao-faixa-${estadoAprovacao(aprovacaoSel)}`} role="status">
+                      <ClipboardCheck size={16} aria-hidden="true" /> {resumoAprovacao(aprovacaoSel)}
+                    </p>
+                  ) : null}
+                </>
               }
               paineisExtras={
                 <Suspense fallback={null}>
@@ -2491,6 +2624,28 @@ function Aplicacao() {
                         compacto
                       />
                     </SecaoRecolhivel>
+                  )}
+                  {podeGerenciar && (
+                    <PainelFila
+                      chamado={selecionado}
+                      todos={chamadosOperacao}
+                      tecnicos={tecnicos}
+                      onSeguidores={(seguidores) =>
+                        void atualizarChamado(
+                          { ...selecionado, seguidores: normalizarSeguidores(seguidores, selecionado) },
+                          'Seguidores (CC) atualizados.',
+                        )
+                      }
+                      onVincularPai={(paiId) => {
+                        const r = vincularPai(selecionado, paiId, chamadosRef.current, usuario.nome);
+                        if (!r.ok) notificar(r.erro, 'erro');
+                        else void atualizarChamado(r.valor, paiId ? 'Chamado vinculado ao pai.' : 'Vínculo com o pai removido.');
+                      }}
+                      onMesclar={(duplicadoId) => void mesclarDuplicado(selecionado, duplicadoId)}
+                      onDividir={(titulo) => void dividirChamado(selecionado, titulo)}
+                      onDistribuir={() => void distribuirChamado(selecionado)}
+                      onAbrirChamado={abrirDetalhe}
+                    />
                   )}
                   {podeGerenciar && (
                     <PainelTempo

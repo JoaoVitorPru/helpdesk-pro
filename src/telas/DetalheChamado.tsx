@@ -47,6 +47,7 @@ import { montarEmailSaida } from '../lib/email';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, triar } from '../lib/triagem';
 import { ROTULO_GARANTIA, estadoGarantia, type Ativo } from '../lib/ativos';
 import { rotuloRetomada } from '../lib/expediente';
+import { comentariosVisiveis } from '../lib/fila';
 
 /** Descrição sem as linhas do formulário (elas aparecem estruturadas logo abaixo). */
 function descricaoSemFormulario(c: Chamado): string {
@@ -209,6 +210,7 @@ export function DetalheChamado({
   statusBloqueados = [],
   motivoBloqueio = null,
   faixaExtra,
+  onRespondendoChange,
 }: {
   chamado: Chamado;
   usuario: Usuario;
@@ -228,7 +230,9 @@ export function DetalheChamado({
   rotuloVoltar?: string;
   onVoltar: () => void;
   onAtualizar: (novo: Chamado, mensagem: string) => void;
-  onComentar: (texto: string, anexos: Anexo[], canal?: 'portal' | 'email') => Promise<boolean>;
+  onComentar: (texto: string, anexos: Anexo[], canal?: 'portal' | 'email', interna?: boolean) => Promise<boolean>;
+  /** Presença: avisa a outra aba/perfil que você está escrevendo (collision). */
+  onRespondendoChange?: (respondendo: boolean) => void;
   onAvaliar: (nota: number) => void;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
   onAplicarMacro?: (macro: Macro, enviarTexto: boolean) => Promise<string>;
@@ -265,6 +269,13 @@ export function DetalheChamado({
   const [confirmarRascunho, setConfirmarRascunho] = useState(false);
   const [comoEmail, setComoEmail] = useState(chamado.origem === 'email');
   const [aplicandoMacro, setAplicandoMacro] = useState<string | null>(null);
+  const [notaInterna, setNotaInterna] = useState(false);
+  // Conversa que ESTE papel pode ler: nota interna nunca aparece ao solicitante.
+  const conversa = comentariosVisiveis(chamado.comentarios, usuario.papel);
+  useEffect(() => {
+    onRespondendoChange?.(comentario.trim().length > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comentario]);
 
   /** Visão de quem trabalha o chamado (técnico ou auditor), com a lateral. */
   const visaoTecnica = podeGerenciar || somenteLeitura;
@@ -283,7 +294,7 @@ export function DetalheChamado({
         : { ...triar({ titulo: chamado.titulo, descricao: chamado.descricao }), calculadaAgora: true },
     [chamado.triagem, chamado.titulo, chamado.descricao],
   );
-  const emailSaida = podeGerenciar && comoEmail ? montarEmailSaida(chamado, comentario || '…', usuario.nome) : null;
+  const emailSaida = podeGerenciar && comoEmail && !notaInterna ? montarEmailSaida(chamado, comentario || '…', usuario.nome) : null;
   const avaliarAqui = encerrado && !somenteLeitura && !chamado.satisfacao && podeAvaliar(chamado, usuario.nome);
 
   function aplicarStatus(para: Status) {
@@ -401,7 +412,7 @@ export function DetalheChamado({
     setEnviando(true);
     let ok = false;
     try {
-      ok = await onComentar(texto, anexos, podeGerenciar && comoEmail ? 'email' : 'portal');
+      ok = await onComentar(texto, anexos, podeGerenciar && comoEmail && !notaInterna ? 'email' : 'portal', podeGerenciar && notaInterna);
     } catch {
       ok = false;
     } finally {
@@ -490,16 +501,36 @@ export function DetalheChamado({
       </button>
     </div>
   ) : (
-    <form onSubmit={enviarComentario} className="resposta" aria-label="Responder">
+    <form onSubmit={enviarComentario} className={`resposta${notaInterna && podeGerenciar ? ' resposta-interna' : ''}`} aria-label="Responder">
+      {podeGerenciar && (
+        <div className="resposta-tipo" role="group" aria-label="Tipo de mensagem">
+          <button type="button" className={!notaInterna ? 'ativo' : ''} aria-pressed={!notaInterna} onClick={() => setNotaInterna(false)}>
+            Resposta ao solicitante
+          </button>
+          <button type="button" className={notaInterna ? 'ativo' : ''} aria-pressed={notaInterna} onClick={() => setNotaInterna(true)}>
+            Nota interna
+          </button>
+          {notaInterna && <span className="texto-suave">Só a equipe vê. Use @Nome para chamar um colega.</span>}
+        </div>
+      )}
       <textarea
         maxLength={20000}
         rows={4}
-        aria-label="Escrever comentário"
-        placeholder={`Responder como ${usuario.nome}…`}
+        aria-label={notaInterna && podeGerenciar ? 'Escrever nota interna' : 'Escrever comentário'}
+        placeholder={notaInterna && podeGerenciar ? 'Nota para a equipe… (@Nome menciona um colega)' : `Responder como ${usuario.nome}…`}
         value={comentario}
         onChange={(e) => setComentario(e.target.value)}
       />
-      {sugestao && (
+      {notaInterna && podeGerenciar && tecnicos.length > 0 && (
+        <p className="mencoes-rapidas">
+          {tecnicos.filter((t) => t.nome !== usuario.nome).map((t) => (
+            <button key={t.id} type="button" className="chip-mencao" onClick={() => setComentario((c) => `${c}${c && !c.endsWith(' ') ? ' ' : ''}@${t.nome} `)}>
+              @{t.nome}
+            </button>
+          ))}
+        </p>
+      )}
+      {sugestao && !notaInterna && (
         <p className="resposta-sugestao">
           <button type="button" className="link-acao" onClick={usarRascunho}>
             <Sparkles size={15} className="icone" aria-hidden="true" />
@@ -511,7 +542,7 @@ export function DetalheChamado({
           </span>
         </p>
       )}
-      {podeGerenciar && (
+      {podeGerenciar && !notaInterna && (
         <label className="check check-email">
           <input type="checkbox" checked={comoEmail} onChange={(e) => setComoEmail(e.target.checked)} />
           Enviar também como e-mail para {chamado.emailRemetente || chamado.solicitante}
@@ -540,7 +571,7 @@ export function DetalheChamado({
       )}
       <div className="resposta-barra">
         <div className="resposta-ferramentas">
-          {podeGerenciar && macros.length > 0 && (
+          {podeGerenciar && !notaInterna && macros.length > 0 && (
             <MenuMacros
               macros={macros}
               aplicando={aplicandoMacro}
@@ -551,8 +582,8 @@ export function DetalheChamado({
           <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} compacto />
         </div>
         <button type="submit" className="botao-primario" disabled={!comentario.trim() || enviando}>
-          {comoEmail && podeGerenciar ? <Mail size={16} className="icone" /> : <Send size={16} className="icone" />}
-          {enviando ? 'Enviando…' : comoEmail && podeGerenciar ? 'Responder por e-mail' : 'Enviar comentário'}
+          {comoEmail && podeGerenciar && !notaInterna ? <Mail size={16} className="icone" /> : <Send size={16} className="icone" />}
+          {enviando ? 'Enviando…' : notaInterna && podeGerenciar ? 'Salvar nota interna' : comoEmail && podeGerenciar ? 'Responder por e-mail' : 'Enviar comentário'}
         </button>
       </div>
     </form>
@@ -668,22 +699,22 @@ export function DetalheChamado({
           <section className="detalhe-conversa" aria-labelledby="titulo-conversa">
             <h2 id="titulo-conversa">
               Conversa
-              {chamado.comentarios.length > 0 && <span className="contador-inline">{chamado.comentarios.length}</span>}
+              {conversa.length > 0 && <span className="contador-inline">{conversa.length}</span>}
             </h2>
-            {chamado.comentarios.length === 0 ? (
+            {conversa.length === 0 ? (
               <p className="texto-suave conversa-vazia">
                 {visaoTecnica ? 'Ninguém respondeu ainda.' : 'Ainda não há mensagens. Se lembrar de algo, escreva abaixo.'}
               </p>
             ) : (
               <>
-                {chamado.comentarios.length > mostrarComentarios && (
+                {conversa.length > mostrarComentarios && (
                   <button type="button" className="link-acao" onClick={() => setMostrarComentarios((n) => n + 100)}>
-                    Mostrar comentários anteriores ({chamado.comentarios.length - mostrarComentarios} ocultos)
+                    Mostrar comentários anteriores ({conversa.length - mostrarComentarios} ocultos)
                   </button>
                 )}
                 <ul className="comentarios">
-                  {chamado.comentarios.slice(-mostrarComentarios).map((cm) => (
-                    <li key={cm.id} className={cm.papel === 'tecnico' ? 'de-tecnico' : ''}>
+                  {conversa.slice(-mostrarComentarios).map((cm) => (
+                    <li key={cm.id} className={`${cm.papel === 'tecnico' ? 'de-tecnico' : ''}${cm.interna ? ' nota-interna' : ''}`}>
                       <Avatar nome={cm.autor} />
                       <div>
                         <p className="comentario-autor">
@@ -692,6 +723,7 @@ export function DetalheChamado({
                             {cm.papel === 'tecnico' ? 'Técnico' : 'Solicitante'} · {formatarData(cm.criadoEm)}
                             {cm.canal === 'email' && ' · por e-mail'}
                             {cm.automatico && ' · automático'}
+                            {cm.interna && ' · nota interna (só a equipe vê)'}
                           </small>
                         </p>
                         <p>{cm.texto}</p>

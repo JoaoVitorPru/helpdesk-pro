@@ -21,7 +21,8 @@ export type TipoNotificacao =
   | 'comentario'
   | 'status'
   | 'escalonamento'
-  | 'automacao';
+  | 'automacao'
+  | 'mencao';
 
 export interface Notificacao {
   id: string;
@@ -48,7 +49,7 @@ function statusPorRotulo(rotulo: string): Status | null {
 
 /** O chamado interessa ao usuário? (é o técnico ou quem abriu) */
 function envolve(c: Chamado, nome: string): boolean {
-  return c.tecnico === nome || c.solicitante === nome;
+  return c.tecnico === nome || c.solicitante === nome || (c.seguidores ?? []).includes(nome);
 }
 
 /**
@@ -124,18 +125,30 @@ export function gerarNotificacoes(
       }
     }
 
-    if (envolve(c, nome)) {
-      for (const cm of c.comentarios) {
-        if (cm.autor === nome || !recente(cm.criadoEm)) continue;
-        lista.push({
-          ...base,
-          id: `cm:${c.id}:${cm.id}`,
-          tipo: 'comentario',
-          texto: `Novo comentário de ${cm.autor}`,
-          autor: cm.autor,
-          criadoEm: cm.criadoEm,
-        });
+    for (const cm of c.comentarios) {
+      if (cm.autor === nome || !recente(cm.criadoEm)) continue;
+      // Nota interna: só a equipe é avisada, e quem foi @mencionado tem aviso próprio.
+      if (cm.interna) {
+        if (usuario.papel === 'tecnico' && (cm.mencoes ?? []).includes(nome))
+          lista.push({
+            ...base,
+            id: `men:${c.id}:${cm.id}`,
+            tipo: 'mencao',
+            texto: `${cm.autor} mencionou você numa nota interna`,
+            autor: cm.autor,
+            criadoEm: cm.criadoEm,
+          });
+        continue;
       }
+      if (!envolve(c, nome)) continue;
+      lista.push({
+        ...base,
+        id: `cm:${c.id}:${cm.id}`,
+        tipo: 'comentario',
+        texto: `Novo comentário de ${cm.autor}`,
+        autor: cm.autor,
+        criadoEm: cm.criadoEm,
+      });
     }
 
     const interessaSla = envolve(c, nome) || (usuario.papel === 'tecnico' && !c.tecnico);
@@ -244,6 +257,8 @@ function textoDoGrupo(itens: Notificacao[]): string {
       return `${plural(itens.length, 'mudança de status', 'mudanças de status')} em ${emChamados}`;
     case 'escalonamento':
       return `${emChamados} ${chamados === 1 ? 'escalonado' : 'escalonados'} automaticamente`;
+    case 'mencao':
+      return `${plural(itens.length, 'menção', 'menções')} em nota interna em ${emChamados}`;
     case 'automacao': {
       const regra = regraDoAviso(n.texto);
       return regra ? `${emChamados}: automação “${regra}”` : `${emChamados} com aviso da automação`;
