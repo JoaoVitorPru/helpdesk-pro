@@ -2,8 +2,10 @@
 
 Última auditoria: **24/12/2026**, revisão completa do banco em 4 lentes
 independentes (v8.7.0, `supabase/v15-revisao-banco.sql` +
-`v16-completude.sql`, pendentes de execução no projeto publicado;
-validação reproduzível em `npm run test:banco`). Antes: 23/12/2026, em
+`v16-completude.sql`, executados no projeto publicado em 24/12/2026;
+validação reproduzível em `npm run test:banco`). A v8.8 ligou a
+sincronização das telas nas tabelas da v16 com outbox persistente,
+mescla de 3 vias e remoção só por operação explícita. Antes: 23/12/2026, em
 duas rodadas de dez varreduras (v7.1.0 e v7.2.0)
 (as duas primeiras guiadas por 5 skills de segurança: Claude
 Security/Anthropic, OWASP, Supabase official, Cloudflare security-audit e
@@ -46,9 +48,11 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
   (equipe central única é a decisão atual — se virar MSP, é vazamento
   entre empresas); cadastro aberto/domínio corporativo dependem do
   painel Auth; presença entre aparelhos e widget sem login seguem locais
-  até Realtime/endpoint com rate limit; sincronização por coleção ainda
-  pode perder edição não enviada (outbox é a próxima onda); tabelas da
-  v16 nascem com RLS, mas a sincronização das telas ainda não foi ligada.
+  até Realtime/endpoint com rate limit. (Fechados na v8.8: outbox
+  persistente com retry, mescla de 3 vias sem descartar edição não
+  enviada, fim da remoção por diferença de coleção, paginação real sem
+  corte em 1.000 linhas e sincronização das telas nas tabelas da v16
+  com a matriz de cargos espelhada no cliente.)
 
 ## Achados da auditoria de 23/12/2026
 

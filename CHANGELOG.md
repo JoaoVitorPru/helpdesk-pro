@@ -4,6 +4,64 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.8.0] — 2026-12-24
+
+Onda 1: os cadastros da operação ligam nas tabelas da v16 e a
+sincronização ganha outbox. Na conta real passam a ler/gravar no banco:
+equipes/membros/fila do chamado (+histórico), ativos, catálogo, macros,
+regras/execuções, aprovações/etapas, contratos/apontamentos, caixa de
+e-mail, política de SLA/feriados/SLA por empresa/OLA/campos
+personalizados, roteamento/habilidades, matriz de cargos, filtros
+salvos, notificações lidas, visões, webhooks (config, sem segredo),
+integrações, registros de backup, eventos de auditoria do app, votos de
+artigo e empresas. 615 testes unitários + 70 verificações de banco +
+131 E2E. v15/v16 executados no projeto publicado em 24/12/2026.
+Demonstração continua 100% local (E2E confere: sem outbox, sem chamada
+ao banco).
+
+### Adicionado
+- **Outbox persistente** (`src/lib/outbox.ts`): toda edição de cadastro
+  na conta real vira operação gravada no navegador antes da rede, com
+  coalescência, ordem causal, retry com backoff (reabertura, volta da
+  conexão, timer), teto de tentativas e aviso honesto por toast quando
+  não grava — e quando volta a gravar. Falha permanente (RLS/check)
+  desiste com aviso; o dado continua local e nova edição tenta de novo.
+- **Mescla de 3 vias** (local × banco × base da última sincronização):
+  edição local não enviada nunca é descartada pela carga; item apagado
+  no banco não ressuscita; conflito dos dois lados mantém a versão
+  deste navegador, envia e avisa. Primeira sincronização: banco manda
+  no que já existe lá, o que só existe local sobe (configuração local
+  fora do padrão de fábrica vence com aviso).
+- **Paginação real** em todas as leituras de sincronização (range de
+  500, ordem estável, teto de 20.000 com erro honesto em vez de corte
+  silencioso em 1.000). Logs leem janela recente por desenho (execuções
+  300, caixa 1.000, auditoria 1.000, backups 30).
+- Matriz de cargos no cliente espelhando a RLS v15/v16: auditor nunca
+  escreve cadastro; gestão escreve configuração; técnico/atendente têm
+  o recorte deles; solicitante lê catálogo/SLA/cargos/empresas e as
+  próprias aprovações, e escreve só o pessoal (filtros, lidas, voto) e
+  o que já escrevia (avaliação, chat).
+
+### Corrigido
+- **Remoção por diferença de coleção acabou**: apagar no banco só pela
+  operação explícita capturada na edição que removeu o item (cadastros
+  v16 e coleções da onda4). Espelho velho de outro navegador não apaga
+  dado remoto.
+- Leitura truncada em 1.000 linhas e edição descartada na mescla (os
+  três riscos apontados na revisão do banco) fechados pelo outbox +
+  paginação + mescla de 3 vias.
+
+### Continua local, de propósito
+- Problemas/mudanças/plantão (ITIL), atribuição de cargo por pessoa
+  (o cargo real mora em `perfis.cargo`), disparos de webhook simulados,
+  presença entre abas, chat/widget sem login, estatísticas da central
+  de ajuda (visualizações; o voto de quem está logado sincroniza),
+  tema/preferências de tela. Webhook continua só configuração: disparo
+  real exige Edge Function + segredo fora do cliente (custo/decisão).
+- Membro de equipe/habilidade/apontamento de pessoa sem conta no
+  sistema fica local com aviso — nome não vira usuário inventado.
+- Expediente no banco é hora cheia (minuto quebrado arredonda).
+
 ## [8.7.0] — 2026-12-24
 
 Revisão completa do banco em 4 lentes independentes (segurança/RLS,

@@ -34,6 +34,9 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
 10. `supabase/v16-completude.sql` **por último** — cadastros da operação
     no banco (equipes/fila, ativos, catálogo, macros, regras, aprovações,
     contratos, caixa de e-mail, SLA/feriados, roteamento, cargos).
+    Desde a 8.8 o app sincroniza essas telas (outbox + mescla de 3 vias);
+    sem a v16, o app detecta, avisa uma vez e os cadastros ficam locais,
+    subindo quando as tabelas existirem.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR): o último arquivo

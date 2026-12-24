@@ -105,7 +105,7 @@ Na conta real, esses cadastros (equipes, contratos, aprovações, visões, conve
 4. **Backup e restauração** — arquivo **JSON versionado** (formato + versão + resumo) com chamados e todos os cadastros, **histórico** de exportações/restaurações e restauração com validação, resumo do conteúdo e confirmação digitada. Arquivo errado ou de versão futura é recusado sem tocar nos dados. Na conta real, o backup do banco é o do Supabase — a tela explica e não finge o contrário.
 5. **Aplicativo instalável (PWA no máximo)** — manifest com **atalhos do ícone** (Novo chamado, Meus chamados, Central de ajuda, Chat), screenshots de instalação, splash iOS, service worker que **pré-cacheia todos os chunks** (central de ajuda e telas abrem offline depois da primeira visita), **notificação local** com permissão (inclusive em segundo plano) e tela *Aplicativo instalável* com checklist honesto: o que está pronto hoje, o que depende de serviço (push) e o caminho para as lojas (TWA/Capacitor, com custo) sem prometer publicação.
 
-Na conta real, problemas/mudanças/plantão/cargos ficam neste navegador por enquanto; `supabase/v7.sql` (executado em 23/12/2026) cria as tabelas, a coluna `cargo` no perfil e RLS (técnico opera, auditor só lê) — a sincronização desses cadastros é o próximo passo, ainda não ligada no app.
+Na conta real, a matriz de cargos sincroniza com o banco desde a 8.8 (`supabase/v16-completude.sql`); problemas/mudanças/plantão ficam neste navegador por enquanto — `supabase/v7.sql` (executado em 23/12/2026) cria as tabelas e a RLS, mas a sincronização dessas telas ainda não foi ligada.
 
 ![Problemas (ITIL)](docs/screenshots/itil-problemas.png)
 
@@ -126,7 +126,7 @@ Na conta real, problemas/mudanças/plantão/cargos ficam neste navegador por enq
 3. **Nota interna com @menção e seguidores/CC** — no campo de resposta, o técnico alterna entre **Resposta ao solicitante** e **Nota interna** (só a equipe vê, com faixa lateral e rótulo). `@Nome` menciona um colega (chips rápidos), que recebe notificação de menção; **seguidores/CC** acompanham e são avisados das respostas públicas. A nota interna **não vaza**: some da conversa do solicitante, não conta como primeira resposta, não dispara webhook, não entra na exportação LGPD de quem pediu ajuda e, na conta real, a RLS de `supabase/v10.sql` barra a leitura no banco.
 4. **Mesclar duplicado, dividir e pai/filho** — em *Organizar chamado*: **juntar um duplicado** neste chamado (ele fecha apontando para o principal, as respostas dele entram como notas internas identificadas e o histórico é preservado — nada é apagado), **dividir um assunto** em chamado novo filho deste, e **vincular como filho** de outro chamado (com progresso “x de y filhos resolvidos” e trava contra ciclo e outra empresa).
 
-Na conta real, nota interna/merge/pai/CC vivem no banco (`supabase/v10.sql`, executado no projeto publicado em 23/12/2026; a 8.6 reforçou a RLS dela). Sem a migração num projeto novo, o app **recusa com aviso** em vez de gravar nota interna como comentário público. A configuração da distribuição fica neste navegador, como os outros cadastros.
+Na conta real, nota interna/merge/pai/CC vivem no banco (`supabase/v10.sql`, executado no projeto publicado em 23/12/2026; a 8.6 reforçou a RLS dela). Sem a migração num projeto novo, o app **recusa com aviso** em vez de gravar nota interna como comentário público. A configuração da distribuição sincroniza com o banco desde a 8.8 (v16).
 
 ![Nota interna com @menção no detalhe](docs/screenshots/nota-interna.png)
 
@@ -218,6 +218,34 @@ forjado) — cada um com teste de regressão e validação da cadeia inteira
 (schema → v14, duas vezes) num Postgres local com papéis
 anon/solicitante/técnico/técnico desativado.
 
+### Novidades da 8.8 — cadastros da operação no banco + outbox
+
+Os cadastros que ainda viviam só neste navegador na **conta real** passam
+a sincronizar: equipes/membros/fila do chamado, ativos, catálogo,
+macros, regras/execuções, aprovações/etapas, contratos/apontamentos,
+caixa de e-mail, política de SLA/feriados/SLA por empresa/OLA/campos,
+roteamento/habilidades, matriz de cargos, filtros salvos, notificações
+lidas, visões, webhooks (config, sem segredo), integrações, registros de
+backup, auditoria do app, votos de artigo e empresas
+(`supabase/v16-completude.sql`, executado em 24/12/2026, depois da v15).
+
+Toda edição vira operação num **outbox persistente** no navegador antes
+de ir à rede: sem conexão, a alteração fica guardada e sobe sozinha
+depois (reabertura, volta da conexão), com aviso honesto quando não
+grava. A carga usa **mescla de 3 vias**: edição não enviada nunca é
+descartada, item apagado no banco não ressuscita e conflito dos dois
+lados mantém a versão deste navegador com aviso. Remoção no banco só
+pela edição que removeu o item — nunca por diferença de coleção.
+Leituras paginam de verdade (sem corte silencioso em 1.000 linhas).
+Quem escreve é a RLS por cargo (auditor só lê; gestão escreve
+configuração). A demonstração não muda: 100% local, sem cadastro.
+
+Continuam locais, de propósito: problemas/mudanças/plantão, disparos de
+webhook simulados (disparo real = Edge Function + segredo fora do
+cliente), presença entre abas, chat/widget sem login e estatísticas da
+central de ajuda. Membro/habilidade de pessoa sem conta fica local com
+aviso — nome não vira usuário inventado.
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -226,28 +254,28 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | --- | --- | --- |
 | Chamados, comentários, histórico, anexos | `localStorage` | Postgres + RLS + Realtime + Storage |
 | Origem por e-mail, serviço do catálogo, equipamento vinculado, triagem, canal do comentário | `localStorage` | colunas de `supabase/v4.sql` (detectadas automaticamente; sem a migração o app segue funcionando sem esses campos) |
-| Caixa de e-mail | **simulada**: e-mails de exemplo e `.eml` importados; nenhum e-mail é lido ou enviado | igual — ainda não há provedor ligado (veja como ligar abaixo) |
+| Caixa de e-mail | **simulada**: e-mails de exemplo e `.eml` importados; nenhum e-mail é lido ou enviado | a caixa importada sincroniza com o banco (v16); provedor de e-mail de verdade ainda não ligado |
 | Resposta “como e-mail” | **simulada**: prévia + registro no histórico | igual |
 | Webhooks | **simulados**: só o log, nenhuma requisição sai do navegador | use **Database Webhooks** do Supabase (instruções na tela *API e webhooks* e em `supabase/v4.sql`) |
 | API REST | — | **real**: é a API do PostgREST do projeto, protegida pelas mesmas policies de RLS |
 | Regras de automação | rodam no navegador simulando o servidor (eventos de qualquer perfil) | rodam no navegador do técnico conectado: eventos feitos por técnico e regras por tempo. Eventos de solicitantes ainda não disparam regras — isso pede um servidor (a lógica é pura e portável para uma Edge Function) |
-| Macros, catálogo, ativos, regras, webhooks, expediente | `localStorage` | ficam **neste navegador** (escopo separado da demo) — por enquanto não vão para o banco |
-| Auditoria | `localStorage` | trilha do navegador + **trilha no servidor por trigger** em `supabase/v4.sql` (tabela `auditoria`, leitura só para técnico) |
+| Macros, catálogo, ativos, regras, webhooks, expediente | `localStorage` | **sincronizam com o banco** (v16, desde a 8.8) com outbox e retry; webhook é só configuração, disparo continua simulado |
+| Auditoria | `localStorage` | trilha do app sincroniza (v16, só o que a própria conta fez) + **trilha no servidor por trigger** (tabela `auditoria`) |
 | LGPD — exportar | JSON com tudo o que é seu | JSON com o que sua conta lê no banco + cadastros locais |
 | LGPD — apagar | apaga na hora, com confirmação | abre um **pedido formal** de eliminação (chamado) para a equipe tratar no banco — lembrando que a tabela `auditoria` guarda cópias das linhas alteradas e também precisa ser anonimizada nesse atendimento |
-| Central de ajuda (votos e visualizações) | contados neste navegador, a partir de números de exemplo | idem (ainda não agregados no banco) |
+| Central de ajuda (votos e visualizações) | contados neste navegador, a partir de números de exemplo | voto de quem está logado grava no banco (v16); visualizações seguem locais |
 | Assistente (resumo, parecidos, sugestão, previsões) | **real e local**: extração de frases + TF-IDF + médias, sem IA externa | igual (roda no navegador sobre os chamados que a conta lê) |
-| Multi-empresa | isolamento pelas regras do app (testadas) | empresas neste navegador; com `supabase/v6.sql`, isolamento por RLS no banco |
+| Multi-empresa | isolamento pelas regras do app (testadas) | empresas sincronizam (v6+v16) e o isolamento é por RLS no banco |
 | Login corporativo (SSO) | **simulado** e rotulado: nenhum provedor é chamado | **real** via Supabase Auth, depois de habilitar o provedor no painel |
 | Verificação em duas etapas (MFA TOTP) | **rotulada**: sem conta, sem QR/código de mentira | **real** via Supabase Auth (ativar/desativar + desafio no login), se TOTP estiver permitido no painel |
 | SDK / MCP | exemplos no repositório; sem variáveis, nada é enviado | **real e local**: cliente da API REST e servidor MCP na máquina de quem usa, com token do usuário e RLS; sem pacote npm nem serviço hospedado |
 | Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política sincroniza com `supabase/v14.sql` (executado) |
 | Marketplace | conectar/desconectar simulado e registrado; nativas já funcionam | igual; WhatsApp oficial exige custo aprovado |
 | Problemas, mudanças e plantão (ITIL) | `localStorage`, com atribuição automática ao plantonista | neste navegador; com `supabase/v7.sql`, tabelas + RLS no banco |
-| Cargos e permissões | matriz aplicada nas regras do app (testada) | idem + RLS técnico/solicitante; cargo fino no banco com `v7.sql` |
+| Cargos e permissões | matriz aplicada nas regras do app (testada) | matriz sincroniza (v16, só admin edita) e a RLS escreve por cargo fino |
 | Backup | arquivo JSON completo da demonstração, restaurável | arquivo dos cadastros locais; backup do banco é o do Supabase (não substituído) |
 | Aplicativo (PWA) | instalável, atalhos, offline, notificação local | igual; push com app fechado e lojas **não** incluídos (caminho documentado) |
-| Distribuição automática, nota interna/@menção, seguidores, merge/split, pai/filho | `localStorage`, regras puras em `src/lib/fila.ts` | colunas + RLS de `supabase/v10.sql` (detectadas; sem a migração, recusado com aviso — nota interna nunca vira comentário público); configuração da distribuição neste navegador |
+| Distribuição automática, nota interna/@menção, seguidores, merge/split, pai/filho | `localStorage`, regras puras em `src/lib/fila.ts` | colunas + RLS de `supabase/v10.sql` (detectadas; sem a migração, recusado com aviso — nota interna nunca vira comentário público); configuração da distribuição sincroniza (v16) |
 | Presença (colisão) | entre abas/perfis do mesmo navegador, rotulado na tela | idem por enquanto; entre aparelhos pede Supabase Realtime Presence (passo em `supabase/v10.sql`, não ligado) |
 | Aguardando solicitante (pausa SLA), tags, campos personalizados | `localStorage`, regras puras em `src/lib/onda2.ts` | colunas de `supabase/v11.sql` (executado em 23/12/2026); lembrete/auto-fechamento rodam no navegador de quem está logado |
 | SLA por empresa, OLA entre equipes, definição dos campos | `localStorage` | ficam **neste navegador**, como os outros cadastros da operação |
