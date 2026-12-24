@@ -31,6 +31,11 @@ export type TelaApp =
   | 'plantao'
   | 'permissoes'
   | 'backup'
+  // v8.4 — Onda 4 (técnico)
+  | 'status'
+  | 'campo'
+  | 'cmdb'
+  | 'importar'
   // v7 — ambos
   | 'aplicativo'
   // v4 — solicitante
@@ -42,6 +47,10 @@ export type TelaApp =
 
 /** Ferramentas do técnico (agrupadas na barra lateral e no menu "Mais" do celular). */
 export const FERRAMENTAS_TECNICO: TelaApp[] = [
+  'status',
+  'campo',
+  'cmdb',
+  'importar',
   'itil',
   'plantao',
   'chat',
@@ -79,8 +88,8 @@ export interface HubNav {
 
 /** Hubs do técnico (acordeões fechados na barra lateral; seções na folha "Mais"). */
 export const HUBS_TECNICO: HubNav[] = [
-  { id: 'operacao', rotulo: 'Operação', telas: ['equipes', 'aprovacoes', 'plantao', 'itil'] },
-  { id: 'gestao', rotulo: 'Gestão', telas: ['relatorios', 'contratos', 'empresas', 'ativos', 'catalogo', 'macros'] },
+  { id: 'operacao', rotulo: 'Operação', telas: ['status', 'campo', 'equipes', 'aprovacoes', 'plantao', 'itil'] },
+  { id: 'gestao', rotulo: 'Gestão', telas: ['relatorios', 'contratos', 'empresas', 'ativos', 'cmdb', 'importar', 'catalogo', 'macros'] },
   {
     id: 'configuracao',
     rotulo: 'Configuração',

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Lock, Pencil, Plus, Sparkles, Trash, Workflow } from 'lucide-react';
+import { ArrowDown, Lock, Pencil, Plus, Sparkles, Trash, Workflow } from 'lucide-react';
 import {
   CATEGORIAS,
   PRIORIDADES,
@@ -22,6 +22,7 @@ import {
   type Regra,
 } from '../lib/regras';
 import { aceitacaoTriagem, acuraciaFinal, medirAcuracia } from '../lib/triagem';
+import { blocosDaRegra } from '../lib/onda4';
 import { chamadosSeed } from '../lib/seed';
 import type { Macro } from '../lib/macros';
 import type { Tecnico } from '../lib/repositorio';
@@ -281,6 +282,220 @@ function PainelTriagem({ chamados }: { chamados: Chamado[] }) {
 }
 
 /** Motor de regras (gatilhos, condições, ações), log de execuções e métrica da triagem. */
+
+/**
+ * Workflow visual (onda 4): a mesma regra do motor, desenhada em blocos
+ * gatilho → condição → ação, com edição guiada bloco a bloco. Sem biblioteca
+ * de canvas: blocos simples, teclado e celular funcionam igual.
+ */
+function FluxoVisual({
+  regras, macros, tecnicos, onSalvar,
+}: {
+  regras: Regra[];
+  macros: Macro[];
+  tecnicos: Tecnico[];
+  onSalvar: (lista: Regra[], detalhe: string) => void;
+}) {
+  const [rascunho, setRascunho] = useState<Regra | null>(null);
+  const [erro, setErro] = useState('');
+  const rotuloBloco = { gatilho: 'Quando', condicao: 'Se', acao: 'Então' } as const;
+
+  function salvar() {
+    if (!rascunho) return;
+    const problema = validarRegra(rascunho, macros);
+    if (problema) { setErro(problema); return; }
+    onSalvar(regras.map((x) => (x.id === rascunho.id ? rascunho : x)), `editou no fluxo visual a regra “${rascunho.nome}”`);
+    setRascunho(null);
+    setErro('');
+  }
+
+  return (
+    <div className="fluxo-visual">
+      <p className="texto-suave">
+        Cada regra é um fluxo: <strong>quando</strong> acontece algo, <strong>se</strong> o chamado combina
+        com as condições, <strong>então</strong> o sistema faz as ações. É o mesmo motor de regras — só a
+        leitura e a edição são guiadas em blocos.
+      </p>
+      {regras.map((r) => (
+        <section key={r.id} className={`painel fluxo-regra${r.ativa ? '' : ' inativa'}`} aria-label={`Fluxo da regra ${r.nome}`}>
+          <div className="cartao-config-topo">
+            <h2>{r.sistema && <Lock size={14} className="icone" aria-label="Regra do sistema" />} {r.nome}{r.ativa ? '' : ' (desligada)'}</h2>
+            {!r.sistema && rascunho?.id !== r.id && (
+              <button type="button" className="botao-secundario botao-pequeno" onClick={() => { setRascunho(r); setErro(''); }}>
+                <Pencil size={14} className="icone" /> Editar neste fluxo
+              </button>
+            )}
+          </div>
+          <ol className="fluxo-blocos" data-testid="fluxo-blocos">
+            {blocosDaRegra(rascunho?.id === r.id ? rascunho : r, macros).map((b, i, todos) => (
+              <li key={i} className="fluxo-bloco-item">
+                <div className={`fluxo-bloco fluxo-bloco-${b.tipo}`}>
+                  <span className="fluxo-bloco-rotulo">{rotuloBloco[b.tipo]}</span>
+                  <strong>{b.titulo}</strong>
+                  <small className="texto-suave">{b.detalhe}</small>
+                </div>
+                {i < todos.length - 1 && <ArrowDown size={16} className="fluxo-seta" aria-hidden="true" />}
+              </li>
+            ))}
+          </ol>
+          {rascunho?.id === r.id && (
+            <form
+              className="form-config fluxo-editor"
+              onSubmit={(e) => { e.preventDefault(); salvar(); }}
+            >
+              <div className="grade-form">
+                <label>
+                  Quando (gatilho)
+                  <select
+                    value={rascunho.gatilho}
+                    onChange={(e) => setRascunho({ ...rascunho, gatilho: e.target.value as GatilhoRegra })}
+                  >
+                    {(Object.keys(ROTULO_GATILHO) as GatilhoRegra[]).map((g) => (
+                      <option key={g} value={g}>{ROTULO_GATILHO[g]}</option>
+                    ))}
+                  </select>
+                </label>
+                {rascunho.gatilho === 'sem_resposta' && (
+                  <label>
+                    Depois de quantas horas
+                    <input
+                      type="number" min={1} max={720} value={rascunho.horas ?? 4}
+                      onChange={(e) => setRascunho({ ...rascunho, horas: Number(e.target.value) })}
+                    />
+                  </label>
+                )}
+                <label>
+                  Se a categoria for
+                  <select
+                    value={rascunho.condicoes.categoria ?? ''}
+                    onChange={(e) => setRascunho({ ...rascunho, condicoes: { ...rascunho.condicoes, categoria: (e.target.value || null) as Categoria | null } })}
+                  >
+                    <option value="">Qualquer categoria</option>
+                    {CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Se a prioridade for
+                  <select
+                    value={rascunho.condicoes.prioridade ?? ''}
+                    onChange={(e) => setRascunho({ ...rascunho, condicoes: { ...rascunho.condicoes, prioridade: (e.target.value || null) as Prioridade | null } })}
+                  >
+                    <option value="">Qualquer prioridade</option>
+                    {PRIORIDADES.map((p) => <option key={p} value={p}>{ROTULO_PRIORIDADE[p]}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Se o status for
+                  <select
+                    value={rascunho.condicoes.status ?? ''}
+                    onChange={(e) => setRascunho({ ...rascunho, condicoes: { ...rascunho.condicoes, status: (e.target.value || null) as Status | null } })}
+                  >
+                    <option value="">Qualquer status</option>
+                    {STATUS_LIST.map((st) => <option key={st} value={st}>{ROTULO_STATUS[st]}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Se contiver a palavra
+                  <input
+                    value={rascunho.condicoes.palavra ?? ''} maxLength={100}
+                    onChange={(e) => setRascunho({ ...rascunho, condicoes: { ...rascunho.condicoes, palavra: e.target.value } })}
+                    placeholder="Ex.: link, senha, impressora"
+                  />
+                </label>
+              </div>
+              <fieldset>
+                <legend>Então faça</legend>
+                {rascunho.acoes.map((a, i) => (
+                  <div key={i} className="grade-form fluxo-acao">
+                    <label>
+                      Ação {i + 1}
+                      <select
+                        value={a.tipo}
+                        onChange={(e) =>
+                          setRascunho({
+                            ...rascunho,
+                            acoes: rascunho.acoes.map((x, j) => (j === i ? novaAcao(e.target.value as AcaoRegra['tipo'], tecnicos, macros) : x)),
+                          })
+                        }
+                      >
+                        <option value="prioridade">Mudar prioridade</option>
+                        <option value="atribuir">Atribuir para alguém</option>
+                        <option value="macro">Aplicar macro</option>
+                        <option value="notificar">Avisar a equipe</option>
+                      </select>
+                    </label>
+                    {a.tipo === 'prioridade' && (
+                      <label>
+                        Nova prioridade
+                        <select
+                          value={a.valor}
+                          onChange={(e) => setRascunho({ ...rascunho, acoes: rascunho.acoes.map((x, j) => (j === i ? { tipo: 'prioridade', valor: e.target.value as Prioridade | null & string } : x)) })}
+                        >
+                          {PRIORIDADES.map((p) => <option key={p} value={p}>{ROTULO_PRIORIDADE[p]}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {a.tipo === 'atribuir' && (
+                      <label>
+                        Para quem
+                        <select
+                          value={a.tecnico}
+                          onChange={(e) => setRascunho({ ...rascunho, acoes: rascunho.acoes.map((x, j) => (j === i ? { tipo: 'atribuir', tecnico: e.target.value } : x)) })}
+                        >
+                          {tecnicos.map((t) => <option key={t.nome} value={t.nome}>{t.nome}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {a.tipo === 'macro' && (
+                      <label>
+                        Macro
+                        <select
+                          value={a.macroId}
+                          onChange={(e) => setRascunho({ ...rascunho, acoes: rascunho.acoes.map((x, j) => (j === i ? { tipo: 'macro', macroId: e.target.value } : x)) })}
+                        >
+                          {macros.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {a.tipo === 'notificar' && (
+                      <label>
+                        Mensagem do aviso
+                        <input
+                          value={a.mensagem} maxLength={300}
+                          onChange={(e) => setRascunho({ ...rascunho, acoes: rascunho.acoes.map((x, j) => (j === i ? { tipo: 'notificar', mensagem: e.target.value } : x)) })}
+                        />
+                      </label>
+                    )}
+                    {rascunho.acoes.length > 1 && (
+                      <button
+                        type="button" className="botao-secundario botao-pequeno"
+                        onClick={() => setRascunho({ ...rascunho, acoes: rascunho.acoes.filter((_, j) => j !== i) })}
+                      >
+                        Remover ação
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button" className="botao-secundario botao-pequeno"
+                  onClick={() => setRascunho({ ...rascunho, acoes: [...rascunho.acoes, novaAcao('notificar', tecnicos, macros)] })}
+                >
+                  <Plus size={14} className="icone" /> Adicionar ação
+                </button>
+              </fieldset>
+              {erro && <p className="erro" role="alert">{erro}</p>}
+              <div className="acoes-form">
+                <button type="submit" className="botao-primario">Salvar fluxo</button>
+                <button type="button" className="botao-secundario" onClick={() => setRascunho(null)}>Cancelar</button>
+              </div>
+            </form>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function Automacao({
   regras,
   execucoes,
@@ -304,7 +519,7 @@ export function Automacao({
   onSalvar: (lista: Regra[], detalhe: string) => void;
   onLimparLog: () => void;
 }) {
-  const [aba, setAba] = useState<'regras' | 'log' | 'triagem'>('regras');
+  const [aba, setAba] = useState<'regras' | 'fluxo' | 'log' | 'triagem'>('regras');
   const [editando, setEditando] = useState<Regra | null>(null);
   const [excluindo, setExcluindo] = useState<Regra | null>(null);
 
@@ -336,6 +551,9 @@ export function Automacao({
       <div className="abas" role="group" aria-label="Automação">
         <button type="button" aria-pressed={aba === 'regras'} className={aba === 'regras' ? 'ativo' : ''} onClick={() => setAba('regras')}>
           Regras <span className="chip-contador">{regras.filter((r) => r.ativa).length}</span>
+        </button>
+        <button type="button" aria-pressed={aba === 'fluxo'} className={aba === 'fluxo' ? 'ativo' : ''} onClick={() => setAba('fluxo')}>
+          <Workflow size={14} className="icone" /> Fluxo visual
         </button>
         <button type="button" aria-pressed={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
           Log de execuções <span className="chip-contador">{execucoes.length}</span>
@@ -395,6 +613,8 @@ export function Automacao({
           })}
         </ul>
       )}
+
+      {aba === 'fluxo' && <FluxoVisual regras={regras} macros={macros} tecnicos={tecnicos} onSalvar={onSalvar} />}
 
       {aba === 'log' && (
         <section className="painel sem-padding">

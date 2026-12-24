@@ -27,6 +27,10 @@ import {
   LogOut,
   MessageSquareText,
   Moon,
+  Activity,
+  ClipboardList,
+  FileUp,
+  Network,
   RotateCcw,
   ScrollText,
   Search,
@@ -100,6 +104,7 @@ import { simularDisparos } from './lib/webhooks';
 import { divergenciaRemetente, emailParaChamado, montarEmailSaida, type ItemCaixa } from './lib/email';
 import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
+import { chamadoDaLinha, lerRotaPublicaOnda4, type DadosOnda4, type LinhaImportacao } from './lib/onda4';
 import { hashDaRota, lerRotaApp } from './lib/rotas';
 import { avaliarSenha } from './lib/fluxo-auth';
 import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, restaurarEstatisticas, type Escopo } from './lib/operacao';
@@ -234,6 +239,14 @@ const TelaPlantao = lazy(() => import('./telas/Plantao').then((m) => ({ default:
 const TelaPermissoes = lazy(() => import('./telas/Permissoes').then((m) => ({ default: m.TelaPermissoes })));
 const TelaBackup = lazy(() => import('./telas/Backup').then((m) => ({ default: m.TelaBackup })));
 const TelaAplicativo = lazy(() => import('./telas/Aplicativo').then((m) => ({ default: m.TelaAplicativo })));
+// 8.4 — Onda 4 (status/widget/CMDB/campo/importação)
+const TelaStatus = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.TelaStatus })));
+const TelaCmdb = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.TelaCmdb })));
+const TelaCampo = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.TelaCampo })));
+const TelaImportar = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.TelaImportar })));
+const PaginaStatusPublica = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.PaginaStatusPublica })));
+const PaginaWidget = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.PaginaWidget })));
+const AvisoIncidente = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.AvisoIncidente })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
@@ -310,6 +323,10 @@ const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
   auditoria: { rotulo: 'Auditoria', curto: 'Auditoria', icone: ScrollText, descricao: 'Quem fez o quê, quando' },
   equipamentos: { rotulo: 'Meus equipamentos', curto: 'Equipamentos', icone: Laptop, descricao: 'O que está com você' },
   privacidade: { rotulo: 'Meus dados (LGPD)', curto: 'Meus dados', icone: ShieldCheck, descricao: 'Exportar ou apagar seus dados' },
+  status: { rotulo: 'Página de status', curto: 'Status', icone: Activity, descricao: 'Serviços, incidentes e aviso aos solicitantes' },
+  campo: { rotulo: 'Serviço em campo', curto: 'Campo', icone: ClipboardList, descricao: 'Ordens, agenda, checklist e assinatura' },
+  cmdb: { rotulo: 'CMDB e impacto', curto: 'CMDB', icone: Network, descricao: 'O que depende do quê; se cair X, afeta Y' },
+  importar: { rotulo: 'Importar por CSV', curto: 'Importar', icone: FileUp, descricao: 'Chamados, ativos e solicitantes com prévia' },
 };
 
 const ATALHOS_TECNICO: [string, string][] = [
@@ -379,6 +396,21 @@ function Roteador() {
     window.addEventListener('hashchange', aoMudar);
     return () => window.removeEventListener('hashchange', aoMudar);
   }, []);
+  const rotaPublica = lerRotaPublicaOnda4(hash);
+  if (rotaPublica) {
+    return (
+      <Suspense
+        fallback={
+          <div className="carregando-tela" role="status">
+            <MarcaIcone />
+            Carregando…
+          </div>
+        }
+      >
+        {rotaPublica === 'status' ? <PaginaStatusPublica /> : <PaginaWidget />}
+      </Suspense>
+    );
+  }
   const rota = lerRotaAjuda(hash);
   if (rota) {
     return (
@@ -2142,6 +2174,31 @@ function Aplicacao() {
     salvarGuardado('conhecimento.gerenciar', 'onda3', dados, 'config.alterar', 'Base de conhecimento', detalhe);
   }
 
+  /** Onda 4: cada tela salva com a sua permissão (status/campo/cmdb/importação). */
+  function salvarOnda4(permissao: Permissao, dados: DadosOnda4, detalhe: string) {
+    salvarGuardado(permissao, 'onda4', dados, 'config.alterar', 'Onda 4 (status/campo/CMDB)', detalhe);
+  }
+
+  /** Importação CSV de chamados: mesma abertura de sempre, um por linha válida. */
+  async function importarChamadosCsv(linhas: LinhaImportacao[]): Promise<number> {
+    let importados = 0;
+    for (const linha of linhas) {
+      const d = chamadoDaLinha(linha);
+      const novo = await criarChamado({
+        titulo: d.titulo,
+        descricao: d.descricao,
+        categoria: d.categoria,
+        prioridade: d.prioridade,
+        departamento: d.departamento || usuario?.departamento || '',
+        anexos: [],
+        ...(d.solicitante ? { solicitante: d.solicitante } : {}),
+      });
+      if (novo) importados++;
+    }
+    if (importados) auditar('chamado.criar', 'importação CSV', `${importados} chamado(s) importado(s)`);
+    return importados;
+  }
+
   function registrarBuscaInterna(termo: string) {
     atualizarOp('onda3', (atual) => ({
       ...atual,
@@ -2541,6 +2598,56 @@ function Aplicacao() {
             onPedirExclusao={pedirExclusaoReal}
           />
         );
+      case 'status':
+        return (
+          <TelaStatus
+            dados={op.onda4}
+            podeGerenciar={pode('status.gerenciar')}
+            usuarioNome={u.nome}
+            modo={escopo}
+            empresas={op.empresas}
+            onSalvar={(dados, detalhe) => salvarOnda4('status.gerenciar', dados, detalhe)}
+          />
+        );
+      case 'campo':
+        return (
+          <TelaCampo
+            dados={op.onda4}
+            chamados={chamadosOperacao}
+            tecnicos={tecnicos.map((t) => t.nome)}
+            usuarioNome={u.nome}
+            podeGerenciar={pode('campo.gerenciar')}
+            modo={escopo}
+            onSalvar={(dados, detalhe) => salvarOnda4('campo.gerenciar', dados, detalhe)}
+            onAbrirChamado={abrirPorCodigo}
+          />
+        );
+      case 'cmdb':
+        return (
+          <TelaCmdb
+            dados={op.onda4}
+            podeGerenciar={pode('cmdb.gerenciar')}
+            ativos={op.ativos}
+            modo={escopo}
+            onSalvar={(dados, detalhe) => salvarOnda4('cmdb.gerenciar', dados, detalhe)}
+          />
+        );
+      case 'importar':
+        return (
+          <TelaImportar
+            dados={op.onda4}
+            ativos={op.ativos}
+            titulosChamados={chamadosOperacao.map((c) => c.titulo)}
+            modo={escopo}
+            onImportarChamados={importarChamadosCsv}
+            onImportarAtivos={(novos) => {
+              if (!pode('importacao.gerenciar')) { notificar('Seu cargo não importa dados.', 'erro'); return; }
+              atualizarOp('ativos', [...opRef.current.ativos, ...novos]);
+              auditar('config.alterar', 'Ativos', `importação CSV: ${novos.length} ativo(s)`);
+            }}
+            onSalvar={(dados, detalhe) => salvarOnda4('importacao.gerenciar', dados, detalhe)}
+          />
+        );
       default:
         return (
           <NovoChamado
@@ -2689,6 +2796,9 @@ function Aplicacao() {
             onAbrirFila={() => irPara(usuario.papel === 'tecnico' ? 'chamados' : 'inicio')}
           />
         </div>
+        <Suspense fallback={null}>
+          <AvisoIncidente dados={op.onda4} empresaId={usuario.empresaId ?? null} />
+        </Suspense>
         {mostrarAbasEntrada && (
           <nav className="abas abas-entrada" aria-label="Entrada">
             <button

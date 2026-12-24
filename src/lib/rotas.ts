@@ -9,7 +9,8 @@ export const TODAS_TELAS: TelaApp[] = [
   'inicio', 'dashboard', 'chamados', 'novo', 'conhecimento', 'caixa', 'macros',
   'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes', 'auditoria',
   'chat', 'equipes', 'aprovacoes', 'contratos', 'relatorios', 'empresas',
-  'itil', 'plantao', 'permissoes', 'backup', 'aplicativo', 'equipamentos',
+  'itil', 'plantao', 'permissoes', 'backup', 'status', 'campo', 'cmdb', 'importar',
+  'aplicativo', 'equipamentos',
   'conversa', 'privacidade',
 ];
 

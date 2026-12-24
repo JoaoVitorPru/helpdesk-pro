@@ -19,6 +19,7 @@ export const MAX_ARRAY = 5_000;
 type Spec =
   | 's' // string (teto MAX_STRING; dataURL de anexo tem teto próprio via 'url')
   | 'url'
+  | 'urln' // dataURL ou null (assinatura da ordem de campo)
   | 'n' // número finito
   | 'n0' // número finito ≥ 0
   | 'ni' // inteiro ≥ 0
@@ -83,6 +84,10 @@ const TETO_LISTA: Record<string, { max: number; ultimos?: boolean }> = {
   blocos: { max: 20 }, vinculos: { max: 500 }, categorias: { max: 20 },
   dias: { max: 7 }, acoes: { max: 20 }, artigos: { max: 500 }, buscasSemResultado: { max: 200 },
   avaliacoes: { max: 2000 }, tarefasLoop: { max: 500 }, palavrasChave: { max: 30 },
+  servicos: { max: 100 }, incidentes: { max: 500 },
+  itensCmdb: { max: 1000 }, relacionamentos: { max: 3000 }, vinculosCmdb: { max: 2000 },
+  ordens: { max: 1000 }, solicitantes: { max: 5000 }, checklist: { max: 50 },
+  evidencias: { max: 20 }, servicoIds: { max: 100 },
 };
 
 function nomeDoCampo(onde: string): string {
@@ -102,6 +107,9 @@ function validar(valor: unknown, spec: Spec, ctx: Ctx, onde: string, profundidad
   if (spec === 'url') {
     // dataURL de anexo: truncar corromperia a imagem — acima do teto recusa.
     return typeof valor === 'string' && valor.length <= 2_000_000 ? valor : falhar(ctx, onde);
+  }
+  if (spec === 'urln') {
+    return valor === null || (typeof valor === 'string' && valor.length <= 2_000_000) ? valor : falhar(ctx, onde);
   }
   if (spec === 's') {
     if (typeof valor !== 'string') return falhar(ctx, onde);
@@ -374,7 +382,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
   )),
   conversas: arr(obj(
     {
-      id: 's', visitante: 's', email: 's', origem: en(['central', 'portal', 'simulada']),
+      id: 's', visitante: 's', email: 's', origem: en(['central', 'portal', 'simulada', 'widget']),
       estado: en(['aguardando', 'em_atendimento', 'encerrada']), tecnico: 'sn',
       mensagens: arr(MENSAGEM_CHAT), criadaEm: 'd', atualizadaEm: 'd', encerradaEm: 'd',
       chamadoCodigo: 's', pedidoChamado: 'b', passoRoteiro: faixa(0, 50, true),
@@ -417,7 +425,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
     {
       id: en(['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor']),
       nome: 's', descricao: 's', papel: en(['tecnico', 'solicitante']),
-      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','conhecimento.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar'])),
+      permissoes: arr(en(['dashboard.ver','chamados.ver_todos','chamados.abrir','chamados.comentar','chamados.gerenciar','chat.atender','email.gerenciar','catalogo.gerenciar','conhecimento.gerenciar','ativos.gerenciar','automacao.gerenciar','itil.ver','itil.gerenciar','plantao.ver','plantao.gerenciar','aprovacoes.decidir','contratos.gerenciar','relatorios.ver','empresas.gerenciar','integracoes.gerenciar','auditoria.ver','cargos.ver','cargos.editar','backup.gerenciar','config.gerenciar','status.gerenciar','campo.gerenciar','cmdb.gerenciar','importacao.gerenciar'])),
       sistema: 'b',
     },
     ['id', 'nome', 'descricao', 'papel', 'permissoes'],
@@ -451,6 +459,48 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
       estado: en(['aberta', 'concluida']), criadaEm: 'd', concluidaEm: 'dn',
     })),
     permissaoConhecimentoAplicada: 'b',
+  }),
+  onda4: obj({
+    servicos: arr(obj({
+      id: 's', nome: 's', descricao: 's', estado: en(['operando', 'degradado', 'fora']),
+      empresaId: 'sn', atualizadoEm: 'd', atualizadoPor: 's',
+    })),
+    incidentes: arr(obj({
+      id: 's', titulo: 's', mensagem: 's',
+      estado: en(['investigando', 'identificado', 'monitorando', 'resolvido']),
+      maior: 'b', servicoIds: arr('s'), vinculoCodigo: 'sn', empresaId: 'sn',
+      criadoEm: 'd', atualizadoEm: 'd', resolvidoEm: 'dn', atualizadoPor: 's',
+    })),
+    historico: arr(obj({
+      id: 's', servicoId: 's', servicoNome: 's',
+      de: en(['operando', 'degradado', 'fora']), para: en(['operando', 'degradado', 'fora']),
+      motivo: 's', em: 'd', por: 's',
+    })),
+    itensCmdb: arr(obj({
+      id: 's', nome: 's', tipo: en(['servico', 'sistema', 'ativo']), descricao: 's',
+      responsavel: 's', criticidade: en(['baixa', 'media', 'alta']),
+      empresaId: 'sn', ativoId: 'sn',
+    })),
+    relacionamentos: arr(obj({
+      id: 's', deId: 's', paraId: 's', tipo: en(['depende_de', 'roda_em', 'conectado_a']),
+    })),
+    vinculosCmdb: arr(obj({
+      id: 's', itemId: 's', tipo: en(['chamado', 'problema', 'mudanca']), codigo: 's',
+    })),
+    ordens: arr(obj({
+      id: 's', codigo: 's', chamadoId: 's', chamadoCodigo: 's', titulo: 's',
+      tecnico: 's', local: 's', agendadaPara: 'd',
+      estado: en(['agendada', 'em_campo', 'concluida', 'cancelada']),
+      checklist: arr(obj({ id: 's', texto: 's', feito: 'b' })),
+      evidencias: arr(obj({ id: 's', nome: 's', url: 'url', em: 'd' })),
+      assinatura: 'urln', assinadoPor: 's', observacao: 's',
+      criadaEm: 'd', atualizadaEm: 'd', concluidaEm: 'dn',
+      pendenteSincronia: 'b', sincronizadaEm: 'dn',
+    })),
+    solicitantes: arr(obj({
+      id: 's', nome: 's', email: 's', departamento: 's', empresaId: 'sn', importadoEm: 'd',
+    })),
+    permissoesAplicadas: 'b',
   }),
   onda2: obj({
     lembreteDias: faixa(0, 90, true),

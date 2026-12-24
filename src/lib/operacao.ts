@@ -31,6 +31,7 @@ import { completarFeriados } from './expediente';
 import { ROTEAMENTO_PADRAO, type ConfigRoteamento } from './fila';
 import { CONFIG_ONDA2_PADRAO, type ConfigOnda2 } from './onda2';
 import { DADOS_ONDA3_VAZIO, dadosOnda3Exemplo, type DadosOnda3 } from './onda3';
+import { dadosOnda4Exemplo, dadosOnda4Padrao, type DadosOnda4 } from './onda4';
 
 /** Demo compartilhada; conta real é POR USUÁRIO (id), nunca genérica. */
 export type Escopo = 'demo' | `conta:${string}`;
@@ -71,6 +72,8 @@ export interface DadosOperacao {
   onda2: ConfigOnda2;
   // 8.3 — Onda 3 (base governada, NPS/CES, loop; AutoQA/VoC são cálculo)
   onda3: DadosOnda3;
+  // 8.4 — Onda 4 (status, widget, CMDB, campo, fluxo visual, importação CSV)
+  onda4: DadosOnda4;
 }
 
 export type ParteOperacao = keyof DadosOperacao;
@@ -127,6 +130,9 @@ function padrao(escopo: Escopo, parte: ParteOperacao, agora: Date): DadosOperaca
     case 'onda3':
       // Conta real: sem busca/avaliação/tarefa de exemplo.
       return escopo === 'demo' ? dadosOnda3Exemplo(agora) : DADOS_ONDA3_VAZIO;
+    case 'onda4':
+      // Conta real: serviços padrão operando; sem incidente/ordem/CMDB fictícios.
+      return escopo === 'demo' ? dadosOnda4Exemplo(agora) : dadosOnda4Padrao(agora);
     case 'cargos':
       return CARGOS_PADRAO;
     case 'atribuicoesCargo':
@@ -165,6 +171,7 @@ const PARTES: ParteOperacao[] = [
   'roteamento',
   'onda2',
   'onda3',
+  'onda4',
 ];
 
 function ler<T>(chave: string): T | undefined {
@@ -228,6 +235,26 @@ export function carregarOperacao(escopo: Escopo, agora: Date = new Date()): Dado
     dados.onda3 = { ...onda3, permissaoConhecimentoAplicada: true };
     salvarParte(escopo, 'cargos', migrados);
     salvarParte(escopo, 'onda3', dados.onda3 as DadosOnda3);
+  }
+  // Migração v8.4 (uma vez): permissões status/campo/cmdb/importação nos
+  // cargos salvos, no padrão novo (sênior tudo; técnico campo+CMDB;
+  // atendente campo). Marcador impede re-adicionar se o admin remover.
+  const onda4 = dados.onda4 as DadosOnda4;
+  if (!onda4.permissoesAplicadas) {
+    const novas: Record<string, string[]> = {
+      tecnico_senior: ['status.gerenciar', 'campo.gerenciar', 'cmdb.gerenciar', 'importacao.gerenciar'],
+      tecnico: ['campo.gerenciar', 'cmdb.gerenciar'],
+      atendente: ['campo.gerenciar'],
+    };
+    const cargos = dados.cargos as DadosOperacao['cargos'];
+    const migrados = cargos.map((c) => {
+      const add = (novas[c.id] ?? []).filter((p) => !c.permissoes.includes(p as never));
+      return add.length ? { ...c, permissoes: [...c.permissoes, ...(add as typeof c.permissoes)] } : c;
+    });
+    dados.cargos = migrados;
+    dados.onda4 = { ...onda4, permissoesAplicadas: true };
+    salvarParte(escopo, 'cargos', migrados);
+    salvarParte(escopo, 'onda4', dados.onda4 as DadosOnda4);
   }
   return dados as unknown as DadosOperacao;
 }

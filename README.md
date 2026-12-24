@@ -160,6 +160,23 @@ Na conta real, dono/validade/estado do artigo, buscas sem resultado, NPS/CES e t
 
 ![Editor de artigo com dono, validade e empresa](docs/screenshots/editor-artigo.png)
 
+### Novidades da 8.4 — onda 4 (status, widget, CMDB, campo, fluxo visual, CSV)
+
+1. **Página de status pública** (`#/status`, sem login) — serviços com estado *operando / degradado / fora do ar*, incidentes em andamento (com vínculo a problema/chamado/mudança e marca de **incidente maior**), histórico recente e resumo no topo. Quem atualiza é quem tem a permissão nova *Atualizar página de status e incidentes* (administrador e sênior), em *Operação → Página de status*, com motivo registrado no histórico. Incidente ativo vira **aviso dentro do app** para os solicitantes (dispensável, volta se o incidente for atualizado).
+2. **Widget de chat embutível próprio** — uma linha de `<script>` (documentada e copiável na tela de status) coloca o botão *Falar com a TI* em qualquer site e abre o chat da central (`#/widget`) num iframe, com **pré-chat de nome e e-mail**; a conversa entra na fila do chat e pode virar chamado. Sem serviço de terceiro. Honestidade: na demonstração a conversa fica neste navegador; na conta real, atender entre aparelhos pede as tabelas de chat do `supabase/v13.sql` (não executado). A página do widget é a **única** que pode ser embutida — o resto do app continua bloqueado em iframe.
+3. **CMDB simples com impacto** (*Gestão → CMDB e impacto*) — itens de configuração (serviço/sistema/ativo, com vínculo ao inventário) ligados por *depende de / roda em / conectado a*; **“se cair X, afeta Y”** é calculado pelo grafo de dependências (direto e por tabela, testado), com ciclo de dependência recusado e vínculo a chamado/problema/mudança. **Discovery automático não existe** — é agente/operação à parte, documentado na tela.
+4. **Serviço em campo** (*Operação → Serviço em campo*) — **ordem de serviço a partir do chamado**, **agenda do dia** do técnico, **checklist**, **foto de evidência** (mesma compressão sem EXIF dos anexos) e **assinatura na tela** (canvas, com nome de quem recebeu); concluir exige checklist completo + assinatura. Funciona **offline no PWA**: mexer sem rede marca *aguardando sincronizar* e sincroniza (local) quando a rede volta. **Sem GPS/roteirização paga.**
+5. **Workflow visual das regras** — em *Automação e triagem → Fluxo visual*, cada regra do motor existente vira blocos **Quando → Se → Então** com **edição guiada bloco a bloco** (gatilho, condições, ações), sem biblioteca de canvas nova e sem mudar o motor: as regras continuam puras e testadas em `src/lib/regras.ts`.
+6. **Importação CSV com prévia** (*Gestão → Importar por CSV*) — **chamados, ativos e solicitantes** com modelo para baixar, prévia **linha a linha**, erro claro por linha e **duplicado marcado** (contra o cadastro e dentro do arquivo); só as linhas válidas entram, e chamado importado passa pela mesma abertura de sempre (triagem, regras, plantão). Exportação já existia (fila, dashboard, relatórios, auditoria) e ganhou exportar ativos/solicitantes cadastrados. Importar solicitante **não cria conta de login**.
+
+Permissões novas na matriz (29 no total): *status*, *campo* (técnico e atendente executam), *CMDB* (técnico edita) e *importação* (sênior), com migração única dos cargos salvos. Na conta real, status/chat/CMDB/ordens/solicitantes pedem `supabase/v13.sql` (incluído, **não executado**); até lá ficam neste navegador, como os demais cadastros — e a página pública reflete este navegador, dito na própria página.
+
+![Página de status pública](docs/screenshots/status-publico.png)
+
+![CMDB: se cair o servidor, o que é afetado](docs/screenshots/cmdb.png)
+
+![Fluxo visual das regras em blocos](docs/screenshots/fluxo-visual.png)
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (faixa lilás ou selo *simulado*).
@@ -190,6 +207,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Presença (colisão) | entre abas/perfis do mesmo navegador, rotulado na tela | idem por enquanto; entre aparelhos pede Supabase Realtime Presence (passo em `supabase/v10.sql`, não ligado) |
 | Aguardando solicitante (pausa SLA), tags, campos personalizados | `localStorage`, regras puras em `src/lib/onda2.ts` | colunas de `supabase/v11.sql` (incluído, não executado no projeto publicado); lembrete/auto-fechamento rodam no navegador de quem está logado |
 | SLA por empresa, OLA entre equipes, definição dos campos | `localStorage` | ficam **neste navegador**, como os outros cadastros da operação |
+| Página de status, widget de chat, CMDB, ordens de campo, solicitantes importados | `localStorage`, regras puras em `src/lib/onda4.ts`; página pública e widget refletem este navegador | tabelas + RLS de `supabase/v13.sql` (incluído, não executado); até lá, neste navegador. Sem discovery automático, sem GPS/roteirização e sem chat entre aparelhos fingidos |
 | Base governada (dono/validade/editor), busca sem resultado, NPS/CES, tarefas de loop | `localStorage`, regras puras em `src/lib/onda3.ts` | colunas/tabelas de `supabase/v12.sql` (incluído, não executado); até lá, neste navegador. AutoQA/voz do cliente: cálculo local explicável, sem IA externa |
 
 **Como ligar um provedor de e-mail de verdade** (não incluído): provedores como SendGrid Inbound Parse, Mailgun Routes ou Postmark Inbound recebem os e-mails do endereço de suporte e fazem `POST` para um endpoint seu. Esse endpoint seria uma **Supabase Edge Function** que valida a assinatura do provedor, procura `[CH-xxxx]` no assunto (mesma regra de `codigoNoAssunto` em `src/lib/email.ts`) e, com a `service_role` guardada como segredo da função, insere o chamado ou o comentário. Para o envio, a mesma função (ou um Database Webhook em `comentarios` com `canal = 'email'`) chamaria a API de envio do provedor. As funções puras de `src/lib/email.ts` (`parsearEml`, `emailParaChamado`, `montarEmailSaida`) já são o núcleo dessa função.
@@ -225,8 +243,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 535 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
-- **Playwright** — 110 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 553 testes das regras de negócio, da lógica de UX, das regras de papel e de cada regra pura da 4.0 (cobertura de linhas de `src/lib`: 82,7%, medida com `npm run test:coverage`)
+- **Playwright** — 118 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -248,7 +266,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (502)
+npm test         # testes das regras de negócio (553)
 npm run test:e2e # testes E2E no navegador (Playwright)
 npm run build    # build de produção
 ```
@@ -337,7 +355,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-535 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+553 testes. A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -345,9 +363,9 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 535 testes (42 arquivos em src/lib)
+# ✓ 553 testes (43 arquivos em src/lib)
 npm run test:e2e
-# ✓ 110 testes no navegador (incl. 6 da onda 3 em e2e/v83-onda3.spec.ts: governança/editor, busca sem resultado interna e pública, rascunho de resolvido, NPS/CES + loop, qualidade e voz do cliente)
+# ✓ 118 testes no navegador (incl. 8 da onda 4 em e2e/v84-onda4.spec.ts: status público, aviso ao solicitante, publicar incidente, widget, impacto CMDB, campo com assinatura, fluxo visual e importação CSV)
 ```
 
 ## Estrutura
@@ -427,7 +445,7 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 502 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 553 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
@@ -457,13 +475,20 @@ diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 ![novo chamado](docs/screenshots/novo-chamado.png)
 ![permissoes mobile](docs/screenshots/permissoes-mobile.png)
 ![relatorios mobile](docs/screenshots/relatorios-mobile.png)
+![status publico](docs/screenshots/status-publico.png)
+![cmdb](docs/screenshots/cmdb.png)
+![cmdb escuro](docs/screenshots/cmdb-escuro.png)
+![campo](docs/screenshots/campo.png)
+![campo mobile](docs/screenshots/campo-mobile.png)
+![fluxo visual](docs/screenshots/fluxo-visual.png)
+![importar csv](docs/screenshots/importar-csv.png)
 
 ## Próximos passos
 
 - Provedor de e-mail real (entrada e saída) via Edge Function — o núcleo puro já está em `src/lib/email.ts`
 - Levar macros, catálogo, ativos, regras e expediente para tabelas no Supabase (hoje ficam no navegador do técnico na conta real)
 - Motor de regras rodando no servidor (Edge Function + Database Webhook/cron) em vez do navegador do técnico
-- Executar `supabase/v10.sql`, `supabase/v11.sql` e `supabase/v12.sql` no projeto publicado, nesta ordem (passo manual do administrador; os SQL de segurança v8/v9 já foram executados em 23/12/2026)
+- Executar `supabase/v10.sql`, `supabase/v11.sql`, `supabase/v12.sql` e `supabase/v13.sql` no projeto publicado, nesta ordem (passo manual do administrador; os SQL de segurança v8/v9 já foram executados em 23/12/2026)
 - CI no GitHub Actions: o workflow está pronto localmente (lint, typecheck incluindo E2E, unitários, `npm audit`, build e Playwright), mas **não está rodando no repositório** — o token atual não tem o escopo `workflow` para subir `.github/workflows/ci.yml`. Hoje a verificação é local, antes de cada release
 
 ---

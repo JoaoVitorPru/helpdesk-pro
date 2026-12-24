@@ -7,6 +7,10 @@ export const nav = (page: Page) => page.getByRole('navigation', { name: 'Navega�
 
 /** Em que hub mora cada ferramenta do técnico (espelha HUBS_TECNICO em src/lib/papeis.ts). */
 const HUB_DO_ITEM: Record<string, 'Operação' | 'Gestão' | 'Configuração'> = {
+  'Página de status': 'Operação',
+  'Serviço em campo': 'Operação',
+  'CMDB e impacto': 'Gestão',
+  'Importar por CSV': 'Gestão',
   'Equipes e filas': 'Operação',
   'Aprovações': 'Operação',
   'Escala de plantão': 'Operação',

@@ -7,7 +7,7 @@ import type { Categoria, Prioridade } from './domain';
 
 export type AutorChat = 'visitante' | 'tecnico' | 'sistema';
 export type EstadoConversa = 'aguardando' | 'em_atendimento' | 'encerrada';
-export type OrigemConversa = 'central' | 'portal' | 'simulada';
+export type OrigemConversa = 'central' | 'portal' | 'simulada' | 'widget';
 
 export interface MensagemChat {
   id: string;

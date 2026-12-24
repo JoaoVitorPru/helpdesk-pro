@@ -4,6 +4,48 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.4.0] — 2026-12-24
+
+Onda 4 da análise de concorrência: status, widget, CMDB, campo, fluxo visual
+e importação CSV, sem poluição (telas nos hubs existentes, identidade
+"balcão") e sem fingir integração externa. 553 testes unitários + 118 E2E.
+
+### Adicionado
+- **Página de status pública simples** (`#/status`, sem login): serviços com
+  estado operando/degradado/fora, incidentes em andamento ligados a
+  problema/chamado/mudança (com incidente maior), histórico recente e
+  **aviso de incidente dentro do app** para solicitantes (dispensável, por
+  empresa). Admin/sênior atualiza com a permissão nova `status.gerenciar`,
+  com motivo no histórico.
+- **Widget de chat embutível próprio**: `public/widget.js` + snippet
+  documentado/copiável que abre o chat da central (`#/widget`) em qualquer
+  site, com pré-chat nome/e-mail e conversa que vira chamado. Honestidade
+  demo/local × conta real na tela; `#/widget` é a única rota embutível (o
+  resto segue bloqueado em iframe contra clickjacking).
+- **CMDB simples com relacionamentos e impacto**: itens
+  serviço/sistema/ativo ligados por depende_de/roda_em/conectado_a,
+  "se cair X, afeta Y" calculado por grafo testado (direto e por tabela),
+  ciclo recusado, vínculo com chamado/problema/mudança e com o inventário.
+  Sem discovery automático (documentado como custo/operação).
+- **Field service básico**: ordem de serviço a partir do chamado, agenda do
+  dia do técnico, checklist, foto/evidência, assinatura na tela (canvas) e
+  conclusão que exige checklist + assinatura. Offline no PWA: mexe sem rede,
+  marca aguardando sincronizar e sincroniza local ao voltar a rede. Sem
+  GPS/roteirização paga.
+- **Workflow visual das regras**: aba Fluxo visual em Automação desenha cada
+  regra existente em blocos Quando → Se → Então com edição guiada bloco a
+  bloco, sem biblioteca nova e sem mudar o motor puro testado.
+- **Importação CSV** de chamados/ativos/solicitantes com modelo, prévia
+  linha a linha, validação com erro claro e duplicado marcado (cadastro +
+  arquivo); só válidas entram e chamado importado usa a abertura normal.
+  Exportação conferida (fila/dashboard/relatórios/auditoria) + exportar
+  ativos/solicitantes cadastrados.
+- Permissões novas `status.gerenciar`, `campo.gerenciar`, `cmdb.gerenciar`
+  e `importacao.gerenciar` (matriz de 29, migração única dos cargos salvos).
+- `supabase/v13.sql` versionado (status com leitura pública, chat, CMDB,
+  ordens, solicitantes importados, com RLS) — **não executado** no projeto
+  publicado; até lá esses cadastros ficam neste navegador.
+
 ## [8.3.0] — 2026-12-23
 
 Onda 3 da análise de concorrência: conhecimento governado e voz do cliente,

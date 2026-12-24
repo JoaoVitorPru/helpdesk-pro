@@ -42,7 +42,11 @@ export type Permissao =
   | 'cargos.ver'
   | 'cargos.editar'
   | 'backup.gerenciar'
-  | 'config.gerenciar'; // expediente/SLA, macros, equipes
+  | 'config.gerenciar' // expediente/SLA, macros, equipes
+  | 'status.gerenciar' // página de status e incidentes (onda 4 v8.4)
+  | 'campo.gerenciar' // ordens de serviço em campo
+  | 'cmdb.gerenciar' // itens de configuração e relacionamentos
+  | 'importacao.gerenciar'; // importação CSV em lote
 
 export const PERMISSOES: { id: Permissao; rotulo: string; grupo: string }[] = [
   { id: 'dashboard.ver', rotulo: 'Ver dashboard de gestão', grupo: 'Operação' },
@@ -70,6 +74,10 @@ export const PERMISSOES: { id: Permissao; rotulo: string; grupo: string }[] = [
   { id: 'cargos.editar', rotulo: 'Editar cargos e permissões', grupo: 'Plataforma' },
   { id: 'backup.gerenciar', rotulo: 'Exportar e restaurar backup', grupo: 'Plataforma' },
   { id: 'config.gerenciar', rotulo: 'Editar expediente, macros e equipes', grupo: 'Plataforma' },
+  { id: 'status.gerenciar', rotulo: 'Atualizar página de status e incidentes', grupo: 'Operação' },
+  { id: 'campo.gerenciar', rotulo: 'Criar e executar ordens de serviço em campo', grupo: 'Operação' },
+  { id: 'cmdb.gerenciar', rotulo: 'Editar CMDB (itens e relacionamentos)', grupo: 'Cadastros' },
+  { id: 'importacao.gerenciar', rotulo: 'Importar chamados/ativos/solicitantes por CSV', grupo: 'Cadastros' },
 ];
 
 export interface Cargo {
@@ -118,6 +126,8 @@ export const CARGOS_PADRAO: Cargo[] = [
       'itil.ver',
       'plantao.ver',
       'relatorios.ver',
+      'campo.gerenciar',
+      'cmdb.gerenciar',
     ],
   },
   {
@@ -133,6 +143,7 @@ export const CARGOS_PADRAO: Cargo[] = [
       'chamados.gerenciar',
       'chat.atender',
       'plantao.ver',
+      'campo.gerenciar',
     ],
   },
   {
@@ -255,6 +266,7 @@ export const PERMISSAO_DA_TELA: Partial<Record<TelaApp, Permissao>> = {
   plantao: 'plantao.ver',
   permissoes: 'cargos.ver',
   backup: 'backup.gerenciar',
+  importar: 'importacao.gerenciar',
   // conhecimento, catalogo, inicio, conversa, equipamentos, privacidade,
   // aplicativo: liberadas para o papel (catálogo tem edição própria).
 };
