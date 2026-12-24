@@ -1,4 +1,8 @@
-// Sincronização das ondas 3/4/5 + chat logado com o Supabase (v8.6).
+// Sincronização das ondas 3/4/5 + chat logado com o Supabase (v8.6) e
+// base compartilhada da v8.8 (outbox em lib/outbox.ts, cadastros v16 em
+// lib/sincronizacaoV16.ts): paginação real, matriz de cargos, falhas
+// classificadas. Remoção no banco só por operação explícita do outbox —
+// nunca por diferença de coleção (espelho velho não apaga dado remoto).
 //
 // Na conta real, estes cadastros vivem nas tabelas de supabase/v12.sql
 // (base governada, buscas, NPS/CES, tarefas de loop), v13.sql (status,
@@ -58,22 +62,55 @@ export interface UsuarioSync {
 
 /** Quem pode escrever cada parte no banco (espelho da RLS v15/v16). */
 export const podeEnviarParte = (usuario: UsuarioSync, parte: string): boolean => {
+  // Pessoal é do dono (filtro/lida/voto): vale para qualquer conta ativa,
+  // inclusive auditor e solicitante — a RLS dessas tabelas é por dono.
+  if (parte === 'filtros' || parte === 'lidas' || parte === 'voto') return true;
   if (usuario.cargo === 'auditor') return false;
-  if (usuario.papel !== 'tecnico') return parte === 'onda3' || parte === 'conversas';
+  if (usuario.papel !== 'tecnico')
+    return parte === 'onda3' || parte === 'conversas' || parte === 'auditoria';
   const gestao = usuario.cargo === 'admin' || usuario.cargo === 'tecnico_senior';
-  if (parte === 'onda5') return gestao;
-  return true;
+  switch (parte) {
+    // Gestão (admin/sênior) conforme a matriz v15/v16.
+    case 'onda5':
+    case 'equipes':
+    case 'servicos':
+    case 'regras':
+    case 'contratos':
+    case 'politica':
+    case 'onda2':
+    case 'roteamento':
+    case 'webhooks':
+    case 'integracoesConectadas':
+    case 'backups':
+    case 'empresas':
+      return gestao;
+    case 'cargos':
+      return usuario.cargo === 'admin';
+    case 'ativos':
+      return gestao || usuario.cargo === 'tecnico';
+    case 'atribuicoes':
+    case 'caixa':
+      return gestao || usuario.cargo === 'tecnico' || usuario.cargo === 'atendente';
+    // macros/visões (dono ou gestão), execuções, aprovações (cria; decidir
+    // é gestão, tratado no envio), apontamentos (lança o próprio), caixa
+    // de auditoria do app (ator = eu): qualquer técnico não-auditor.
+    default:
+      return true;
+  }
 };
 
 export interface EstadoBackend {
   v12: boolean;
   v13: boolean;
   v14: boolean;
+  /** Tabelas dos cadastros da operação (supabase/v16-completude.sql). */
+  v16: boolean;
 }
 
 export const ehUuid = (v: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
+export const strBanco = (v: unknown, max = 500): string => (typeof v === 'string' ? textoDeCampo(v, max) : '');
 const str = (v: unknown, max = 500): string => (typeof v === 'string' ? textoDeCampo(v, max) : '');
 const strOuNull = (v: unknown, max = 500): string | null => {
   const s = str(v, max);
@@ -83,9 +120,9 @@ const numOuNull = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 const listaStr = (v: unknown, max = 100): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : [];
-type Linha = Record<string, unknown>;
+export type Linha = Record<string, unknown>;
 const linhas = (v: unknown): Linha[] =>
-  Array.isArray(v) ? (v.filter((x) => x && typeof x === 'object') as Linha[]).slice(0, 1000) : [];
+  Array.isArray(v) ? (v.filter((x) => x && typeof x === 'object') as Linha[]) : [];
 
 // ---------------------------------------------------------------------------
 // Sonda: as tabelas v12/v13/v14 já existem neste projeto?
@@ -95,7 +132,7 @@ let sonda: { em: number; valor: Promise<EstadoBackend> } | null = null;
 const SONDA_VALIDADE_MS = 60_000;
 
 export function sondarBackend(): Promise<EstadoBackend> {
-  if (!supabase) return Promise.resolve({ v12: false, v13: false, v14: false });
+  if (!supabase) return Promise.resolve({ v12: false, v13: false, v14: false, v16: false });
   if (!sonda || Date.now() - sonda.em > SONDA_VALIDADE_MS) {
     const cliente = supabase;
     const probe = (tabela: string, colunas: string) =>
@@ -112,7 +149,8 @@ export function sondarBackend(): Promise<EstadoBackend> {
       ),
       probe('status_servicos', 'id'),
       probe('governanca_assistente', 'empresa_id'),
-    ]).then(([v12, v13, v14]) => ({ v12, v13, v14 }));
+      probe('equipes', 'id'),
+    ]).then(([v12, v13, v14, v16]) => ({ v12, v13, v14, v16 }));
     sonda = { em: Date.now(), valor };
   }
   return sonda.valor;
@@ -504,16 +542,56 @@ export interface RemotoBackend {
   conversas?: Conversa[];
 }
 
-async function selecionar(tabela: string, colunas: string, ordem?: string): Promise<Linha[]> {
+/** Tamanho da página de leitura (PostgREST corta em 1.000 sem range). */
+export const PAGINA_BANCO = 500;
+/** Teto total de uma leitura: acima disso é erro honesto, nunca corte silencioso. */
+export const TETO_LEITURA_BANCO = 20_000;
+
+/**
+ * Paginação real por range: busca páginas até vir uma incompleta. Se o
+ * teto for atingido com página cheia, lança — truncar em silêncio fazia a
+ * mescla tratar o resto como "apagado". `limite` explícito é janela por
+ * desenho (logs recentes), não truncamento escondido.
+ */
+export async function paginarBanco<T>(
+  buscarPagina: (de: number, ate: number) => Promise<T[]>,
+  opcoes: { pagina?: number; teto?: number; limite?: number } = {},
+): Promise<T[]> {
+  const pagina = opcoes.pagina ?? PAGINA_BANCO;
+  const teto = opcoes.limite ?? opcoes.teto ?? TETO_LEITURA_BANCO;
+  const tudo: T[] = [];
+  for (let de = 0; ; de += pagina) {
+    const lote = await buscarPagina(de, Math.min(de + pagina, teto) - 1);
+    tudo.push(...lote);
+    if (lote.length < pagina || tudo.length >= teto) {
+      if (tudo.length >= teto && lote.length >= pagina && opcoes.limite === undefined)
+        throw new Error(`Mais de ${teto} registros no banco: leitura interrompida para não truncar em silêncio.`);
+      return tudo.slice(0, teto);
+    }
+  }
+}
+
+export async function selecionar(
+  tabela: string,
+  colunas: string,
+  ordem?: string,
+  opcoes: { limite?: number; ascendente?: boolean } = {},
+): Promise<Linha[]> {
   if (!supabase) return [];
   const cliente = supabase;
-  const { data, error } = await comTimeout((signal) => {
-    let q = cliente.from(tabela).select(colunas).limit(1000).abortSignal(signal);
-    if (ordem) q = q.order(ordem, { ascending: false });
-    return q;
-  }, 20_000);
-  if (error) throw new Error(`Não foi possível carregar ${tabela} do banco.`);
-  return linhas(data);
+  return paginarBanco(
+    async (de, ate) => {
+      const { data, error } = await comTimeout((signal) => {
+        let q = cliente.from(tabela).select(colunas).abortSignal(signal);
+        // Ordem estável é pré-requisito do range (sem ela a página repete/pula).
+        if (ordem) q = q.order(ordem, { ascending: opcoes.ascendente ?? false });
+        return q.range(de, ate);
+      }, 20_000);
+      if (error) throw new Error(`Não foi possível carregar ${tabela} do banco.`);
+      return linhas(data);
+    },
+    { limite: opcoes.limite },
+  );
 }
 
 export async function carregarBackend(usuario: UsuarioSync): Promise<RemotoBackend> {
@@ -540,12 +618,12 @@ export async function carregarBackend(usuario: UsuarioSync): Promise<RemotoBacke
   if (estado.v13) {
     const [servicos, incidentes, historico, itens, rels, vinculos, ordens, solicitantes, conversas, mensagens] =
       await Promise.all([
-        selecionar('status_servicos', '*'),
+        selecionar('status_servicos', '*', 'id', { ascendente: true }),
         selecionar('status_incidentes', '*', 'criado_em'),
         selecionar('status_historico', '*', 'em'),
-        tecnico ? selecionar('cmdb_itens', '*') : Promise.resolve([]),
-        tecnico ? selecionar('cmdb_relacionamentos', '*') : Promise.resolve([]),
-        tecnico ? selecionar('cmdb_vinculos', '*') : Promise.resolve([]),
+        tecnico ? selecionar('cmdb_itens', '*', 'id', { ascendente: true }) : Promise.resolve([]),
+        tecnico ? selecionar('cmdb_relacionamentos', '*', 'id', { ascendente: true }) : Promise.resolve([]),
+        tecnico ? selecionar('cmdb_vinculos', '*', 'id', { ascendente: true }) : Promise.resolve([]),
         tecnico ? selecionar('ordens_servico', '*', 'criada_em') : Promise.resolve([]),
         tecnico ? selecionar('solicitantes_importados', '*', 'importado_em') : Promise.resolve([]),
         selecionar('conversas_chat', '*', 'atualizada_em'),
@@ -589,8 +667,8 @@ export async function carregarBackend(usuario: UsuarioSync): Promise<RemotoBacke
 
   if (estado.v14 && tecnico) {
     const [governanca, retencao] = await Promise.all([
-      selecionar('governanca_assistente', '*'),
-      selecionar('politica_retencao', '*'),
+      selecionar('governanca_assistente', '*', 'empresa_id', { ascendente: true }),
+      selecionar('politica_retencao', '*', 'id', { ascendente: true }),
     ]);
     remoto.onda5.assistenteDesligadoEm = governanca
       .filter((l) => l.ligado === false && typeof l.empresa_id === 'string')
@@ -613,7 +691,7 @@ export async function carregarStatusPublico(): Promise<Partial<DadosOnda4> | nul
   if (!supabase) return null;
   try {
     const [servicos, incidentes, historico] = await Promise.all([
-      selecionar('status_servicos', '*'),
+      selecionar('status_servicos', '*', 'id', { ascendente: true }),
       selecionar('status_incidentes', '*', 'criado_em'),
       selecionar('status_historico', '*', 'em'),
     ]);
@@ -655,12 +733,30 @@ export interface ResultadoEnvio {
   avisos: string[];
   /** Artigo local (id de fábrica/rascunho) → id uuid no banco. */
   artigosRemapeados: Map<string, string>;
+  /** Registros que não subiram (o outbox reagenda a parte). */
+  falhas: number;
+  /** Alguma falha é permanente (RLS/check): repetir igual não resolve. */
+  permanente: boolean;
 }
 
-const novoResultado = (): ResultadoEnvio => ({ avisos: [], artigosRemapeados: new Map() });
+export const novoResultadoEnvio = (): ResultadoEnvio => ({
+  avisos: [],
+  artigosRemapeados: new Map(),
+  falhas: 0,
+  permanente: false,
+});
+const novoResultado = novoResultadoEnvio;
+
+/** Erro do PostgREST que não se resolve repetindo a mesma escrita. */
+export function erroPermanenteBanco(error: unknown): boolean {
+  const codigo = (error as { code?: unknown } | null)?.code;
+  // 42501 = RLS/permissão; 23514 = check; 22xxx = dado inválido p/ a coluna.
+  // 23503 (FK) e 23505 (unique) podem resolver quando a parte dona subir.
+  return codigo === '42501' || codigo === '23514' || (typeof codigo === 'string' && codigo.startsWith('22'));
+}
 
 /** Upsert em lote com queda para linha a linha: uma linha ruim não derruba o resto. */
-async function upsertLote(
+export async function upsertLote(
   tabela: string,
   registros: Linha[],
   onConflict: string,
@@ -685,38 +781,42 @@ async function upsertLote(
           cliente.from(tabela).upsert(registro, { onConflict, ignoreDuplicates }).abortSignal(signal),
         20_000,
       ).catch(() => ({ error: new Error('timeout') }));
-      if (r.error) falhas++;
+      if (r.error) {
+        falhas++;
+        if (erroPermanenteBanco(r.error)) resultado.permanente = true;
+      }
     }
   }
+  resultado.falhas += falhas;
   if (falhas)
     resultado.avisos.push(
       `${falhas} registro(s) de ${rotulo} não subiram para o banco (ficaram neste navegador).`,
     );
 }
 
-/** Apaga no banco o que o técnico removeu no app (coleções da equipe). */
-async function apagarRemovidos(
+/**
+ * Apaga linhas por ids EXPLÍCITOS (operação 'apagar' do outbox, capturada
+ * na edição que removeu o item). Nunca por diferença de coleção.
+ */
+export async function apagarNoBanco(
   tabela: string,
-  idsLocais: Set<string>,
+  ids: string[],
   resultado: ResultadoEnvio,
   rotulo: string,
+  coluna = 'id',
 ): Promise<void> {
-  if (!supabase) return;
-  try {
-    const remotos = await selecionar(tabela, 'id');
-    const apagar = remotos
-      .map((l) => l.id)
-      .filter((id): id is string => typeof id === 'string' && !idsLocais.has(id));
-    for (let i = 0; i < apagar.length; i += 100) {
-      const { error } = await comTimeout(
-        (signal) =>
-          supabase!.from(tabela).delete().in('id', apagar.slice(i, i + 100)).abortSignal(signal),
-        20_000,
-      );
-      if (error) throw error;
+  if (!supabase || !ids.length) return;
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await comTimeout(
+      (signal) =>
+        supabase!.from(tabela).delete().in(coluna, ids.slice(i, i + 100)).abortSignal(signal),
+      20_000,
+    ).catch(() => ({ error: new Error('timeout') }));
+    if (error) {
+      resultado.falhas += Math.min(100, ids.length - i);
+      if (erroPermanenteBanco(error)) resultado.permanente = true;
+      resultado.avisos.push(`Não foi possível apagar no banco itens removidos de ${rotulo}.`);
     }
-  } catch {
-    resultado.avisos.push(`Não foi possível apagar no banco itens removidos de ${rotulo}.`);
   }
 }
 
@@ -731,7 +831,7 @@ async function enviarOnda3(
     // Artigos: id uuid sobe direto; id local casa pelo título com a linha do
     // banco ou nasce como linha nova (e o app troca o id pelo uuid).
     if (dados.artigos.length) {
-      const existentes = await selecionar('artigos', 'id, titulo');
+      const existentes = await selecionar('artigos', 'id, titulo', 'id', { ascendente: true });
       const porTitulo = new Map(
         existentes.map((l) => [String(l.titulo).trim().toLowerCase(), String(l.id)]),
       );
@@ -760,7 +860,7 @@ async function enviarOnda3(
           resultado,
           'base de conhecimento',
         );
-        for (const l of await selecionar('artigos', 'id, titulo'))
+        for (const l of await selecionar('artigos', 'id, titulo', 'id', { ascendente: true }))
           porTitulo.set(String(l.titulo).trim().toLowerCase(), String(l.id));
       }
       const registros: Linha[] = [];
@@ -774,8 +874,11 @@ async function enviarOnda3(
             (signal) => cliente.from('artigos').insert(linhaDoArtigo(a)).select('id').abortSignal(signal).single(),
             20_000,
           ).catch(() => ({ data: null, error: new Error('timeout') }));
-          if (error || !data)
+          if (error || !data) {
+            resultado.falhas++;
+            if (erroPermanenteBanco(error)) resultado.permanente = true;
             resultado.avisos.push(`O artigo “${a.titulo}” não subiu para o banco (ficou neste navegador).`);
+          }
           else resultado.artigosRemapeados.set(a.id, (data as Linha).id as string);
         }
       }
@@ -855,7 +958,11 @@ async function enviarOnda4(
   resultado: ResultadoEnvio,
 ): Promise<void> {
   if (usuario.papel !== 'tecnico') return; // solicitante só lê status (RLS)
-  await upsertLote(
+  // Subcoleções por cargo (v15): status/importação = gestão; CMDB =
+  // gestão/técnico; campo = também atendente. Não pedir o que a RLS recusa.
+  const gestao = usuario.cargo === 'admin' || usuario.cargo === 'tecnico_senior';
+  const podeCmdb = gestao || usuario.cargo === 'tecnico';
+  if (gestao) await upsertLote(
     'status_servicos',
     dados.servicos.map((s) => ({
       id: s.id,
@@ -870,7 +977,7 @@ async function enviarOnda4(
     resultado,
     'página de status',
   );
-  await upsertLote(
+  if (gestao) await upsertLote(
     'status_incidentes',
     dados.incidentes.map((i) => ({
       id: i.id,
@@ -890,7 +997,7 @@ async function enviarOnda4(
     resultado,
     'incidentes de status',
   );
-  await upsertLote(
+  if (gestao) await upsertLote(
     'status_historico',
     dados.historico.map((h) => ({
       id: h.id,
@@ -906,7 +1013,7 @@ async function enviarOnda4(
     resultado,
     'histórico de status',
   );
-  await upsertLote(
+  if (podeCmdb) await upsertLote(
     'cmdb_itens',
     dados.itensCmdb.map((i) => ({
       id: i.id,
@@ -922,14 +1029,14 @@ async function enviarOnda4(
     resultado,
     'CMDB',
   );
-  await upsertLote(
+  if (podeCmdb) await upsertLote(
     'cmdb_relacionamentos',
     dados.relacionamentos.map((r) => ({ id: r.id, de_id: r.deId, para_id: r.paraId, tipo: r.tipo })),
     'id',
     resultado,
     'relacionamentos do CMDB',
   );
-  await upsertLote(
+  if (podeCmdb) await upsertLote(
     'cmdb_vinculos',
     dados.vinculosCmdb.map((v) => ({ id: v.id, item_id: v.itemId, tipo: v.tipo, codigo: v.codigo })),
     'id',
@@ -962,7 +1069,7 @@ async function enviarOnda4(
     resultado,
     'ordens de serviço',
   );
-  await upsertLote(
+  if (gestao) await upsertLote(
     'solicitantes_importados',
     dados.solicitantes.map((s) => ({
       id: s.id,
@@ -976,15 +1083,7 @@ async function enviarOnda4(
     resultado,
     'solicitantes importados',
   );
-  // Remoções do app refletem no banco (só coleções da equipe).
-  await apagarRemovidos('cmdb_relacionamentos', new Set(dados.relacionamentos.map((r) => r.id)), resultado, 'relacionamentos do CMDB');
-  await apagarRemovidos('cmdb_vinculos', new Set(dados.vinculosCmdb.map((v) => v.id)), resultado, 'vínculos do CMDB');
-  await apagarRemovidos('cmdb_itens', new Set(dados.itensCmdb.map((i) => i.id)), resultado, 'CMDB');
-  await apagarRemovidos('status_historico', new Set(dados.historico.map((h) => h.id)), resultado, 'histórico de status');
-  await apagarRemovidos('status_incidentes', new Set(dados.incidentes.map((i) => i.id)), resultado, 'incidentes de status');
-  await apagarRemovidos('status_servicos', new Set(dados.servicos.map((s) => s.id)), resultado, 'página de status');
-  await apagarRemovidos('ordens_servico', new Set(dados.ordens.map((o) => o.id)), resultado, 'ordens de serviço');
-  await apagarRemovidos('solicitantes_importados', new Set(dados.solicitantes.map((s) => s.id)), resultado, 'solicitantes importados');
+  // Remoções: só via operação explícita do outbox (apagarNoBanco).
 }
 
 async function enviarOnda5(
@@ -993,7 +1092,7 @@ async function enviarOnda5(
   resultado: ResultadoEnvio,
 ): Promise<void> {
   if (usuario.papel !== 'tecnico') return;
-  const existentes = await selecionar('governanca_assistente', 'empresa_id');
+  const existentes = await selecionar('governanca_assistente', 'empresa_id', 'empresa_id', { ascendente: true });
   const empresas = new Set<string>([
     ...existentes.map((l) => String(l.empresa_id)),
     ...dados.assistenteDesligadoEm.map(empresaParaBanco),
@@ -1036,7 +1135,7 @@ async function enviarConversas(
   if (!supabase) return;
   const reais = conversas.filter((c) => c.origem !== 'simulada');
   if (!reais.length) return;
-  const existentes = new Set((await selecionar('conversas_chat', 'id')).map((l) => String(l.id)));
+  const existentes = new Set((await selecionar('conversas_chat', 'id', 'id', { ascendente: true })).map((l) => String(l.id)));
   const subiveis: Conversa[] = [];
   let retidas = 0;
   for (const c of reais) {
