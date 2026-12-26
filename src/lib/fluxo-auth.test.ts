@@ -51,7 +51,9 @@ describe('templates de e-mail do Supabase', () => {
     expect(html).toContain('Não foi você?');
     expect(html).toContain('lang="pt-BR"');
     expect(html.toLowerCase()).not.toContain('<script');
-    expect(html).toContain('#0f62b8');
+    expect(html).toContain('#2563eb'); // azul do microfone do emblema
+    expect(html).toContain('emblema-email.png'); // headset do ícone, sem o "H"
+    expect(html).not.toContain('>H</td>');
   });
 
   it('troca de e-mail mostra o novo endereço e reautenticação mostra o código', () => {

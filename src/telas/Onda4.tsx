@@ -235,7 +235,7 @@ export function PaginaWidget() {
   }, []);
   return (
     <main className="pagina-widget">
-      <h1><MessageCircle size={20} aria-hidden="true" /> Falar com a TI</h1>
+      <h1><MarcaIcone /> Falar com a TI</h1>
       <p className="texto-suave">
         Conte o problema: a conversa entra na fila do chat da central e pode virar chamado.
       </p>

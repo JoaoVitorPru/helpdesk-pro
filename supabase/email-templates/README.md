@@ -1,9 +1,16 @@
 # E-mails do Supabase Auth — HelpDesk Pro
 
-Templates em português, na identidade do app (azul `#0f62b8`, cabeçalho escuro
-`#101c2c`), HTML de tabelas com estilos inline (compatível com Gmail, Outlook e
-Apple Mail), responsivos e com modo escuro onde o cliente de e-mail suporta.
-Cada arquivo traz o assunto na primeira linha, em comentário.
+Templates em português, na identidade v8 do app (papel quente, azul do microfone do emblema
+`#2563eb`, cabeçalho papel `#efe9dc`), HTML de tabelas com estilos inline
+(compatível com Gmail, Outlook e Apple Mail), responsivos e com modo escuro
+onde o cliente de e-mail suporta. Cada arquivo traz o assunto na primeira
+linha, em comentário.
+
+O cabeçalho usa o emblema oficial (headset do ícone do app, sem o "H"
+antigo): imagem `emblema-email.png` hospedada na demo publicada
+(`https://joaovitorpru.github.io/helpdesk-pro/icones/emblema-email.png`),
+gerada por `tools/gerar-emblema.py`. Se o domínio do app mudar, troque o
+endereço da imagem nos 6 arquivos antes de colar no painel.
 
 ## Onde colar no painel
 

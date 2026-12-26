@@ -288,7 +288,7 @@ textarea:focus {
   overflow-wrap: anywhere;
 }
 
-/* ---------- Sidebar clara: borda de separação, nav ativa em areia + barra petróleo ---------- */
+/* ---------- Sidebar clara: borda de separação, nav ativa em areia + barra azul ---------- */
 .sidebar {
   border-right: 1px solid var(--sidebar-borda);
 }

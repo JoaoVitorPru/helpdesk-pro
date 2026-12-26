@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, Headset, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
   ROTULO_NOTA,
   ROTULO_PRIORIDADE,
@@ -42,10 +42,29 @@ export function RotuloCategoria({ categoria }: { categoria: Categoria }) {
   );
 }
 
+/**
+ * Emblema oficial: o headset cheio do ícone do app (iPhone/PWA), sem o "H"
+ * dos e-mails antigos. Mesma geometria de public/icones/emblema.svg e de
+ * tools/gerar-emblema.py (favicon, ícones, splash, imagem de e-mail).
+ * O ladrilho é o fundo de .marca-icone; o microfone usa
+ * --emblema-microfone para continuar visível no claro e no escuro.
+ */
 export function MarcaIcone() {
   return (
     <div className="marca-icone" aria-hidden="true">
-      <Headset size={21} strokeWidth={2} />
+      <svg viewBox="0 0 48 48" width="30" height="30" focusable="false">
+        <path d="M11 27.5V24a13 13 0 0 1 26 0v3.5" fill="none" stroke="currentColor" strokeWidth="5.2" />
+        <rect x="6.5" y="22.5" width="6.5" height="10" rx="3.2" fill="currentColor" />
+        <rect x="35" y="22.5" width="6.5" height="10" rx="3.2" fill="currentColor" />
+        <path
+          d="M38.5 34Q38.2 41 31.8 43.4"
+          fill="none"
+          stroke="var(--emblema-microfone)"
+          strokeWidth="4.4"
+          strokeLinecap="round"
+        />
+        <circle cx="30.8" cy="43.8" r="2.9" fill="var(--emblema-microfone)" />
+      </svg>
     </div>
   );
 }

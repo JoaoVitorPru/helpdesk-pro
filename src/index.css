@@ -13,13 +13,17 @@
   --hover: #f1ede3;
   --trilha: #e8e3d6;
   --campo: #fffdf8;
-  /* Verde-petróleo: a única cor de ação */
-  --primaria: #0c6b58;
-  --primaria-escura: #095544;
-  --primaria-texto: #0c6b58;
+  /* Azul do microfone do emblema (#3b82f6): a única cor de ação.
+     Um tom abaixo no claro para texto branco passar no contraste AA. */
+  --primaria: #2563eb;
+  --primaria-escura: #1d4ed8;
+  --primaria-texto: #2563eb;
   --sobre-primaria: #ffffff;
-  --selecao-bg: #e2eee8;
-  --foco: #0c6b58;
+  --emblema-fundo: #101c2c; /* ladrilho navy original do ícone */
+  --emblema-headset: #ffffff;
+  --emblema-microfone: #3b82f6; /* azul exato do microfone */
+  --selecao-bg: #e3ecfd;
+  --foco: #2563eb;
   /* Sidebar clara (fim do navy) */
   --sidebar: #efe9dc;
   --sidebar-texto: #1e2622;
@@ -49,7 +53,7 @@
   --osso-brilho: #f4f1e9;
   --destaque-bg: #f8eed6;
   --destaque-borda: #c98a00;
-  --drop-ok-bg: #e2eee8;
+  --drop-ok-bg: #e3ecfd;
   --drop-invalido-bg: #f8e6e2;
   --icone-vazio-bg: #ece7da;
   --icone-vazio-fg: #5c665f;
@@ -200,13 +204,13 @@ p {
 .marca-icone {
   width: 38px;
   height: 38px;
-  background: var(--primaria);
-  color: var(--sobre-primaria);
+  background: var(--emblema-fundo);
+  color: var(--emblema-headset);
   font-weight: 800;
   font-size: var(--fs-secao);
   display: grid;
   place-items: center;
-  border-radius: var(--raio-p);
+  border-radius: 9px; /* mesmo raio proporcional do ícone do app */
 }
 
 .marca strong {
@@ -1113,12 +1117,15 @@ label {
   --hover: #262b29;
   --trilha: #2e3331;
   --campo: #171a19;
-  --primaria: #45c4a6;
-  --primaria-escura: #5fd3b6;
-  --primaria-texto: #45c4a6;
-  --sobre-primaria: #0f1f1a;
-  --selecao-bg: #1f3a33;
-  --foco: #45c4a6;
+  --primaria: #60a5fa; /* família do azul do microfone, clareada p/ o escuro */
+  --primaria-escura: #7db4fb;
+  --primaria-texto: #60a5fa;
+  --sobre-primaria: #0b1a33;
+  --emblema-fundo: #1d4ed8; /* navy some no fundo escuro; ladrilho azul */
+  --emblema-headset: #ffffff;
+  --emblema-microfone: #bfdbfe; /* microfone clareado sobre o ladrilho azul */
+  --selecao-bg: #1e3355;
+  --foco: #60a5fa;
   --sidebar: #191d1c;
   --sidebar-texto: #ece9e0;
   --sidebar-suave: #a8aea6;
@@ -1145,7 +1152,7 @@ label {
   --osso-brilho: #2e3431;
   --destaque-bg: #3a3014;
   --destaque-borda: #e0b050;
-  --drop-ok-bg: #1f3a33;
+  --drop-ok-bg: #1e3355;
   --drop-invalido-bg: #3a2220;
   --icone-vazio-bg: #262b29;
   --icone-vazio-fg: #a8aea6;

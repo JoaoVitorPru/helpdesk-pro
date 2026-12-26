@@ -4,6 +4,38 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.12.0] — 2026-12-25
+
+Emblema único e cor nova: sai o "H" dos e-mails e o headset fino de
+biblioteca do app; entra em todo lugar o headset cheio do ícone do
+iPhone/PWA, nas cores originais (ladrilho navy, headset branco,
+microfone azul `#3b82f6`). A cor principal do site sai do
+verde-petróleo e passa a ser o azul do microfone — um tom abaixo no
+claro (`#2563eb`, para o texto branco passar no contraste AA; o azul
+puro daria 3,68:1) e clareado no escuro (`#60a5fa`), adaptações
+declaradas. 650 testes unitários + 131 E2E.
+
+### Alterado
+- **`MarcaIcone`** (login, sidebar dos dois papéis, central de ajuda,
+  status público, widget, relatório, carregamento): SVG próprio do
+  emblema, legível a 30px e no tema escuro (ladrilho `#1d4ed8` e
+  microfone clareado, porque o navy some no fundo escuro).
+- **Favicon, ícones PWA/maskable, apple-touch e splash iOS**
+  regenerados do mesmo desenho (`tools/gerar-emblema.py`, fonte em
+  `public/icones/emblema.svg`); splash sai do navy para papel +
+  ladrilho, fechando a pendência visual da v8.
+- **Templates de e-mail do Supabase** (6): cabeçalho com a imagem do
+  emblema (`emblema-email.png` hospedada na demo) no lugar do "H",
+  botão/link no azul novo e papel quente no lugar do fundo azulado
+  antigo, inclusive modo escuro. Os arquivos
+  estão no repo; aplicar no painel continua sendo passo manual
+  (ver `supabase/email-templates/README.md`).
+- **Widget embutível**: botão flutuante navy e página do chat com o emblema.
+- **Cor principal azul** em todo o site (botões, links, foco, seleção,
+  barra da navegação): tokens `--primaria*`/`--foco`/`--selecao-bg`
+  trocados nos dois temas, contrastes recalculados no DESIGN.md.
+- Screenshots principais do README e da instalação PWA refeitos.
+
 ## [8.11.0] — 2026-12-24
 
 Onda 4 (final): demo pronta para apresentação/entrevista. Revisão dos

@@ -13,11 +13,24 @@
   var botao = document.createElement('button');
   botao.id = 'helpdesk-pro-widget';
   botao.type = 'button';
-  botao.textContent = 'Falar com a TI';
+  // Emblema oficial (headset do ícone do app), mesma geometria de
+  // public/icones/emblema.svg; o ladrilho é o fundo do próprio botão.
+  var emblema =
+    '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false">' +
+    '<path d="M11 27.5V24a13 13 0 0 1 26 0v3.5" fill="none" stroke="#ffffff" stroke-width="5.2"/>' +
+    '<rect x="6.5" y="22.5" width="6.5" height="10" rx="3.2" fill="#ffffff"/>' +
+    '<rect x="35" y="22.5" width="6.5" height="10" rx="3.2" fill="#ffffff"/>' +
+    '<path d="M38.5 34Q38.2 41 31.8 43.4" fill="none" stroke="#3b82f6" stroke-width="4.4" stroke-linecap="round"/>' +
+    '<circle cx="30.8" cy="43.8" r="2.9" fill="#3b82f6"/></svg>';
+  function rotular(texto) {
+    botao.innerHTML = emblema + '<span>' + texto + '</span>';
+  }
+  rotular('Falar com a TI');
   botao.setAttribute('aria-label', 'Abrir o chat com a TI');
   botao.style.cssText =
     'position:fixed;right:16px;bottom:16px;z-index:2147483000;padding:12px 18px;' +
-    'border:0;border-radius:999px;background:#0c6b58;color:#fff;font:600 15px system-ui,sans-serif;' +
+    'border:0;border-radius:999px;background:#101c2c;color:#fff;font:600 15px system-ui,sans-serif;' +
+    'display:inline-flex;align-items:center;gap:8px;' +
     'box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';
 
   var caixa = document.createElement('div');
@@ -41,7 +54,7 @@
   botao.addEventListener('click', function () {
     aberto = !aberto;
     caixa.style.display = aberto ? 'block' : 'none';
-    botao.textContent = aberto ? 'Fechar chat' : 'Falar com a TI';
+    rotular(aberto ? 'Fechar chat' : 'Falar com a TI');
     botao.setAttribute('aria-expanded', String(aberto));
   });
 

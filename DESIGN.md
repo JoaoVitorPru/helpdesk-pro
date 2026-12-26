@@ -1,7 +1,7 @@
 # DESIGN.md — identidade "balcão" (v8)
 
 Ferramenta de trabalho calma para quem atende chamados o dia inteiro: papel quente,
-tinta, verde-petróleo. Quem usa abre o app de manhã e fecha no fim do expediente; a tela
+tinta e o azul do microfone do emblema. Quem usa abre o app de manhã e fecha no fim do expediente; a tela
 não pode competir com o chamado. A cor de ação é uma só, o resto é papel e tinta, e a cor
 forte aparece quando algo pede atenção de verdade.
 
@@ -22,14 +22,14 @@ Se este arquivo e o CSS divergirem, o CSS é o que roda; corrija um dos dois.
 | `--borda` | `#e2ddd0` | borda de painel e divisória |
 | `--borda-campo` | `#7d837b` | contorno de campo (≥3:1, WCAG 1.4.11) |
 | `--superficie-2` / `--hover` | `#f1eee5` / `#f1ede3` | faixa neutra, hover de linha |
-| `--primaria` | `#0c6b58` | verde-petróleo: botão primário, link, foco |
-| `--primaria-escura` | `#095544` | hover do primário |
+| `--primaria` | `#2563eb` | azul do microfone do emblema (`#3b82f6`, um tom abaixo p/ AA): botão primário, link, foco |
+| `--primaria-escura` | `#1d4ed8` | hover do primário |
 | `--sobre-primaria` | `#ffffff` | texto sobre o primário |
-| `--selecao-bg` | `#e2eee8` | item selecionado (chip, filtro, seleção de texto) |
+| `--selecao-bg` | `#e3ecfd` | item selecionado (chip, filtro, seleção de texto) |
 | `--sidebar` | `#efe9dc` | sidebar **clara**, barra do topo no mobile |
 | `--sidebar-texto` | `#1e2622` | texto da sidebar (tinta) |
 | `--sidebar-suave` | `#5c665f` | apoio na sidebar |
-| `--sidebar-ativo` | `#e3dcc8` | fundo do item ativo (+ barra esquerda petróleo de 3px) |
+| `--sidebar-ativo` | `#e3dcc8` | fundo do item ativo (+ barra esquerda azul de 3px) |
 | `--sidebar-hover` / `--sidebar-borda` | `#e8e1d1` / `#ddd5c3` | hover e separação |
 | `--perigo` / `--perigo-texto` | `#b3261e` | erro, vencido, crítico |
 | `--atencao` | `#935d00` | âmbar, só para exceção (risco de SLA) |
@@ -43,8 +43,8 @@ Se este arquivo e o CSS divergirem, o CSS é o que roda; corrija um dos dois.
 | `--texto` | `#ece9e0` |
 | `--texto-suave` | `#a8aea6` |
 | `--borda` | `#2e3331` |
-| `--primaria` | `#45c4a6` (texto sobre ela: `--sobre-primaria: #0f1f1a`) |
-| `--primaria-escura` (hover) | `#5fd3b6` |
+| `--primaria` | `#60a5fa` (texto sobre ela: `--sobre-primaria: #0b1a33`) |
+| `--primaria-escura` (hover) | `#7db4fb` |
 | `--sidebar` | `#191d1c`, com borda direita `--sidebar-borda: #363c39` |
 | `--sidebar-ativo` | `#262c2a` |
 | `--perigo` / `--perigo-texto` | `#c4362c` (fundo, texto branco) / `#ff9a8f` (texto) |
@@ -77,9 +77,9 @@ As variáveis `--b-*-bg` continuam existindo (usadas em ~60 seletores), mas vale
 | texto-suave / fundo | 5,42:1 | 7,96:1 |
 | texto-suave / painel | 5,87:1 | 7,18:1 |
 | texto-suave / hover de linha | 5,10:1 | 6,35:1 |
-| texto sobre primária | 6,44:1 (branco/`#0c6b58`) | 7,88:1 (`#0f1f1a`/`#45c4a6`) |
-| texto sobre primária no hover | 8,77:1 | 9,32:1 |
-| primária como texto / painel | 6,34:1 | 7,52:1 |
+| texto sobre primária | 5,17:1 (branco/`#2563eb`) | 6,83:1 (`#0b1a33`/`#60a5fa`) |
+| texto sobre primária no hover | 6,70:1 | 8,10:1 |
+| primária como texto / painel | 5,08:1 (sobre o fundo, 4,70:1) | 6,40:1 (sobre o fundo, 7,10:1) |
 | texto da sidebar / sidebar | 12,81:1 | 14,02:1 |
 | suave da sidebar / sidebar | 4,93:1 | 7,51:1 |
 | texto / item ativo da nav | 11,31:1 | 11,72:1 |
@@ -137,7 +137,7 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
 - **Painel/card:** fundo `--painel`, borda 1px `--borda`, raio 8. Card só onde se clica
   ou onde há agrupamento de verdade; o resto vira lista com divisória e respiro. Card
   clicável responde no hover pela borda (`--borda-campo`), sem levantar nem ganhar sombra.
-- **Botão primário:** um por tela. Fundo petróleo, peso 650, altura mínima 40px. No hover
+- **Botão primário:** um por tela. Fundo azul, peso 650, altura mínima 40px. No hover
   escurece; ao pressionar, `scale(0.98)` em 120ms. Esse press é exclusivo dele.
 - **Botão secundário:** transparente com borda `--borda`; no hover ganha `--hover`.
   Ações menores são link (`.link-acao`) ou ficam no menu.
@@ -156,7 +156,7 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   agir (ex.: somente leitura por cargo). Texto curto, faixa neutra `--superficie-2` com
   borda 1px, sem fundo roxo e sem faixa lateral.
 - **Sidebar:** clara no tema claro. Item ativo com fundo `--sidebar-ativo`, barra esquerda
-  petróleo de 3px e ícone petróleo (essa barra lateral é a única permitida). No escuro, a
+  azul de 3px e ícone azul (essa barra lateral é a única permitida). No escuro, a
   borda direita separa a sidebar do fundo.
 - **Navegação (v8):** técnico tem 5 destinos sempre visíveis (Hoje, Chamados, Entrada, Base,
   Busca rápida) e 3 hubs em acordeão (Operação, Gestão, Configuração), fechados por padrão;
@@ -193,7 +193,7 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   Entrada/Ajuda · Mais. A folha "Mais" é agrupada por hub + Conta, sem descrição por item.
   Topo mínimo: nome da tela (via `data-titulo`, sem duplicar o h1) + selo + sino.
 - **Foco:** `outline: 2px solid var(--foco)` com offset de 2px em tudo. Em campos, o
-  offset é 1px e a borda também fica petróleo. `accent-color` petróleo em checkbox e rádio.
+  offset é 1px e a borda também fica azul. `accent-color` azul em checkbox e rádio.
 - **Toast:** tinta sobre papel (no escuro, o inverso). O de erro usa fundo `--perigo`. Some em 3 s
   (erro 6 s, com Desfazer 10 s). No celular fica acima da barra inferior; com uma folha aberta
   (Mais, filtros, modal) sobe para o topo, mostra só o mais recente e a folha desce para não ser coberta.
@@ -206,6 +206,27 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
 - **Movimento:** transições de 120 a 160ms `ease-out`, só em cor, borda, fundo e no press do
   primário. Com `prefers-reduced-motion` tudo zera (index.css + design.css).
 
+## Marca
+
+- **Emblema único:** o headset cheio do ícone do app (tiara grossa, almofadas
+  arredondadas, haste do microfone com ponta), sem monograma "H" em lugar
+  nenhum — pedido do dono em 25/12/2026, que também trocou a cor
+  principal do site pelo azul do microfone. Emblema nas cores originais
+  do ícone: ladrilho navy (`--emblema-fundo: #101c2c`), headset branco
+  e microfone `#3b82f6` (`--emblema-microfone`). A cor de ação é esse
+  azul um tom abaixo no claro (`--primaria: #2563eb`, branco sobre ela
+  5,17:1; o `#3b82f6` puro daria 3,68:1) e clareado no escuro
+  (`#60a5fa`). No tema escuro o ladrilho vira `#1d4ed8` (o navy some no
+  fundo) e o microfone clareia para `#bfdbfe` — adaptações só de
+  contraste, declaradas.
+- **Fonte única da geometria** (grade 48×48): `MarcaIcone` em
+  `src/componentes.tsx` (login, sidebar, central de ajuda, status público,
+  widget, relatório, carregamento), `public/icones/emblema.svg` e
+  `tools/gerar-emblema.py`, que gera favicon, ícones PWA/maskable,
+  apple-touch, splash iOS (papel + ladrilho) e `emblema-email.png` usado
+  nos templates de `supabase/email-templates/`. Mudou um, mude os três e
+  rode o script.
+
 ## O que NÃO fazer
 
 - Gradiente decorativo, inclusive a grade sutil de fundo. Só o skeleton de carregamento
@@ -217,7 +238,8 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
 - Subtítulo didático genérico abaixo do h1 ("Visão geral de…"). Subtítulo só quando
   ensina algo novo.
 - Faixa colorida em um lado de caixa (alerta, card, aviso). Use borda inteira ou fundo.
-- Sombra ou hover que "levanta" card. Azul, navy ou roxo como cor de interface.
+- Sombra ou hover que "levanta" card. Navy ou roxo como cor de interface
+  (navy só no ladrilho do emblema; azul só o do microfone, como ação).
 - Rótulo em caixa-alta espaçada. Meio-pixel em `font-size`. Raio fora de 8/6 (fora a exceção
   da pill).
 - Cor hex solta em CSS novo: use token. Se faltar token, crie em `index.css` e registre aqui.
