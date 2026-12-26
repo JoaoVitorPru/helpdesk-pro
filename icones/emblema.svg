@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="HelpDesk Pro">
+  <!-- Emblema oficial: headset cheio do ícone do app, identidade v8.
+       Mesma geometria de MarcaIcone (src/componentes.tsx) e de
+       tools/gerar-emblema.py. -->
+  <rect width="48" height="48" rx="10.5" fill="#101c2c"/>
+  <g transform="translate(1.92 1.92) scale(0.92)">
+    <path d="M11 27.5V24a13 13 0 0 1 26 0v3.5" fill="none" stroke="#ffffff" stroke-width="5.2"/>
+    <rect x="6.5" y="22.5" width="6.5" height="10" rx="3.2" fill="#ffffff"/>
+    <rect x="35" y="22.5" width="6.5" height="10" rx="3.2" fill="#ffffff"/>
+    <path d="M38.5 34Q38.2 41 31.8 43.4" fill="none" stroke="#3b82f6" stroke-width="4.4" stroke-linecap="round"/>
+    <circle cx="30.8" cy="43.8" r="2.9" fill="#3b82f6"/>
+  </g>
+</svg>
