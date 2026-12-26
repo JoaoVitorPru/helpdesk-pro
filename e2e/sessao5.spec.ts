@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara, nav } from './apoio-nav';
+import { entrarDemo, irPara, nav  } from './apoio-nav';
 
 // v8, sessão 5: base de conhecimento, central pública, login e catálogo.
 // Buscar é a ação principal; artigos e serviços em lista; administração atrás de link discreto.
@@ -12,32 +12,36 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-const entrarComo = (page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') =>
-  page.getByRole('button', { name: new RegExp(nome) }).click();
+const entrarComo = (page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') => entrarDemo(page, nome);
 
-test('login: perfis demo, SSO simulado e conta real na primeira tela, sem vitrine', async ({ page }) => {
+test('login: conta real sozinha no topo, demo recolhida, sem vitrine nem SSO simulado', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeInViewport();
-  for (const nome of ['Alex Ribeiro', 'Fernanda Rocha', 'Beatriz Santos', 'Clara Auditora']) {
-    await expect(page.getByRole('button', { name: new RegExp(nome) })).toBeInViewport();
-  }
-  await expect(page.getByRole('button', { name: /Entrar com Google Workspace \(simulação\)/ })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Entrar com conta real' })).toBeInViewport();
+  await expect(page.getByLabel('E-mail', { exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Esqueci minha senha' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Criar conta' })).toBeInViewport();
+  // SSO só na conta real, discreto; nada de simulação.
   await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toBeInViewport();
+  await expect(page.getByText(/simulado/)).toHaveCount(0);
   // Uma ação principal e nada de números de marketing antes de entrar.
   await expect(page.locator('.botao-primario')).toHaveCount(1);
   await expect(page.getByText('Chamados resolvidos')).toHaveCount(0);
-  // Demonstração rotulada de forma discreta.
-  await expect(page.getByRole('region', { name: 'Testar sem cadastro' }).getByText('Demo', { exact: true })).toBeVisible();
+  // Demo recolhida abaixo: perfis só depois de expandir.
+  await expect(page.getByRole('button', { name: /Alex Ribeiro/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /Só quero conhecer/ }).click();
+  for (const nome of ['Alex Ribeiro', 'Fernanda Rocha', 'Beatriz Santos', 'Clara Auditora']) {
+    await expect(page.getByRole('button', { name: new RegExp(nome) })).toBeVisible();
+  }
 });
 
 test.describe('login no celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('entrar → perfis demo → conta real, com o primeiro perfil na primeira tela', async ({ page }) => {
-    await expect(page.getByRole('button', { name: /Alex Ribeiro/ })).toBeInViewport();
-    const demo = await page.getByRole('heading', { name: 'Testar sem cadastro' }).boundingBox();
-    const real = await page.getByRole('heading', { name: 'Conta real', exact: true }).boundingBox();
-    expect(demo!.y).toBeLessThan(real!.y);
+  test('conta real primeiro, demo recolhida abaixo (mesma ordem do computador)', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
+    const real = await page.getByRole('heading', { name: 'Entrar', level: 1 }).boundingBox();
+    const demo = await page.getByRole('button', { name: /Só quero conhecer/ }).boundingBox();
+    expect(real!.y).toBeLessThan(demo!.y);
     const rolagemLateral = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { abaDaEntrada, irPara } from './apoio-nav';
+import { entrarDemo, abaDaEntrada, irPara  } from './apoio-nav';
 
 // Onda 2: chat, equipes, contratos, aprovações e relatórios (demonstração local).
 test.beforeEach(async ({ page }) => {
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 test('chat: visitante simulado na fila, técnico responde e conversa vira chamado', async ({ page }) => {

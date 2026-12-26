@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { abaDaEntrada, irPara, nav } from './apoio-nav';
+import { entrarDemo, abaDaEntrada, irPara, nav  } from './apoio-nav';
 
 // v8, sessão 6: Entrada (caixa de e-mail + chat), notificações e selo Demo nas ferramentas.
 
@@ -9,8 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-const entrarComo = (page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') =>
-  page.getByRole('button', { name: new RegExp(nome) }).click();
+const entrarComo = (page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') => entrarDemo(page, nome);
 
 test.describe('computador', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -102,7 +101,7 @@ test.describe('celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('caixa de e-mail: lista → leitura → voltar', async ({ page }) => {
-    await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+    await entrarDemo(page, 'Alex Ribeiro');
     await nav(page).getByRole('button', { name: /^Entrada/ }).tap();
     const item = page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' });
     await item.getByRole('button').tap();
@@ -118,7 +117,7 @@ test.describe('celular', () => {
   });
 
   test('toast fica acima da barra inferior e não cobre a folha Mais', async ({ page }) => {
-    await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+    await entrarDemo(page, 'Alex Ribeiro');
     await nav(page).getByRole('button', { name: /^Entrada/ }).tap();
     await page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' }).getByRole('button').tap();
     await page.getByTestId('email-leitura').getByRole('button', { name: 'Converter em chamado' }).tap();

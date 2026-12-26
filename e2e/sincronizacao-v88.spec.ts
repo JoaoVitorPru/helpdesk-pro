@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { irPara } from './apoio-nav';
+import { entrarDemo, irPara  } from './apoio-nav';
 
 // Onda 1 (v8.8): a demonstração continua 100% local — navegar/editar nos
 // cadastros v16 na demo não cria outbox, não grava base de sincronização
@@ -16,7 +16,7 @@ test('demo: cadastros v16 não enfileiram sincronização nem chamam o banco', a
     if (req.url().includes('supabase.co')) chamadasBanco.push(req.url());
   });
 
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 
   await irPara(page, 'Macros');
@@ -40,7 +40,7 @@ test('demo: telas dos cadastros v16 abrem sem erro de console', async ({ page })
   });
   page.on('pageerror', (erro) => erros.push(String(erro)));
 
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 
   for (const tela of ['Equipes e filas', 'Ativos', 'Catálogo de serviços', 'Contratos e horas', 'Macros']) {

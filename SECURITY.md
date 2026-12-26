@@ -201,6 +201,14 @@ para acesso anônimo.
    conferência no fim da v8.
 2. Painel do Supabase → Auth: manter confirmação de e-mail ligada, senha
    mínima ≥ 8, e avaliar rate limit/CAPTCHA se o cadastro abrir ao público.
+   Links de e-mail valem 24h (*Email OTP expiration* = 86400) e concluem
+   só no clique do botão da rota `#/confirmar` (`verifyOtp` com
+   `token_hash`) — GET de scanner/prefetch não consome; o retorno
+   implícito dos links do painel é capturado antes do cliente PKCE e
+   aplicado com `setSession`, sem trocar outra sessão em silêncio
+   (escolha explícita "Continuar como …"). Erro de login não distingue
+   conta não confirmada de senha errada (anti-enumeração), mas a saída
+   de reenvio é genérica e sempre visível após o erro.
 3. Executar `v12.sql` → `v13.sql` → `v14.sql` (nesta ordem, depois de
    v10/v11 já executados em 23/12/2026) para os cadastros das ondas 3–5
    morarem no banco; sem elas, o app detecta, avisa e mantém esses

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { nav, sair } from './apoio-nav';
+import { entrarDemo, nav, sair  } from './apoio-nav';
 
 // Experiências separadas por papel, inclusive na demonstração:
 // técnico gerencia a operação; solicitante só acompanha os próprios chamados.
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('solicitante entra na tela dela, sem gestão e só com os próprios chamados', async ({ page }) => {
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await entrarDemo(page, 'Fernanda Rocha');
 
   await expect(page.getByRole('heading', { name: /Fernanda/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
@@ -37,7 +37,7 @@ test('solicitante entra na tela dela, sem gestão e só com os próprios chamado
 });
 
 test('solicitante acompanha, comenta e avalia sem poder mudar status', async ({ page }) => {
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await entrarDemo(page, 'Fernanda Rocha');
 
   // Chamado em atendimento: acompanha e comenta, mas não gerencia.
   await page.getByTestId('sol-cartao').filter({ hasText: 'Outlook não sincroniza' }).click();
@@ -71,7 +71,7 @@ test('solicitante acompanha, comenta e avalia sem poder mudar status', async ({ 
 });
 
 test('solicitante abre chamado novo e ele aparece em Meus chamados', async ({ page }) => {
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await entrarDemo(page, 'Fernanda Rocha');
   await nav(page).getByRole('button', { name: 'Novo chamado' }).click();
   await page.getByLabel(/Título do problema/).fill('Planilha do financeiro não abre');
   await page
@@ -88,7 +88,7 @@ test('solicitante abre chamado novo e ele aparece em Meus chamados', async ({ pa
 });
 
 test('técnico continua vendo a operação completa', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Chamados/ }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toHaveCount(0);
@@ -98,12 +98,12 @@ test('técnico continua vendo a operação completa', async ({ page }) => {
 });
 
 test('trocar de perfil na demo mostra a outra experiência', async ({ page }) => {
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await entrarDemo(page, 'Fernanda Rocha');
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
 
   await sair(page);
-  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Só quero conhecer/ })).toBeVisible();
 
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });

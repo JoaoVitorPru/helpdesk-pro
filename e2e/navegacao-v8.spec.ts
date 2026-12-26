@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { abrirConta, abrirHub, irPara, nav, tituloDoHub } from './apoio-nav';
+import { entrarDemo, abrirConta, abrirHub, irPara, nav, tituloDoHub  } from './apoio-nav';
 
 // Navegação simplificada (v8): 5 destinos diários + 3 hubs fechados + conta no
 // rodapé para o técnico; 4 destinos (Novo em destaque) para o solicitante.
@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 /** Botões visíveis da navegação, na ordem (o rótulo curto do celular fica de fora). */
@@ -167,7 +167,7 @@ test.describe('celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('técnico: barra inferior enxuta, topo mínimo e filtro de empresa sem truncar', async ({ page }) => {
-    await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+    await entrarDemo(page, 'Alex Ribeiro');
     await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
     for (const destino of ['Hoje', 'Chamados', 'Novo', /^Entrada/, 'Mais']) {
       await expect(nav(page).getByRole('button', { name: destino })).toBeVisible();
@@ -191,7 +191,7 @@ test.describe('celular', () => {
   });
 
   test('solicitante: Início, Serviços, Novo, Ajuda e Mais', async ({ page }) => {
-    await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
+    await entrarDemo(page, 'Fernanda Rocha');
     for (const destino of ['Início', 'Serviços', 'Novo', 'Ajuda', 'Mais']) {
       await expect(nav(page).getByRole('button', { name: destino })).toBeVisible();
     }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { abrirConta, nav } from './apoio-nav';
+import { entrarDemo, abrirConta, nav  } from './apoio-nav';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('login demo abre o dashboard com métricas e satisfação', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   // v8: até 3 números em faixa de texto; o resto atrás de "Ver números e gráficos".
   const numeros = page.getByRole('region', { name: 'Números do período' });
@@ -22,13 +22,15 @@ test('login demo abre o dashboard com métricas e satisfação', async ({ page }
   await expect(page.getByTitle(/Modo demonstração/)).toBeVisible();
 });
 
-test('login oferece demonstração sem cadastro e conta real no Supabase', async ({ page }) => {
-  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Conta real', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Entrar com conta real' })).toBeVisible();
+test('login: conta real primeiro e sozinha, demonstração recolhida abaixo', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
+  // Demo recolhida: perfis só aparecem depois do botão de conhecer.
+  await expect(page.getByRole('button', { name: /Só quero conhecer/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Alex Ribeiro/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Criar conta' }).click();
-  await expect(page.getByText(/confirmar o e-mail antes do primeiro acesso/)).toBeVisible();
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await expect(page.getByText(/confirme o e-mail para entrar/)).toBeVisible();
+  await entrarDemo(page, 'Fernanda Rocha');
   // Solicitante cai na tela dela, não no dashboard de gestão.
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
   await expect(page.getByTitle(/Modo demonstração/)).toHaveText('Demo');
@@ -36,7 +38,7 @@ test('login oferece demonstração sem cadastro e conta real no Supabase', async
 });
 
 test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await page.getByRole('button', { name: 'Novo chamado', exact: true }).first().click();
   await page.getByLabel(/Título do problema/).fill('Monitor do financeiro sem imagem');
   await page
@@ -56,7 +58,7 @@ test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ pag
 });
 
 test('base de conhecimento é pesquisável e sugere artigo no novo chamado', async ({ page }) => {
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).click();
+  await entrarDemo(page, 'Fernanda Rocha');
   await nav(page).getByRole('button', { name: /^Ajuda/ }).click();
   await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
   await page.getByLabel('Buscar artigos').fill('impressora');
@@ -69,7 +71,7 @@ test('base de conhecimento é pesquisável e sugere artigo no novo chamado', asy
 });
 
 test('modo escuro alterna e persiste', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   const temaAntes = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
   const menu = await abrirConta(page);
   await menu.getByRole('menuitem', { name: /tema (claro|escuro)/i }).click();
@@ -81,7 +83,7 @@ test('modo escuro alterna e persiste', async ({ page }) => {
 });
 
 test('busca global com Ctrl+K encontra chamado', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Código, título/).fill('Outlook');
   await expect(page.getByText(/Outlook/).first()).toBeVisible();

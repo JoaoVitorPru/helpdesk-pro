@@ -2,7 +2,7 @@
 
 Sistema de chamados de suporte técnico com controle de SLA, fluxo de atendimento e dashboard de métricas. Construído para demonstrar, na prática, como funciona a operação de um help desk: abertura de chamado pelo solicitante, triagem por prioridade, atribuição de técnico, atendimento com comentários e encerramento dentro do prazo.
 
-**Demo:** **https://joaovitorpru.github.io/helpdesk-pro/** — escolha **Testar agora, sem cadastro** (perfis de exemplo locais) ou **Conta real no Supabase** (login e dados no backend). Recrutador não precisa confirmar e-mail para conhecer o sistema.
+**Demo:** **https://joaovitorpru.github.io/helpdesk-pro/** — entre com a conta real ou toque em **Só quero conhecer — demonstração sem cadastro** (perfis de exemplo locais, recolhidos abaixo do login). Recrutador não precisa confirmar e-mail para conhecer o sistema.
 
 ![Tela de login](docs/screenshots/login.png)
 
@@ -16,7 +16,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 
 ## Funcionalidades
 
-- **Login com dois caminhos claros**: demonstração local sem cadastro (perfis de técnico/solicitante) e conta real no Supabase, lado a lado na mesma tela; marca, proposta de valor e números do sistema completam a primeira impressão
+- **Login simples, uma ação principal**: conta real primeiro e sozinha (e-mail, senha, **Entrar**; *Esqueci minha senha* e *Criar conta* como links discretos, SSO corporativo discreto) e demonstração local sem cadastro recolhida abaixo, atrás do botão **Só quero conhecer** — mesma ordem no computador e no celular, sem abas, sem formulário de e-mail da demo e sem SSO simulado
 - **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (dashboard, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação, botão grande de abrir chamado, resumo simples (em andamento / aguardando avaliação / concluídos), **Meus chamados** com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem dashboard, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco **depois de executar `supabase/v8-seguranca.sql` e `supabase/v9-seguranca.sql`** (ordem: schema → v4 → v6 → v7 → v8 → v9 por último; os seis arquivos foram executados no projeto publicado em 23/12/2026 — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
@@ -84,7 +84,7 @@ Na conta real, esses cadastros (equipes, contratos, aprovações, visões, conve
 1. **Assistente do técnico** — no detalhe do chamado, **resumo automático** (pontos-chave do pedido, o que já foi tentado e próximo passo sugerido), **casos parecidos já resolvidos** com a solução de cada um e **sugestão de resposta** combinando o melhor artigo da base com a solução do caso parecido — sempre com as **fontes declaradas** e nível de confiança, editável antes de enviar. No dashboard, **previsão de estouro de SLA** (quem tende a vencer, com probabilidade e motivos) e **volume esperado** dos próximos 7 dias. A busca da base e da central pública virou **aproximada**: entende sinônimos (internet ≈ rede) e erro de digitação de 1 letra (*impresora* acha impressora), dizendo por que cada resultado apareceu.
    **Honestidade:** não é um modelo de IA externo nem agente autônomo. É processamento de texto local e explicável — extração de frases, TF-IDF (similaridade de palavras) e médias históricas, em `src/lib/assistente.ts`. A qualidade da memória é **medida nos dados atuais** e exibida no dashboard (nos chamados de exemplo, o caso parecido nº 1 era da mesma categoria em 60% das vezes (3 de 5 casos avaliados nos dados de exemplo — amostra pequena, exibida com o denominador)). O técnico sempre pode corrigir, editar ou ignorar.
 2. **Multi-empresa** — organizações/clientes separados na mesma operação (na demo: Vetor Contabilidade, Clínica Vitta Saúde e Transportes Horizonte, com os 20 chamados divididos entre elas). O técnico tem **seletor de empresa** na barra lateral (no celular, no topo) que recorta dashboard, fila, contratos, ativos e relatórios; a tela **Empresas** mostra chamados, abertos, SLA vencido e satisfação de cada uma, com cadastro/editção. A **solicitante só vê a própria empresa** — o isolamento é regra pura testada (`src/lib/empresas.ts`), aplicado antes de qualquer tela. Na conta real, `supabase/v6.sql` (executado no projeto publicado em 23/12/2026) cria a tabela `empresas`, a coluna `empresa_id` e policies de RLS com o mesmo isolamento no banco; o app detecta a coluna e segue funcionando sem a migração num projeto novo.
-3. **Login corporativo (SSO)** — botões **Google Workspace** e **Microsoft 365** na tela de login. Na demonstração são **simulados e rotulados** (nenhum provedor é chamado; o aviso explica). Na conta real, chamam o `signInWithOAuth` do Supabase Auth de verdade — falta só habilitar o provedor no painel (passo a passo abaixo). Se não estiver habilitado, o erro vira explicação acionável, não código cru.
+3. **Login corporativo (SSO)** — botões **Google Workspace** e **Microsoft 365**, discretos, só na conta real (a simulação na demonstração saiu na 8.13). Chamam o `signInWithOAuth` do Supabase Auth de verdade — falta só habilitar o provedor no painel (passo a passo abaixo). Se não estiver habilitado, o erro vira explicação acionável, não código cru.
 4. **Marketplace de integrações** — aba nova em *API e webhooks* com 12 integrações (comunicação, identidade, dados, desenvolvimento) e **estado honesto** de cada uma: *Conectada* (API REST, webhooks, e-mail, chat — já funcionam neste produto), *Disponível/Conectada (simulação)* (Slack, Teams, Jira, Zapier/Make, Power BI, SSO — conectar registra quem/quando, nenhuma chamada real sai do navegador, e o cartão diz o que falta) e *Exige custo aprovado* (WhatsApp oficial — nunca ligado por conta própria).
 
 ![Empresas](docs/screenshots/empresas.png)
@@ -95,7 +95,7 @@ Na conta real, esses cadastros (equipes, contratos, aprovações, visões, conve
 
 ![Números e gráficos do Hoje](docs/screenshots/previsoes.png)
 
-![Login com SSO simulado](docs/screenshots/login-sso.png)
+![Login: conta real primeiro, demonstração recolhida](docs/screenshots/login.png)
 
 ### Novidades da 7.0 — onda 4 (ITIL, plantão, cargos, backup, aplicativo)
 
@@ -280,7 +280,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Central de ajuda (votos e visualizações) | contados neste navegador, a partir de números de exemplo | voto de quem está logado grava no banco (v16); visualizações seguem locais |
 | Assistente (resumo, parecidos, sugestão, previsões) | **real e local**: extração de frases + TF-IDF + médias, sem IA externa | igual (roda no navegador sobre os chamados que a conta lê) |
 | Multi-empresa | isolamento pelas regras do app (testadas) | empresas sincronizam (v6+v16) e o isolamento é por RLS no banco |
-| Login corporativo (SSO) | **simulado** e rotulado: nenhum provedor é chamado | **real** via Supabase Auth, depois de habilitar o provedor no painel |
+| Login corporativo (SSO) | não aparece (sem simulação) | **real** via Supabase Auth, depois de habilitar o provedor no painel |
 | Verificação em duas etapas (MFA TOTP) | **rotulada**: sem conta, sem QR/código de mentira | **real** via Supabase Auth (ativar/desativar + desafio no login), se TOTP estiver permitido no painel |
 | SDK / MCP | exemplos no repositório; sem variáveis, nada é enviado | **real e local**: cliente da API REST e servidor MCP na máquina de quem usa, com token do usuário e RLS; sem pacote npm nem serviço hospedado |
 | Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política sincroniza com `supabase/v14.sql` (executado) |
@@ -330,8 +330,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 650 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 131 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 666 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 146 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -396,10 +396,10 @@ curl -X PATCH "$SUPABASE_URL/rest/v1/chamados?id=eq.<uuid>" \
 
 A demo pública está conectada ao projeto Supabase **helpdesk-pro** (`xpgdnzollhgmyqzergpo`, região `sa-east-1`), com as tabelas `perfis`, `chamados`, `comentarios`, `historico`, `artigos` e `anexos`, RLS, Realtime e bucket de anexos. O `supabase/seed.sql` deste repositório traz os 45 artigos da base embutida para popular um projeto novo.
 
-Na tela inicial há dois caminhos:
+Na tela inicial, a conta real vem primeiro e sozinha; abaixo, recolhida, a demonstração:
 
-1. **Testar agora, sem cadastro** — perfis de exemplo e dados apenas no navegador (`localStorage`). É o caminho rápido para recrutador.
-2. **Conta real no Supabase** — criar conta/entrar com e-mail e senha; chamados, comentários, artigos e anexos usam o backend. Se a confirmação de e-mail estiver ativa no projeto, o primeiro acesso só libera depois de clicar no link enviado (confira spam/lixo eletrônico); a demonstração continua disponível enquanto isso. Os e-mails de confirmação, recuperação, convite e troca de endereço têm templates próprios em português em `supabase/email-templates/` (com o passo a passo de onde colar no painel); link expirado mostra explicação e botão de reenvio no próprio app.
+1. **Conta real no Supabase** — entrar/criar conta com e-mail e senha; chamados, comentários, artigos e anexos usam o backend. Com a confirmação de e-mail ligada, o primeiro acesso libera pelo link do e-mail (confira spam/lixo eletrônico): os templates em português de `supabase/email-templates/` apontam para a rota própria `#/confirmar?token_hash=…&type=…`, onde só o clique no botão conclui (`verifyOtp`) — scanner de e-mail que pré-abre o link não consome a confirmação, e funciona em qualquer navegador. Convite e recuperação caem na tela de criar senha; confirmação entra direto com aviso. Links antigos do painel (retorno implícito `#access_token=…&type=invite`) também funcionam: o app captura o retorno antes de criar o cliente PKCE — que o descartava em silêncio, causa do antigo "link expirado toda hora" — e aplica a sessão com `setSession`, sem trocar outra conta aberta em silêncio. Link expirado mostra explicação no topo do login com reenvio, recuperação e entrada normal; validade única de **24 horas** no app e nos templates (painel: *Email OTP expiration* = 86400).
+2. **Só quero conhecer — demonstração sem cadastro** — perfis de exemplo e dados apenas no navegador (`localStorage`), expandidos pelo botão. É o caminho rápido para recrutador.
 
 As variáveis públicas do build de produção ficam em `.env.production`:
 
@@ -442,19 +442,19 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-650 testes unitários + 147 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+666 testes unitários + 147 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
-A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, busca aproximada, previsões), multi-empresa (isolamento da solicitante, filtro do técnico, resumo por empresa), SSO (domínio, provedor sugerido, opções OAuth, tradução de erro) e marketplace (estados e conectar/desconectar). Os E2E da onda 3 (`e2e/onda3.spec.ts`) cobrem SSO simulado rotulado, previsões no Hoje, resumo/parecidos/sugestão no detalhe, filtro por empresa + isolamento da solicitante, marketplace e busca aproximada.
+A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, busca aproximada, previsões), multi-empresa (isolamento da solicitante, filtro do técnico, resumo por empresa), SSO (domínio, provedor sugerido, opções OAuth, tradução de erro) e marketplace (estados e conectar/desconectar). Os E2E da onda 3 (`e2e/onda3.spec.ts`) cobrem login sem SSO simulado (corporativo só na conta real), previsões no Hoje, resumo/parecidos/sugestão no detalhe, filtro por empresa + isolamento da solicitante, marketplace e busca aproximada.
 
 ```bash
 npm test
-# ✓ 650 testes unitários
+# ✓ 666 testes unitários
 npm run test:banco
 # ✓ 147 verificações de banco (cadeia SQL + RLS por papel, Postgres local)
 npm run test:e2e
-# ✓ 131 testes no navegador (incl. 11 da onda 5 em e2e/v85-onda5.spec.ts: onboarding dos dois papéis, MFA rotulado na demo, correlação aceitar/recusar, ESM RH até a fila, assistente desligado por empresa + auditoria/PII, retenção com prévia, SDK/MCP e mobile)
+# ✓ 146 testes no navegador (incl. 11 da onda 5 em e2e/v85-onda5.spec.ts: onboarding dos dois papéis, MFA rotulado na demo, correlação aceitar/recusar, ESM RH até a fila, assistente desligado por empresa + auditoria/PII, retenção com prévia, SDK/MCP e mobile)
 ```
 
 ## Estrutura
@@ -542,7 +542,7 @@ achados por severidade e o que falta executar no banco
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 650 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 666 testes unitários,
 `npm audit --audit-level=high`, build e 59 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

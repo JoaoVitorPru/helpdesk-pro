@@ -54,7 +54,7 @@ import {
   type ResultadoBusca,
   type Usuario,
 } from './lib/domain';
-import { aoMudarSessao, definirNovaSenha, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
+import { aoMudarSessao, aplicarRetornoImplicit, definirNovaSenha, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
 import {
   atalhosTeclaAtivos,
   avisosQuarentena,
@@ -89,7 +89,7 @@ import {
   type Repositorio,
   type Tecnico,
 } from './lib/repositorio';
-import { supabaseConfigurado } from './lib/supabase';
+import { limparRetornoEmailGuardado, retornoEmailErro, retornoEmailImplicit, supabaseConfigurado } from './lib/supabase';
 import { descreverMudancas } from './lib/auditoria';
 import { aplicarMacro, type Macro } from './lib/macros';
 import {
@@ -106,7 +106,17 @@ import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
 import { chamadoDaLinha, lerRotaPublicaOnda4, type DadosOnda4, type LinhaImportacao } from './lib/onda4';
 import { hashDaRota, lerRotaApp } from './lib/rotas';
-import { avaliarSenha } from './lib/fluxo-auth';
+import {
+  avisoPosLink,
+  avaliarSenha,
+  ehRotaConfirmar,
+  identidadeDoToken,
+  lerRetornoAuth,
+  lerRotaConfirmar,
+  linkPedeSenha,
+  type RetornoAuth,
+  type TipoLinkEmail,
+} from './lib/fluxo-auth';
 import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, restaurarEstatisticas, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
 import {
@@ -142,7 +152,7 @@ import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
 import { ListaContaFolha, MenuConta, type ItemConta } from './telas/MenuConta';
 import { ProvedorToast, useToast } from './toast';
-import { TelaLogin } from './telas/Login';
+import { TelaConfirmarEmail, TelaLogin, TelaTrocaConta, type ModoLogin } from './telas/Login';
 import { useOperacao } from './useOperacao';
 import {
   cargoEfetivo,
@@ -463,7 +473,36 @@ function Aplicacao() {
   // Mesmo com demo salva, espera a leitura da sessão real: evita mostrar a
   // demo por um instante e trocar para a conta real logo em seguida.
   const [verificandoSessao, setVerificandoSessao] = useState(supabaseConfigurado);
-  const [recuperandoSenha, setRecuperandoSenha] = useState(false);
+  /** Criar senha pelo link do e-mail: convite (sem senha) ou recuperação. */
+  const [definirSenha, setDefinirSenha] = useState<'convite' | 'recuperacao' | null>(null);
+  /** Link de e-mail de outra conta que a sessão aberta: escolha explícita. */
+  const [trocaConta, setTrocaConta] = useState<{ emailAtual: string; emailLink: string | null } | null>(null);
+  const [carregandoTroca, setCarregandoTroca] = useState(false);
+  const [erroTroca, setErroTroca] = useState('');
+  /** Como a tela de login abre depois de um link que não concluiu. */
+  const [entradaLogin, setEntradaLogin] = useState<{ erro: RetornoAuth; email: string; modo: ModoLogin } | null>(
+    retornoEmailErro
+      ? { erro: retornoEmailErro, email: '', modo: retornoEmailErro.acao === 'recuperar-senha' ? 'recuperar' : 'entrar' }
+      : null,
+  );
+  /**
+   * Enquanto um link de e-mail não conclui (implícito capturado ou rota
+   * #/confirmar), a sessão NÃO entra sozinha: convite/recuperação precisam
+   * criar a senha antes, e outra conta aberta exige escolha explícita.
+   */
+  const segurandoRetornoRef = useRef(
+    Boolean(retornoEmailImplicit) || ehRotaConfirmar(window.location.hash),
+  );
+  const [hashAtual, setHashAtual] = useState(() => window.location.hash);
+  useEffect(() => {
+    const aoMudar = () => {
+      // Link de confirmação colado com o app já aberto também segura a sessão.
+      if (ehRotaConfirmar(window.location.hash)) segurandoRetornoRef.current = true;
+      setHashAtual(window.location.hash);
+    };
+    window.addEventListener('hashchange', aoMudar);
+    return () => window.removeEventListener('hashchange', aoMudar);
+  }, []);
   /** Desafio MFA pendente: sessão real com autenticador, ainda sem o código. */
   const [desafioMfa, setDesafioMfa] = useState<{ factorId: string; nome: string } | null>(null);
   const [codigoMfa, setCodigoMfa] = useState('');
@@ -475,6 +514,12 @@ function Aplicacao() {
   const [contaDesativada, setContaDesativada] = useState(false);
   const sessaoPendenteMfa = useRef<Awaited<ReturnType<typeof obterSessao>>>(null);
   const aplicarSessaoRef = useRef<((s: Awaited<ReturnType<typeof obterSessao>>, evento?: string) => Promise<void>) | null>(null);
+  const concluirLinkEmailRef = useRef<
+    ((sessao: NonNullable<Awaited<ReturnType<typeof obterSessao>>>, tipoLink: TipoLinkEmail) => void) | null
+  >(null);
+  const processarRetornoRef = useRef<
+    ((sessaoAtual: Awaited<ReturnType<typeof obterSessao>>, forcar?: boolean) => Promise<void>) | null
+  >(null);
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [erroNovaSenha, setErroNovaSenha] = useState('');
@@ -594,6 +639,10 @@ function Aplicacao() {
     // idUsuario não mudava). Só troca de usuário ou login novo reaplica.
     let usuarioAplicado: string | null = null;
     const aplicar = async (sessao: Awaited<ReturnType<typeof obterSessao>>, evento?: string) => {
+      if (segurandoRetornoRef.current) {
+        if (sessao) sessaoPendenteMfa.current = sessao;
+        return;
+      }
       const geracao = geracaoSessao.current;
       if (sessao && usuarioAplicado === sessao.user.id && modoAcessoRef.current === 'supabase' &&
           (evento === 'TOKEN_REFRESHED' || evento === 'INITIAL_SESSION' || evento === undefined)) {
@@ -619,7 +668,7 @@ function Aplicacao() {
       // (antes, recovery pulava o MFA e entrava direto — auditoria onda 3).
       if (evento === 'PASSWORD_RECOVERY') {
         sessaoPendenteMfa.current = sessao;
-        setRecuperandoSenha(true);
+        setDefinirSenha('recuperacao');
         return;
       }
       // MFA: conta com autenticador verificado só entra depois do código.
@@ -671,12 +720,69 @@ function Aplicacao() {
       setUsuario(u);
     };
     aplicarSessaoRef.current = aplicar;
+
+    // Link de e-mail concluiu (implícito ou token_hash): convite e
+    // recuperação criam a senha antes de entrar; os demais entram direto
+    // com o aviso do que foi confirmado.
+    const concluirLinkEmail = (sessao: NonNullable<Awaited<ReturnType<typeof obterSessao>>>, tipoLink: TipoLinkEmail) => {
+      sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
+      localStorage.removeItem(CHAVE_USUARIO);
+      if (linkPedeSenha(tipoLink)) {
+        sessaoPendenteMfa.current = sessao;
+        setDefinirSenha(tipoLink === 'invite' ? 'convite' : 'recuperacao');
+        return;
+      }
+      segurandoRetornoRef.current = false;
+      notificar(avisoPosLink(tipoLink));
+      void aplicar(sessao).catch(() => undefined);
+    };
+    concluirLinkEmailRef.current = concluirLinkEmail;
+
+    const processarRetornoImplicit = async (
+      sessaoAtual: Awaited<ReturnType<typeof obterSessao>>,
+      forcar = false,
+    ) => {
+      const retorno = retornoEmailImplicit;
+      if (!retorno) return;
+      const identidade = identidadeDoToken(retorno.accessToken);
+      if (!forcar && sessaoAtual && identidade.id && sessaoAtual.user.id !== identidade.id) {
+        // Outra conta aberta neste navegador: nunca troca em silêncio.
+        sessaoPendenteMfa.current = sessaoAtual;
+        setTrocaConta({
+          emailAtual: sessaoAtual.user.email ?? 'conta atual',
+          emailLink: identidade.email,
+        });
+        return;
+      }
+      try {
+        const sessao = await aplicarRetornoImplicit(retorno);
+        limparRetornoEmailGuardado();
+        setTrocaConta(null);
+        concluirLinkEmail(sessao, retorno.tipoLink);
+      } catch {
+        limparRetornoEmailGuardado();
+        setTrocaConta(null);
+        segurandoRetornoRef.current = false;
+        setEntradaLogin({
+          erro: lerRetornoAuth('#error=access_denied&error_code=otp_expired'),
+          email: identidade.email ?? '',
+          modo: 'entrar',
+        });
+        // A sessão que já estava aberta continua valendo.
+        if (sessaoAtual) void aplicar(sessaoAtual).catch(() => undefined);
+      }
+    };
+    processarRetornoRef.current = processarRetornoImplicit;
+
     obterSessao()
-      .then(aplicar)
+      .then(async (sessaoAtual) => {
+        if (retornoEmailImplicit) await processarRetornoImplicit(sessaoAtual);
+        else await aplicar(sessaoAtual);
+      })
       .catch(() => undefined)
       .finally(() => ativo && setVerificandoSessao(false));
     const cancelar = aoMudarSessao((s, evento) => {
-      if (evento === 'PASSWORD_RECOVERY') setRecuperandoSenha(true);
+      if (evento === 'PASSWORD_RECOVERY' && !segurandoRetornoRef.current) setDefinirSenha('recuperacao');
       // Fora do callback do Supabase para evitar deadlock com chamadas ao cliente.
       setTimeout(() => void aplicar(s, evento).catch(() => undefined), 0);
     });
@@ -684,7 +790,8 @@ function Aplicacao() {
       ativo = false;
       cancelar();
     };
-  }, []);
+    // notificar é estável (useCallback no ProvedorToast): roda uma vez.
+  }, [notificar]);
 
   // Carga inicial de dados
   const idUsuario = usuario ? (usuario.id ?? usuario.nome) : null;
@@ -2037,14 +2144,19 @@ function Aplicacao() {
         Carregando…
       </div>
     );
-  if (recuperandoSenha) {
+  if (definirSenha) {
     const forca = avaliarSenha(novaSenha);
+    const convite = definirSenha === 'convite';
     return (
       <main className="login-fundo login-fundo-centro">
         <div className="login-caixa login-caixa-estreita">
           <div className="marca"><MarcaIcone /><div><strong>HelpDesk Pro</strong><span>Central de suporte de TI</span></div></div>
-          <h1>Definir nova senha</h1>
-          <p className="texto-suave">Você chegou pelo link de recuperação enviado ao seu e-mail. Escolha a nova senha da conta real — ela vale já no próximo acesso.</p>
+          <h1>{convite ? 'Criar sua senha' : 'Definir nova senha'}</h1>
+          <p className="texto-suave">
+            {convite
+              ? 'Você aceitou o convite para o HelpDesk Pro. Escolha a senha que vai usar para entrar — é só isso que falta.'
+              : 'Você chegou pelo link de recuperação enviado ao seu e-mail. Escolha a nova senha da conta — ela vale já no próximo acesso.'}
+          </p>
           <form
             className="login-form"
             onSubmit={(e) => {
@@ -2055,10 +2167,12 @@ function Aplicacao() {
               setSalvandoSenha(true);
               void definirNovaSenha(novaSenha)
                 .then(async () => {
-                  setRecuperandoSenha(false);
+                  const origem = definirSenha;
+                  setDefinirSenha(null);
+                  segurandoRetornoRef.current = false;
                   setNovaSenha('');
                   setConfirmarSenha('');
-                  notificar('Senha redefinida.');
+                  notificar(origem === 'convite' ? 'Senha criada. Bem-vindo ao HelpDesk Pro!' : 'Senha redefinida.');
                   // Entra pela porta normal: se a conta tem MFA, o código
                   // do autenticador é pedido agora (recovery não pula).
                   const sessao = sessaoPendenteMfa.current ?? (await obterSessao().catch(() => null));
@@ -2081,13 +2195,65 @@ function Aplicacao() {
               <input maxLength={128} type="password" value={confirmarSenha} onChange={(e) => setConfirmarSenha(e.target.value)} autoComplete="new-password" />
             </label>
             {erroNovaSenha && <p className="erro" role="alert">{erroNovaSenha}</p>}
-            <button type="submit" className="botao-primario" disabled={salvandoSenha}>{salvandoSenha ? 'Salvando…' : 'Salvar nova senha'}</button>
-            <button type="button" className="link-sair" onClick={() => { setRecuperandoSenha(false); void sairSupabase(); }}>
+            <button type="submit" className="botao-primario" disabled={salvandoSenha}>{salvandoSenha ? 'Salvando…' : convite ? 'Criar senha e entrar' : 'Salvar nova senha'}</button>
+            <button type="button" className="link-discreto" onClick={() => { setDefinirSenha(null); segurandoRetornoRef.current = false; void sairSupabase(); }}>
               Cancelar e sair
             </button>
           </form>
         </div>
       </main>
+    );
+  }
+  if (trocaConta) {
+    return (
+      <TelaTrocaConta
+        emailAtual={trocaConta.emailAtual}
+        emailLink={trocaConta.emailLink}
+        carregando={carregandoTroca}
+        erro={erroTroca}
+        onContinuarLink={() => {
+          setErroTroca('');
+          setCarregandoTroca(true);
+          void processarRetornoRef.current?.(sessaoPendenteMfa.current, true)
+            .catch(() => setErroTroca('Não foi possível continuar pelo link. Tente de novo.'))
+            .finally(() => setCarregandoTroca(false));
+        }}
+        onManterAtual={() => {
+          limparRetornoEmailGuardado();
+          setTrocaConta(null);
+          segurandoRetornoRef.current = false;
+          const sessao = sessaoPendenteMfa.current;
+          if (sessao && aplicarSessaoRef.current) void aplicarSessaoRef.current(sessao);
+        }}
+      />
+    );
+  }
+  if (supabaseConfigurado && ehRotaConfirmar(hashAtual)) {
+    return (
+      <TelaConfirmarEmail
+        rota={lerRotaConfirmar(hashAtual)}
+        onConfirmado={(sessao, tipoLink) => {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          setHashAtual('');
+          concluirLinkEmailRef.current?.(sessao, tipoLink);
+        }}
+        onVoltar={(modo, motivo) => {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          setHashAtual('');
+          segurandoRetornoRef.current = false;
+          setEntradaLogin({
+            erro: motivo === 'expirado' ? lerRetornoAuth('#error=access_denied&error_code=otp_expired') : null,
+            email: '',
+            modo,
+          });
+          // Se já havia sessão aberta, ela volta a valer.
+          void obterSessao()
+            .then((sessao) => {
+              if (sessao && aplicarSessaoRef.current) return aplicarSessaoRef.current(sessao);
+            })
+            .catch(() => undefined);
+        }}
+      />
     );
   }
   if (erroVerificacaoMfa && !usuario) {
@@ -2206,7 +2372,17 @@ function Aplicacao() {
       </main>
     );
   }
-  if (!usuario) return <TelaLogin onEntrarDemo={entrarDemo} supabaseDisponivel={supabaseConfigurado} />;
+  if (!usuario)
+    return (
+      <TelaLogin
+        key={`${entradaLogin?.modo ?? 'entrar'}:${entradaLogin?.email ?? ''}:${entradaLogin?.erro?.codigo ?? ''}`}
+        onEntrarDemo={entrarDemo}
+        supabaseDisponivel={supabaseConfigurado}
+        retornoErro={entradaLogin?.erro ?? null}
+        emailInicial={entradaLogin?.email ?? ''}
+        modoInicial={entradaLogin?.modo ?? 'entrar'}
+      />
+    );
 
   const tecnico = usuario.papel === 'tecnico';
   const ver = (t: Tela) => podeVerTela(op.cargos, cargoAtual, t);

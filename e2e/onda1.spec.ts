@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara, nav, sair } from './apoio-nav';
+import { entrarDemo, irPara, nav, sair  } from './apoio-nav';
 
 // Onda 1: roteamento, presença, nota interna/@menção/seguidores, merge/split/pai-filho.
 test.beforeEach(async ({ page }) => {
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: string) {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 async function abrirChamado(page: Page, titulo: string) {

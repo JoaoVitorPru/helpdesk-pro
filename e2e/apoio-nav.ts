@@ -81,3 +81,15 @@ export async function sair(page: Page) {
   const menu = await abrirConta(page);
   await menu.getByRole('menuitem', { name: 'Sair' }).click();
 }
+
+/**
+ * Entra na demonstração (v8.13: recolhida atrás do botão "Só quero
+ * conhecer", abaixo da conta real). Expande se preciso e clica no perfil.
+ */
+export async function entrarDemo(page: Page, nome: string) {
+  const conhecer = page.getByRole('button', { name: /Só quero conhecer/ });
+  if ((await conhecer.count()) && (await conhecer.getAttribute('aria-expanded')) !== 'true') {
+    await conhecer.click();
+  }
+  await page.getByRole('button', { name: new RegExp(nome) }).click();
+}

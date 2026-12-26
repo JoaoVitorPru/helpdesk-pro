@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import type { CargoId, Usuario } from './domain';
 import { dominioPermitido } from './sso';
 import { comTimeout, supabase } from './supabase';
+import type { RetornoImplicit, TipoLinkEmail } from './fluxo-auth';
 import { montarOpcoesOAuth, traduzirErroSso, type ProvedorSso } from './sso';
 
 function cliente() {
@@ -19,7 +20,7 @@ function traduzirErroAuth(mensagem: string): string {
     return 'E-mail ou senha incorretos.';
   if (m.includes('user already registered') || m.includes('already been registered'))
     // Sem enumerar: não confirma se o e-mail já tem conta.
-    return 'Não foi possível criar a conta com este e-mail. Se você já tiver conta, use a aba Entrar ou recupere a senha.';
+    return 'Não foi possível criar a conta com este e-mail. Se você já tiver conta, entre normalmente ou recupere a senha.';
   if (m.includes('password should be at least'))
     return 'A senha deve ter pelo menos 8 caracteres.';
   if (m.includes('rate limit') || m.includes('too many requests'))
@@ -165,6 +166,59 @@ export async function recuperarSenha(email: string): Promise<void> {
     redirectTo: destinoAuth(),
   }), 20_000, 'O envio do e-mail de recuperação demorou demais');
   if (error) throw new Error(traduzirErroAuth(error.message));
+}
+
+/** Link de e-mail que não concluiu: `codigo` permite a tela oferecer a saída certa. */
+export class ErroLinkEmail extends Error {
+  codigo: string;
+  constructor(codigo: string, mensagem: string) {
+    super(mensagem);
+    this.codigo = codigo;
+  }
+}
+
+function traduzirErroLink(error: { message: string; code?: string }): ErroLinkEmail {
+  const codigo = error.code ?? '';
+  const m = error.message.toLowerCase();
+  if (codigo === 'otp_expired' || m.includes('expired') || m.includes('invalid') || codigo === 'otp_disabled')
+    return new ErroLinkEmail(
+      'otp_expired',
+      'Este link expirou ou já foi usado. Só o link mais novo vale — peça um novo abaixo.',
+    );
+  if (m.includes('rate limit') || m.includes('too many'))
+    return new ErroLinkEmail('rate_limit', 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente de novo.');
+  return new ErroLinkEmail(codigo || 'desconhecido', traduzirErroAuth(error.message));
+}
+
+/**
+ * Aplica a sessão do retorno implícito (link do painel: convite/confirmação).
+ * O cliente PKCE descartava esse retorno em silêncio; aqui o setSession
+ * valida os tokens no servidor e a sessão passa a valer.
+ */
+export async function aplicarRetornoImplicit(retorno: RetornoImplicit): Promise<Session> {
+  const { data, error } = await comTimeout(
+    cliente().auth.setSession({ access_token: retorno.accessToken, refresh_token: retorno.refreshToken }),
+    20_000,
+    'A confirmação do link demorou demais',
+  );
+  if (error) throw traduzirErroLink(error);
+  if (!data.session) throw new ErroLinkEmail('sem_sessao', 'Não foi possível concluir pelo link. Peça um novo abaixo.');
+  return data.session;
+}
+
+/**
+ * Conclui o link dos templates novos (token_hash) no clique do botão da tela
+ * #/confirmar — nunca no GET, para scanner de e-mail não consumir o link.
+ */
+export async function confirmarTokenEmail(tokenHash: string, tipoLink: TipoLinkEmail): Promise<Session> {
+  const { data, error } = await comTimeout(
+    cliente().auth.verifyOtp({ token_hash: tokenHash, type: tipoLink }),
+    20_000,
+    'A confirmação do link demorou demais',
+  );
+  if (error) throw traduzirErroLink(error);
+  if (!data.session) throw new ErroLinkEmail('sem_sessao', 'Não foi possível concluir pelo link. Peça um novo abaixo.');
+  return data.session;
 }
 
 /** Define a nova senha na sessão de recuperação (link do e-mail). */

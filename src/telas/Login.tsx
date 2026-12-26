@@ -1,7 +1,24 @@
-import { useState, type ReactNode } from 'react';
-import { CheckCircle2, ChevronRight, Eye, EyeOff, MailCheck } from 'lucide-react';
-import { criarConta, entrar as entrarSupabase, entrarComProvedor, recuperarSenha, reenviarConfirmacao } from '../lib/auth';
-import { lerRetornoAuth } from '../lib/fluxo-auth';
+import { useRef, useState, type ReactNode } from 'react';
+import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, MailCheck } from 'lucide-react';
+import type { Session } from '@supabase/supabase-js';
+import {
+  confirmarTokenEmail,
+  criarConta,
+  entrar as entrarSupabase,
+  entrarComProvedor,
+  recuperarSenha,
+  reenviarConfirmacao,
+} from '../lib/auth';
+import {
+  VALIDADE_LINK_EMAIL,
+  avaliarSenha,
+  rotuloConfirmacao,
+  textoConfirmacao,
+  tituloConfirmacao,
+  type RetornoAuth,
+  type RotaConfirmar,
+  type TipoLinkEmail,
+} from '../lib/fluxo-auth';
 import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
@@ -51,24 +68,53 @@ function PerfisDemo({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
   );
 }
 
-function FormularioContaReal() {
-  const retorno = lerRetornoAuth(window.location.hash);
-  const [modo, setModo] = useState<'entrar' | 'criar' | 'recuperar' | 'confirmar'>(
-    retorno?.acao === 'recuperar-senha' ? 'recuperar' : 'entrar',
-  );
+export type ModoLogin = 'entrar' | 'criar' | 'recuperar';
+
+const TITULO_MODO: Record<ModoLogin, string> = {
+  entrar: 'Entrar',
+  criar: 'Criar conta',
+  recuperar: 'Esqueci minha senha',
+};
+
+/**
+ * Conta real, sozinha no topo: e-mail, senha, Entrar. Criar conta e
+ * recuperar senha são links discretos que trocam o formulário — sem abas
+ * competindo com a ação principal.
+ */
+function FormularioContaReal({
+  retorno,
+  emailInicial,
+  modoInicial,
+}: {
+  retorno: RetornoAuth;
+  emailInicial: string;
+  modoInicial: ModoLogin;
+}) {
+  const [modo, setModo] = useState<ModoLogin>(modoInicial);
+  const [aguardandoConfirmacao, setAguardandoConfirmacao] = useState(false);
   const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(emailInicial);
   const [senha, setSenha] = useState('');
   const [nome, setNome] = useState('');
   const [departamento, setDepartamento] = useState('Administrativo');
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const [erroLogin, setErroLogin] = useState(false);
+  const campoEmail = useRef<HTMLInputElement>(null);
+
+  function trocarModo(novo: ModoLogin) {
+    setModo(novo);
+    setErro('');
+    setAviso('');
+    setErroLogin(false);
+  }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setErro('');
     setAviso('');
+    setErroLogin(false);
     if (!email.includes('@')) return setErro('Informe um e-mail válido.');
     if (modo === 'criar' && senha.length < 8) return setErro('A senha deve ter pelo menos 8 caracteres.');
     if (modo === 'criar' && nome.trim().length < 3) return setErro('Informe seu nome completo.');
@@ -77,7 +123,10 @@ function FormularioContaReal() {
       if (modo === 'recuperar') {
         await recuperarSenha(email.trim());
         // Sem enumerar: mesma resposta exista ou não a conta.
-        setAviso('Se este e-mail tiver conta, enviamos um link para redefinir a senha. Ele vale por 1 hora — confira a caixa de entrada e o spam.');
+        setAviso(
+          `Se este e-mail tiver conta, enviamos um link para criar uma nova senha. ` +
+            `Ele vale por ${VALIDADE_LINK_EMAIL} e só o link mais novo funciona — confira a caixa de entrada e o spam.`,
+        );
       } else if (modo === 'entrar') {
         await entrarSupabase(email.trim(), senha);
       } else {
@@ -88,24 +137,37 @@ function FormularioContaReal() {
           departamento,
         });
         if (!logado) {
-          setModo('confirmar');
+          setAguardandoConfirmacao(true);
           setSenha('');
         }
       }
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível concluir.');
+      // Conta não confirmada não é distinguida de senha errada (não vira
+      // oráculo de enumeração) — mas a saída de reenvio fica visível.
+      if (modo === 'entrar') setErroLogin(true);
     } finally {
       setCarregando(false);
     }
   }
 
   async function reenviar() {
-    if (!email.includes('@')) return setErro('Informe o e-mail da conta para reenviar a confirmação.');
+    if (!email.includes('@')) {
+      setErro('Informe o e-mail da conta no campo acima para reenviar a confirmação.');
+      campoEmail.current?.focus();
+      return;
+    }
     setErro('');
     setCarregando(true);
     try {
       await reenviarConfirmacao(email.trim());
-      setAviso('Novo link enviado. Confira a caixa de entrada e o spam — o link anterior deixou de valer.');
+      setAviso(
+        aguardandoConfirmacao
+          ? `Novo link enviado para ${email.trim()}. Ele vale por ${VALIDADE_LINK_EMAIL} e só o mais novo funciona — confira a caixa de entrada e o spam.`
+          : `Se este e-mail tiver uma conta aguardando confirmação, enviamos um novo link. ` +
+              `Ele vale por ${VALIDADE_LINK_EMAIL} e só o link mais novo funciona — confira a caixa de entrada e o spam.`,
+      );
+      setErroLogin(false);
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível reenviar.');
     } finally {
@@ -113,84 +175,89 @@ function FormularioContaReal() {
     }
   }
 
-  if (modo === 'confirmar') {
+  async function entrarSso(provedor: ProvedorSso) {
+    setErro('');
+    try {
+      await entrarComProvedor(provedor);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível iniciar o login corporativo.');
+    }
+  }
+
+  if (aguardandoConfirmacao) {
     return (
       <div className="fluxo-email" role="status">
         <MailCheck size={36} className="fluxo-email-icone" aria-hidden="true" />
-        <h3>Confirme seu e-mail para entrar</h3>
+        <h2>Confirme seu e-mail para entrar</h2>
         <ol className="fluxo-email-passos">
           <li>Abra a caixa de entrada de <strong>{email}</strong> (confira também o spam).</li>
           <li>Toque em <strong>“Confirmar minha conta”</strong> no e-mail do HelpDesk Pro.</li>
-          <li>Volte aqui e entre com seu e-mail e senha.</li>
+          <li>Você entra direto, sem precisar digitar a senha de novo.</li>
         </ol>
-        <p className="texto-suave">O link vale por 24 horas. Enquanto isso, a demonstração sem cadastro já funciona.</p>
+        <p className="texto-suave">
+          O link vale por {VALIDADE_LINK_EMAIL} e só o mais novo funciona: se pedir outro e-mail,
+          use o último que chegar.
+        </p>
         {erro && <p className="erro" role="alert">{erro}</p>}
         {aviso && <p className="aviso-ok" role="status">{aviso}</p>}
         <div className="fluxo-email-acoes">
+          <button type="button" className="botao-primario" onClick={() => { setAguardandoConfirmacao(false); trocarModo('entrar'); }}>
+            Já confirmei — entrar
+          </button>
           <button type="button" className="botao-secundario" disabled={carregando} onClick={() => void reenviar()}>
             {carregando ? 'Reenviando…' : 'Não recebi — reenviar e-mail'}
-          </button>
-          <button type="button" className="botao-primario" onClick={() => { setModo('entrar'); setAviso(''); }}>
-            Já confirmei — entrar
           </button>
         </div>
       </div>
     );
   }
 
+  const forca = avaliarSenha(senha);
+
   return (
     <>
-      {retorno && (
+      <h1 className="acesso-titulo">{TITULO_MODO[modo]}</h1>
+      {retorno && modo === 'entrar' && (
         <div className="fluxo-email fluxo-email-alerta" role="alert">
-          <h3>{retorno.titulo}</h3>
+          <h2>{retorno.titulo}</h2>
           <p className="texto-suave">{retorno.texto}</p>
-          {retorno.acao === 'reenviar-confirmacao' && (
+          <div className="fluxo-email-acoes">
             <button type="button" className="botao-secundario" disabled={carregando} onClick={() => void reenviar()}>
               {carregando ? 'Reenviando…' : 'Reenviar e-mail de confirmação'}
             </button>
-          )}
+            <button type="button" className="link-discreto" onClick={() => trocarModo('recuperar')}>
+              Criar ou recuperar a senha
+            </button>
+          </div>
+          <p className="texto-suave">Já confirmou o e-mail? É só entrar com e-mail e senha abaixo.</p>
         </div>
       )}
-      <div className="abas-login" role="group" aria-label="Entrar ou criar conta real">
-        <button
-          aria-pressed={modo === 'entrar'}
-          className={modo === 'entrar' ? 'ativo' : ''}
-          onClick={() => setModo('entrar')}
-          type="button"
-        >
-          Entrar
-        </button>
-        <button
-          aria-pressed={modo === 'criar'}
-          className={modo === 'criar' ? 'ativo' : ''}
-          onClick={() => setModo('criar')}
-          type="button"
-        >
-          Criar conta
-        </button>
-      </div>
       <form onSubmit={enviar} className="login-form">
         {modo === 'criar' && (
           <label>
             Nome completo
-            <input maxLength={200} value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" />
+            <input maxLength={200} value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" autoFocus />
           </label>
         )}
         <label>
           E-mail
-          <input maxLength={254}
+          <input
+            ref={campoEmail}
+            maxLength={254}
             type="email"
             placeholder="voce@empresa.com.br"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
+            autoFocus={modo !== 'criar'}
           />
         </label>
         {modo !== 'recuperar' && (
           <label>
             Senha
             <span className="campo-senha">
-              <input maxLength={128}
+              <input
+                maxLength={128}
                 type={mostrarSenha ? 'text' : 'password'}
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
@@ -200,16 +267,21 @@ function FormularioContaReal() {
                 {mostrarSenha ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </span>
-            {modo === 'criar' && <small className="texto-suave">Mínimo de 8 caracteres. Depois do cadastro, é preciso confirmar o e-mail antes do primeiro acesso.</small>}
+            {modo === 'criar' && (
+              <span className="forca-senha" aria-live="polite">
+                <span className="forca-senha-trilha"><span className={`forca-senha-barra nivel-${forca.nivel}`} /></span>
+                <small className="texto-suave">
+                  {senha ? forca.rotulo : 'Mínimo de 8 caracteres.'} Depois do cadastro, confirme o e-mail para entrar.
+                </small>
+              </span>
+            )}
           </label>
         )}
-        {modo === 'entrar' && (
-          <button type="button" className="link-sair" onClick={() => { setModo('recuperar'); setErro(''); setAviso(''); }}>
-            Esqueci minha senha
-          </button>
-        )}
         {modo === 'recuperar' && (
-          <p className="texto-suave">Informe o e-mail da conta e enviamos um link para criar uma nova senha.</p>
+          <p className="texto-suave">
+            Informe o e-mail da conta e enviamos um link para criar uma nova senha.
+            O link vale por {VALIDADE_LINK_EMAIL}.
+          </p>
         )}
         {modo === 'criar' && (
           <>
@@ -232,156 +304,253 @@ function FormularioContaReal() {
             {erro}
           </p>
         )}
+        {erroLogin && (
+          <p className="acesso-reenvio">
+            Não confirmou o e-mail ainda?{' '}
+            <button type="button" className="link-discreto" disabled={carregando} onClick={() => void reenviar()}>
+              Reenviar confirmação
+            </button>
+          </p>
+        )}
         {aviso && (
           <p className="aviso-ok aviso-com-icone" role="status">
             <CheckCircle2 size={18} aria-hidden="true" /> {aviso}
           </p>
         )}
         <button type="submit" className="botao-primario" disabled={carregando}>
-          {carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar com conta real' : modo === 'criar' ? 'Criar conta real' : 'Enviar link de recuperação'}
+          {carregando
+            ? 'Aguarde…'
+            : modo === 'entrar'
+              ? 'Entrar'
+              : modo === 'criar'
+                ? 'Criar conta'
+                : 'Enviar link de recuperação'}
         </button>
       </form>
+
+      {modo === 'entrar' ? (
+        <>
+          <p className="acesso-links">
+            <button type="button" className="link-discreto" onClick={() => trocarModo('recuperar')}>
+              Esqueci minha senha
+            </button>
+            <span aria-hidden="true">·</span>
+            <button type="button" className="link-discreto" onClick={() => trocarModo('criar')}>
+              Criar conta
+            </button>
+          </p>
+          <div className="acesso-sso">
+            <p className="acesso-apoio">Ou entre com a conta corporativa:</p>
+            <div className="login-sso-botoes">
+              {PROVEDORES_SSO.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="botao-secundario botao-sso"
+                  onClick={() => void entrarSso(p.id)}
+                  aria-label={`Entrar com ${p.nome}`}
+                >
+                  {p.nome}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <p className="acesso-links">
+          <button type="button" className="link-discreto" onClick={() => trocarModo('entrar')}>
+            Voltar para entrar
+          </button>
+        </p>
+      )}
     </>
   );
 }
 
 /**
- * Login da publicação pública: demonstração local sem cadastro e, quando o
- * Supabase está configurado, conta real. Ninguém precisa confirmar e-mail
- * para conhecer o sistema.
+ * Login: conta real primeiro e sozinha; demonstração recolhida abaixo,
+ * atrás de um botão. Ninguém precisa confirmar e-mail para conhecer o
+ * sistema, e quem tem conta não disputa atenção com a demo.
  */
 export function TelaLogin({
   onEntrarDemo,
   supabaseDisponivel,
+  retornoErro = null,
+  emailInicial = '',
+  modoInicial = 'entrar',
 }: {
   onEntrarDemo: (u: Usuario) => void;
   supabaseDisponivel: boolean;
+  retornoErro?: RetornoAuth;
+  emailInicial?: string;
+  modoInicial?: ModoLogin;
 }) {
-  const [emailDemo, setEmailDemo] = useState('');
-  const [avisoSso, setAvisoSso] = useState('');
-  const [erroSso, setErroSso] = useState('');
-
-  async function entrarSso(provedor: ProvedorSso, simulado: boolean) {
-    setErroSso('');
-    if (simulado) {
-      const nome = provedor === 'google' ? 'Google Workspace' : 'Microsoft 365';
-      setAvisoSso(
-        `Login com ${nome} simulado: na demonstração nenhum provedor é chamado. ` +
-          'Na conta real, este botão redireciona para o provedor via Supabase Auth ' +
-          '(precisa habilitar o provedor no painel — passo a passo no README). ' +
-          'Para testar agora, entre com um perfil acima.',
-      );
-      return;
-    }
-    try {
-      await entrarComProvedor(provedor);
-    } catch (err) {
-      setErroSso(err instanceof Error ? err.message : 'Não foi possível iniciar o login corporativo.');
-    }
-  }
-
-  function botoesSso(simulado: boolean) {
-    return (
-      <div className="login-sso">
-        <div className="login-sso-botoes">
-          {PROVEDORES_SSO.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="botao-secundario botao-sso"
-              onClick={() => void entrarSso(p.id, simulado)}
-              aria-label={`Entrar com ${p.nome}${simulado ? ' (simulação)' : ''}`}
-            >
-              {p.nome}
-              {simulado && <span className="selo-simulado">simulado</span>}
-            </button>
-          ))}
-        </div>
-        {simulado && avisoSso && (
-          <p className="aviso-ok sso-aviso" role="status">
-            {avisoSso}
-          </p>
-        )}
-        {!simulado && erroSso && (
-          <p className="erro" role="alert">
-            {erroSso}
-          </p>
-        )}
-      </div>
-    );
-  }
-  const [erroDemo, setErroDemo] = useState('');
-
-  function enviarDemo(e: React.FormEvent) {
-    e.preventDefault();
-    if (!emailDemo.includes('@')) {
-      setErroDemo('Informe um e-mail válido para continuar na demonstração.');
-      return;
-    }
-    const nome = emailDemo
-      .split('@')[0]
-      .split(/[._-]/)
-      .filter(Boolean)
-      .map((parte) => parte[0].toUpperCase() + parte.slice(1))
-      .join(' ');
-    onEntrarDemo({ nome: nome || 'Usuário', papel: 'solicitante', empresaId: 'emp-vetor' });
-  }
+  const [demoAberta, setDemoAberta] = useState(!supabaseDisponivel);
 
   return (
     <LayoutLogin>
-      <h1 className="acesso-titulo">Entrar</h1>
-      <div className={`acesso-caminhos${supabaseDisponivel ? '' : ' acesso-caminhos-um'}`}>
-        <section className="acesso-caminho" aria-labelledby="login-demo-titulo">
-          <div className="acesso-caminho-topo">
-            <h2 id="login-demo-titulo">Testar sem cadastro</h2>
-            <span className="selo-simulado">Demo</span>
-          </div>
-          <p className="acesso-apoio">Escolha um perfil. Os dados ficam só neste navegador.</p>
-          <PerfisDemo onEntrar={onEntrarDemo} />
-          <details className="acesso-mais">
-            <summary>Usar meu e-mail na demonstração</summary>
-            <form onSubmit={enviarDemo} className="acesso-form-demo">
-              <label>
-                E-mail (entra como solicitante)
-                <input maxLength={254}
-                  type="email"
-                  placeholder="voce@empresa.com.br"
-                  value={emailDemo}
-                  onChange={(e) => setEmailDemo(e.target.value)}
-                />
-              </label>
-              {erroDemo && <p className="erro">{erroDemo}</p>}
-              <button type="submit" className="botao-secundario">
-                Entrar na demonstração
-              </button>
-            </form>
-          </details>
-          <div className="acesso-sso">
-            <p className="acesso-apoio">Login corporativo (na demonstração é simulado):</p>
-            {botoesSso(true)}
-          </div>
+      {supabaseDisponivel ? (
+        <section className="acesso-cartao" aria-label="Entrar na sua conta">
+          <FormularioContaReal retorno={retornoErro} emailInicial={emailInicial} modoInicial={modoInicial} />
         </section>
+      ) : (
+        <h1 className="acesso-titulo">Entrar</h1>
+      )}
 
-        {supabaseDisponivel && (
-          <section className="acesso-caminho acesso-caminho-real" aria-labelledby="login-real-titulo">
-            <div className="acesso-caminho-topo">
-              <h2 id="login-real-titulo">Conta real</h2>
-            </div>
-            <p className="acesso-apoio">Chamados salvos no banco, com atualização em tempo real.</p>
-            <FormularioContaReal />
-            <div className="acesso-sso">
-              <p className="acesso-apoio">Ou com a conta corporativa (SSO):</p>
-              {botoesSso(false)}
-            </div>
-            <p className="selo-modo-login">Backend conectado · dados reais ficam no Supabase</p>
-          </section>
+      <section className="acesso-demo" aria-label="Demonstração sem cadastro">
+        <div className="acesso-divisor" aria-hidden="true">
+          <span>{supabaseDisponivel ? 'ainda não tem conta?' : 'demonstração'}</span>
+        </div>
+        <button
+          type="button"
+          className="botao-secundario acesso-demo-botao"
+          aria-expanded={demoAberta}
+          onClick={() => setDemoAberta((v) => !v)}
+        >
+          Só quero conhecer — demonstração sem cadastro
+          <ChevronDown size={18} className={`icone acesso-demo-seta${demoAberta ? ' aberta' : ''}`} aria-hidden="true" />
+        </button>
+        {demoAberta && (
+          <div className="acesso-demo-corpo">
+            <p className="acesso-apoio">
+              Escolha um perfil para testar. É uma demonstração: os dados ficam só neste
+              navegador e nada é enviado para o servidor.
+            </p>
+            <PerfisDemo onEntrar={onEntrarDemo} />
+          </div>
         )}
-      </div>
+      </section>
 
       <a className="acesso-ajuda" href={ROTA_AJUDA}>
         Resolver sozinho na central de ajuda, sem login
         <ChevronRight size={16} className="icone" aria-hidden="true" />
       </a>
+    </LayoutLogin>
+  );
+}
+
+/**
+ * Tela do link novo dos e-mails (#/confirmar?token_hash=...&type=...).
+ * Nada é verificado ao abrir: só o clique no botão conclui, então scanner
+ * de e-mail que pré-abre o link não consome a confirmação.
+ */
+export function TelaConfirmarEmail({
+  rota,
+  onConfirmado,
+  onVoltar,
+}: {
+  rota: RotaConfirmar | null;
+  onConfirmado: (sessao: Session, tipoLink: TipoLinkEmail) => void;
+  onVoltar: (modo: ModoLogin, motivo: 'expirado' | 'normal') => void;
+}) {
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  async function confirmar() {
+    if (!rota) return;
+    setErro('');
+    setCarregando(true);
+    try {
+      const sessao = await confirmarTokenEmail(rota.tokenHash, rota.tipoLink);
+      onConfirmado(sessao, rota.tipoLink);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível concluir pelo link.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  return (
+    <LayoutLogin>
+      <section className="acesso-cartao" aria-label="Confirmar pelo link do e-mail">
+        <div className="fluxo-email">
+          <MailCheck size={36} className="fluxo-email-icone" aria-hidden="true" />
+          <h1 className="acesso-titulo">{rota ? tituloConfirmacao(rota.tipoLink) : 'Este link está incompleto'}</h1>
+          {rota ? (
+            <>
+              <p className="texto-suave">{textoConfirmacao(rota.tipoLink)}</p>
+              <p className="texto-suave">
+                O link vale por {VALIDADE_LINK_EMAIL}, só funciona uma vez e só o mais novo vale.
+              </p>
+            </>
+          ) : (
+            <p className="texto-suave">
+              O endereço chegou cortado — provavelmente o e-mail quebrou o link em duas linhas.
+              Abra o e-mail de novo e toque no botão, ou peça um link novo na tela de entrada.
+            </p>
+          )}
+          {erro && (
+            <div className="fluxo-email fluxo-email-alerta" role="alert">
+              <h2>Este link expirou</h2>
+              <p className="texto-suave">{erro}</p>
+            </div>
+          )}
+          <div className="fluxo-email-acoes fluxo-email-acoes-coluna">
+            {rota && !erro && (
+              <button type="button" className="botao-primario" disabled={carregando} onClick={() => void confirmar()}>
+                {carregando ? 'Confirmando…' : rotuloConfirmacao(rota.tipoLink)}
+              </button>
+            )}
+            {erro && (
+              <>
+                <button type="button" className="botao-primario" onClick={() => onVoltar('entrar', 'expirado')}>
+                  Reenviar e-mail de confirmação
+                </button>
+                <button type="button" className="botao-secundario" onClick={() => onVoltar('recuperar', 'expirado')}>
+                  Criar ou recuperar a senha
+                </button>
+              </>
+            )}
+            <button type="button" className="link-discreto" onClick={() => onVoltar('entrar', 'normal')}>
+              Já confirmei — entrar normalmente
+            </button>
+          </div>
+        </div>
+      </section>
+    </LayoutLogin>
+  );
+}
+
+/**
+ * O link do e-mail é de outra conta que não a sessão aberta neste
+ * navegador: nunca troca em silêncio — a pessoa escolhe.
+ */
+export function TelaTrocaConta({
+  emailAtual,
+  emailLink,
+  carregando,
+  erro,
+  onContinuarLink,
+  onManterAtual,
+}: {
+  emailAtual: string;
+  emailLink: string | null;
+  carregando: boolean;
+  erro: string;
+  onContinuarLink: () => void;
+  onManterAtual: () => void;
+}) {
+  return (
+    <LayoutLogin>
+      <section className="acesso-cartao" aria-label="Confirmar troca de conta">
+        <div className="fluxo-email">
+          <MailCheck size={36} className="fluxo-email-icone" aria-hidden="true" />
+          <h1 className="acesso-titulo">Continuar com qual conta?</h1>
+          <p className="texto-suave">
+            Você abriu um link de e-mail{emailLink ? <> da conta <strong>{emailLink}</strong></> : ''},
+            mas este navegador já está conectado como <strong>{emailAtual}</strong>.
+          </p>
+          {erro && <p className="erro" role="alert">{erro}</p>}
+          <div className="fluxo-email-acoes fluxo-email-acoes-coluna">
+            <button type="button" className="botao-primario" disabled={carregando} onClick={onContinuarLink}>
+              {carregando ? 'Aguarde…' : emailLink ? `Continuar como ${emailLink}` : 'Continuar pelo link do e-mail'}
+            </button>
+            <button type="button" className="botao-secundario" disabled={carregando} onClick={onManterAtual}>
+              Manter a conta atual ({emailAtual})
+            </button>
+          </div>
+        </div>
+      </section>
     </LayoutLogin>
   );
 }

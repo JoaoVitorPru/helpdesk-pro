@@ -69,11 +69,22 @@ inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
 - **Authentication → Policies**: senha mínima 8+; ligar **Secure password
   change** (troca de senha exige reautenticação recente).
 - Confirmação de e-mail: ligada é o padrão seguro; o app avisa para
-  confirmar antes do primeiro acesso.
+  confirmar antes do primeiro acesso. Templates em
+  `supabase/email-templates/` (colar no painel, ver o README de lá): os 5
+  com link apontam para `#/confirmar?token_hash={{ .TokenHash }}&type=…`
+  e só concluem no clique do botão (`verifyOtp`), sem consumir no GET.
+- **Email OTP expiration = 86400** (24 horas, Authentication → Sign In /
+  Providers → Email): é a validade que app e templates prometem para
+  todos os links de e-mail (confirmação, convite, recuperação, link
+  mágico, troca de e-mail). Só o link mais novo vale; reenviar invalida
+  o anterior.
+- Site URL **sem barra no final** (os templates montam
+  `{{ .SiteURL }}#/confirmar?…`).
+- Se o SMTP é o Resend, desligue open/click tracking do domínio: o
+  rastreio reescreve o link e pode consumir/expirar a confirmação.
 - SSO (Google/Microsoft): só ligue o provedor se for usar; confira o
   vínculo automático por e-mail verificado antes de abrir para domínio
-  externo. Sem provedor ligado, os botões da demonstração são simulação
-  rotulada.
+  externo. Os botões ficam só na conta real; não há SSO simulado.
 
 ## 4. Ligar o app
 

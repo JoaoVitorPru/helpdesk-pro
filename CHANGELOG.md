@@ -4,6 +4,67 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.13.0] — 2026-12-25
+
+Conta e e-mail sem fricção. Causa do "link expirado toda hora"
+confirmada no código: convite e "Send confirmation email" do painel
+voltam implícitos (`#access_token=…&type=invite`) e o cliente Supabase
+em PKCE recusava esse retorno em silêncio ("Not a valid PKCE flow url",
+erro engolido na inicialização) — o primeiro clique consumia o token no
+servidor, a sessão era descartada sem mensagem e os cliques seguintes
+caíam em `otp_expired`. Login simplificado: conta real primeiro e
+sozinha, demonstração recolhida abaixo. 666 testes unitários + 146 E2E
+(fluxo de e-mail com Supabase mockado na rede).
+
+### Corrigido
+- **Retorno implícito de e-mail aplicado de verdade**: o app captura
+  `access_token`/`refresh_token`/`type` conhecido do hash **antes** de
+  criar o cliente Supabase, limpa o hash, guarda na aba (recarregar não
+  perde o link já consumido) e aplica com `setSession`. Links atuais do
+  painel funcionam sem mexer no painel. Se outra conta já estiver
+  aberta neste navegador, nada troca em silêncio: tela "Continuar como
+  <e-mail>" ou manter a atual.
+- **Convite cai em "Criar sua senha"** (convidado nasce sem senha; antes
+  não havia tela para ele) e recuperação em "Definir nova senha", com a
+  sessão segurada até a senha existir — e MFA continua sendo pedido
+  depois, sem pular.
+- **Confirmação de cadastro entra direto** com aviso "E-mail
+  confirmado"; link mágico e troca de e-mail idem, cada um com seu
+  aviso.
+- **Link expirado com saídas claras** no topo do login (não mais
+  enterrado): reenviar confirmação, criar/recuperar a senha e entrar
+  normalmente, e-mail pré-preenchido quando conhecido e o aviso honesto
+  de que só o link mais novo vale.
+- **Erro de login com saída visível**: "Não confirmou o e-mail ainda?
+  Reenviar confirmação" sob o erro — sem distinguir conta não
+  confirmada de senha errada (anti-enumeração mantida, reenvio
+  genérico).
+
+### Adicionado
+- **Rota própria `#/confirmar?token_hash=…&type=…`** e os 5 templates
+  com link apontando para ela (`{{ .SiteURL }}#/confirmar?…`, tipos
+  `signup`/`invite`/`recovery`/`magiclink`/`email_change`): abrir o
+  e-mail só mostra a tela; `verifyOtp` roda no clique do botão, então
+  scanner/prefetch não consome o link e ele funciona em qualquer
+  navegador. Link cortado e link expirado têm tela própria com saídas.
+  Aplicar os templates no painel continua sendo passo manual (roteiro
+  em `supabase/email-templates/README.md`).
+- **Validade única de 24 horas** no app e nos templates (antes:
+  confirmação/convite prometiam 24h, recuperação/link mágico 1h, e o
+  painel não estava registrado). Painel deve ficar com *Email OTP
+  expiration* = 86400 — registrado no README dos templates e em
+  `docs/backend.md`.
+
+### Alterado
+- **Tela de login em uma coluna**: conta real no topo (e-mail, senha,
+  **Entrar**, links discretos *Esqueci minha senha* · *Criar conta*,
+  SSO corporativo discreto só na conta real) e demonstração recolhida
+  abaixo do divisor, atrás de **"Só quero conhecer — demonstração sem
+  cadastro"**. Mesma ordem no celular. Saíram: abas Entrar/Criar conta,
+  formulário "usar meu e-mail na demonstração" e SSO simulado.
+  Cadastro, aguardando confirmação e recuperação com mensagens humanas
+  e próximo passo óbvio.
+
 ## [8.12.0] — 2026-12-25
 
 Emblema único e cor nova: sai o "H" dos e-mails e o headset fino de

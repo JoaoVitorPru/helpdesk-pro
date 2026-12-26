@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { entrarDemo } from './apoio-nav';
 
 // Pacote de UX: quadro (via alternativa acessível, sem drag HTML5), ações rápidas,
 // notificações e confirmação ao fechar. Usa os dados de exemplo (seed).
@@ -10,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComoTecnico(page: Page) {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 }
 
@@ -26,7 +27,9 @@ test('login v8: marca e uma frase, sem vitrine de números antes de entrar', asy
   await expect(page.getByText('Chamados resolvidos')).toHaveCount(0);
   await expect(page.getByText('SLA cumprido')).toHaveCount(0);
   await expect(page.getByRole('definition')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Fernanda Rocha/ })).toBeVisible();
+  // Conta real primeiro; demo recolhida atrás do botão de conhecer.
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Fernanda Rocha/ })).toHaveCount(0);
 });
 
 test('quadro: alterna para Quadro e move cartão pelo botão acessível; preferência persiste', async ({ page }) => {

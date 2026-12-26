@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara, nav, sair } from './apoio-nav';
+import { entrarDemo, irPara, nav, sair  } from './apoio-nav';
 
 // Fluxos principais da versão 4 (tudo na demonstração local, sem rede).
 test.beforeEach(async ({ page }) => {
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 
 
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 
@@ -215,8 +215,8 @@ test('central de ajuda pública: busca, leitura, voto e visualizações sem logi
   await expect(page.getByRole('button', { name: 'Sim, resolveu' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Entrar' }).click();
-  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Alex Ribeiro/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Só quero conhecer/ })).toBeVisible();
 });
 
 test('login leva à central de ajuda sem precisar entrar', async ({ page }) => {
@@ -240,7 +240,7 @@ test('LGPD: solicitante exporta os dados em JSON e apaga os dados da demo', asyn
   await page.getByLabel(/para confirmar/).fill('APAGAR');
   await definitivo.click();
   await expect(page.getByText(/Seus dados foram apagados desta demonstração/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Testar sem cadastro' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Só quero conhecer/ })).toBeVisible();
 
   // Técnico vê o efeito: chamados da Fernanda sumiram e a auditoria registrou sem o nome dela.
   await entrarComo(page, 'Alex Ribeiro');
@@ -254,7 +254,7 @@ test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('ferramentas ficam na folha “Mais”, sem poluir a barra inferior', async ({ page }) => {
-    await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+    await entrarDemo(page, 'Alex Ribeiro');
     await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Ativos', exact: true })).toBeHidden();
 
@@ -274,7 +274,7 @@ test.describe('mobile', () => {
   });
 
   test('solicitante: catálogo na barra e “meus equipamentos” em Mais', async ({ page }) => {
-    await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
+    await entrarDemo(page, 'Fernanda Rocha');
     await page.getByRole('button', { name: /Serviços/ }).tap();
     await expect(page.getByRole('heading', { name: 'Catálogo de serviços' })).toBeVisible();
     await nav(page).getByRole('button', { name: 'Mais', exact: true }).tap();

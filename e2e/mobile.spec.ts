@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { nav } from './apoio-nav';
+import { entrarDemo, nav  } from './apoio-nav';
 
 // Fluxo principal no celular (390px, toque): navegação inferior,
 // gaveta de filtros, quadro por chips e novo chamado pelo botão central.
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('mobile: login, dashboard e navegação inferior com Novo central', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   // Primeira dobra = fila prioritária; o vencido aparece na lista (sem alerta duplicado).
   const fila = page.getByRole('region', { name: 'Precisa de você agora' });
@@ -32,7 +32,7 @@ test('mobile: login, dashboard e navegação inferior com Novo central', async (
 });
 
 test('mobile: fila com gaveta de filtros e ações rápidas', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+  await entrarDemo(page, 'Alex Ribeiro');
   await page.getByRole('button', { name: /Chamados/ }).last().tap();
   await expect(page.getByRole('heading', { name: 'Chamados' })).toBeVisible();
 
@@ -54,7 +54,7 @@ test('mobile: fila com gaveta de filtros e ações rápidas', async ({ page }) =
 });
 
 test('mobile: quadro com chips de status', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).tap();
+  await entrarDemo(page, 'Alex Ribeiro');
   await page.getByRole('button', { name: /Chamados/ }).last().tap();
   await page.getByRole('button', { name: /Quadro/ }).tap();
   const chip = page.getByRole('button', { name: /Em atendimento \d+/ }).first();
@@ -66,7 +66,7 @@ test('mobile: quadro com chips de status', async ({ page }) => {
 });
 
 test('mobile: base de conhecimento com busca e lista de títulos', async ({ page }) => {
-  await page.getByRole('button', { name: /Fernanda Rocha/ }).tap();
+  await entrarDemo(page, 'Fernanda Rocha');
   await page.getByRole('button', { name: /^Ajuda/ }).tap();
   await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
   await page.getByLabel('Buscar artigos').fill('impressora');

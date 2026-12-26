@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { abrirTodosOsHubs, irPara, nav, tituloDoHub } from './apoio-nav';
+import { entrarDemo, abrirTodosOsHubs, irPara, nav, tituloDoHub  } from './apoio-nav';
 
 // Onda 4: ITIL (problema/mudança), plantão, cargos/permissões, backup e aplicativo.
 test.beforeEach(async ({ page }) => {
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: string) {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 test('ITIL: problema com causa raiz e mudança aguardando aprovação', async ({ page }) => {

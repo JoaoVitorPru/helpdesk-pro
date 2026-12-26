@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { entrarDemo } from './apoio-nav';
 
 // Regressões da rodada 3 (50 varreduras): rota/hash persistente, resolver
 // com solução, categoria que não muda sozinha, erro de formulário com foco,
@@ -7,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });
 

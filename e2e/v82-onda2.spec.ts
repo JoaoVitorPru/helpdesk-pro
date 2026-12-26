@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara, nav, sair } from './apoio-nav';
+import { entrarDemo, irPara, nav, sair  } from './apoio-nav';
 
 // v8.2 — Onda 2: aguardando solicitante (pausa SLA), SLA por empresa/OLA,
 // fuso fixo, timeline 360º, ações em lote, tags e campos personalizados.
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: string) {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 async function abrirChamado(page: Page, titulo: string) {

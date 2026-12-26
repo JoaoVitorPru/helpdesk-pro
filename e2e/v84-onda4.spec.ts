@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara } from './apoio-nav';
+import { entrarDemo, irPara  } from './apoio-nav';
 
 // v8.4 — Onda 4: status público + aviso, widget embutível, CMDB/impacto,
 // campo (agenda/checklist/assinatura/offline), fluxo visual e importação CSV.
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: string) {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 test('status: página pública mostra serviço degradado, incidente e histórico', async ({ page }) => {

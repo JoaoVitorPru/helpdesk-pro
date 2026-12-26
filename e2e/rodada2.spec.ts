@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { abrirConta, irPara } from './apoio-nav';
+import { entrarDemo, abrirConta, irPara  } from './apoio-nav';
 
 // Regressões da rodada 2: impressão (PDF em branco), foco do Ctrl+K e
 // confirmação destrutiva sem foco inicial no botão de confirmar.
@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 });
 

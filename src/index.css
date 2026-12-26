@@ -1779,28 +1779,6 @@ button.estrela:disabled {
   cursor: not-allowed;
 }
 
-/* Login Supabase */
-.abas-login {
-  display: flex;
-  border-bottom: 1px solid var(--borda);
-  margin: 16px 0;
-}
-
-.abas-login button {
-  flex: 1;
-  background: none;
-  border: none;
-  border-bottom: 3px solid transparent;
-  padding: 10px;
-  color: var(--texto-suave);
-  font-weight: 600;
-}
-
-.abas-login button.ativo {
-  color: var(--primaria-texto);
-  border-bottom-color: var(--primaria);
-}
-
 .grade-form-2 {
   grid-template-columns: 1fr 1fr;
 }
@@ -3958,9 +3936,6 @@ button.estrela:disabled {
     min-height: 48px;
   }
 
-  .abas-login button {
-    min-height: 44px;
-  }
 }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {

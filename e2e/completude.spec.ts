@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { entrarDemo } from './apoio-nav';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -24,7 +25,7 @@ test('PWA: manifest, ícones e service worker publicados', async ({ page, reques
 });
 
 test('relatório do período abre a folha imprimível com indicadores', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   // v8: gráficos, exportar e relatório moram na seção recolhida de Hoje.
   await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
@@ -40,7 +41,7 @@ test('relatório do período abre a folha imprimível com indicadores', async ({
 });
 
 test('escalonamento automático sobe chamado alta parado e registra no histórico', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByText(/Escalonamento automático: .*CH-1039/)).toBeVisible();
 
   await page.getByRole('button', { name: /^Chamados/ }).first().click();
@@ -51,7 +52,7 @@ test('escalonamento automático sobe chamado alta parado e registra no históric
 });
 
 test('sugestão de resposta preenche o comentário a partir da base', async ({ page }) => {
-  await page.getByRole('button', { name: /Alex Ribeiro/ }).click();
+  await entrarDemo(page, 'Alex Ribeiro');
   await page.getByRole('button', { name: /^Chamados/ }).first().click();
   await page.getByText(/Outlook não sincroniza/).first().click();
   await expect(page.getByRole('heading', { name: /Outlook não sincroniza/ })).toBeVisible();

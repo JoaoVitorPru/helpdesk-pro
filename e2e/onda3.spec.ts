@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara } from './apoio-nav';
+import { entrarDemo, irPara  } from './apoio-nav';
 
 // Onda 3: assistente (resumo/sugestão/previsões), multi-empresa, SSO e marketplace.
 test.beforeEach(async ({ page }) => {
@@ -9,14 +9,15 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
-test('SSO na demonstração é simulado e rotulado, sem chamar provedor', async ({ page }) => {
-  await expect(page.getByRole('button', { name: /Entrar com Google Workspace \(simulação\)/ })).toBeVisible();
-  await page.getByRole('button', { name: /Entrar com Microsoft 365 \(simulação\)/ }).click();
-  await expect(page.getByText(/nenhum provedor é chamado/)).toBeVisible();
-  await expect(page.getByText(/Supabase Auth/)).toBeVisible();
+test('login sem SSO simulado: corporativo só na conta real, demo recolhida', async ({ page }) => {
+  await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Entrar com Microsoft 365$/ })).toBeVisible();
+  await expect(page.getByText(/simulado/)).toHaveCount(0);
+  await page.getByRole('button', { name: /Só quero conhecer/ }).click();
+  await expect(page.getByText(/demonstração: os dados ficam só neste navegador/)).toBeVisible();
 });
 
 test('dashboard mostra previsões de estouro e volume', async ({ page }) => {

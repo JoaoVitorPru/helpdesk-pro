@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara, sair } from './apoio-nav';
+import { entrarDemo, irPara, sair  } from './apoio-nav';
 
 // v8.5 — Onda 5: MFA (demo rotulada), onboarding, governança do assistente,
 // correlação explicável, ESM (RH/Facilities/Financeiro), retenção LGPD e
@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: string) {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 test('onboarding do solicitante: passos guiados, avanço e dispensa que persiste', async ({ page }) => {

@@ -2904,11 +2904,13 @@ ol.gov-lista > .gov-linha::before {
 }
 
 /* ---------- Login ---------- */
+/* v8.13: conta real primeiro e sozinha, numa coluna; demonstração
+   recolhida abaixo. Mesma ordem no computador e no celular. */
 .acesso {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  width: min(960px, 100%);
+  gap: 20px;
+  width: min(480px, 100%);
   min-height: 100dvh;
   margin: 0 auto;
   padding: 40px 24px 32px;
@@ -2932,47 +2934,159 @@ ol.gov-lista > .gov-linha::before {
 }
 
 .acesso-titulo {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: var(--fs-destaque);
   letter-spacing: -0.01em;
 }
 
-.acesso-caminhos {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.acesso-caminhos-um {
-  grid-template-columns: minmax(0, 460px);
-}
-
-.acesso-caminho {
+.acesso-cartao {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   padding: 24px;
   border: 1px solid var(--borda);
   border-radius: var(--raio);
   background: var(--painel);
 }
 
-.acesso-caminho-topo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.acesso-cartao .login-form {
+  border-top: 0;
+  padding-top: 0;
 }
 
-.acesso-caminho h2 {
+/* O foco já aparece no campo; sem o contorno extra ao redor do rótulo. */
+.acesso-cartao label:has(> input:focus-visible) {
+  outline: none;
+}
+
+.acesso-cartao .login-form .botao-primario {
+  width: 100%;
+  min-height: 48px;
+  font-size: var(--fs-corpo);
+}
+
+.acesso-cartao .fluxo-email {
   margin: 0;
+}
+
+/* Confirmar/aguardando já moram no cartão: sem caixa dentro de caixa. */
+.acesso-cartao > .fluxo-email:not(.fluxo-email-alerta) {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.acesso-cartao .fluxo-email h2 {
+  margin: 6px 0 8px;
   font-size: var(--fs-secao);
+}
+
+.fluxo-email-acoes-coluna {
+  flex-direction: column;
+}
+
+.fluxo-email-acoes-coluna > button {
+  flex: none;
+  width: 100%;
+  min-height: 48px;
+}
+
+.acesso-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--texto-suave);
+}
+
+.link-discreto {
+  background: none;
+  border: none;
+  padding: 6px 2px;
+  color: var(--primaria-texto);
+  font: inherit;
+  font-size: var(--fs-apoio);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-discreto:hover {
+  text-decoration: underline;
+}
+
+.acesso-reenvio {
+  margin: 0;
+  font-size: var(--fs-apoio);
+  color: var(--texto-suave);
+}
+
+.acesso-sso {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--borda);
+}
+
+.acesso-sso .botao-sso {
+  min-height: 44px;
+  font-weight: 600;
 }
 
 .acesso-apoio {
   margin: 0;
   font-size: var(--fs-apoio);
   color: var(--texto-suave);
+}
+
+.acesso-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.acesso-divisor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+}
+
+.acesso-divisor::before,
+.acesso-divisor::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--borda);
+}
+
+.acesso-demo-botao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  font-weight: 600;
+}
+
+.acesso-demo-seta {
+  transition: transform 160ms ease-out;
+}
+
+.acesso-demo-seta.aberta {
+  transform: rotate(180deg);
+}
+
+.acesso-demo-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--painel);
 }
 
 .acesso-perfis {
@@ -3033,66 +3147,12 @@ ol.gov-lista > .gov-linha::before {
   color: var(--primaria-texto);
 }
 
-.acesso-mais summary {
-  width: fit-content;
-  min-height: 32px;
-  padding: 4px 0;
-  color: var(--primaria-texto);
-  font-size: var(--fs-apoio);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.acesso-form-demo {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 8px;
-}
-
-.acesso-form-demo .botao-secundario {
-  align-self: flex-start;
-}
-
-.acesso-sso {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--borda);
-}
-
-.acesso-sso .login-sso {
-  margin-top: 8px;
-}
-
-.acesso-sso .botao-sso {
-  min-height: 44px;
-  font-weight: 600;
-}
-
-.acesso-caminho .abas-login {
-  margin: 0;
-}
-
-.acesso-caminho .login-form {
-  border-top: 0;
-  padding-top: 4px;
-}
-
-.acesso-caminho .login-form .botao-primario {
-  width: 100%;
-}
-
-.acesso-caminho .selo-modo-login {
-  margin: 0;
-}
-
 .acesso-ajuda {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   width: fit-content;
+  margin: 0 auto;
   color: var(--primaria-texto);
   font-size: var(--fs-apoio);
   font-weight: 600;
@@ -3186,21 +3246,15 @@ button.catalogo-linha:hover {
 
 /* ---------- Telas médias e celular ---------- */
 @media (max-width: 860px) {
-  /* Celular: entrar → perfis demo → conta real, sem vitrine antes. */
+  /* Celular: mesma ordem do computador — conta real, depois a demo. */
   .acesso {
-    gap: 18px;
+    gap: 16px;
     padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px 28px;
   }
   .acesso-titulo {
-    margin: 0;
     font-size: var(--fs-titulo);
   }
-  .acesso-caminhos,
-  .acesso-caminhos-um {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-  }
-  .acesso-caminho {
+  .acesso-cartao {
     padding: 18px 16px;
   }
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { irPara, nav, sair } from './apoio-nav';
+import { entrarDemo, irPara, nav, sair  } from './apoio-nav';
 
 // v8.3 — Onda 3: base governada (dono/validade/busca sem resultado/editor),
 // rascunho de chamado resolvido, NPS/CES + loop, AutoQA por regras e VoC.
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function entrarComo(page: Page, nome: string) {
-  await page.getByRole('button', { name: new RegExp(nome) }).click();
+  await entrarDemo(page, nome);
 }
 
 async function abrirGovernanca(page: Page) {
