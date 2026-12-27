@@ -21,6 +21,14 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker
       .register('./sw.js')
       .then((registro) => {
+        // Aba aberta por dias também descobre deploy novo: confere a cada
+        // hora e quando a pessoa volta para a aba (o navegador sozinho só
+        // confere em navegação).
+        const conferir = () => void registro.update().catch(() => undefined);
+        setInterval(conferir, 60 * 60_000);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') conferir();
+        });
         registro.addEventListener('updatefound', () => {
           const novo = registro.installing;
           novo?.addEventListener('statechange', () => {

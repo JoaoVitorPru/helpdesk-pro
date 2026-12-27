@@ -23,6 +23,7 @@ import { TECNICOS, chamadosSeed } from './seed';
 import { supabase } from './supabase';
 import { aplicarRetencaoEm } from './onda5';
 import { criarRepositorioSupabase } from './repositorioSupabase';
+import { avisoDaGravacao, type ListagemLimitada } from './integridade';
 
 export interface NovoChamadoDados {
   titulo: string;
@@ -78,6 +79,8 @@ export type EventoRepositorio =
 export interface Repositorio {
   modo: 'local' | 'supabase';
   listarChamados(): Promise<Chamado[]>;
+  /** A última listagem parou no teto (conta real)? null = veio tudo. A tela avisa enquanto durar. */
+  listagemLimitada?(): ListagemLimitada | null;
   listarTecnicos(): Promise<Tecnico[]>;
   listarArtigos(): Promise<Artigo[]>;
   criarChamado(dados: NovoChamadoDados, usuario: Usuario): Promise<Chamado>;
@@ -97,6 +100,25 @@ export interface Repositorio {
   substituirTodos?(lista: Chamado[]): Promise<Chamado[]>;
   /** O banco guarda os campos novos (serviço, ativo, origem, triagem)? Na demo, sempre. */
   recursosEstendidos?(): Promise<boolean>;
+}
+
+/**
+ * Repassa à tela o aviso "salvo, mas X falhou" que o repositório anexou ao
+ * chamado devolvido (integridade.ts → comAviso). Vale para todas as
+ * chamadas — telas, automações, macros — sem cada uma lembrar de conferir.
+ */
+export function avisarGravacoesParciais(repo: Repositorio, aoAvisar: (aviso: string) => void): Repositorio {
+  const repassar = (c: Chamado): Chamado => {
+    const aviso = avisoDaGravacao(c);
+    if (aviso) aoAvisar(aviso);
+    return c;
+  };
+  return {
+    ...repo,
+    criarChamado: (dados, usuario) => repo.criarChamado(dados, usuario).then(repassar),
+    atualizarChamado: (novo, anterior) => repo.atualizarChamado(novo, anterior).then(repassar),
+    comentar: (chamado, dados, usuario) => repo.comentar(chamado, dados, usuario).then(repassar),
+  };
 }
 
 export const CHAVE_STORAGE = 'helpdesk-pro-chamados-v1';

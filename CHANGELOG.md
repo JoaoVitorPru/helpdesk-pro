@@ -4,6 +4,68 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.16.0] — 2026-12-27
+
+Onda 1 da maratona de revisão (lentes solicitante, técnico, backend/e-mail e
+Claude Code): correção de defeitos graves de integridade e perda de dado.
+803 testes unitários + 163 E2E + 185 verificações de banco. Nenhum SQL novo:
+a idempotência e a trava otimista foram resolvidas no cliente.
+
+### Corrigido
+- **Texto digitado não se perde**: criar chamado (e avaliar) que falha mantém
+  título/descrição/nota na tela com erro inline — só limpa depois do sucesso
+  confirmado. Catálogo guarda rascunho do pedido por serviço e pede
+  confirmação ao descartar; chat mantém o texto ao trocar de aba, confirma
+  antes de encerrar e avisa quando o pedido de chamado é enviado.
+- **Rascunho não vaza entre pessoas**: novo chamado, comentário, catálogo e
+  chat guardam rascunho por escopo+pessoa; sair apaga os rascunhos e o
+  rascunho antigo sem dono é descartado na abertura.
+- **Fila na ordem certa**: padrão é SLA restante crescente (vencido primeiro,
+  desempate mais antigo), ativos antes de encerrados, no quadro também;
+  seletor "Ordenar por" (SLA, mais antigos/novos, prioridade, atualização)
+  lembrado por pessoa.
+- **Resolver em lote e macro com a mesma regra do individual**: lote para
+  resolvido/fechado exige texto de solução único (vira comentário em cada
+  chamado) e confirmação com os códigos; sem solução nada muda. Macro e lote
+  comentam antes de mudar o status — comentário que falha não resolve nada.
+- **"Precisa de você agora" completo**: inclui aguardando solicitante com
+  prazo vencido, sem técnico há mais de 4 h e 1ª resposta atrasada, um grupo
+  por chamado; estado vazio diz o que foi olhado; "Ver os outros N" abre a
+  fila com o recorte aplicado.
+- **Conta real sem corte silencioso**: listagem pagina até o teto de 5.000 e,
+  se passar, a tela avisa quantos de quantos estão carregados.
+- **Trava otimista na edição**: UPDATE só grava na versão em que a edição se
+  baseou (`atualizado_em`); conflito vira mensagem clara com ação de
+  recarregar, sem perder o digitado, separado de "sem permissão".
+- **Retry não duplica**: chamado/comentário com id gerado no cliente e
+  reaproveitado na nova tentativa (PK repetida = já gravado); notas de merge,
+  histórico e anexos com ids determinísticos; falha depois do ponto de
+  não-retorno vira aviso junto do que foi salvo, nunca erro que convide a
+  repetir.
+- **Solicitante acha os próprios chamados**: busca (sem acento/caixa) + chips
+  de situação na Início a partir de 4 chamados; contador de chamados pedindo
+  atenção no item Início da barra inferior.
+- **Notificações honestas**: abrir o painel não marca tudo como lido (só a
+  clicada; "Marcar todas como lidas" é explícito); ação da própria pessoa não
+  gera aviso para ela; SLA vencido no topo; não lida não expira em 72 h (até
+  30 dias, dito na tela); teto de 30 corta lidas primeiro e o rodapé mostra
+  "X de Y".
+- **Relatórios pelo fato**: resolvidos/tempo/SLA pela data de resolução,
+  satisfação pela data da avaliação, ativos/vencidos como foto de agora
+  (vencido de ontem aparece no "Hoje"); resumo com linha "Aguardando
+  solicitante" fechando a soma; horas proporcionais aos meses do período;
+  tooltip do SLA igual à conta; tempo médio rotulado "inclui espera do
+  solicitante".
+- **Erro fatal não apaga a conta real**: botão principal "Recarregar" sem
+  apagar nada; limpeza secundária apaga só demonstração/preferências e
+  preserva outbox, bases de sincronização e espelho da conta, dizendo quantas
+  alterações ainda não subiram; falha de chunk de tela mostra "Recarregar" no
+  lugar da tela sem derrubar o app.
+- **Service worker com versão do build**: o build injeta versão derivada da
+  versão do pacote + hash dos arquivos no `sw.js` (antes fixa desde a v7, o
+  aviso de nova versão nunca aparecia e o cache só crescia); caches antigos
+  são apagados na ativação.
+
 ## [8.15.1] — 2026-12-26
 
 Conferência item a item do checklist de segurança de um vídeo enviado pelo

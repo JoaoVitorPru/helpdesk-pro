@@ -1,7 +1,7 @@
 {
   "name": "helpdesk-pro",
   "private": true,
-  "version": "8.15.1",
+  "version": "8.16.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

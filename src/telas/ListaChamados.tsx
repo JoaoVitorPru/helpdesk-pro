@@ -3,22 +3,33 @@ import { Download, FilterX, Kanban, List, Plus, SearchX, SlidersHorizontal, User
 import {
   CATEGORIAS,
   FILTROS_VAZIOS,
+  ORDENS_FILA,
   PRIORIDADES,
+  ROTULO_ORDEM,
   ROTULO_PRIORIDADE,
   ROTULO_STATUS,
   STATUS_LIST,
   chamadosParaCsv,
-  filtrarChamados,
   filtrosIguais,
   filtrosProntos,
   aplicarTransicao,
   type Chamado,
   type Filtros,
   type FiltroSalvo,
+  type OrdemFila,
   type Status,
   type Usuario,
 } from '../lib/domain';
-import { carregarFiltrosSalvos, escopoDaPessoa, filtroJaSalvo, gravarFiltrosSalvos, type VisaoChamados } from '../lib/armazenamento';
+import {
+  carregarFiltrosSalvos,
+  carregarOrdemFila,
+  escopoDaPessoa,
+  filtroJaSalvo,
+  gravarFiltrosSalvos,
+  gravarOrdemFila,
+  type VisaoChamados,
+} from '../lib/armazenamento';
+import { filtrarFila } from '../lib/hoje';
 import { enfileirarPessoal } from '../lib/pessoalSync';
 import { assumirChamado, exigeConfirmacao, podeAssumir, proximaAcao } from '../lib/fluxo';
 import { ConfirmarModal, EstadoVazio, MarcadorPrioridade, MarcadorStatus, TextoSla } from '../componentes';
@@ -26,7 +37,7 @@ import { ICONE_STATUS } from '../icones';
 import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc, prenderFocoTab, tempoRelativo } from '../lib/util';
 import { useToast } from '../toast';
 import { QuadroKanban } from './QuadroKanban';
-import { tagsEmUso, type AcaoLote } from '../lib/onda2';
+import { MIN_SOLUCAO, loteExigeSolucao, previaLote, tagsEmUso, type AcaoLote } from '../lib/onda2';
 import type { Equipe } from '../lib/equipes';
 
 export function ListaChamados({
@@ -47,6 +58,8 @@ export function ListaChamados({
   tecnicos = [],
   equipes = [],
   onLote,
+  filtroInicial = null,
+  onFiltroInicialAplicado,
 }: {
   chamados: Chamado[];
   agora: Date;
@@ -69,6 +82,9 @@ export function ListaChamados({
   equipes?: Equipe[];
   /** Aplica a ação em lote nos selecionados (permissão conferida no App). */
   onLote?: (selecionados: Chamado[], acao: AcaoLote) => void;
+  /** Recorte pedido por outra tela (ex.: Hoje → "Ver os outros N"). */
+  filtroInicial?: Filtros | null;
+  onFiltroInicialAplicado?: () => void;
 }) {
   const notificar = useToast();
   const nomeUsuario = usuario.nome;
@@ -76,9 +92,25 @@ export function ListaChamados({
   const [resolvendo, setResolvendo] = useState<Chamado | null>(null);
   const [solucao, setSolucao] = useState('');
   const [assumindoDeOutro, setAssumindoDeOutro] = useState<Chamado | null>(null);
-  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
+  const [filtros, setFiltros] = useState<Filtros>(() => (filtroInicial ? { ...FILTROS_VAZIOS, ...filtroInicial } : FILTROS_VAZIOS));
+  useEffect(() => {
+    if (filtroInicial) onFiltroInicialAplicado?.();
+    // Só na montagem: o recorte vale para esta entrada na fila.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Filtros salvos são da pessoa (conta/demo), nunca do navegador inteiro.
   const escopoFiltros = escopoDaPessoa(usuario);
+  // Ordem da fila: por pessoa, lembrada neste navegador. Lista e quadro usam a mesma.
+  const [ordem, setOrdemEstado] = useState<OrdemFila>(() => carregarOrdemFila(escopoFiltros));
+  const [escopoOrdem, setEscopoOrdem] = useState(escopoFiltros);
+  if (escopoOrdem !== escopoFiltros) {
+    setEscopoOrdem(escopoFiltros);
+    setOrdemEstado(carregarOrdemFila(escopoFiltros));
+  }
+  function mudarOrdem(nova: OrdemFila) {
+    setOrdemEstado(nova);
+    gravarOrdemFila(escopoFiltros, nova);
+  }
   const [salvos, setSalvos] = useState<FiltroSalvo[]>(() => carregarFiltrosSalvos(escopoFiltros));
   const [escopoSalvos, setEscopoSalvos] = useState(escopoFiltros);
   if (escopoSalvos !== escopoFiltros) {
@@ -91,7 +123,7 @@ export function ListaChamados({
     const t = setTimeout(() => setFiltros((f) => (f.busca === buscaDigitada ? f : { ...f, busca: buscaDigitada })), 250);
     return () => clearTimeout(t);
   }, [buscaDigitada]);
-  const lista = filtrarChamados(chamados, filtros);
+  const lista = filtrarFila(chamados, filtros, ordem, agora, nomeUsuario);
   const [limiteGuardado, setLimiteGuardado] = useState<{ filtros: Filtros; limite: number }>({ filtros, limite: 100 });
   const limiteExibicao = limiteGuardado.filtros === filtros ? limiteGuardado.limite : 100;
   const setLimiteExibicao = (fn: (n: number) => number) =>
@@ -107,6 +139,10 @@ export function ListaChamados({
   const [loteStatus, setLoteStatus] = useState('');
   const [lotePrioridade, setLotePrioridade] = useState('');
   const [loteEquipe, setLoteEquipe] = useState('');
+  /** Resolver/fechar em lote: confirmação com a solução única e os códigos. */
+  const [confirmandoLote, setConfirmandoLote] = useState<{ acao: AcaoLote; chamados: Chamado[] } | null>(null);
+  const [solucaoLote, setSolucaoLote] = useState('');
+  const [tentouLote, setTentouLote] = useState(false);
   const tags = tagsEmUso(chamados);
   const loteAtivo = podeGerenciar && Boolean(onLote);
   const selecionadosNaLista = lista.filter((c) => selecionados.has(c.id));
@@ -129,9 +165,30 @@ export function ListaChamados({
       notificar('Escolha o que mudar nos chamados selecionados.', 'info');
       return;
     }
-    onLote(selecionadosNaLista, acao);
+    // Mesma regra do individual: resolver/fechar pede a solução (vira comentário público).
+    if (loteExigeSolucao(acao)) {
+      setSolucaoLote('');
+      setTentouLote(false);
+      setConfirmandoLote({ acao, chamados: selecionadosNaLista });
+      return;
+    }
+    enviarLote(selecionadosNaLista, acao);
+  }
+  function enviarLote(alvo: Chamado[], acao: AcaoLote) {
+    if (!onLote) return;
+    onLote(alvo, acao);
     setSelecionados(new Set());
     setLoteTecnico(''); setLoteStatus(''); setLotePrioridade(''); setLoteEquipe('');
+  }
+  function confirmarLote() {
+    if (!confirmandoLote) return;
+    if (solucaoLote.trim().length < MIN_SOLUCAO) {
+      setTentouLote(true);
+      return; // sem solução, não aplica
+    }
+    const { acao, chamados: alvo } = confirmandoLote;
+    setConfirmandoLote(null);
+    enviarLote(alvo, { ...acao, solucao: solucaoLote.trim() });
   }
   const botaoFiltrar = useRef<HTMLButtonElement>(null);
   const gaveta = useRef<HTMLDivElement>(null);
@@ -300,6 +357,16 @@ export function ListaChamados({
             </span>
           )}
         </button>
+        <label className="fila-ordem">
+          <span className="visualmente-oculto">Ordenar por</span>
+          <select aria-label="Ordenar por" value={ordem} onChange={(e) => mudarOrdem(e.target.value as OrdemFila)}>
+            {ORDENS_FILA.map((o) => (
+              <option key={o} value={o}>
+                {ROTULO_ORDEM[o]}
+              </option>
+            ))}
+          </select>
+        </label>
         {(!semFiltro || podeExportarCsv) && (
           <span className="filtros-extras">
             {!semFiltro && (
@@ -350,7 +417,7 @@ export function ListaChamados({
             <div className="filtros-salvos-chips">
             {atalhos.map((f) => {
               const ativo = filtrosIguais(filtros, f.filtros);
-              const qtd = filtrarChamados(chamados, { ...FILTROS_VAZIOS, ...f.filtros }).length;
+              const qtd = filtrarFila(chamados, { ...FILTROS_VAZIOS, ...f.filtros }, ordem, agora, nomeUsuario).length;
               return (
                 <span key={f.id} className={`chip ${ativo ? 'ativo' : ''}`}>
                   <button
@@ -499,6 +566,14 @@ export function ListaChamados({
               onChange={(e) => setFiltros({ ...filtros, responsavel: e.target.checked ? nomeUsuario : '' })}
             />
             Só meus
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(filtros.precisaDeVoce)}
+              onChange={(e) => setFiltros({ ...filtros, precisaDeVoce: e.target.checked })}
+            />
+            Precisa de você agora
           </label>
           {podeExportarCsv && (
             <button
@@ -748,6 +823,53 @@ export function ListaChamados({
         </section>
       )}
 
+      {confirmandoLote && (() => {
+        const encerra = confirmandoLote.acao.status === 'fechado' ? 'fechar' : 'resolver';
+        const previa = previaLote(confirmandoLote.chamados, confirmandoLote.acao);
+        const n = previa.vaoMudar.length;
+        const curta = solucaoLote.trim().length < MIN_SOLUCAO;
+        return (
+          <ConfirmarModal
+            titulo={`${encerra === 'fechar' ? 'Fechar' : 'Resolver'} ${n} ${n === 1 ? 'chamado' : 'chamados'}?`}
+            mensagem={
+              <>
+                <p>
+                  {n > 0 ? (
+                    <>
+                      Vão para {encerra === 'fechar' ? 'Fechado' : 'Resolvido'}: <strong data-testid="lote-codigos">{previa.vaoMudar.join(', ')}</strong>.
+                    </>
+                  ) : (
+                    'Nenhum dos selecionados pode ir para esse status agora.'
+                  )}
+                </p>
+                {previa.ficamDeFora.length > 0 && (
+                  <p className="texto-suave">
+                    Ficam de fora: {previa.ficamDeFora.map((i) => `${i.codigo} (${i.motivo})`).join('; ')}.
+                  </p>
+                )}
+                <label>
+                  Solução aplicada
+                  <textarea
+                    maxLength={20000}
+                    rows={4}
+                    autoFocus
+                    value={solucaoLote}
+                    onChange={(e) => setSolucaoLote(e.target.value)}
+                    placeholder="Ex.: troquei o cabo de rede do andar e testei com cada pessoa."
+                  />
+                </label>
+                <p className="texto-suave">A mesma solução vai como comentário para quem abriu cada chamado, antes de mudar o status.</p>
+                {curta && (tentouLote || solucaoLote.trim().length > 0) && (
+                  <p className="erro-campo" role="alert">Descreva a solução com pelo menos {MIN_SOLUCAO} caracteres. Sem ela, nada muda.</p>
+                )}
+              </>
+            }
+            rotuloConfirmar={`Registrar solução e ${encerra}`}
+            onCancelar={() => setConfirmandoLote(null)}
+            onConfirmar={confirmarLote}
+          />
+        );
+      })()}
       {confirmando && (
         <ConfirmarModal
           titulo="Fechar chamado?"
@@ -831,5 +953,6 @@ function contarFiltrosAtivos(f: Filtros): number {
     Boolean(f.urgentes),
     Boolean(f.responsavel),
     Boolean(f.tag),
+    Boolean(f.precisaDeVoce),
   ].filter(Boolean).length;
 }

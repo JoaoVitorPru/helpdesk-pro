@@ -101,7 +101,8 @@ test.describe('computador', () => {
 
     await sino.click();
     const painel = page.getByRole('dialog', { name: 'Notificações' });
-    await expect(painel.getByRole('button', { name: 'Marcar todas como lidas' })).toHaveCount(0);
+    // v8.16: abrir não lê tudo, então "Marcar todas como lidas" fica à mão.
+    await expect(painel.getByRole('button', { name: 'Marcar todas como lidas' })).toBeVisible();
     await painel.getByRole('button', { name: /^\d+ chamados com SLA (em risco|vencido)/ }).first().click();
     await expect(painel).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Chamados', exact: true })).toBeVisible();

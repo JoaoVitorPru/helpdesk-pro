@@ -4,9 +4,7 @@ import {
   PRIORIDADES,
   ROTULO_PERIODO,
   ROTULO_PRIORIDADE,
-  calcularMetricas,
   estadoSla,
-  filtrarPorPeriodo,
   formatarDuracao,
   prazoSla,
   rankingTecnicos,
@@ -15,6 +13,7 @@ import {
   type Periodo,
 } from '../lib/domain';
 import { MarcaIcone } from '../componentes';
+import { numerosDoPainel } from '../lib/relatorios';
 import { pilhaEsc, prenderFocoTab } from '../lib/util';
 import { useEffect, useRef } from 'react';
 
@@ -48,27 +47,32 @@ export function Relatorio({
     };
   }, [onFechar]);
 
-  const doPeriodo = filtrarPorPeriodo(chamados, periodo, agora);
-  const m = calcularMetricas(doPeriodo, agora);
+  // Cada número pelo seu fato (lib/relatorios.ts → numerosDoPainel).
+  const numeros = numerosDoPainel(chamados, periodo, agora);
+  const m = numeros.criados;
+  const ag = numeros.agora;
+  const res = numeros.resolvidos;
+  const av = numeros.avaliados;
   const ranking = rankingTecnicos(chamados, periodo, agora);
-  const vencidos = doPeriodo
+  // Vencido é foto de agora: o que venceu ontem aparece mesmo no período "Hoje".
+  const vencidos = numeros.recorte.ativosAgora
     .filter((c) => estadoSla(c, agora) === 'vencido')
-    .sort((a, b) => prazoSla(a).getTime() - prazoSla(b).getTime());
+    .sort((a, b) => prazoSla(a, undefined, agora).getTime() - prazoSla(b, undefined, agora).getTime());
   const tituloPeriodo =
     periodo === 'mes'
       ? `Relatório mensal — ${agora.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`
       : `Relatório de suporte — ${ROTULO_PERIODO[periodo].toLowerCase()}`;
 
   const kpis: [string, string][] = [
-    ['Chamados no período', String(m.total)],
-    ['Ativos agora', `${m.ativos} (${m.abertos} abertos · ${m.emAtendimento} em atendimento)`],
-    ['Encerrados', String(m.resolvidos + m.fechados)],
-    ['SLA vencido', `${m.slaVencidos} (${m.slaEmRisco} em risco)`],
+    ['Chamados abertos no período', String(m.total)],
+    ['Ativos agora', `${ag.ativos} (${ag.abertos} abertos · ${ag.emAtendimento} em atendimento · ${ag.aguardandoSolicitante} aguardando)`],
+    ['Resolvidos no período', String(res.total)],
+    ['SLA vencido agora', `${ag.slaVencidos} (${ag.slaEmRisco} em risco)`],
     [
-      'Tempo médio de resolução',
-      m.tempoMedioResolucaoHoras !== null ? formatarDuracao(m.tempoMedioResolucaoHoras) : '—',
+      'Tempo médio de resolução (inclui espera do solicitante)',
+      res.tempoMedioResolucaoHoras !== null ? formatarDuracao(res.tempoMedioResolucaoHoras) : '—',
     ],
-    ['SLA cumprido', m.percentualSlaCumprido !== null ? `${Math.round(m.percentualSlaCumprido)}%` : '—'],
+    ['SLA cumprido (resolvidos no período)', res.percentualSlaCumprido !== null ? `${Math.round(res.percentualSlaCumprido)}%` : '—'],
     [
       'Taxa de reabertura',
       m.taxaReaberturaPercentual !== null
@@ -77,7 +81,7 @@ export function Relatorio({
     ],
     [
       'Satisfação média',
-      m.satisfacaoMedia !== null ? `${virgula(m.satisfacaoMedia)} / 5 (${m.avaliacoes} avaliações)` : '—',
+      av.satisfacaoMedia !== null ? `${virgula(av.satisfacaoMedia)} / 5 (${av.avaliacoes} avaliações no período)` : '—',
     ],
   ];
 
@@ -117,7 +121,7 @@ export function Relatorio({
                 hour: '2-digit',
                 minute: '2-digit',
               })}{' '}
-              · chamados abertos no período selecionado
+              · volume pelos abertos, tempo e SLA pelos resolvidos, satisfação pelas avaliações do período; ativos e vencidos são de agora
             </p>
           </div>
         </header>
@@ -167,12 +171,12 @@ export function Relatorio({
           </section>
         </div>
 
-        {m.tempoMedioPorCategoria.length > 0 && (
+        {res.tempoMedioPorCategoria.length > 0 && (
           <section>
             <h2>Tempo médio de resolução por categoria</h2>
             <table className="relatorio-tabela">
               <tbody>
-                {m.tempoMedioPorCategoria.map((t) => (
+                {res.tempoMedioPorCategoria.map((t) => (
                   <tr key={t.categoria}>
                     <th scope="row">
                       {t.categoria} <small>({t.quantidade} {t.quantidade === 1 ? 'chamado' : 'chamados'})</small>
@@ -214,7 +218,7 @@ export function Relatorio({
         <section>
           <h2>Chamados com SLA vencido</h2>
           {vencidos.length === 0 ? (
-            <p>Nenhum chamado com SLA vencido no período.</p>
+            <p>Nenhum chamado com SLA vencido agora.</p>
           ) : (
             <table className="relatorio-tabela">
               <thead>

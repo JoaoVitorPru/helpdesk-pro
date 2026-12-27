@@ -27,6 +27,7 @@ import {
   type Usuario,
 } from '../lib/domain';
 import type { Tecnico } from '../lib/repositorio';
+import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
 import { assumirChamado, atribuirChamado, exigeConfirmacao, podeAssumir, rotuloTransicao } from '../lib/fluxo';
 import {
   Avatar,
@@ -199,6 +200,7 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 export function DetalheChamado({
   chamado,
   usuario,
+  donoRascunho,
   agora,
   tecnicos,
   artigos,
@@ -236,6 +238,8 @@ export function DetalheChamado({
 }: {
   chamado: Chamado;
   usuario: Usuario;
+  /** Escopo + pessoa (lib/rascunho): o comentário em rascunho é só de quem escreveu. */
+  donoRascunho: string;
   agora: Date;
   tecnicos: Tecnico[];
   artigos: Artigo[];
@@ -255,7 +259,8 @@ export function DetalheChamado({
   onComentar: (texto: string, anexos: Anexo[], canal?: 'portal' | 'email', interna?: boolean) => Promise<boolean>;
   /** Presença: avisa a outra aba/perfil que você está escrevendo (collision). */
   onRespondendoChange?: (respondendo: boolean) => void;
-  onAvaliar: (nota: number) => void;
+  /** true = avaliação gravada (só então nota e motivo saem da tela). */
+  onAvaliar: (nota: number) => Promise<boolean>;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
   onAplicarMacro?: (macro: Macro, enviarTexto: boolean) => Promise<string>;
   onIrParaAtivos?: () => void;
@@ -284,22 +289,20 @@ export function DetalheChamado({
   podeCriarRascunho?: boolean;
   onCriarRascunhoArtigo?: () => void;
 }) {
-  // Rascunho do comentário preservado por chamado (trocar de tela não apaga).
-  const chaveRascunho = `helpdesk-pro-rascunho-comentario-${chamado.id}`;
-  const [comentario, setComentario] = useState(() => {
-    try { return sessionStorage.getItem(chaveRascunho) ?? ''; } catch { return ''; }
-  });
+  // Rascunho do comentário por pessoa e por chamado (trocar de tela não apaga;
+  // outra pessoa na mesma aba não vê).
+  const chaveComentario = chaveRascunho(donoRascunho, 'comentario', chamado.id);
+  const [comentario, setComentario] = useState(() => lerRascunho<string>(chaveComentario) ?? '');
   useEffect(() => {
-    try {
-      if (comentario) sessionStorage.setItem(chaveRascunho, comentario);
-      else sessionStorage.removeItem(chaveRascunho);
-    } catch { /* ignora */ }
-  }, [comentario, chaveRascunho]);
+    gravarRascunho(chaveComentario, comentario || null);
+  }, [comentario, chaveComentario]);
   const [resolverAberto, setResolverAberto] = useState(false);
   const [solucao, setSolucao] = useState('');
   const [confirmarAssumir, setConfirmarAssumir] = useState(false);
   const [notaPendente, setNotaPendente] = useState<number | null>(null);
   const [motivoNota, setMotivoNota] = useState('');
+  const [avaliando, setAvaliando] = useState(false);
+  const [erroAvaliacao, setErroAvaliacao] = useState(false);
   const [mostrarComentarios, setMostrarComentarios] = useState(50);
   const [mostrarHistorico, setMostrarHistorico] = useState(50);
   const [anexos, setAnexos] = useState<Anexo[]>([]);
@@ -509,18 +512,40 @@ export function DetalheChamado({
             <button
               type="button"
               className="botao-primario"
-              onClick={() => {
+              disabled={avaliando}
+              aria-describedby={erroAvaliacao ? 'erro-avaliacao' : undefined}
+              onClick={async () => {
                 const nota = notaPendente;
                 const motivo = motivoNota.trim();
+                setAvaliando(true);
+                setErroAvaliacao(false);
+                let ok = false;
+                try {
+                  ok = await onAvaliar(nota);
+                } catch {
+                  ok = false;
+                } finally {
+                  setAvaliando(false);
+                }
+                // Falhou: nota e motivo ficam na tela para tentar de novo.
+                if (!ok) {
+                  setErroAvaliacao(true);
+                  return;
+                }
                 setNotaPendente(null);
                 setMotivoNota('');
+                // Motivo vira comentário só depois da nota gravada (sem comentário órfão).
                 if (motivo) void onComentar(`Avaliação ${nota} de 5 — o que faltou: ${motivo}`, [], 'portal');
-                onAvaliar(nota);
               }}
             >
-              Enviar avaliação
+              {avaliando ? 'Enviando…' : 'Enviar avaliação'}
             </button>
           </div>
+          {erroAvaliacao && !avaliando && (
+            <p className="erro" role="alert" id="erro-avaliacao">
+              Não deu para registrar sua avaliação agora. Sua nota continua aqui: tente de novo em instantes.
+            </p>
+          )}
           {notaPendente <= 3 && (
             <button
               type="button"

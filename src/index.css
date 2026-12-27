@@ -2408,6 +2408,13 @@ button.estrela:disabled {
   font-size: var(--fs-corpo);
 }
 
+.painel-notificacoes-rodape {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--borda);
+  font-size: var(--fs-pequeno, 0.8125rem);
+}
+
 .lista-notificacoes {
   list-style: none;
   margin: 0;

@@ -17,6 +17,20 @@ import { eventoAbertura, type NovoChamadoDados, type Repositorio, type Tecnico }
 import { comTimeout, supabase } from './supabase';
 import { textoDeCampo } from './texto';
 import { comprimirImagem } from './imagem';
+import {
+  ConflitoEdicaoError,
+  MENSAGEM_SEM_PERMISSAO_UPDATE,
+  chaveOperacao,
+  comAviso,
+  criarReservaIds,
+  decidirUpdateSemLinha,
+  ehPkDuplicada,
+  montarAviso,
+  paginarComTeto,
+  passoAuxiliar,
+  uuidDeterministico,
+  type ListagemLimitada,
+} from './integridade';
 
 export { comTimeout } from './supabase';
 
@@ -124,7 +138,7 @@ interface LinhaChamado {
     autor: { nome: string; papel: 'tecnico' | 'solicitante' } | null;
     anexos: LinhaAnexo[] | null;
   }[];
-  historico: { id: string; descricao: string; criado_em: string }[];
+  historico: { id: string; descricao: string; criado_em: string; autor_id?: string | null }[];
   anexos: LinhaAnexo[];
 }
 
@@ -135,7 +149,7 @@ function selectChamado(estendido: boolean, fila = false): string {
   solicitante:perfis!chamados_solicitante_id_fkey(nome),
   tecnico:perfis!chamados_tecnico_id_fkey(nome),
   comentarios(id, texto, criado_em${extrasComentario}, autor:perfis!comentarios_autor_id_fkey(nome, papel), anexos(id, nome, url, comentario_id)),
-  historico(id, descricao, criado_em),
+  historico(id, descricao, criado_em${fila ? ', autor_id' : ''}),
   anexos(id, nome, url, comentario_id)
 `;
 }
@@ -224,7 +238,9 @@ function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Ch
       })),
     historico: [...(l.historico ?? [])].slice(-2_000)
       .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
-      .map((h) => ({ id: h.id, descricao: textoDeCampo(h.descricao ?? '', 2_000), criadoEm: h.criado_em })),
+      // autor_id (gravado pelo servidor; existe desde a v8, pré-requisito da v10):
+      // só lido com a v10 detectada. Sem ele, evento fica sem autor — não se inventa.
+      .map((h) => ({ id: h.id, descricao: textoDeCampo(h.descricao ?? '', 2_000), criadoEm: h.criado_em, ...(h.autor_id ? { autorId: h.autor_id } : {}) })),
   });
 }
 
@@ -249,6 +265,11 @@ export function criarRepositorioSupabase(): Repositorio {
   let filaV10: { em: number; valor: Promise<boolean> } | null = null;
   let onda2V11: { em: number; valor: Promise<boolean> } | null = null;
   const SONDA_VALIDADE_MS = 60_000; // erro transitório não rebaixa a sessão para sempre
+  /** Última listagem parou no teto? (a tela mostra o aviso enquanto durar) */
+  let ultimaListagem: ListagemLimitada | null = null;
+  /** Id do cliente por tentativa: retry depois de timeout não duplica chamado/comentário. */
+  const reservaChamados = criarReservaIds();
+  const reservaComentarios = criarReservaIds();
 
   /** Detecta supabase/v6.sql (coluna empresa_id). Sem ela, nada quebra. */
   function temMultiEmpresa(): Promise<boolean> {
@@ -361,22 +382,35 @@ export function criarRepositorioSupabase(): Repositorio {
     listarChamados: async () => {
       const sel = selectChamado(await temRecursosEstendidos(), await temFilaV10());
       // Paginado: o PostgREST corta em 1.000 linhas em silêncio sem range.
-      const linhas: LinhaChamado[] = [];
-      const PAGINA = 500;
-      // Teto total: base gigante não vira download/memória sem limite.
-      for (let de = 0; de < 5_000; de += PAGINA) {
-        const { data, error } = await comTimeout(
-          (signal) => cliente.from('chamados').select(sel).order('criado_em', { ascending: false }).range(de, de + PAGINA - 1).abortSignal(signal),
-          30_000, 'Não foi possível carregar os chamados',
-        );
-        falhou(error, 'Não foi possível carregar os chamados');
-        const lote = (data ?? []) as unknown as LinhaChamado[];
-        linhas.push(...lote);
-        if (lote.length < PAGINA) break;
-      }
+      // Ordem ÚNICA (criado_em + id): com empate de criado_em, offset sem
+      // desempate podia pular ou repetir chamado entre páginas.
+      // Teto (TETO_LISTAGEM): o app guarda tudo na memória da aba; passou
+      // dele, `listagemLimitada()` informa e a tela avisa — nunca corta calado.
+      const { linhas, limitada } = await paginarComTeto<LinhaChamado>({
+        buscarPagina: async (de, ate) => {
+          const { data, error } = await comTimeout(
+            (signal) => cliente.from('chamados').select(sel)
+              .order('criado_em', { ascending: false }).order('id', { ascending: false })
+              .range(de, ate).abortSignal(signal),
+            30_000, 'Não foi possível carregar os chamados',
+          );
+          falhou(error, 'Não foi possível carregar os chamados');
+          return (data ?? []) as unknown as LinhaChamado[];
+        },
+        contarTotal: async () => {
+          const { count, error } = await comTimeout(
+            (signal) => cliente.from('chamados').select('id', { count: 'exact', head: true }).abortSignal(signal),
+            20_000, 'Não foi possível contar os chamados',
+          );
+          return error || typeof count !== 'number' ? null : count;
+        },
+      });
+      ultimaListagem = limitada;
       const assinadas = await assinarAnexos(linhas);
       return linhas.map((l) => mapear(l, assinadas));
     },
+
+    listagemLimitada: () => ultimaListagem,
 
     listarTecnicos: carregarTecnicos,
 
@@ -402,9 +436,20 @@ export function criarRepositorioSupabase(): Repositorio {
       // pediu fica registrado como requerente no texto, no histórico e em
       // email_remetente — vincular à conta da pessoa exige RPC nova no banco.
       const quem = dados.solicitante?.trim() || usuario.nome;
-      const { data, error } = await comTimeout((signal) => cliente
+      // Id gerado aqui e reaproveitado se a pessoa tentar de novo o MESMO
+      // pedido: timeout depois do commit + nova tentativa bate na PK em vez
+      // de abrir um segundo chamado igual (a tabela aceita id do cliente; os
+      // triggers de blindagem não mexem em id).
+      const chaveReserva = chaveOperacao(
+        'chamado', usuario.id, dados.titulo, dados.descricao, dados.categoria, dados.prioridade,
+        dados.departamento, dados.origem ?? 'portal', dados.servicoId ?? null, dados.paiId ?? null,
+        dados.anexos.map((a) => a.url),
+      );
+      const idCliente = reservaChamados.reservar(chaveReserva);
+      const { error } = await comTimeout((signal) => cliente
         .from('chamados')
         .insert({
+          id: idCliente,
           titulo: dados.titulo,
           descricao: v4 && dados.origem !== 'email' ? dados.descricao : descricaoCompleta(dados, quem),
           categoria: dados.categoria,
@@ -426,26 +471,33 @@ export function criarRepositorioSupabase(): Repositorio {
               }
             : {}),
         })
-        .select('id')
-        .abortSignal(signal)
-        .single(), 20_000, 'Não foi possível criar o chamado');
-      falhou(error, 'Não foi possível criar o chamado');
-      const id = (data as { id: string }).id;
-      // Pós-insert: o chamado já existe — falha aqui não vira "criação falhou"
-      // (retry duplicaria). Registra o que der e devolve o chamado criado.
+        .abortSignal(signal), 20_000, 'Não foi possível criar o chamado');
+      // PK repetida = a tentativa anterior já tinha criado este chamado.
+      if (error && !ehPkDuplicada(error, 'chamados')) falhou(error, 'Não foi possível criar o chamado');
+      const id = idCliente;
+      reservaChamados.concluir(chaveReserva);
+      // Ponto de não-retorno: o chamado já existe. Falha daqui em diante
+      // vira AVISO junto do chamado criado — nunca erro (retry duplicaria).
+      // Ids determinísticos: gravar de novo bate na PK, não duplica.
+      const falhas: string[] = [];
+      const idAbertura = await uuidDeterministico(`abertura:${id}`);
+      await passoAuxiliar(falhas, 'o registro de abertura no histórico não foi salvo', 'historico', () =>
+        comTimeout((signal) => cliente.from('historico').insert({ id: idAbertura, chamado_id: id, descricao: eventoAbertura(dados, quem) }).abortSignal(signal), 15_000));
+      if (dados.anexos.length > 0) {
+        const linhasAnexos = await Promise.all(dados.anexos.slice(0, 50).map(async (a, i) => ({
+          id: await uuidDeterministico(`anexo:${id}:${i}:${a.url}`), chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url,
+        })));
+        await passoAuxiliar(falhas, 'as imagens anexadas não foram salvas (anexe de novo num comentário)', 'anexos', () =>
+          comTimeout((signal) => cliente.from('anexos').insert(linhasAnexos).abortSignal(signal), 15_000));
+      }
       try {
-        await comTimeout((signal) => cliente.from('historico').insert({ chamado_id: id, descricao: eventoAbertura(dados, quem) }).abortSignal(signal), 15_000);
-        if (dados.anexos.length > 0)
-          await comTimeout((signal) => cliente.from('anexos').insert(dados.anexos.slice(0, 50).map((a) => ({ chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url }))).abortSignal(signal), 15_000);
-      } catch { /* chamado criado vale mais que o registro auxiliar */ }
-      try {
-        return await buscar(id);
+        return comAviso(await buscar(id), montarAviso('Chamado criado', falhas));
       } catch {
         // O insert já confirmou: buscar falhar não é "criação falhou"
         // (retry da pessoa duplicaria). Devolve o chamado montado; a
         // próxima listagem/Realtime traz o código definitivo.
         const iso = new Date().toISOString();
-        return normalizarChamado({
+        return comAviso(normalizarChamado({
           id, codigo: 'CH-novo', titulo: textoDeCampo(dados.titulo, 200),
           descricao: textoDeCampo(dados.descricao, 20_000), categoria: dados.categoria,
           // Espelho do servidor: solicitante é quem criou, não o remetente.
@@ -460,7 +512,7 @@ export function criarRepositorioSupabase(): Repositorio {
           ativoId: dados.ativoId ?? null, triagem: dados.triagem ?? null,
           empresaId: dados.empresaId ?? usuario.empresaId ?? null,
           paiId: dados.paiId ?? null, mescladoEmId: null, seguidores: dados.seguidores ?? [],
-        });
+        }), montarAviso('Chamado criado', [...falhas, 'o código definitivo aparece quando a lista recarregar']));
       }
     },
 
@@ -522,37 +574,74 @@ export function criarRepositorioSupabase(): Repositorio {
           resolucoes: novo.resolucoes,
         })
         .eq('id', novo.id)
-        .select('id')
+        // Trava otimista: só grava se o chamado ainda está na versão em que
+        // esta edição se baseou (o trigger do servidor carimba atualizado_em
+        // a cada UPDATE). Sem isso, a última gravação apagava a alheia.
+        .eq('atualizado_em', anterior.atualizadoEm)
+        .select('id, atualizado_em')
         .abortSignal(signal), 20_000, 'Não foi possível atualizar o chamado');
       falhou(error, 'Não foi possível atualizar o chamado');
-      // RLS pode filtrar o UPDATE sem erro: 0 linhas = nada gravado, e o
-      // histórico NÃO pode afirmar uma mudança que não aconteceu.
-      if (!linhas || linhas.length === 0)
-        throw new Error('Sem permissão para alterar este chamado (nenhuma linha foi gravada).');
+      // 0 linhas = nada gravado (o histórico NÃO pode afirmar uma mudança
+      // que não aconteceu). Relê para dizer o motivo certo: versão nova
+      // (conflito) ou RLS/inexistente (sem permissão).
+      if (!linhas || linhas.length === 0) {
+        let releitura: { atualizado_em: string } | null;
+        try {
+          const r = await comTimeout(
+            (signal) => cliente.from('chamados').select('atualizado_em').eq('id', novo.id).abortSignal(signal).maybeSingle(),
+            15_000, 'Não foi possível conferir o chamado',
+          );
+          if (r.error) throw new Error('releitura');
+          releitura = (r.data as { atualizado_em: string } | null) ?? null;
+        } catch {
+          throw new Error('Nada foi gravado e não deu para conferir o motivo agora. Recarregue o chamado e tente de novo.');
+        }
+        if (decidirUpdateSemLinha(releitura, anterior.atualizadoEm) === 'conflito') throw new ConflitoEdicaoError(novo.id);
+        throw new Error(MENSAGEM_SEM_PERMISSAO_UPDATE);
+      }
+      // Ponto de não-retorno: o chamado já mudou no banco. Daqui em diante,
+      // falha auxiliar vira AVISO junto do chamado salvo — erro convidaria a
+      // repetir (e a repetição bateria na trava como conflito).
+      const falhas: string[] = [];
       if (v10 && comentariosNovos.length > 0) {
         // Notas do merge: autor original pode ser outra pessoa; na conta real
         // quem grava é o técnico logado (RLS), com a origem no texto ([de CH-x]).
-        const uid = (await cliente.auth.getUser()).data.user?.id;
-        if (uid) {
-          const ins = await comTimeout((signal) => cliente.from('comentarios').insert(
-            comentariosNovos.slice(0, 100).map((cm) => ({
-              chamado_id: novo.id, autor_id: uid, texto: textoDeCampo(cm.texto, 20_000),
-              interna: true, mencoes: cm.mencoes ?? [],
-            })),
-          ).abortSignal(signal), 15_000, 'Não foi possível gravar as notas do chamado mesclado');
-          falhou(ins.error, 'Não foi possível gravar as notas do chamado mesclado');
+        // Id determinístico (chamado + nota): regravar bate na PK, não duplica.
+        let uid: string | undefined;
+        try { uid = (await cliente.auth.getUser()).data.user?.id; } catch { uid = undefined; }
+        const descricaoFalha = 'as notas do chamado mesclado não foram gravadas';
+        if (!uid) falhas.push(descricaoFalha);
+        else {
+          const notas = await Promise.all(comentariosNovos.slice(0, 100).map(async (cm) => ({
+            id: await uuidDeterministico(`nota:${novo.id}:${cm.id}`),
+            chamado_id: novo.id, autor_id: uid, texto: textoDeCampo(cm.texto, 20_000),
+            interna: true, mencoes: cm.mencoes ?? [],
+          })));
+          await passoAuxiliar(falhas, descricaoFalha, 'comentarios', () =>
+            comTimeout((signal) => cliente.from('comentarios').insert(notas).abortSignal(signal), 15_000));
         }
       }
       const conhecidos = new Set(anterior.historico.map((h) => h.id));
       const novos = novo.historico.filter((h) => !conhecidos.has(h.id));
       if (novos.length > 0) {
-        const hist = await comTimeout((signal) => cliente
-          .from('historico')
-          .insert(novos.slice(0, 50).map((h) => ({ chamado_id: novo.id, descricao: textoDeCampo(h.descricao, 2_000) })))
-          .abortSignal(signal), 15_000, 'Não foi possível registrar o histórico');
-        falhou(hist.error, 'Não foi possível registrar o histórico');
+        const linhasHist = await Promise.all(novos.slice(0, 50).map(async (h) => ({
+          id: await uuidDeterministico(`historico:${novo.id}:${h.id}`),
+          chamado_id: novo.id, descricao: textoDeCampo(h.descricao, 2_000),
+        })));
+        await passoAuxiliar(falhas, 'o histórico desta alteração não foi registrado', 'historico', () =>
+          comTimeout((signal) => cliente.from('historico').insert(linhasHist).abortSignal(signal), 15_000));
       }
-      return buscar(novo.id);
+      try {
+        return comAviso(await buscar(novo.id), montarAviso('Alteração salva', falhas));
+      } catch {
+        // Gravou, mas a releitura falhou: devolve o que foi gravado com a
+        // versão do servidor; a próxima listagem/Realtime traz o resto.
+        const versao = (linhas[0] as { atualizado_em?: string }).atualizado_em ?? novo.atualizadoEm;
+        return comAviso(
+          { ...novo, atualizadoEm: versao },
+          montarAviso('Alteração salva', [...falhas, 'a tela pode mostrar dados antigos até recarregar']),
+        );
+      }
     },
 
     anonimizarChamado: async (chamado) => {
@@ -600,33 +689,63 @@ export function criarRepositorioSupabase(): Repositorio {
       const v10 = await temFilaV10();
       if (dados.interna && !v10)
         throw new Error('Nota interna na conta real pede supabase/v10.sql — ela NÃO foi enviada como comentário público.');
-      const { data, error } = await comTimeout((signal) => cliente
+      const texto = textoDeCampo(dados.texto, 20_000);
+      // Id do cliente, reaproveitado se a MESMA mensagem for reenviada depois
+      // de falha/timeout: se a primeira tinha gravado, a PK acusa e conta
+      // como enviada — não publica duas vezes.
+      const chaveReserva = chaveOperacao(
+        'comentario', chamado.id, usuario.id, texto, dados.canal ?? 'portal', Boolean(dados.automatico),
+        Boolean(dados.interna), dados.anexos.map((a) => a.url),
+      );
+      const idComentario = reservaComentarios.reservar(chaveReserva);
+      const { error } = await comTimeout((signal) => cliente
         .from('comentarios')
         .insert({
+          id: idComentario,
           chamado_id: chamado.id,
           autor_id: usuario.id,
-          texto: textoDeCampo(dados.texto, 20_000),
+          texto,
           ...(v4
             ? { canal: dados.canal ?? 'portal', automatico: Boolean(dados.automatico) }
             : {}),
           ...(v10 ? { interna: Boolean(dados.interna), mencoes: dados.mencoes ?? [] } : {}),
         })
-        .select('id')
-        .abortSignal(signal)
-        .single(), 20_000, 'Não foi possível enviar o comentário');
-      falhou(error, 'Não foi possível enviar o comentário');
+        .abortSignal(signal), 20_000, 'Não foi possível enviar o comentário');
+      if (error && !ehPkDuplicada(error, 'comentarios')) falhou(error, 'Não foi possível enviar o comentário');
+      reservaComentarios.concluir(chaveReserva);
+      // Ponto de não-retorno: o comentário está publicado. Falha nos anexos
+      // ou na releitura vira aviso — erro aqui fazia a pessoa reenviar e
+      // duplicar o comentário.
+      const falhas: string[] = [];
+      const inicio = dados.interna ? 'Nota interna salva' : 'Comentário publicado';
+      const anexosSalvos: Anexo[] = [];
       if (dados.anexos.length > 0) {
-        const anexos = await comTimeout((signal) => cliente.from('anexos').insert(
-          dados.anexos.slice(0, 50).map((a) => ({
-            chamado_id: chamado.id,
-            comentario_id: (data as { id: string }).id,
-            nome: a.nome,
-            url: caminhoDoAnexo(a.url) ?? a.url,
-          })),
-        ).abortSignal(signal), 15_000, 'Não foi possível salvar os anexos');
-        falhou(anexos.error, 'Não foi possível salvar os anexos');
+        const linhasAnexos = await Promise.all(dados.anexos.slice(0, 50).map(async (a, i) => ({
+          id: await uuidDeterministico(`anexo:${idComentario}:${i}:${a.url}`),
+          chamado_id: chamado.id, comentario_id: idComentario, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url,
+        })));
+        const ok = await passoAuxiliar(falhas, 'as imagens não foram salvas (envie-as de novo numa nova mensagem)', 'anexos', () =>
+          comTimeout((signal) => cliente.from('anexos').insert(linhasAnexos).abortSignal(signal), 15_000));
+        if (ok) anexosSalvos.push(...dados.anexos.slice(0, 50));
       }
-      return buscar(chamado.id);
+      try {
+        return comAviso(await buscar(chamado.id), montarAviso(inicio, falhas));
+      } catch {
+        // Publicado, mas a releitura falhou: mostra o comentário que foi
+        // gravado; a próxima listagem/Realtime traz a versão do servidor.
+        const comentario = {
+          id: idComentario, autor: usuario.nome, papel: usuario.papel, texto,
+          criadoEm: new Date().toISOString(), anexos: anexosSalvos,
+          ...(dados.canal === 'email' ? { canal: 'email' as const } : {}),
+          ...(dados.automatico ? { automatico: true } : {}),
+          ...(dados.interna ? { interna: true } : {}),
+          ...(dados.mencoes?.length ? { mencoes: dados.mencoes } : {}),
+        };
+        return comAviso(
+          { ...chamado, comentarios: [...chamado.comentarios, comentario] },
+          montarAviso(inicio, [...falhas, 'a tela pode mostrar dados antigos até recarregar']),
+        );
+      }
     },
 
     avaliar: async (chamado, nota) => {

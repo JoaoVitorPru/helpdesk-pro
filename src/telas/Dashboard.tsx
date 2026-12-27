@@ -8,14 +8,14 @@ import {
   ROTULO_PERIODO,
   ROTULO_PRIORIDADE,
   SLA_HORAS,
-  calcularMetricas,
-  filtrarPorPeriodo,
+  FILTROS_VAZIOS,
   formatarDuracao,
   rankingTecnicos,
   rodapeSlaVencido,
   resumoParaCsv,
   resumoPrimeiraResposta,
   type Chamado,
+  type Filtros,
   type Periodo,
   type PoliticaSla,
 } from '../lib/domain';
@@ -25,7 +25,8 @@ import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
 import { useToast } from '../toast';
 import { Relatorio } from './Relatorio';
 import { medirQualidadeParecidos, preverEstouroSla, preverVolume } from '../lib/assistente';
-import { precisaDeVoce } from '../lib/hoje';
+import { LIMIAR_SEM_TECNICO_HORAS, precisaDeVoce, rotuloMotivo } from '../lib/hoje';
+import { explicacaoSlaCumprido, numerosDoPainel } from '../lib/relatorios';
 
 const virgula = (n: number, casas = 1) => n.toFixed(casas).replace('.', ',');
 
@@ -64,7 +65,8 @@ export function Dashboard({
   /** Quem está usando: define "minha fila" na lista de Hoje. */
   nomeUsuario?: string;
   onAbrir: (id: string) => void;
-  onVerChamados: () => void;
+  /** Vai para a fila; com filtro, abre já com o recorte aplicado. */
+  onVerChamados: (filtro?: Filtros) => void;
   onVerExpediente?: () => void;
   /** Relatórios personalizados; ausente = cargo sem acesso à tela. */
   onVerRelatorios?: () => void;
@@ -77,8 +79,10 @@ export function Dashboard({
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [numerosAbertos, setNumerosAbertos] = useState(lerAberto);
-  const doPeriodo = filtrarPorPeriodo(chamados, periodo, agora);
-  const m = calcularMetricas(doPeriodo, agora);
+  // Cada número pelo seu fato (lib/relatorios.ts): ativos/vencidos são foto de
+  // agora; SLA cumprido conta os resolvidos no período (data da resolução).
+  const numeros = numerosDoPainel(chamados, periodo, agora);
+  const m = numeros.criados;
   const fila = useMemo(() => precisaDeVoce(chamados, agora, nomeUsuario), [chamados, agora, nomeUsuario]);
   const filaVisivel = fila.slice(0, LIMITE_FILA);
   const maisUrgente = fila[0]?.chamado;
@@ -96,7 +100,23 @@ export function Dashboard({
   function exportar() {
     if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
     const nome = `resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`;
-    baixarCsv(nome, resumoParaCsv(m));
+    // CSV do resumo: volume dos abertos no período; fila/SLA de agora e
+    // resolução/satisfação pelos seus próprios fatos (mesma conta da tela).
+    baixarCsv(
+      nome,
+      resumoParaCsv({
+        ...m,
+        slaVencidos: numeros.agora.slaVencidos,
+        slaEmRisco: numeros.agora.slaEmRisco,
+        tempoMedioResolucaoHoras: numeros.resolvidos.tempoMedioResolucaoHoras,
+        tempoMedioPorCategoria: numeros.resolvidos.tempoMedioPorCategoria,
+        percentualSlaCumprido: numeros.resolvidos.percentualSlaCumprido,
+        slaCumpridos: numeros.resolvidos.slaCumpridos,
+        slaEncerrados: numeros.resolvidos.slaEncerrados,
+        satisfacaoMedia: numeros.avaliados.satisfacaoMedia,
+        avaliacoes: numeros.avaliados.avaliacoes,
+      }),
+    );
     onExportado?.(nome);
     notificar('Resumo do dashboard exportado em CSV.');
   }
@@ -135,29 +155,38 @@ export function Dashboard({
             compacto
             icone={CircleCheck}
             titulo="Nada precisa de você agora"
-            texto="Nenhum chamado vencido, em risco ou na sua fila."
+            texto={`Olhamos prazo vencido, 1ª resposta atrasada, sem técnico há mais de ${LIMIAR_SEM_TECNICO_HORAS} h, aguardando resposta com prazo vencido, prazo perto de vencer e a sua fila: nada agora.`}
           />
         ) : (
           <ol className="hoje-lista">
-            {filaVisivel.map(({ chamado: c, motivo }) => (
+            {filaVisivel.map((item) => {
+              const { chamado: c, motivo } = item;
+              return (
               <li key={c.id}>
                 <button type="button" className="hoje-item" onClick={() => onAbrir(c.id)}>
                   <span className="hoje-item-texto">
                     <span className="hoje-item-titulo">{c.titulo}</span>
                     <small>
                       <span className="codigo">{c.codigo}</span> · {c.solicitante} ·{' '}
-                      {motivo === 'meu' ? 'na sua fila' : c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}
+                      {motivo === 'meu' || motivo === 'sem_tecnico'
+                        ? rotuloMotivo(item, agora)
+                        : `${rotuloMotivo(item, agora)} · ${c.tecnico ? `com ${c.tecnico}` : 'sem técnico'}`}
                     </small>
                   </span>
                   <MarcadorPrioridade prioridade={c.prioridade} />
                   <TextoSla chamado={c} agora={agora} />
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ol>
         )}
         <footer className="hoje-fila-rodape">
-          <button type="button" className="link-acao" onClick={onVerChamados}>
+          <button
+            type="button"
+            className="link-acao"
+            onClick={() => (fila.length > LIMITE_FILA ? onVerChamados({ ...FILTROS_VAZIOS, precisaDeVoce: true }) : onVerChamados())}
+          >
             {fila.length > LIMITE_FILA ? `Ver os outros ${fila.length - LIMITE_FILA} na fila de chamados` : 'Ver todos os chamados'}
             <ArrowRight size={14} className="icone" />
           </button>
@@ -166,16 +195,16 @@ export function Dashboard({
 
       <section className="hoje-numeros" aria-label="Números do período">
         <dl>
-          <div>
-            <dd>{m.ativos}</dd>
-            <dt>{m.ativos === 1 ? 'ativo' : 'ativos'}</dt>
+          <div title="Foto de agora: não depende do período">
+            <dd>{numeros.agora.ativos}</dd>
+            <dt>{numeros.agora.ativos === 1 ? 'ativo agora' : 'ativos agora'}</dt>
           </div>
-          <div title={rodapeSlaVencido(m.slaVencidos, m.slaEmRisco)}>
-            <dd className={m.slaVencidos > 0 ? 'texto-perigo' : ''}>{m.slaVencidos}</dd>
-            <dt>{m.slaVencidos === 1 ? 'vencido' : 'vencidos'}</dt>
+          <div title={`Foto de agora, não depende do período. ${rodapeSlaVencido(numeros.agora.slaVencidos, numeros.agora.slaEmRisco)}`}>
+            <dd className={numeros.agora.slaVencidos > 0 ? 'texto-perigo' : ''}>{numeros.agora.slaVencidos}</dd>
+            <dt>{numeros.agora.slaVencidos === 1 ? 'vencido agora' : 'vencidos agora'}</dt>
           </div>
-          <div title={`encerrados no prazo ÷ ${m.resolvidos + m.fechados} encerrados`}>
-            <dd>{m.percentualSlaCumprido !== null ? `${Math.round(m.percentualSlaCumprido)}%` : '—'}</dd>
+          <div title={explicacaoSlaCumprido(numeros.resolvidos)}>
+            <dd>{numeros.resolvidos.percentualSlaCumprido !== null ? `${Math.round(numeros.resolvidos.percentualSlaCumprido)}%` : '—'}</dd>
             <dt>SLA cumprido</dt>
           </div>
         </dl>
@@ -213,7 +242,7 @@ export function Dashboard({
         <div id="hoje-mais-conteudo" className="hoje-mais-conteudo">
           <NumerosEGraficos
             chamados={chamados}
-            doPeriodo={doPeriodo}
+            numeros={numeros}
             periodo={periodo}
             agora={agora}
             politica={politica}
@@ -241,7 +270,7 @@ export function Dashboard({
 /** Tudo o que era a primeira dobra do dashboard v7: continua aqui, recolhido. */
 function NumerosEGraficos({
   chamados,
-  doPeriodo,
+  numeros,
   periodo,
   agora,
   politica,
@@ -252,7 +281,7 @@ function NumerosEGraficos({
   onVerExpediente,
 }: {
   chamados: Chamado[];
-  doPeriodo: Chamado[];
+  numeros: ReturnType<typeof numerosDoPainel>;
   periodo: Periodo;
   agora: Date;
   politica?: PoliticaSla;
@@ -262,7 +291,11 @@ function NumerosEGraficos({
   onAbrir: (id: string) => void;
   onVerExpediente?: () => void;
 }) {
-  const m = calcularMetricas(doPeriodo, agora);
+  const doPeriodo = numeros.recorte.criados;
+  const m = numeros.criados;
+  const ag = numeros.agora;
+  const res = numeros.resolvidos;
+  const av = numeros.avaliados;
   const ranking = rankingTecnicos(chamados, periodo, agora);
   const maxPrioridade = Math.max(1, ...Object.values(m.porPrioridade));
   const categoriasOrdenadas = CATEGORIAS.map((c) => [c, m.porCategoria[c]] as const)
@@ -270,7 +303,7 @@ function NumerosEGraficos({
     .sort((a, b) => b[1] - a[1]);
   const maxCategoria = Math.max(1, ...categoriasOrdenadas.map(([, q]) => q));
   const maxDiaSemana = Math.max(1, ...m.porDiaSemana);
-  const maxTempoCategoria = Math.max(1, ...m.tempoMedioPorCategoria.map((t) => t.mediaHoras));
+  const maxTempoCategoria = Math.max(1, ...res.tempoMedioPorCategoria.map((t) => t.mediaHoras));
   const maxRanking = Math.max(1, ...ranking.map((r) => r.resolvidos));
   const primeira = politica ? resumoPrimeiraResposta(doPeriodo, agora, politica.expediente) : null;
   // Onda 3: previsões simples sobre todos os chamados visíveis (não só o período).
@@ -286,7 +319,7 @@ function NumerosEGraficos({
       <div className="hoje-mais-topo">
         <p className="texto-suave">
           Período: {ROTULO_PERIODO[periodo].toLowerCase()}
-          {periodo !== 'tudo' ? ' · chamados abertos no período' : ''}
+          {periodo !== 'tudo' ? ' · volume pelos abertos, tempo e SLA pelos resolvidos, satisfação pelas avaliações do período; fila e vencidos são de agora' : ''}
         </p>
         {podeExportarCsv && (
           <div className="hoje-mais-acoes">
@@ -318,20 +351,22 @@ function NumerosEGraficos({
         <div>
           <dt>Em fila</dt>
           <dd>
-            {m.abertos} abertos · {m.emAtendimento} em atendimento
+            {ag.abertos} abertos · {ag.emAtendimento} em atendimento · {ag.aguardandoSolicitante} aguardando
           </dd>
         </div>
         <div>
-          <dt>SLA</dt>
+          <dt>SLA agora</dt>
           <dd>
-            {m.slaVencidos} {m.slaVencidos === 1 ? 'vencido' : 'vencidos'} · {m.slaEmRisco} em risco de vencer
+            {ag.slaVencidos} {ag.slaVencidos === 1 ? 'vencido' : 'vencidos'} · {ag.slaEmRisco} em risco de vencer
           </dd>
         </div>
         <div>
           <dt>Tempo médio de resolução</dt>
           <dd>
-            {m.tempoMedioResolucaoHoras !== null ? formatarDuracao(m.tempoMedioResolucaoHoras) : '—'}{' '}
-            <small className="texto-suave">({m.resolvidos + m.fechados} encerrados)</small>
+            {res.tempoMedioResolucaoHoras !== null ? formatarDuracao(res.tempoMedioResolucaoHoras) : '—'}{' '}
+            <small className="texto-suave">
+              ({res.total} {res.total === 1 ? 'resolvido' : 'resolvidos'} · inclui espera do solicitante)
+            </small>
           </dd>
         </div>
         <div>
@@ -347,10 +382,10 @@ function NumerosEGraficos({
         <div data-testid="cartao-satisfacao">
           <dt>Satisfação média</dt>
           <dd>
-            {m.satisfacaoMedia !== null ? `${virgula(m.satisfacaoMedia)} / 5` : '—'}
-            {m.satisfacaoMedia !== null && <Estrelas nota={Math.round(m.satisfacaoMedia)} />}
+            {av.satisfacaoMedia !== null ? `${virgula(av.satisfacaoMedia)} / 5` : '—'}
+            {av.satisfacaoMedia !== null && <Estrelas nota={Math.round(av.satisfacaoMedia)} />}
             <small className="texto-suave">
-              {m.avaliacoes} {m.avaliacoes === 1 ? 'avaliação' : 'avaliações'}
+              {av.avaliacoes} {av.avaliacoes === 1 ? 'avaliação' : 'avaliações'}
             </small>
           </dd>
         </div>
@@ -417,10 +452,10 @@ function NumerosEGraficos({
           </section>
           <section className="painel">
             <h2>Tempo médio de resolução por categoria</h2>
-            {m.tempoMedioPorCategoria.length === 0 ? (
-              <SemDados icone={CircleCheck} texto="Nenhum chamado encerrado no período." />
+            {res.tempoMedioPorCategoria.length === 0 ? (
+              <SemDados icone={CircleCheck} texto="Nenhum chamado resolvido no período." />
             ) : (
-              m.tempoMedioPorCategoria.map((t) => (
+              res.tempoMedioPorCategoria.map((t) => (
                 <div key={t.categoria} className="barra-linha barra-linha-larga">
                   <span>
                     {t.categoria}{' '}

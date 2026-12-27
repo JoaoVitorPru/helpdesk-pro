@@ -19,6 +19,7 @@ import { CHAVE_CONTEXTO_ARTIGO, lerContextoArtigo } from '../lib/helpcenter';
 import type { Ativo } from '../lib/ativos';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { useToast } from '../toast';
+import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
 
 /** Abaixo disso o texto ainda é curto demais para a triagem opinar. */
 const MIN_TEXTO_TRIAGEM = 12;
@@ -35,6 +36,7 @@ export function NovoChamado({
   onEnviarAnexo,
   onVoltarInicio,
   onCatalogo,
+  donoRascunho,
 }: {
   artigos: Artigo[];
   ativos?: Ativo[];
@@ -42,21 +44,21 @@ export function NovoChamado({
   ativoInicialId?: string | null;
   departamentoInicial?: string;
   podeGerenciar?: boolean;
-  onCriar: (dados: NovoChamadoDados) => Promise<void>;
+  /** true = chamado criado; false = falhou (o texto fica na tela). */
+  onCriar: (dados: NovoChamadoDados) => Promise<boolean>;
   onCancelar: () => void;
   onAbrirArtigo: (id: string) => void;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
   onVoltarInicio: () => void;
   onCatalogo?: () => void;
+  /** Escopo + pessoa (lib/rascunho): o rascunho de uma pessoa não aparece para outra. */
+  donoRascunho: string;
 }) {
   const notificar = useToast();
-  // Rascunho preservado na aba: recarregar/trocar de tela não apaga o texto.
-  const rascunho = (() => {
-    try {
-      const bruto = sessionStorage.getItem('helpdesk-pro-rascunho-novo');
-      return bruto ? (JSON.parse(bruto) as { titulo?: string; descricao?: string }) : {};
-    } catch { return {}; }
-  })();
+  // Rascunho preservado na aba (por escopo + pessoa): recarregar/trocar de
+  // tela não apaga o texto, e quem entrar depois nesta aba não o vê.
+  const chave = chaveRascunho(donoRascunho, 'novo');
+  const [rascunho] = useState(() => lerRascunho<{ titulo?: string; descricao?: string }>(chave) ?? {});
   const [titulo, setTitulo] = useState(rascunho.titulo ?? '');
   // Veio da central de ajuda ("não resolveu"): a descrição já conta o guia tentado.
   const [descricao, setDescricao] = useState(() => {
@@ -65,11 +67,8 @@ export function NovoChamado({
     return contexto ? `${contexto}\n\n` : (rascunho.descricao ?? '');
   });
   useEffect(() => {
-    try {
-      if (titulo || descricao) sessionStorage.setItem('helpdesk-pro-rascunho-novo', JSON.stringify({ titulo, descricao }));
-      else sessionStorage.removeItem('helpdesk-pro-rascunho-novo');
-    } catch { /* ignora */ }
-  }, [titulo, descricao]);
+    gravarRascunho(chave, titulo || descricao ? { titulo, descricao } : null);
+  }, [titulo, descricao, chave]);
   useEffect(() => {
     // Contexto do artigo é de uso único: lido na abertura, apagado em seguida.
     try { sessionStorage.removeItem(CHAVE_CONTEXTO_ARTIGO); } catch { /* ignora */ }
@@ -83,6 +82,7 @@ export function NovoChamado({
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erros, setErros] = useState<{ titulo?: string; descricao?: string }>({});
+  const [erroEnvio, setErroEnvio] = useState(false);
   const refTitulo = useRef<HTMLInputElement>(null);
   const refDescricao = useRef<HTMLTextAreaElement>(null);
 
@@ -129,8 +129,9 @@ export function NovoChamado({
     if (novosErros.titulo) { refTitulo.current?.focus(); return; }
     if (novosErros.descricao) { refDescricao.current?.focus(); return; }
     setEnviando(true);
+    setErroEnvio(false);
     try {
-      await onCriar({
+      const criado = await onCriar({
         titulo: titulo.trim(),
         descricao: descricao.trim(),
         categoria,
@@ -140,9 +141,16 @@ export function NovoChamado({
         ativoId: ativoId || null,
         triagem: registrarTriagem(sugestao, { categoria, prioridade }),
       });
-      try { sessionStorage.removeItem('helpdesk-pro-rascunho-novo'); } catch { /* ignora */ }
+      // Só apaga depois de confirmado: falhou, o texto fica para tentar de novo.
+      if (!criado) {
+        setErroEnvio(true);
+        return;
+      }
+      gravarRascunho(chave, null);
       setTitulo('');
       setDescricao('');
+    } catch {
+      setErroEnvio(true);
     } finally {
       setEnviando(false);
     }
@@ -382,17 +390,22 @@ export function NovoChamado({
           )}
         </SecaoRecolhivel>
 
+        {erroEnvio && !enviando && (
+          <p className="erro" role="alert" id="erro-envio-novo">
+            Não deu para abrir o chamado agora. Seu texto continua aqui: tente de novo em instantes.
+          </p>
+        )}
         <div className="acoes-form">
           <button type="button" className="botao-secundario" onClick={() => {
             if ((titulo.trim() || descricao.trim()) && !window.confirm('Descartar o texto escrito? O rascunho será apagado.')) return;
-            try { sessionStorage.removeItem('helpdesk-pro-rascunho-novo'); } catch { /* ignora */ }
+            gravarRascunho(chave, null);
             setTitulo('');
             setDescricao('');
             onCancelar();
           }}>
             Cancelar
           </button>
-          <button type="submit" className="botao-primario" disabled={enviando}>
+          <button type="submit" className="botao-primario" disabled={enviando} aria-describedby={erroEnvio ? 'erro-envio-novo' : undefined}>
             {marcaResolvido ? <CircleCheck size={16} className="icone" /> : <Send size={16} className="icone" />}
             {marcaResolvido ? 'Confirmar: problema resolvido' : enviando ? 'Abrindo…' : 'Abrir chamado'}
           </button>

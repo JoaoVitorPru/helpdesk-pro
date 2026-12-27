@@ -1,4 +1,4 @@
-import { filtrosIguais, type FiltroSalvo } from './domain';
+import { filtrosIguais, type FiltroSalvo, type OrdemFila } from './domain';
 
 /** Avisos de dado local corrompido guardado em quarentena (App exibe). */
 const avisos: string[] = [];
@@ -134,6 +134,30 @@ export function salvarVisao(visao: VisaoChamados): void {
     localStorage.setItem(CHAVE_VISAO, visao);
   } catch {
     /* ignora */
+  }
+}
+
+// ---- ordem da fila (por pessoa) ---------------------------------------------
+// Preferência de tela, por pessoa (mesmo escopo dos filtros salvos), só neste
+// navegador: não sobe para o banco.
+
+const CHAVE_ORDEM_FILA = 'helpdesk-pro-ordem-fila-v1';
+const ORDENS_VALIDAS: OrdemFila[] = ['sla', 'antigos', 'novos', 'prioridade', 'atualizados'];
+
+export function carregarOrdemFila(escopo: EscopoPessoa): OrdemFila {
+  try {
+    const v = localStorage.getItem(`${CHAVE_ORDEM_FILA}:${escopo}`);
+    return ORDENS_VALIDAS.includes(v as OrdemFila) ? (v as OrdemFila) : 'sla';
+  } catch {
+    return 'sla';
+  }
+}
+
+export function gravarOrdemFila(escopo: EscopoPessoa, ordem: OrdemFila): void {
+  try {
+    localStorage.setItem(`${CHAVE_ORDEM_FILA}:${escopo}`, ordem);
+  } catch {
+    /* ignora: só não lembra a escolha */
   }
 }
 

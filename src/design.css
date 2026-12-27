@@ -1398,6 +1398,17 @@ textarea:focus {
   margin-left: auto;
 }
 
+/* Ordem da fila: um select curto ao lado de Filtrar (lista e quadro). */
+.fila-ordem {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.fila-controles .filtros .fila-ordem select {
+  width: auto;
+}
+
 /* ---------- Gaveta de filtros: em todos os tamanhos ---------- */
 .gaveta-topo,
 .gaveta-rodape {
@@ -1551,6 +1562,14 @@ textarea:focus {
   /* No celular, Exportar e Limpar moram na folha de filtros (rodapé e link). */
   .filtros-extras {
     display: none;
+  }
+  /* Ordem ganha a linha de baixo inteira (alvo de toque confortável). */
+  .fila-ordem {
+    flex: 1 1 100%;
+  }
+  .fila-controles .filtros .fila-ordem select {
+    width: 100%;
+    min-height: 44px;
   }
   .filtros-gaveta .chip button {
     min-height: 44px;
@@ -2452,6 +2471,18 @@ button.secao-gatilho:hover .secao-nome {
 
 .sol-secao h2 {
   margin: 0 0 12px;
+}
+
+/* Busca + chips de "Meus chamados" (só com mais de 3 chamados). */
+.sol-filtro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.sol-filtro .campo-busca {
+  flex: none;
 }
 
 .sol-painel {

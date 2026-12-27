@@ -199,7 +199,9 @@ test('sininho: abre notificações, marca todas como lidas e navega ao chamado',
   await expect(painel).toBeVisible();
   await expect(painel.getByText(/SLA (em risco|vencido)/).first()).toBeVisible();
 
-  // Abrir o painel marca tudo como lido: o contador some na hora.
+  // v8.16: abrir o painel NÃO lê tudo; "Marcar todas como lidas" é explícito.
+  await expect(sino).toHaveAccessibleName(/não lidas?/);
+  await painel.getByRole('button', { name: 'Marcar todas como lidas' }).click();
   await expect(sino).toHaveAccessibleName('Notificações');
   await expect(page.locator('.sino-contador')).toHaveCount(0);
 

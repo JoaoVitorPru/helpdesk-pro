@@ -361,6 +361,32 @@ export interface AcaoLote {
   status?: Status;
   prioridade?: Prioridade;
   equipeId?: string;
+  /**
+   * Texto da solução, obrigatório quando o lote resolve ou fecha (mesma regra
+   * do individual: ≥ MIN_SOLUCAO caracteres). Vira comentário público em cada
+   * chamado ANTES de o status mudar.
+   */
+  solucao?: string;
+}
+
+/** Mínimo de caracteres da solução (igual ao resolver individual da fila). */
+export const MIN_SOLUCAO = 5;
+
+/** Resolver ou fechar em lote pede o texto da solução. */
+export function loteExigeSolucao(acao: Pick<AcaoLote, 'status'>): boolean {
+  return acao.status === 'resolvido' || acao.status === 'fechado';
+}
+
+/** null = pode aplicar; senão, o motivo de não aplicar (texto para a tela). */
+export function validarSolucaoLote(acao: Pick<AcaoLote, 'status' | 'solucao'>): string | null {
+  if (!loteExigeSolucao(acao)) return null;
+  if ((acao.solucao ?? '').trim().length < MIN_SOLUCAO) return `Descreva a solução com pelo menos ${MIN_SOLUCAO} caracteres.`;
+  return null;
+}
+
+/** Texto do comentário público da solução (mesmo formato do resolver individual). */
+export function textoSolucaoLote(solucao: string): string {
+  return `Solução: ${solucao.trim()}`;
 }
 
 export interface ResultadoLote {
@@ -380,13 +406,18 @@ export interface ResultadoLote {
 export function aplicarLote(
   selecionados: Chamado[],
   acao: AcaoLote,
-  opcoes: { empresaFiltro?: string; agora?: Date } = {},
+  opcoes: { empresaFiltro?: string; agora?: Date; semConferirSolucao?: boolean } = {},
 ): ResultadoLote {
   const agora = opcoes.agora ?? new Date();
   const iso = agora.toISOString();
   const alterados: Chamado[] = [];
   const transferencias: ResultadoLote['transferencias'] = [];
   const ignorados: ResultadoLote['ignorados'] = [];
+  const faltaSolucao = opcoes.semConferirSolucao ? null : validarSolucaoLote(acao);
+  if (faltaSolucao) {
+    // Sem solução, nada muda — nem a parte de prioridade/técnico do mesmo lote.
+    return { alterados, transferencias, ignorados: selecionados.map((c) => ({ codigo: c.codigo, motivo: 'falta o texto da solução' })) };
+  }
 
   for (const original of selecionados) {
     if (opcoes.empresaFiltro && opcoes.empresaFiltro !== 'todas' && empresaIdDoChamado(original) !== opcoes.empresaFiltro) {
@@ -432,4 +463,96 @@ export function aplicarLote(
     });
   }
   return { alterados, transferencias, ignorados };
+}
+
+/**
+ * Prévia para a confirmação do lote: quais códigos vão mudar e quais ficam de
+ * fora (e por quê), antes de a pessoa escrever a solução.
+ */
+export function previaLote(selecionados: Chamado[], acao: AcaoLote, opcoes: { empresaFiltro?: string; agora?: Date } = {}): {
+  vaoMudar: string[];
+  ficamDeFora: ResultadoLote['ignorados'];
+} {
+  const r = aplicarLote(selecionados, acao, { ...opcoes, semConferirSolucao: true });
+  return { vaoMudar: r.alterados.map((c) => c.codigo), ficamDeFora: r.ignorados };
+}
+
+export interface DependenciasLote {
+  /** Versão atual do chamado (o que está na tela agora), ou null se sumiu. */
+  atual: (id: string) => Chamado | null;
+  /** Publica o comentário público e devolve o chamado já com ele. Lança se falhar. */
+  comentar: (chamado: Chamado, texto: string) => Promise<Chamado>;
+  /** Grava `novo` sobre `anterior`. Lança se falhar. */
+  salvar: (novo: Chamado, anterior: Chamado) => Promise<Chamado>;
+  /** Bloqueio de negócio (ex.: aprovação pendente) ou null. */
+  bloqueio?: (anterior: Chamado, novo: Chamado) => string | null;
+  /** Texto do erro para a pessoa (sem erro cru). */
+  mensagemErro?: (e: unknown) => string;
+}
+
+export interface ExecucaoLote {
+  salvos: Chamado[];
+  ignorados: ResultadoLote['ignorados'];
+  transferencias: ResultadoLote['transferencias'];
+  /** Quantas soluções foram publicadas como comentário. */
+  solucoes: number;
+}
+
+/**
+ * Executa o lote na ordem certa, chamado a chamado:
+ * 1. confere bloqueio;
+ * 2. se resolve/fecha: publica a solução (comentário público) PRIMEIRO; se
+ *    falhar, NADA muda naquele chamado (sem resolver sem explicação);
+ * 3. refaz a ação sobre a versão já comentada e grava o status/campos.
+ * Vale igual na demonstração e na conta real (quem chama injeta o repositório).
+ */
+export async function executarLote(
+  selecionados: Chamado[],
+  acao: AcaoLote,
+  deps: DependenciasLote,
+  opcoes: { empresaFiltro?: string; agora?: Date } = {},
+): Promise<ExecucaoLote> {
+  const erro = deps.mensagemErro ?? ((e: unknown) => (e instanceof Error ? e.message : 'erro desconhecido'));
+  const r = aplicarLote(selecionados, acao, opcoes);
+  const salvos: Chamado[] = [];
+  const ignorados = [...r.ignorados];
+  const falharam = new Set<string>();
+  let solucoes = 0;
+  const exige = loteExigeSolucao(acao);
+  for (const alterado of r.alterados) {
+    const anterior = deps.atual(alterado.id);
+    if (!anterior) continue;
+    const bloqueio = deps.bloqueio?.(anterior, alterado) ?? null;
+    if (bloqueio) {
+      ignorados.push({ codigo: alterado.codigo, motivo: bloqueio });
+      falharam.add(alterado.id);
+      continue;
+    }
+    let base = anterior;
+    let novo = alterado;
+    if (exige) {
+      try {
+        base = await deps.comentar(anterior, textoSolucaoLote(acao.solucao ?? ''));
+        solucoes++;
+      } catch (e) {
+        ignorados.push({ codigo: alterado.codigo, motivo: `a solução não foi registrada (${erro(e)}); o status não mudou` });
+        falharam.add(alterado.id);
+        continue;
+      }
+      const refeito = aplicarLote([base], acao, opcoes);
+      if (!refeito.alterados[0]) {
+        ignorados.push({ codigo: alterado.codigo, motivo: `solução registrada, mas o status não mudou (${refeito.ignorados[0]?.motivo ?? 'mudou enquanto isso'})` });
+        falharam.add(alterado.id);
+        continue;
+      }
+      novo = refeito.alterados[0];
+    }
+    try {
+      salvos.push(await deps.salvar(novo, base));
+    } catch (e) {
+      ignorados.push({ codigo: alterado.codigo, motivo: exige ? `solução registrada, mas o status não mudou (${erro(e)})` : erro(e) });
+      falharam.add(alterado.id);
+    }
+  }
+  return { salvos, ignorados, transferencias: r.transferencias.filter((t) => !falharam.has(t.chamado.id)), solucoes };
 }

@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronRight, CircleCheck, SquarePlus } from 'lucide-react';
+import { ArrowRight, ChevronRight, CircleCheck, Search, SquarePlus } from 'lucide-react';
 import type { Artigo, Chamado, Usuario } from '../lib/domain';
 import { ROTULO_STATUS_SIMPLES, aguardaAvaliacao, chamadoAtivo } from '../lib/papeis';
 import { tempoRelativo } from '../lib/util';
 import { Avatar, EstadoVazio } from '../componentes';
 import { ICONE_CATEGORIA } from '../icones';
+import {
+  CHIPS_SITUACAO,
+  contarPorSituacao,
+  filtrarMeusChamados,
+  mostrarFiltroMeusChamados,
+  type SituacaoFiltro,
+} from '../lib/solicitante';
 
 // v8.14 (pedido do dono no celular): a Início convida para a ação principal
 // em vez de escondê-la na barra inferior. Saudação com avatar, convite de
@@ -92,6 +99,14 @@ export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, 
   const principais = ordenados.filter((c) => chamadoAtivo(c) || aguardaAvaliacao(c));
   const concluidos = ordenados.filter((c) => !chamadoAtivo(c) && !aguardaAvaliacao(c));
   const [mostrarConcluidos, setMostrarConcluidos] = useState(false);
+  // Busca + chips só com mais de 3 chamados: com poucos, a lista inteira já cabe na tela.
+  const comFiltro = mostrarFiltroMeusChamados(chamados.length);
+  const [termo, setTermo] = useState('');
+  const [filtroSituacao, setFiltroSituacao] = useState<SituacaoFiltro>('todas');
+  const filtrando = comFiltro && (termo.trim() !== '' || filtroSituacao !== 'todas');
+  const filtrados = useMemo(() => filtrarMeusChamados(ordenados, termo, filtroSituacao), [ordenados, termo, filtroSituacao]);
+  const porSituacao = useMemo(() => contarPorSituacao(chamados), [chamados]);
+  const rotuloSituacao = CHIPS_SITUACAO.find((x) => x.id === filtroSituacao)?.rotulo ?? '';
   const sugestoes = artigos.slice(0, MAX_ARTIGOS);
   const frase = situacao(chamados);
 
@@ -120,7 +135,54 @@ export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, 
 
       <section className="sol-secao" aria-labelledby="sol-meus-titulo">
         <h2 id="sol-meus-titulo">Meus chamados</h2>
-        {ordenados.length === 0 ? (
+        {comFiltro && (
+          <div className="sol-filtro">
+            <label className="campo-busca">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                maxLength={120}
+                aria-label="Buscar nos meus chamados"
+                placeholder="Buscar por título ou código"
+                value={termo}
+                onChange={(e) => setTermo(e.target.value)}
+              />
+            </label>
+            <div className="filtros-salvos" role="group" aria-label="Filtrar por situação">
+              {CHIPS_SITUACAO.map((chip) => (
+                <span key={chip.id} className={`chip ${filtroSituacao === chip.id ? 'ativo' : ''}`}>
+                  <button type="button" aria-pressed={filtroSituacao === chip.id} onClick={() => setFiltroSituacao(chip.id)}>
+                    {chip.rotulo}
+                    <span className="chip-contador">{porSituacao[chip.id]}</span>
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {filtrando ? (
+          filtrados.length > 0 ? (
+            <ul className="sol-lista sol-painel" aria-label="Chamados encontrados">
+              {filtrados.map((c) => (
+                <LinhaChamado key={c.id} chamado={c} agora={agora} onAbrir={onAbrir} />
+              ))}
+            </ul>
+          ) : (
+            <div className="sol-painel">
+              <EstadoVazio
+                compacto
+                icone={Search}
+                titulo={
+                  termo.trim()
+                    ? `Nenhum chamado encontrado para “${termo.trim()}”${filtroSituacao !== 'todas' ? ` em ${rotuloSituacao}` : ''}`
+                    : `Nenhum chamado em ${rotuloSituacao}`
+                }
+                texto="Confira a palavra ou o código, ou escolha Todas."
+                acao={{ rotulo: 'Limpar busca', onClick: () => { setTermo(''); setFiltroSituacao('todas'); } }}
+              />
+            </div>
+          )
+        ) : ordenados.length === 0 ? (
           <div className="sol-painel">
             <EstadoVazio
               compacto

@@ -31,7 +31,8 @@ import {
 } from '../lib/chat';
 import type { Usuario } from '../lib/domain';
 import { carregarParte, lerParteDaChave, salvarParte, type Escopo } from '../lib/operacao';
-import { EstadoVazio, SeloDemo, TituloComSelo } from '../componentes';
+import { ConfirmarModal, EstadoVazio, SeloDemo, TituloComSelo } from '../componentes';
+import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
 
 export type AtualizarConversas = (fn: (lista: Conversa[]) => Conversa[]) => void;
 
@@ -85,8 +86,23 @@ export function Mensagens({ conversa, lado }: { conversa: Conversa; lado: 'visit
   );
 }
 
-function CaixaEnvio({ rotulo, onEnviar, desabilitado }: { rotulo: string; onEnviar: (t: string) => void; desabilitado?: boolean }) {
-  const [texto, setTexto] = useState('');
+function CaixaEnvio({
+  rotulo,
+  onEnviar,
+  desabilitado,
+  valor,
+  onValor,
+}: {
+  rotulo: string;
+  onEnviar: (t: string) => void;
+  desabilitado?: boolean;
+  /** Controlado por fora (o widget guarda o rascunho); sem, o texto é local. */
+  valor?: string;
+  onValor?: (t: string) => void;
+}) {
+  const [local, setLocal] = useState('');
+  const texto = valor ?? local;
+  const setTexto = onValor ?? setLocal;
   function enviar(e: FormEvent) {
     e.preventDefault();
     if (!texto.trim()) return;
@@ -149,6 +165,7 @@ export function WidgetChat({
   demo,
   avisoEscopo,
   onAbrirChamado,
+  donoRascunho,
 }: {
   conversas: Conversa[];
   onAtualizar: AtualizarConversas;
@@ -159,6 +176,8 @@ export function WidgetChat({
   avisoEscopo?: string;
   /** Com callback, o selo do chamado vira botão; sem, é só texto. */
   onAbrirChamado?: (codigo: string) => void;
+  /** Escopo + pessoa (lib/rascunho): com ele, o texto digitado sobrevive a trocar de aba. */
+  donoRascunho?: string;
 }) {
   const chaveMinha = `${CHAVE_MINHA_CONVERSA}:${origem}:${nomeFixo ?? 'visitante'}`;
   const [minhaId, setMinhaId] = useState<string | null>(() => {
@@ -170,8 +189,14 @@ export function WidgetChat({
   });
   const [nome, setNome] = useState(nomeFixo ?? '');
   const [email, setEmail] = useState('');
-  const [texto, setTexto] = useState('');
+  // Visitante anônimo (central pública) não tem dono: o texto fica só na tela.
+  const chaveTexto = donoRascunho ? chaveRascunho(donoRascunho, 'chat', origem) : '';
+  const [texto, setTexto] = useState(() => (chaveTexto ? lerRascunho<string>(chaveTexto) ?? '' : ''));
+  useEffect(() => {
+    if (chaveTexto) gravarRascunho(chaveTexto, texto || null);
+  }, [texto, chaveTexto]);
   const [erro, setErro] = useState('');
+  const [confirmarEncerrar, setConfirmarEncerrar] = useState(false);
   const conversa = conversas.find((c) => c.id === minhaId) ?? null;
 
   function lembrar(id: string | null) {
@@ -260,8 +285,16 @@ export function WidgetChat({
       {!encerrada && (
         <CaixaEnvio
           rotulo="Mensagem para a TI"
+          valor={texto}
+          onValor={setTexto}
           onEnviar={(t) => onAtualizar((l) => aplicar(l, conversa.id, (c) => enviarMensagem(c, 'visitante', c.visitante, t)))}
         />
+      )}
+      {!encerrada && conversa.pedidoChamado && !conversa.chamadoCodigo && (
+        <p className="texto-suave chat-pedido-ok" role="status">
+          <CircleCheck size={16} className="icone" aria-hidden="true" /> Pedido enviado. A TI vai transformar esta conversa em chamado, e
+          ele aparece aqui quando for aberto.
+        </p>
       )}
       <div className="chat-acoes">
         {!encerrada && !conversa.chamadoCodigo && !conversa.pedidoChamado && (
@@ -280,7 +313,7 @@ export function WidgetChat({
           </button>
         )}
         {!encerrada ? (
-          <button type="button" className="botao-secundario" onClick={() => onAtualizar((l) => aplicar(l, conversa.id, (c) => encerrarConversa(c, c.visitante)))}>
+          <button type="button" className="botao-secundario" onClick={() => setConfirmarEncerrar(true)}>
             <X size={16} className="icone" /> Encerrar conversa
           </button>
         ) : (
@@ -289,6 +322,23 @@ export function WidgetChat({
           </button>
         )}
       </div>
+      {confirmarEncerrar && (
+        <ConfirmarModal
+          titulo="Encerrar a conversa?"
+          mensagem={
+            texto.trim()
+              ? 'A mensagem que você escreveu e não enviou será apagada. Para falar de novo com a TI, você começa uma conversa nova.'
+              : 'Para falar de novo com a TI, você começa uma conversa nova.'
+          }
+          rotuloConfirmar="Encerrar conversa"
+          onCancelar={() => setConfirmarEncerrar(false)}
+          onConfirmar={() => {
+            setConfirmarEncerrar(false);
+            setTexto('');
+            onAtualizar((l) => aplicar(l, conversa.id, (c) => encerrarConversa(c, c.visitante)));
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -298,12 +348,15 @@ export function ChatSolicitante({
   usuario,
   conversas,
   modo,
+  donoRascunho,
   onAtualizar,
   onAbrirChamado,
 }: {
   usuario: Usuario;
   conversas: Conversa[];
   modo: Escopo;
+  /** Escopo + pessoa (lib/rascunho): texto digitado volta ao trocar Artigos ↔ Chat. */
+  donoRascunho?: string;
   onAtualizar: AtualizarConversas;
   onAbrirChamado?: (codigo: string) => void;
 }) {
@@ -320,7 +373,7 @@ export function ChatSolicitante({
         </div>
       </header>
       <section className="painel chat-painel">
-        <WidgetChat conversas={conversas} onAtualizar={onAtualizar} origem="portal" nomeFixo={usuario.nome} demo={modo === 'demo'} onAbrirChamado={onAbrirChamado} />
+        <WidgetChat conversas={conversas} onAtualizar={onAtualizar} origem="portal" nomeFixo={usuario.nome} demo={modo === 'demo'} onAbrirChamado={onAbrirChamado} donoRascunho={donoRascunho} />
       </section>
     </>
   );

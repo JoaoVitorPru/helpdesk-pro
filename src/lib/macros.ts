@@ -180,6 +180,13 @@ export function aplicarMacro(
   macro: Macro,
   usuario: Pick<Usuario, 'nome' | 'id'>,
   agora: Date = new Date(),
+  opcoes: {
+    /**
+     * Não resolve/fecha agora: o texto não vai junto (macro só com ações, ou
+     * texto para revisar). Resolver sem explicação não sai pela macro.
+     */
+    adiarEncerramento?: boolean;
+  } = {},
 ): ResultadoMacro {
   let c = chamado;
   const aplicadas: string[] = [];
@@ -209,7 +216,13 @@ export function aplicarMacro(
   }
   if (acoes.status && acoes.status !== c.status) {
     const destino = acoes.status;
-    if (transicaoValida(c.status, destino)) {
+    if (opcoes.adiarEncerramento && (destino === 'resolvido' || destino === 'fechado')) {
+      ignoradas.push(
+        macro.texto.trim()
+          ? `status ${ROTULO_STATUS[destino]} (envie o texto primeiro e depois ${destino === 'resolvido' ? 'resolva' : 'feche'})`
+          : `status ${ROTULO_STATUS[destino]} (a macro não tem texto; ${destino === 'resolvido' ? 'resolva' : 'feche'} com a solução)`,
+      );
+    } else if (transicaoValida(c.status, destino)) {
       c = aplicarTransicao(c, destino, agora);
       aplicadas.push(`status ${ROTULO_STATUS[destino]}`);
     } else if (destino === 'resolvido' && c.status === 'aberto') {
@@ -235,4 +248,56 @@ export function aplicarMacro(
 
 export function novaMacroVazia(): Macro {
   return { id: `mc-${Date.now().toString(36)}`, nome: '', texto: '', acoes: {} };
+}
+
+export interface DependenciasMacro {
+  /** Publica o comentário; null = falhou (o erro já foi avisado). */
+  comentar: (chamado: Chamado, texto: string) => Promise<Chamado | null>;
+  /** Grava as ações; null = não gravou (bloqueio/erro já avisado). */
+  salvar: (novo: Chamado, anterior: Chamado, resultado: ResultadoMacro) => Promise<Chamado | null>;
+}
+
+export type EtapaMacro = 'ok' | 'comentario_falhou' | 'acoes_falharam';
+
+export interface ExecucaoMacro {
+  etapa: EtapaMacro;
+  resultado: ResultadoMacro;
+  /** Texto para o campo de resposta (quando não foi enviado). */
+  textoParaRevisar: string;
+}
+
+/**
+ * Aplica a macro na ordem certa:
+ * - com texto a enviar: COMENTA PRIMEIRO; se o comentário falhar, nenhuma ação
+ *   (status, prioridade, atribuição) é aplicada. Depois refaz as ações sobre a
+ *   versão já comentada e grava.
+ * - sem texto a enviar (revisar antes, ou macro só de ações): aplica as ações
+ *   que não encerram; resolver/fechar fica para depois do texto.
+ * Vale igual na demonstração e na conta real (o repositório vem injetado).
+ */
+export async function executarMacro(
+  chamado: Chamado,
+  macro: Macro,
+  usuario: Pick<Usuario, 'nome' | 'id'>,
+  enviarTexto: boolean,
+  deps: DependenciasMacro,
+  agora: Date = new Date(),
+): Promise<ExecucaoMacro> {
+  const texto = substituirVariaveis(macro.texto, chamado, usuario.nome).trim();
+  if (enviarTexto && texto) {
+    const comentado = await deps.comentar(chamado, texto);
+    if (!comentado) return { etapa: 'comentario_falhou', resultado: aplicarMacro(chamado, macro, usuario, agora, { adiarEncerramento: true }), textoParaRevisar: texto };
+    const r = aplicarMacro(comentado, macro, usuario, agora);
+    if (r.aplicadas.length) {
+      const salvo = await deps.salvar(r.chamado, comentado, r);
+      if (!salvo) return { etapa: 'acoes_falharam', resultado: r, textoParaRevisar: '' };
+    }
+    return { etapa: 'ok', resultado: r, textoParaRevisar: '' };
+  }
+  const r = aplicarMacro(chamado, macro, usuario, agora, { adiarEncerramento: true });
+  if (r.aplicadas.length) {
+    const salvo = await deps.salvar(r.chamado, chamado, r);
+    if (!salvo) return { etapa: 'acoes_falharam', resultado: r, textoParaRevisar: r.comentario };
+  }
+  return { etapa: 'ok', resultado: r, textoParaRevisar: r.comentario };
 }

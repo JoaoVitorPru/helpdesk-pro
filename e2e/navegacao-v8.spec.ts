@@ -142,7 +142,8 @@ test('solicitante: 4 destinos com Novo chamado em destaque e conta no rodapé', 
   await entrarComo(page, 'Fernanda Rocha');
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
 
-  await expect(botoesDaNav(page)).toHaveText([/^Início$/, /^Serviços$/, /^Novo chamado$/, /^Ajuda$/, /^Busca rápida/], {
+  // v8.16: Início pode trazer o contador de chamados que pedem atenção (ver v816-digitado.spec.ts).
+  await expect(botoesDaNav(page)).toHaveText([/^Início(\s+\d+)?$/, /^Serviços$/, /^Novo chamado$/, /^Ajuda$/, /^Busca rápida/], {
     useInnerText: true,
   });
   await expect(nav(page).getByRole('button', { name: 'Início' })).toHaveAttribute('aria-current', 'page');

@@ -15,6 +15,7 @@ import {
   inicioPeriodo,
   type CelulaCsv,
   type Chamado,
+  type Metricas,
   type Periodo,
 } from './domain';
 import { equipeDoChamado, type AtribuicaoEquipe, type Equipe } from './equipes';
@@ -138,9 +139,110 @@ export function validarVisao(v: Pick<VisaoRelatorio, 'id' | 'nome' | 'blocos' | 
 
 const pct = (parte: number, total: number) => (total > 0 ? `${Math.round((parte / total) * 100)}%` : '—');
 
-function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], intervalo: { inicio: Date | null; fim: Date | null }, agora: Date): SecaoRelatorio {
+// ---------------------------------------------------------------------------
+// Cada número pelo seu fato (vale para o relatório e para o painel Hoje):
+// - volume/categoria/prioridade/reabertura: chamados ABERTOS no período (criadoEm);
+// - resolvidos, tempo médio, SLA cumprido/estourado: RESOLVIDOS no período (resolvidoEm);
+// - satisfação: AVALIADOS no período (data da avaliação no histórico);
+// - fila, ativos, vencidos e em risco: FOTO DE AGORA (sem corte de período).
+// ---------------------------------------------------------------------------
+
+const PREFIXO_AVALIACAO = 'Atendimento avaliado pelo solicitante';
+
+/**
+ * Quando o chamado foi avaliado: o evento de avaliação do histórico (os dois
+ * modos gravam). Dado antigo/de exemplo sem o evento usa a data de resolução
+ * (a avaliação só existe depois dela). Sem nota válida = null.
+ */
+export function dataDaAvaliacao(c: Chamado): string | null {
+  const nota = c.satisfacao;
+  if (typeof nota !== 'number' || !Number.isInteger(nota) || nota < 1 || nota > 5) return null;
+  const ev = [...c.historico].reverse().find((h) => h.descricao.startsWith(PREFIXO_AVALIACAO));
+  return ev?.criadoEm ?? c.resolvidoEm ?? null;
+}
+
+export interface RecortePeriodo {
+  /** Abertos no período (criadoEm). */
+  criados: Chamado[];
+  /** Resolvidos/fechados cuja resolução (resolvidoEm) caiu no período e não está no futuro. */
+  resolvidos: Chamado[];
+  /** Com avaliação feita no período. */
+  avaliados: Chamado[];
+  /** Foto de agora: todos os ativos, sem corte de período. */
+  ativosAgora: Chamado[];
+}
+
+export function recortarPeriodo(chamados: Chamado[], intervalo: { inicio: Date | null; fim: Date | null }, agora: Date = new Date()): RecortePeriodo {
+  const ateAgora = { inicio: intervalo.inicio, fim: intervalo.fim && intervalo.fim.getTime() < agora.getTime() ? intervalo.fim : agora };
+  return {
+    criados: chamados.filter((c) => dentroDoIntervalo(c.criadoEm, intervalo)),
+    resolvidos: chamados.filter(
+      (c) => (c.status === 'resolvido' || c.status === 'fechado') && Boolean(c.resolvidoEm) && dentroDoIntervalo(c.resolvidoEm!, ateAgora),
+    ),
+    avaliados: chamados.filter((c) => {
+      const d = dataDaAvaliacao(c);
+      return d !== null && dentroDoIntervalo(d, ateAgora);
+    }),
+    ativosAgora: chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante'),
+  };
+}
+
+/** Números do painel Hoje para o período escolhido (mesmas regras do relatório). */
+export function numerosDoPainel(chamados: Chamado[], periodo: Periodo, agora: Date = new Date()) {
+  const r = recortarPeriodo(chamados, intervaloDoPeriodo({ periodo }, agora), agora);
+  return {
+    recorte: r,
+    /** Volume, categoria, prioridade, dia da semana, reabertura: abertos no período. */
+    criados: calcularMetricas(r.criados, agora),
+    /** Tempo médio e SLA cumprido: resolvidos no período. */
+    resolvidos: calcularMetricas(r.resolvidos, agora),
+    /** Satisfação: avaliados no período. */
+    avaliados: calcularMetricas(r.avaliados, agora),
+    /** Ativos, vencidos e em risco: agora. */
+    agora: calcularMetricas(r.ativosAgora, agora),
+  };
+}
+
+/** Texto do title/tooltip do "SLA cumprido": é exatamente a conta de calcularMetricas. */
+export function explicacaoSlaCumprido(m: Pick<Metricas, 'slaCumpridos' | 'slaEncerrados'>): string {
+  if (m.slaEncerrados === 0) return 'Nenhum chamado resolvido no período (fechado sem resolução não entra na conta)';
+  return `${m.slaCumpridos} resolvidos no prazo ÷ ${m.slaEncerrados} resolvidos no período (fechado sem resolução não entra na conta)`;
+}
+
+/**
+ * Quantos meses de contrato cabem no período, para comparar horas apontadas
+ * com o contratado sem passar de 100% por artefato (antes: tudo ÷ 1 mês).
+ * - período com início e fim: fração exata de cada mês-calendário coberto
+ *   (mês cheio = 1; semana ≈ 0,23; 15/dez a 14/jan ≈ 1);
+ * - 'tudo' (sem início): meses-calendário cheios do mês do primeiro apontamento
+ *   até o mês atual. Sem apontamento = null.
+ */
+export function mesesDoPeriodo(intervalo: { inicio: Date | null; fim: Date | null }, primeiroApontamento: Date | null, agora: Date = new Date()): number | null {
+  let inicio = intervalo.inicio;
+  let fim = intervalo.fim ?? fimPeriodo('mes', agora);
+  if (!inicio) {
+    if (!primeiroApontamento) return null;
+    inicio = inicioPeriodo('mes', primeiroApontamento);
+    fim = intervalo.fim ?? fimPeriodo('mes', agora);
+  }
+  if (!inicio || !fim || fim.getTime() <= inicio.getTime()) return null;
+  let meses = 0;
+  let cursor = inicioPeriodo('mes', inicio)!;
+  for (let i = 0; i < 1200 && cursor.getTime() < fim.getTime(); i++) {
+    const proximo = fimPeriodo('mes', cursor)!;
+    const ini = Math.max(cursor.getTime(), inicio.getTime());
+    const fimTrecho = Math.min(proximo.getTime(), fim.getTime());
+    if (fimTrecho > ini) meses += (fimTrecho - ini) / (proximo.getTime() - cursor.getTime());
+    cursor = proximo;
+  }
+  return meses > 0 ? meses : null;
+}
+
+function secao(id: BlocoRelatorio, d: DadosRelatorio, r: RecortePeriodo, intervalo: { inicio: Date | null; fim: Date | null }, agora: Date): SecaoRelatorio {
   const titulo = BLOCOS.find((b) => b.id === id)!.titulo;
+  const doPeriodo = r.criados;
   const m = calcularMetricas(doPeriodo, agora);
+  const mr = calcularMetricas(r.resolvidos, agora);
   switch (id) {
     case 'resumo':
       return {
@@ -148,31 +250,38 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
         titulo,
         cabecalho: ['Indicador', 'Valor'],
         linhas: [
-          ['Chamados no período', m.total],
+          // As 5 linhas de status somam exatamente "Chamados abertos no período".
+          ['Chamados abertos no período', m.total],
           ['Abertos', m.abertos],
           ['Em atendimento', m.emAtendimento],
+          ['Aguardando solicitante', m.aguardandoSolicitante],
           ['Resolvidos', m.resolvidos],
           ['Fechados', m.fechados],
-          ['Tempo médio de resolução', m.tempoMedioResolucaoHoras === null ? '—' : formatarDuracao(m.tempoMedioResolucaoHoras)],
+          ['Resolvidos no período (pela data da resolução)', r.resolvidos.length],
+          ['Tempo médio de resolução (inclui espera do solicitante)', mr.tempoMedioResolucaoHoras === null ? '—' : formatarDuracao(mr.tempoMedioResolucaoHoras)],
           ['Taxa de reabertura', m.taxaReaberturaPercentual === null ? '—' : `${Math.round(m.taxaReaberturaPercentual)}%`],
         ],
       };
     case 'sla': {
+      // Ativos = foto de agora; encerrados = resolvidos no período; fechado
+      // sem resolução não tem data de resolução, então conta pela abertura.
       const cont = { dentro: 0, risco: 0, vencido: 0, cumprido: 0, estourado: 0, sem_resolucao: 0, invalido: 0 };
-      for (const c of doPeriodo) cont[estadoSla(c, agora)]++;
+      for (const c of r.ativosAgora) cont[estadoSla(c, agora)]++;
+      for (const c of r.resolvidos) cont[estadoSla(c, agora)]++;
+      for (const c of doPeriodo) if (estadoSla(c, agora) === 'sem_resolucao') cont.sem_resolucao++;
       return {
         id,
         titulo,
         cabecalho: ['Situação', 'Chamados'],
         linhas: [
-          ['Dentro do prazo (ativos)', cont.dentro],
-          ['Em risco (ativos)', cont.risco],
-          ['Vencidos (ativos)', cont.vencido],
-          ['Encerrados no prazo', cont.cumprido],
-          ['Encerrados fora do prazo', cont.estourado],
-          ['Fechados sem resolução', cont.sem_resolucao],
+          ['Dentro do prazo (ativos agora)', cont.dentro],
+          ['Em risco (ativos agora)', cont.risco],
+          ['Vencidos (ativos agora)', cont.vencido],
+          ['Resolvidos no prazo (no período)', cont.cumprido],
+          ['Resolvidos fora do prazo (no período)', cont.estourado],
+          ['Fechados sem resolução (abertos no período)', cont.sem_resolucao],
           ...(cont.invalido ? [['Data de abertura inválida', cont.invalido] as [string, number]] : []),
-          ['SLA cumprido', m.percentualSlaCumprido === null ? '—' : `${Math.round(m.percentualSlaCumprido)}%`],
+          ['SLA cumprido', mr.percentualSlaCumprido === null ? '—' : `${Math.round(mr.percentualSlaCumprido)}%`],
         ],
       };
     }
@@ -191,34 +300,52 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
       };
     case 'tecnicos': {
       const mapa = new Map<string, { atribuidos: number; resolvidos: number }>();
+      const de = (nome: string) => mapa.get(nome) ?? { atribuidos: 0, resolvidos: 0 };
       for (const c of doPeriodo) {
         const nome = c.tecnico ?? 'Sem técnico';
-        const t = mapa.get(nome) ?? { atribuidos: 0, resolvidos: 0 };
+        const t = de(nome);
         t.atribuidos++;
-        if (c.status === 'resolvido' || c.status === 'fechado') t.resolvidos++;
+        mapa.set(nome, t);
+      }
+      for (const c of r.resolvidos) {
+        const nome = c.tecnico ?? 'Sem técnico';
+        const t = de(nome);
+        t.resolvidos++;
         mapa.set(nome, t);
       }
       const linhas = [...mapa.entries()]
         .sort((a, b) => b[1].resolvidos - a[1].resolvidos || b[1].atribuidos - a[1].atribuidos)
         .map(([nome, t]): CelulaCsv[] => [nome, t.atribuidos, t.resolvidos]);
-      return { id, titulo, cabecalho: ['Técnico', 'Atribuídos', 'Resolvidos/fechados'], linhas, vazio: 'Nenhum chamado no período.' };
+      return { id, titulo, cabecalho: ['Técnico', 'Abertos no período', 'Resolvidos no período'], linhas, vazio: 'Nenhum chamado no período.' };
     }
     case 'equipes': {
       const linhas = d.equipes.map((e): CelulaCsv[] => {
-        const da = doPeriodo.filter((c) => equipeDoChamado(c, d.equipes, d.atribuicoes)?.id === e.id);
-        const ativos = da.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante');
-        return [e.nome, da.length, ativos.length, ativos.filter((c) => estadoSla(c, agora) === 'vencido').length];
+        const daEquipe = (c: Chamado) => equipeDoChamado(c, d.equipes, d.atribuicoes)?.id === e.id;
+        const ativos = r.ativosAgora.filter(daEquipe);
+        return [e.nome, doPeriodo.filter(daEquipe).length, ativos.length, ativos.filter((c) => estadoSla(c, agora) === 'vencido').length];
       });
-      return { id, titulo, cabecalho: ['Equipe', 'Chamados', 'Ativos', 'Vencidos'], linhas, vazio: 'Nenhuma equipe cadastrada.' };
+      return { id, titulo, cabecalho: ['Equipe', 'Abertos no período', 'Ativos agora', 'Vencidos agora'], linhas, vazio: 'Nenhuma equipe cadastrada.' };
     }
     case 'horas': {
       const aps = d.apontamentos.filter((a) => dentroDoIntervalo(a.em, intervalo));
+      const primeiro = aps.reduce<number | null>((min, a) => {
+        const t = new Date(a.em).getTime();
+        return Number.isFinite(t) && (min === null || t < min) ? t : min;
+      }, null);
+      const meses = mesesDoPeriodo(intervalo, primeiro === null ? null : new Date(primeiro), agora);
+      const fmtMeses = (n: number) => (Math.abs(n - Math.round(n)) < 0.01 ? String(Math.round(n)) : n.toFixed(1).replace('.', ','));
       const linhasContrato = d.contratos.map((contrato): CelulaCsv[] => {
         // Casa por id do contrato (renomear não zera); nome só p/ apontamento antigo.
         const min = aps
           .filter((a) => (a.contratoId ? a.contratoId === contrato.id : a.departamento === contrato.cliente && (!contrato.empresaId || !a.empresaId || a.empresaId === contrato.empresaId)))
           .reduce((s, a) => s + (Number.isFinite(a.minutos) ? Math.max(0, a.minutos) : 0), 0);
-        return [contrato.cliente, formatarMinutos(min), `${contrato.horasMes} h/mês`, pct(min, contrato.horasMes * 60)];
+        const contratadoMin = meses === null ? 0 : contrato.horasMes * 60 * meses;
+        return [
+          contrato.cliente,
+          formatarMinutos(min),
+          meses === null ? `${contrato.horasMes} h/mês` : `${formatarMinutos(Math.round(contratadoMin))} (${contrato.horasMes} h/mês × ${fmtMeses(meses)} ${meses > 0 && meses <= 1 ? 'mês' : 'meses'})`,
+          pct(min, contratadoMin),
+        ];
       });
       const semContrato = [...new Set(aps.filter((a) => !a.contratoId && !contratoDoCliente(d.contratos, a.departamento, a.empresaId)).map((a) => a.departamento))]
         .map((cliente): CelulaCsv[] => {
@@ -230,15 +357,17 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
       return {
         id,
         titulo,
-        cabecalho: ['Cliente', 'Apontado no período', 'Contratado', '% de 1 mês'],
+        cabecalho: ['Cliente', 'Apontado no período', 'Contratado no período', '% do contratado'],
         linhas,
         vazio: 'Nenhum contrato ou apontamento.',
       };
     }
     case 'satisfacao': {
-      const notas = doPeriodo.map((c) => c.satisfacao).filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5);
+      // Pela data da avaliação, não pela abertura do chamado.
+      const ma = calcularMetricas(r.avaliados, agora);
+      const notas = r.avaliados.map((c) => c.satisfacao).filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5);
       const linhas: CelulaCsv[][] = [
-        ['Média', m.satisfacaoMedia === null ? '—' : m.satisfacaoMedia.toFixed(1).replace('.', ',')],
+        ['Média', ma.satisfacaoMedia === null ? '—' : ma.satisfacaoMedia.toFixed(1).replace('.', ',')],
         ['Avaliações', notas.length],
         ...[5, 4, 3, 2, 1].map((n): CelulaCsv[] => [`Nota ${n}`, notas.filter((x) => x === n).length]),
       ];
@@ -281,13 +410,13 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, doPeriodo: Chamado[], inte
 /** Monta o relatório na ordem dos blocos do catálogo (não na ordem de clique). */
 export function montarRelatorio(v: VisaoRelatorio, d: DadosRelatorio, agora: Date = new Date()): Relatorio {
   const intervalo = intervaloDoPeriodo(v, agora);
-  const doPeriodo = d.chamados.filter((c) => dentroDoIntervalo(c.criadoEm, intervalo));
+  const recorte = recortarPeriodo(d.chamados, intervalo, agora);
   const ordem = BLOCOS.map((b) => b.id).filter((id) => v.blocos.includes(id));
   return {
     titulo: v.nome.trim() || 'Relatório',
     periodoRotulo: rotuloPeriodo(v),
     geradoEm: agora.toISOString(),
-    secoes: ordem.map((id) => secao(id, d, doPeriodo, intervalo, agora)),
+    secoes: ordem.map((id) => secao(id, d, recorte, intervalo, agora)),
   };
 }
 

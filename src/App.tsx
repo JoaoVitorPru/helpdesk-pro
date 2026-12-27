@@ -51,6 +51,7 @@ import {
   type Artigo,
   type Categoria,
   type Chamado,
+  type Filtros,
   type Prioridade,
   type ResultadoBusca,
   type Usuario,
@@ -102,6 +103,7 @@ import {
 } from './lib/papeis';
 import { aplicarEscalonamento, avaliarEscalonamento } from './lib/completude';
 import {
+  avisarGravacoesParciais,
   repositorioLocal,
   repositorioSupabase,
   type NovoChamadoDados,
@@ -110,7 +112,7 @@ import {
 } from './lib/repositorio';
 import { limparRetornoEmailGuardado, retornoEmailErro, retornoEmailImplicit, supabaseConfigurado } from './lib/supabase';
 import { descreverMudancas } from './lib/auditoria';
-import { aplicarMacro, type Macro } from './lib/macros';
+import { executarMacro, type Macro } from './lib/macros';
 import {
   ID_REGRA_ESCALONAMENTO,
   avaliarRegras,
@@ -171,6 +173,8 @@ import { useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
 import { ListaContaFolha, MenuConta, type ItemConta } from './telas/MenuConta';
 import { ProvedorToast, useToast } from './toast';
+import { ehConflitoEdicao, textoListagemLimitada, type ListagemLimitada } from './lib/integridade';
+import { ErroTela } from './ErroFatal';
 import { TelaConfirmarEmail, TelaLogin, TelaTrocaConta, type ModoLogin } from './telas/Login';
 import { useOperacao } from './useOperacao';
 import {
@@ -210,9 +214,11 @@ import {
   acaoAguardando,
   aplicarAutoFechamento,
   aplicarLembrete,
-  aplicarLote,
+  executarLote,
+  validarSolucaoLote,
   type AcaoLote,
 } from './lib/onda2';
+import { carimbarAutor } from './lib/fluxo';
 import { usePresenca } from './usePresenca';
 import {
   artigosEfetivos,
@@ -231,6 +237,8 @@ import {
 } from './lib/backup';
 import { deveNotificarLocal, notificarLocal, permissaoNotificacaoAtual, telaDoAtalho } from './lib/aplicativo';
 import { ehHorarioUtil } from './lib/expediente';
+import { apagarRascunhosLegados, donoDoRascunho, limparRascunhos } from './lib/rascunho';
+import { contarAtencaoSolicitante } from './lib/solicitante';
 import { PERFIS_DEMO, VERSAO_APP } from './lib/constantes';
 
 // Telas fora do bundle inicial (code-splitting): a primeira pintura é o login.
@@ -349,6 +357,8 @@ interface ItemNav {
   ativoEm?: Tela[];
   /** Exceção acionável (e-mail novo, chat aguardando, aprovação pendente). */
   contador?: number;
+  /** Explica o contador no título (ex.: "2 chamados pedem sua atenção"). */
+  dicaContador?: string;
   classe?: string;
 }
 
@@ -576,8 +586,14 @@ function Aplicacao() {
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [erroNovaSenha, setErroNovaSenha] = useState('');
   const [salvandoSenha, setSalvandoSenha] = useState(false);
-  const repositorio: Repositorio =
+  const repositorioBase: Repositorio =
     modoAcesso === 'supabase' && repositorioSupabase ? repositorioSupabase : repositorioLocal;
+  // "Salvo, mas X falhou" (conta real, depois do ponto de não-retorno) vira
+  // aviso visível em qualquer gravação — nunca erro que convide a repetir.
+  const repositorio: Repositorio = useMemo(
+    () => avisarGravacoesParciais(repositorioBase, (aviso) => notificar(aviso, 'erro')),
+    [repositorioBase, notificar],
+  );
   const modoAcessoRef = useRef(modoAcesso);
   useEffect(() => { modoAcessoRef.current = modoAcesso; }, [modoAcesso]);
   /** Invalida aplicações de sessão antigas quando a pessoa sai ou escolhe demo. */
@@ -588,6 +604,8 @@ function Aplicacao() {
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [tentativaCarga, setTentativaCarga] = useState(0);
+  /** Conta real com mais chamados que o teto da listagem: aviso permanente enquanto durar. */
+  const [listagemLimitada, setListagemLimitada] = useState<ListagemLimitada | null>(null);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   /** Fotos de perfil por nome vindas do servidor (conta real), com o dono da busca. */
   const [fotosServidor, setFotosServidor] = useState<{ uid: string; fotos: Record<string, string> } | null>(null);
@@ -638,6 +656,8 @@ function Aplicacao() {
   const instalacao = useInstalacaoPwa();
   const [agora, setAgora] = useState(() => new Date());
   const [visao, setVisao] = useState<VisaoChamados>(carregarVisao);
+  /** Recorte vindo de outra tela (ex.: "Ver os outros N" de Hoje); a fila consome e limpa. */
+  const [filtroFilaInicial, setFiltroFilaInicial] = useState<Filtros | null>(null);
   /** Chamado recém-criado/atualizado nesta aba, destacado por alguns segundos na fila. */
   const [destacadoId, setDestacadoId] = useState<string | null>(null);
   const timerDestaque = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -648,6 +668,12 @@ function Aplicacao() {
   const assistenteUsadoRef = useRef(new Set<string>());
 
   const escopo: Escopo = modoAcesso === 'supabase' ? escopoDaConta(usuario?.id ?? 'anon') : 'demo';
+  /** Chamados com aviso não lido (vem do sininho) — contador do Início do solicitante. */
+  const [chamadosComAvisoNovo, setChamadosComAvisoNovo] = useState<string[]>([]);
+  /** Dono dos rascunhos desta aba (escopo + pessoa). */
+  const donoRascunho = usuario ? donoDoRascunho(escopo, usuario) : '';
+  // Migração (até 8.15.1): rascunho antigo sem dono não aparece para ninguém.
+  useEffect(() => apagarRascunhosLegados(), []);
   const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp, estadoBackend } = useOperacao(escopo, usuario, {
     contaReal: modoAcesso === 'supabase',
     aoAvisar: (mensagem) => notificar(mensagem, 'info'),
@@ -662,7 +688,11 @@ function Aplicacao() {
   }, [notificar]);
 
   useEffect(() => {
-    const avisar = () => notificar('Nova versão do HelpDesk Pro disponível. Recarregue a página para atualizar.', 'info');
+    const avisar = () =>
+      notificar('Nova versão do HelpDesk Pro disponível. Recarregue a página para atualizar.', 'info', {
+        rotulo: 'Recarregar',
+        onClick: () => window.location.reload(),
+      });
     window.addEventListener('helpdesk-nova-versao', avisar);
     return () => window.removeEventListener('helpdesk-nova-versao', avisar);
   }, [notificar]);
@@ -864,6 +894,7 @@ function Aplicacao() {
       .then(([c, t, a]) => {
         if (!ativo) return;
         setChamados(c);
+        setListagemLimitada(repositorio.listagemLimitada?.() ?? null);
         setTecnicos(t);
         setArtigos(a);
         for (const aviso of avisosQuarentena()) notificar(aviso, 'erro');
@@ -956,6 +987,7 @@ function Aplicacao() {
       try {
         const [c, t] = await Promise.all([repositorio.listarChamados(), repositorio.listarTecnicos()]);
         setChamados(c);
+        setListagemLimitada(repositorio.listagemLimitada?.() ?? null);
         setTecnicos(t);
       } catch { /* nome salvo vale; as listas atualizam na próxima carga */ }
       return;
@@ -1027,7 +1059,13 @@ function Aplicacao() {
     if (!idUsuario) return;
     return repositorio.assinar((ev) => {
       if (ev.tipo === 'recarregar') {
-        repositorio.listarChamados().then(setChamados).catch(() => undefined);
+        repositorio
+          .listarChamados()
+          .then((c) => {
+            setChamados(c);
+            setListagemLimitada(repositorio.listagemLimitada?.() ?? null);
+          })
+          .catch(() => undefined);
         return;
       }
       setChamados((l) => inserirOuSubstituir(l, ev.chamado));
@@ -1069,6 +1107,23 @@ function Aplicacao() {
 
   /** Fila única das gravações do motor: uma por vez, sempre sobre o estado mais novo. */
   const filaMotor = useRef<Promise<unknown>>(Promise.resolve());
+  /** Recarrega a lista sem esqueleto (tempo real, "Recarregar" do conflito). */
+  function recarregarListaEmSilencio() {
+    repositorio
+      .listarChamados()
+      .then((c) => {
+        setChamados(c);
+        setListagemLimitada(repositorio.listagemLimitada?.() ?? null);
+      })
+      .catch(() => undefined);
+  }
+
+  /** Erro de gravação na tela; conflito de edição ganha "Recarregar" (o digitado fica onde está). */
+  function notificarErroGravacao(e: unknown) {
+    if (ehConflitoEdicao(e)) notificar(e.message, 'erro', { rotulo: 'Recarregar', onClick: recarregarListaEmSilencio });
+    else notificar(mensagemErro(e), 'erro');
+  }
+
   function enfileirar<T>(fn: () => Promise<T>): Promise<T> {
     const proxima = filaMotor.current.then(fn, fn);
     filaMotor.current = proxima.catch(() => undefined);
@@ -1595,6 +1650,8 @@ function Aplicacao() {
     // não enxerga nada; apagar destruía macros/catálogo a cada logout.
     // Sessão expirada idem: limpa a tela, preserva o cadastro do dono.
     sessionStorage.removeItem(CHAVE_DEMO_NESTA_ABA);
+    // Rascunhos (novo chamado, comentário, catálogo, chat) não passam para quem entrar depois.
+    limparRascunhos();
     if (eraSupabase) await sairSupabase().catch(() => undefined);
     localStorage.removeItem(CHAVE_USUARIO);
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -1624,13 +1681,16 @@ function Aplicacao() {
     }
   }
 
-  async function atualizarChamado(novo: Chamado, mensagem: string): Promise<Chamado | null> {
+  /** `base`: versão de onde `novo` saiu, quando acabou de ser gravada (ex.: macro que comentou antes). */
+  async function atualizarChamado(novoSemAutor: Chamado, mensagem: string, base?: Chamado): Promise<Chamado | null> {
     if (usuario?.papel === 'tecnico' && !pode('chamados.gerenciar')) {
       notificar('Seu cargo é somente leitura: não altera chamados.', 'erro');
       return null;
     }
-    const anterior = chamados.find((c) => c.id === novo.id);
+    const anterior = base ?? chamados.find((c) => c.id === novoSemAutor.id);
     if (!anterior) return null;
+    // Quem fez fica no evento (notificação não avisa a pessoa da própria ação).
+    const novo = usuario ? carimbarAutor(novoSemAutor, anterior, usuario) : novoSemAutor;
     if (usuario?.papel === 'solicitante') {
       const dono = ehSolicitanteDoChamado(anterior, usuario);
       if (!dono) { notificar('Você só altera os seus próprios chamados.', 'erro'); return null; }
@@ -1675,7 +1735,7 @@ function Aplicacao() {
                 setChamados((l) => inserirOuSubstituir(l, r));
                 notificar(`${r.codigo}: alteração desfeita.`, 'info');
               })
-              .catch((e) => notificar(mensagemErro(e), 'erro'));
+              .catch((e) => notificarErroGravacao(e));
           },
         });
       } else notificar(mensagem);
@@ -1683,7 +1743,7 @@ function Aplicacao() {
       if (mudancas.length) auditar('chamado.alterar', salvo.codigo, mudancas.join('; '));
       return await aposMudanca(anterior, salvo, anterior.status !== salvo.status ? 'status_alterado' : null);
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
+      notificarErroGravacao(e);
       return null;
     }
   }
@@ -1777,13 +1837,15 @@ function Aplicacao() {
   }
 
   /** Abertura pelo formulário (portal ou catálogo): abre o detalhe do chamado criado. */
-  async function criarEAbrir(dados: NovoChamadoDados) {
-    if (!usuario) return;
+  /** true = criado (a tela pode limpar o rascunho); false = falhou e o erro já foi avisado. */
+  async function criarEAbrir(dados: NovoChamadoDados): Promise<boolean> {
+    if (!usuario) return false;
     const novo = await criarChamado(dados);
-    if (!novo) return;
+    if (!novo) return false;
     setSelecionadoId(novo.id);
     setTela(telaInicial(usuario.papel));
     notificar(`Chamado ${novo.codigo} criado com sucesso.`);
+    return true;
   }
 
   async function comentar(
@@ -1793,20 +1855,31 @@ function Aplicacao() {
     canal: 'portal' | 'email' = 'portal',
     interna = false,
   ): Promise<boolean> {
-    if (!usuario) return false;
+    return Boolean(await comentarSalvando(chamado, texto, anexos, canal, interna));
+  }
+
+  /** Comenta e devolve o chamado gravado (null = falhou; o erro já foi avisado). */
+  async function comentarSalvando(
+    chamado: Chamado,
+    texto: string,
+    anexos: Anexo[],
+    canal: 'portal' | 'email' = 'portal',
+    interna = false,
+  ): Promise<Chamado | null> {
+    if (!usuario) return null;
     if (!pode('chamados.comentar')) {
       notificar('Seu cargo é somente leitura: não comenta em chamados.', 'erro');
-      return false;
+      return null;
     }
     if (usuario.papel === 'solicitante') {
       const dono = ehSolicitanteDoChamado(chamado, usuario);
-      if (!dono) { notificar('Você só comenta nos seus próprios chamados.', 'erro'); return false; }
-      if (canal === 'email') { notificar('Resposta por e-mail é só da equipe.', 'erro'); return false; }
-      if (interna) { notificar('Nota interna é só da equipe.', 'erro'); return false; }
+      if (!dono) { notificar('Você só comenta nos seus próprios chamados.', 'erro'); return null; }
+      if (canal === 'email') { notificar('Resposta por e-mail é só da equipe.', 'erro'); return null; }
+      if (interna) { notificar('Nota interna é só da equipe.', 'erro'); return null; }
     }
     if (canal === 'email' && !pode('email.gerenciar')) {
       notificar('Seu cargo não responde por e-mail.', 'erro');
-      return false;
+      return null;
     }
     marcarMeu(chamado.id);
     try {
@@ -1848,10 +1921,10 @@ function Aplicacao() {
       setChamados((l) => inserirOuSubstituir(l, salvo));
       notificar(interna ? 'Nota interna salva (só a equipe vê).' : canal === 'email' ? 'Resposta registrada. O e-mail é simulado: nenhum e-mail foi enviado.' : 'Comentário enviado.');
       if (!interna) void aposMudanca(chamado, salvo, 'comentario_adicionado', texto); // regra não reage a nota interna
-      return true;
+      return salvo;
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
-      return false;
+      notificarErroGravacao(e);
+      return null;
     }
   }
 
@@ -1861,26 +1934,33 @@ function Aplicacao() {
       notificar('Seu cargo não aplica macros.', 'erro');
       return '';
     }
-    const r = aplicarMacro(chamado, macro, usuario);
-    if (r.aplicadas.length) {
-      const salvo = await atualizarChamado(r.chamado, `Macro “${macro.nome}” aplicada: ${r.aplicadas.join(', ')}.`);
-      if (!salvo) return ''; // bloqueado (ex.: aprovação): não comenta nem audita como aplicada
+    // Ordem (lib/macros → executarMacro): comentário PRIMEIRO, ações depois.
+    // Comentário falhou = nada muda (não resolve sem explicação). Vale para a
+    // demonstração e para a conta real: os dois passam pelo mesmo repositório.
+    const exec = await executarMacro(chamado, macro, usuario, enviarTexto, {
+      comentar: (c, texto) => comentarSalvando(c, texto, []),
+      salvar: (novo, base, r) => atualizarChamado(novo, `Macro “${macro.nome}” aplicada: ${r.aplicadas.join(', ')}.`, base),
+    });
+    const r = exec.resultado;
+    if (exec.etapa === 'comentario_falhou') {
+      notificar(`Macro “${macro.nome}” não aplicada: o texto não foi enviado, então status e demais ações ficaram como estavam.`, 'erro');
+      return exec.textoParaRevisar;
+    }
+    if (exec.etapa === 'acoes_falharam') {
+      if (enviarTexto) notificar(`O texto da macro “${macro.nome}” foi enviado, mas as ações (${r.aplicadas.join(', ')}) não foram gravadas.`, 'erro');
+      return exec.textoParaRevisar; // bloqueado (ex.: aprovação): não audita como aplicada
     }
     auditar('macro.aplicar', chamado.codigo, `${macro.nome}${r.aplicadas.length ? ` (${r.aplicadas.join(', ')})` : ''}`);
     if (r.ignoradas.length) notificar(`Não aplicado: ${r.ignoradas.join('; ')}.`, 'info');
-    if (enviarTexto && r.comentario) {
-      const atual = chamadosRef.current.find((c) => c.id === chamado.id) ?? r.chamado;
-      await comentar(atual, r.comentario, []);
-      return '';
-    }
     if (!r.aplicadas.length && !enviarTexto) notificar(`Texto da macro “${macro.nome}” pronto para revisar.`, 'info');
-    return r.comentario;
+    return exec.textoParaRevisar;
   }
 
-  async function avaliar(chamado: Chamado, nota: number) {
+  /** true = avaliação gravada; false = falhou (a tela mantém nota e motivo). */
+  async function avaliar(chamado: Chamado, nota: number): Promise<boolean> {
     if (!usuario || !ehSolicitanteDoChamado(chamado, usuario)) {
       notificar('Só quem abriu o chamado avalia o atendimento.', 'erro');
-      return;
+      return false;
     }
     marcarMeu(chamado.id);
     try {
@@ -1893,8 +1973,10 @@ function Aplicacao() {
         return tarefa ? { ...atual, tarefasLoop: [...atual.tarefasLoop, tarefa] } : atual;
       });
       notificar('Obrigado pela avaliação!');
+      return true;
     } catch (e) {
       notificar(mensagemErro(e), 'erro');
+      return false;
     }
   }
 
@@ -2142,27 +2224,37 @@ function Aplicacao() {
       notificar('Seu cargo não altera chamados em lote.', 'erro');
       return;
     }
-    const r = aplicarLote(selecionados, acao, { empresaFiltro: empresaFiltroEfetivo });
-    let aplicados = 0;
-    for (const alterado of r.alterados) {
-      const anterior = chamadosRef.current.find((c) => c.id === alterado.id);
-      if (!anterior) continue;
-      const bloqueio = bloqueioPorAprovacao(
-        aprovacaoDoChamado(opRef.current.aprovacoes, alterado.codigo), anterior.status, alterado.status,
-      );
-      if (bloqueio) {
-        r.ignorados.push({ codigo: alterado.codigo, motivo: bloqueio });
-        continue;
-      }
-      try {
-        marcarMeu(alterado.id);
-        const salvo = await enfileirar(() => repositorio.atualizarChamado(alterado, anterior));
-        setChamados((l) => inserirOuSubstituir(l, salvo));
-        aplicados++;
-      } catch (e) {
-        r.ignorados.push({ codigo: alterado.codigo, motivo: mensagemErro(e) });
-      }
+    // Resolver/fechar em lote: sem solução não aplica (a tela já barra; aqui
+    // é a segunda trava). Com solução, cada chamado recebe o comentário
+    // público ANTES do status (lib/onda2 → executarLote), nos dois modos.
+    const faltaSolucao = validarSolucaoLote(acao);
+    if (faltaSolucao) {
+      notificar(`Nada foi alterado. ${faltaSolucao}`, 'erro');
+      return;
     }
+    const quem = usuario;
+    const r = await executarLote(selecionados, acao, {
+      atual: (id) => chamadosRef.current.find((c) => c.id === id) ?? null,
+      bloqueio: (anterior, novo) =>
+        bloqueioPorAprovacao(aprovacaoDoChamado(opRef.current.aprovacoes, novo.codigo), anterior.status, novo.status),
+      comentar: async (c, texto) => {
+        marcarMeu(c.id);
+        const salvo = await enfileirar(() =>
+          repositorio.comentar(c, { texto, anexos: [], canal: 'portal', interna: false, mencoes: [] }, quem),
+        );
+        setChamados((l) => inserirOuSubstituir(l, salvo));
+        auditar('chamado.comentar', salvo.codigo, 'solução registrada em lote');
+        return salvo;
+      },
+      salvar: async (novo, anterior) => {
+        marcarMeu(novo.id);
+        const salvo = await enfileirar(() => repositorio.atualizarChamado(carimbarAutor(novo, anterior, quem), anterior));
+        setChamados((l) => inserirOuSubstituir(l, salvo));
+        return salvo;
+      },
+      mensagemErro,
+    }, { empresaFiltro: empresaFiltroEfetivo });
+    const aplicados = r.salvos.length;
     // Transferências de equipe do lote (com motivo registrado).
     for (const t of r.transferencias) {
       const atual = chamadosRef.current.find((c) => c.id === t.chamado.id) ?? t.chamado;
@@ -2650,8 +2742,15 @@ function Aplicacao() {
         { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k', classe: 'nav-so-computador' },
       ]
     : [];
+  // Início do solicitante: chamados distintos que aguardam a resposta dele OU
+  // têm aviso não lido (lib/solicitante). O sininho segue contando avisos.
+  const atencaoSolicitante = tecnico ? 0 : contarAtencaoSolicitante(chamadosVisiveis, chamadosComAvisoNovo);
   const navSolicitante: ItemNav[] = [
-    { tela: 'inicio', rotulo: 'Início', curto: 'Início', icone: House, atalho: 'm' },
+    {
+      tela: 'inicio', rotulo: 'Início', curto: 'Início', icone: House, atalho: 'm',
+      contador: atencaoSolicitante,
+      dicaContador: atencaoSolicitante === 1 ? '1 chamado pede sua atenção' : `${atencaoSolicitante} chamados pedem sua atenção`,
+    },
     { tela: 'catalogo', rotulo: 'Serviços', curto: 'Serviços', icone: LayoutGrid },
     { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n', classe: 'nav-novo nav-acao' },
     { tela: 'conhecimento', rotulo: 'Ajuda', curto: 'Ajuda', icone: BookOpen, atalho: 'k', ativoEm: ['conhecimento', 'conversa'] },
@@ -2799,7 +2898,7 @@ function Aplicacao() {
         className={[ativo ? 'ativo' : '', item.classe ?? '', extraClasse].join(' ').trim() || undefined}
         aria-current={ativo ? 'page' : undefined}
         onClick={() => irPara(item.tela)}
-        title={item.atalho ? `${item.rotulo} (atalho: ${item.atalho})` : item.rotulo}
+        title={[item.atalho ? `${item.rotulo} (atalho: ${item.atalho})` : item.rotulo, item.contador ? item.dicaContador : ''].filter(Boolean).join(' · ')}
       >
         <Ic size={18} className="icone" />
         <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
@@ -3026,7 +3125,10 @@ function Aplicacao() {
             politica={op.politica}
             nomeUsuario={u.nome}
             onAbrir={abrirDetalhe}
-            onVerChamados={() => setTela('chamados')}
+            onVerChamados={(filtro) => {
+              setFiltroFilaInicial(filtro ?? null);
+              setTela('chamados');
+            }}
             onVerExpediente={ver('expediente') ? () => irPara('expediente') : undefined}
             onVerRelatorios={ver('relatorios') ? () => irPara('relatorios') : undefined}
             podeExportarCsv={pode('relatorios.ver')}
@@ -3054,6 +3156,8 @@ function Aplicacao() {
             tecnicos={tecnicos.map((t) => t.nome)}
             equipes={op.equipes}
             onLote={(selecionados, acao) => void aplicarAcaoLote(selecionados, acao)}
+            filtroInicial={filtroFilaInicial}
+            onFiltroInicialAplicado={() => setFiltroFilaInicial(null)}
           />
         );
       case 'conhecimento':
@@ -3098,7 +3202,8 @@ function Aplicacao() {
       case 'catalogo':
         return (
           <Catalogo
-            key={servicoInicial ?? 'catalogo'}
+            key={`${donoRascunho}|${servicoInicial ?? 'catalogo'}`}
+            donoRascunho={donoRascunho}
             servicoInicialId={servicoInicial}
             servicos={op.servicos}
             equipes={op.equipes}
@@ -3195,7 +3300,7 @@ function Aplicacao() {
           />
         );
       case 'conversa':
-        return <ChatSolicitante usuario={u} conversas={op.conversas} modo={escopo} onAtualizar={(fn) => atualizarOp('conversas', fn)} onAbrirChamado={abrirPorCodigo} />;
+        return <ChatSolicitante key={donoRascunho} usuario={u} conversas={op.conversas} modo={escopo} donoRascunho={donoRascunho} onAtualizar={(fn) => atualizarOp('conversas', fn)} onAbrirChamado={abrirPorCodigo} />;
       case 'equipes':
         return (
           <TelaEquipes
@@ -3468,7 +3573,8 @@ function Aplicacao() {
       default:
         return (
           <NovoChamado
-            key={ativoInicial ?? 'novo'}
+            key={`${donoRascunho}|${ativoInicial ?? 'novo'}`}
+            donoRascunho={donoRascunho}
             artigos={artigosValidos}
             ativos={ativosSelecionaveis}
             ativoInicialId={ativoInicial}
@@ -3614,6 +3720,7 @@ function Aplicacao() {
             agora={agora}
             onAbrir={abrirChamado}
             onAbrirFila={() => irPara(usuario.papel === 'tecnico' ? 'chamados' : 'inicio')}
+            onChamadosComNovas={setChamadosComAvisoNovo}
           />
         </div>
         <Suspense fallback={null}>
@@ -3675,6 +3782,12 @@ function Aplicacao() {
             </button>
           </nav>
         )}
+        {listagemLimitada && !carregando && (
+          <p className="aviso-simulacao" role="status" data-testid="aviso-listagem-limitada">
+            {textoListagemLimitada(listagemLimitada)}
+          </p>
+        )}
+        <ErroTela chave={selecionado ? `detalhe-${selecionado.id}` : telaEfetiva}>
         <Suspense fallback={<Esqueleto tipo={tipoEsqueleto} />}>
         {erroCarga && !carregando && (
           <div className="aviso-erro" role="alert">
@@ -3691,6 +3804,7 @@ function Aplicacao() {
             <DetalheChamado
               chamado={selecionado}
               usuario={usuario}
+              donoRascunho={donoRascunho}
               agora={agora}
               tecnicos={tecnicos}
               artigos={artigosValidos}
@@ -3706,7 +3820,7 @@ function Aplicacao() {
               onAtualizar={(novo, msg) => void atualizarChamado(novo, msg)}
               onComentar={(texto, anexos, canal, interna) => comentar(selecionado, texto, anexos, canal, interna)}
               onRespondendoChange={presenca.setRespondendo}
-              onAvaliar={(nota) => void avaliar(selecionado, nota)}
+              onAvaliar={(nota) => avaliar(selecionado, nota)}
               avaliacaoExtra={op.onda3.avaliacoes.find((a) => a.codigo === selecionado.codigo) ?? null}
               onAvaliarExtra={(nps, ces, comentario) => avaliarExtra(selecionado, nps, ces, comentario)}
               assistenteLigado={assistenteLigado(op.onda5, empresaDeChamado(selecionado))}
@@ -3843,6 +3957,7 @@ function Aplicacao() {
           </div>
         )}
         </Suspense>
+        </ErroTela>
       </main>
 
       {rolou && (

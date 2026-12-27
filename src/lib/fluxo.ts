@@ -119,6 +119,23 @@ export function agruparPorStatus(chamados: Chamado[]): Record<Status, Chamado[]>
   return grupos;
 }
 
+/**
+ * Carimba quem fez nos eventos NOVOS do histórico (os que não estavam em
+ * `anterior`). Evento que já traz autor fica como está; o que já existia não é
+ * reescrito. Na conta real o servidor grava historico.autor_id = quem está
+ * logado — este carimbo é o equivalente na demonstração e vale até a releitura.
+ */
+export function carimbarAutor(novo: Chamado, anterior: Pick<Chamado, 'historico'> | null, autor: Pick<Usuario, 'nome'> & { id?: string | null }): Chamado {
+  const conhecidos = new Set((anterior?.historico ?? []).map((h) => h.id));
+  let mudou = false;
+  const historico = novo.historico.map((h) => {
+    if (conhecidos.has(h.id) || h.autor || h.autorId) return h;
+    mudou = true;
+    return { ...h, autor: autor.nome, ...(autor.id ? { autorId: autor.id } : {}) };
+  });
+  return mudou ? { ...novo, historico } : novo;
+}
+
 /** "Assumir": atribui o chamado ao próprio técnico logado. */
 export function assumirChamado(chamado: Chamado, usuario: Pick<Usuario, 'nome' | 'id'>, agora: Date = new Date()): Chamado {
   return atribuirChamado(chamado, usuario.nome, agora, usuario.id ?? null);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowDown, ArrowUp, ChevronRight, LayoutGrid, Plus, Search, Trash } from 'lucide-react';
 import { CATEGORIAS, PRIORIDADES, ROTULO_PRIORIDADE, prazoEfetivoServico, type Anexo, type Categoria, type Prioridade, type Usuario } from '../lib/domain';
 import {
@@ -17,7 +17,16 @@ import type { Ativo } from '../lib/ativos';
 import { ETAPAS_POR_TIPO, ROTULO_TIPO_APROVACAO, tipoAprovacaoDoServico, type TipoAprovacao } from '../lib/aprovacoes';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
-import { EstadoVazio, Modal, SeletorImagens } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, SeletorImagens } from '../componentes';
+import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
+
+/** O que fica guardado do pedido em andamento (imagens não: são grandes demais para a aba). */
+interface RascunhoPedido {
+  valores?: ValoresFormulario;
+  observacao?: string;
+  departamento?: string;
+  ativoId?: string;
+}
 import { AREAS_ATENDIMENTO, ROTULO_AREA, areaDoServico, servicosDaArea, type AreaAtendimento } from '../lib/onda5';
 import type { Equipe } from '../lib/equipes';
 import { ICONES_SERVICO } from '../icones';
@@ -100,6 +109,7 @@ function PedidoServico({
   servico,
   usuario,
   ativos,
+  donoRascunho,
   onVoltar,
   onPedir,
   onEnviarAnexo,
@@ -107,17 +117,38 @@ function PedidoServico({
   servico: Servico;
   usuario: Usuario;
   ativos: Ativo[];
+  donoRascunho: string;
   onVoltar: () => void;
-  onPedir: (dados: NovoChamadoDados) => Promise<void>;
+  /** true = pedido aberto; false = falhou (o que foi preenchido fica). */
+  onPedir: (dados: NovoChamadoDados) => Promise<boolean>;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
 }) {
-  const [valores, setValores] = useState<ValoresFormulario>({});
-  const [observacao, setObservacao] = useState('');
-  const [departamento, setDepartamento] = useState(usuario.departamento ?? 'Administrativo');
-  const [ativoId, setAtivoId] = useState('');
+  // Rascunho por pessoa e por serviço: sair para outra tela e voltar não perde nada.
+  const chave = chaveRascunho(donoRascunho, 'servico', servico.id);
+  const [inicial] = useState(() => lerRascunho<RascunhoPedido>(chave) ?? {});
+  const [valores, setValores] = useState<ValoresFormulario>(inicial.valores ?? {});
+  const [observacao, setObservacao] = useState(inicial.observacao ?? '');
+  const [departamento, setDepartamento] = useState(inicial.departamento ?? usuario.departamento ?? 'Administrativo');
+  const [ativoId, setAtivoId] = useState(inicial.ativoId ?? '');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
+  const [erroEnvio, setErroEnvio] = useState(false);
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+  const temConteudo = Object.values(valores).some((v) => v.trim() !== '') || observacao.trim() !== '' || anexos.length > 0;
+
+  useEffect(() => {
+    const preenchido = Object.values(valores).some((v) => v.trim() !== '') || observacao.trim() !== '';
+    gravarRascunho(chave, preenchido ? { valores, observacao, departamento, ativoId } : null);
+  }, [chave, valores, observacao, departamento, ativoId]);
+
+  function sair() {
+    if (temConteudo) {
+      setConfirmarSaida(true);
+      return;
+    }
+    onVoltar();
+  }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -129,8 +160,9 @@ function PedidoServico({
     }
     const p = montarPedido(servico, valores, observacao);
     setEnviando(true);
+    setErroEnvio(false);
     try {
-      await onPedir({
+      const ok = await onPedir({
         titulo: p.titulo,
         descricao: p.descricao,
         categoria: p.categoria,
@@ -144,6 +176,11 @@ function PedidoServico({
         slaHoras: p.slaHoras,
         ativoId: ativoId || null,
       });
+      // Só apaga depois de confirmado.
+      if (ok) gravarRascunho(chave, null);
+      else setErroEnvio(true);
+    } catch {
+      setErroEnvio(true);
     } finally {
       setEnviando(false);
     }
@@ -151,7 +188,7 @@ function PedidoServico({
 
   return (
     <>
-      <button className="link-voltar" onClick={onVoltar}>
+      <button type="button" className="link-voltar" onClick={sair}>
         <ArrowLeft size={16} className="icone" />
         Voltar ao catálogo
       </button>
@@ -215,15 +252,33 @@ function PedidoServico({
             Confira os campos marcados.
           </p>
         )}
+        {erroEnvio && !enviando && (
+          <p className="erro" role="alert" id="erro-envio-pedido">
+            Não deu para enviar o pedido agora. O que você preencheu continua aqui: tente de novo em instantes.
+          </p>
+        )}
         <div className="acoes-form">
-          <button type="button" className="botao-secundario" onClick={onVoltar}>
+          <button type="button" className="botao-secundario" onClick={sair}>
             Cancelar
           </button>
-          <button type="submit" className="botao-primario" disabled={enviando}>
+          <button type="submit" className="botao-primario" disabled={enviando} aria-describedby={erroEnvio ? 'erro-envio-pedido' : undefined}>
             {enviando ? 'Enviando…' : 'Enviar pedido'}
           </button>
         </div>
       </form>
+      {confirmarSaida && (
+        <ConfirmarModal
+          titulo="Descartar o pedido?"
+          mensagem="O que você preencheu será apagado."
+          rotuloConfirmar="Descartar"
+          onCancelar={() => setConfirmarSaida(false)}
+          onConfirmar={() => {
+            gravarRascunho(chave, null);
+            setConfirmarSaida(false);
+            onVoltar();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -455,6 +510,7 @@ export function Catalogo({
   ativos,
   equipes = [],
   servicoInicialId = null,
+  donoRascunho,
   onPedir,
   onSalvar,
   onEnviarAnexo,
@@ -466,7 +522,9 @@ export function Catalogo({
   ativos: Ativo[];
   equipes?: Equipe[];
   servicoInicialId?: string | null;
-  onPedir: (dados: NovoChamadoDados) => Promise<void>;
+  /** Escopo + pessoa (lib/rascunho). */
+  donoRascunho: string;
+  onPedir: (dados: NovoChamadoDados) => Promise<boolean>;
   onSalvar: (lista: Servico[], detalhe: string) => void;
   onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
   onNovoChamado: () => void;
@@ -480,7 +538,7 @@ export function Catalogo({
   const lista = servicosDaArea(buscarServicos(servicos, termo, gerenciar && podeGerenciar), area);
 
   if (servico && !(gerenciar && podeGerenciar)) {
-    return <PedidoServico servico={servico} usuario={usuario} ativos={ativos} onVoltar={() => setEscolhido(null)} onPedir={onPedir} onEnviarAnexo={onEnviarAnexo} />;
+    return <PedidoServico key={servico.id} servico={servico} usuario={usuario} ativos={ativos} donoRascunho={donoRascunho} onVoltar={() => setEscolhido(null)} onPedir={onPedir} onEnviarAnexo={onEnviarAnexo} />;
   }
 
   const modoGerenciar = gerenciar && podeGerenciar;

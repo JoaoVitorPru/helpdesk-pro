@@ -7,7 +7,9 @@ import {
   contarNaoLidas,
   marcarLida,
   marcarTodasLidas,
+  montarPainel,
   podarLidas,
+  RETENCAO_NAO_LIDA_DIAS,
   rotuloContadorCurto,
   type Notificacao,
   type TipoNotificacao,
@@ -60,6 +62,7 @@ export function CentralNotificacoes({
   agora,
   onAbrir,
   onAbrirFila,
+  onChamadosComNovas,
 }: {
   usuario: Usuario;
   notificacoes: Notificacao[];
@@ -67,20 +70,34 @@ export function CentralNotificacoes({
   onAbrir: (chamadoId: string) => void;
   /** Grupo ("4 chamados com SLA vencido") leva à fila. */
   onAbrirFila: () => void;
+  /** Avisa quais chamados têm aviso não lido (contador da navegação). */
+  onChamadosComNovas?: (chamadoIds: string[]) => void;
 }) {
   const chave = chaveLidas(usuario);
   const [lidas, setLidas] = useState<Set<string>>(() => carregarLidas(chave));
   const [aberto, setAberto] = useState(false);
-  // O que era novo quando o painel abriu: continua destacado enquanto ele está aberto,
-  // mesmo já marcado como lido.
-  const [novasAoAbrir, setNovasAoAbrir] = useState<ReadonlySet<string>>(new Set());
   const [gruposAbertos, setGruposAbertos] = useState<ReadonlySet<string>>(new Set());
   const raiz = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const idPainel = useId();
-  const naoLidas = contarNaoLidas(notificacoes, lidas);
+  // Teto honesto: o painel mostra até 30, o sininho conta todos os não lidos
+  // e o rodapé avisa quantos ficaram de fora (lib/notificacoes → montarPainel).
+  const painel = montarPainel(notificacoes, lidas);
+  const naoLidas = contarNaoLidas(painel.todas, lidas);
   const contador = rotuloContadorCurto(naoLidas);
-  const itensPainel = agruparPorTipo(notificacoes);
+  const itensPainel = agruparPorTipo(painel.visiveis);
+  const nova = (n: Notificacao) => !lidas.has(n.id);
+  const temAntigaNaoLida = painel.todas.some((n) => n.antiga && nova(n));
+
+  // Chamados com aviso não lido, como texto estável (só avisa o App quando muda).
+  const idsComNovas = [...new Set(painel.todas.filter(nova).map((n) => n.chamadoId))].sort().join('\n');
+  const avisarRef = useRef(onChamadosComNovas);
+  useEffect(() => {
+    avisarRef.current = onChamadosComNovas;
+  });
+  useEffect(() => {
+    avisarRef.current?.(idsComNovas ? idsComNovas.split('\n') : []);
+  }, [idsComNovas]);
 
   function salvar(novas: Set<string>) {
     setLidas(novas);
@@ -93,10 +110,8 @@ export function CentralNotificacoes({
       setAberto(false);
       return;
     }
-    // Abrir o painel conta como ler: o contador zera, o destaque fica até fechar.
-    setNovasAoAbrir(new Set(notificacoes.filter((n) => !lidas.has(n.id)).map((n) => n.id)));
+    // Abrir o painel NÃO conta como ler: só o aviso aberto (ou "Marcar todas") sai do contador.
     setGruposAbertos(new Set());
-    if (naoLidas > 0) salvar(marcarTodasLidas(notificacoes, lidas));
     setAberto(true);
   }
 
@@ -120,7 +135,7 @@ export function CentralNotificacoes({
   }, [aberto]);
 
   function abrir(n: Notificacao) {
-    salvar(marcarLida(lidas, n.id));
+    if (nova(n)) salvar(marcarLida(lidas, n.id));
     setAberto(false);
     onAbrir(n.chamadoId);
   }
@@ -158,8 +173,13 @@ export function CentralNotificacoes({
         <div id={idPainel} className="painel-notificacoes" role="dialog" aria-label="Notificações">
           <header className="painel-notificacoes-topo">
             <h2>Notificações</h2>
+            {contarNaoLidas(painel.visiveis, lidas) > 0 && (
+              <button type="button" className="link-acao" onClick={() => salvar(marcarTodasLidas(painel.visiveis, lidas))}>
+                {painel.ocultas > 0 ? 'Marcar estas como lidas' : 'Marcar todas como lidas'}
+              </button>
+            )}
           </header>
-          {notificacoes.length === 0 ? (
+          {painel.visiveis.length === 0 ? (
             <EstadoVazio
               compacto
               icone={BellOff}
@@ -173,12 +193,12 @@ export function CentralNotificacoes({
                   const n = item.notificacao;
                   return (
                     <li key={n.id}>
-                      <LinhaNotificacao n={n} nova={novasAoAbrir.has(n.id)} agora={agora} onAbrir={abrir} />
+                      <LinhaNotificacao n={n} nova={nova(n)} agora={agora} onAbrir={abrir} />
                     </li>
                   );
                 }
                 const Ic = ICONE[item.tipoNotificacao];
-                const novas = item.itens.filter((n) => novasAoAbrir.has(n.id)).length;
+                const novas = item.itens.filter(nova).length;
                 const expandido = gruposAbertos.has(item.chave);
                 const idLista = `${idPainel}-${item.chave}`;
                 const codigos = item.itens.slice(0, 3).map((n) => n.codigo).join(', ') + (item.itens.length > 3 ? '…' : '');
@@ -188,6 +208,12 @@ export function CentralNotificacoes({
                       type="button"
                       className={`notificacao notificacao-${item.tipoNotificacao} ${novas > 0 ? 'nao-lida' : ''}`}
                       onClick={() => {
+                        // Abrir o grupo é abrir esses avisos: só eles saem do contador.
+                        if (novas > 0) {
+                          const lidasGrupo = new Set(lidas);
+                          for (const n of item.itens) lidasGrupo.add(n.id);
+                          salvar(lidasGrupo);
+                        }
                         setAberto(false);
                         onAbrirFila();
                       }}
@@ -216,7 +242,7 @@ export function CentralNotificacoes({
                       <ul id={idLista} className="lista-notificacoes lista-notificacoes-grupo">
                         {item.itens.map((n) => (
                           <li key={n.id}>
-                            <LinhaNotificacao n={n} nova={novasAoAbrir.has(n.id)} agora={agora} onAbrir={abrir} />
+                            <LinhaNotificacao n={n} nova={nova(n)} agora={agora} onAbrir={abrir} />
                           </li>
                         ))}
                       </ul>
@@ -225,6 +251,17 @@ export function CentralNotificacoes({
                 );
               })}
             </ul>
+          )}
+          {(painel.ocultas > 0 || temAntigaNaoLida) && (
+            <p className="texto-suave painel-notificacoes-rodape" role="status">
+              {painel.ocultas > 0 &&
+                `Mostrando ${painel.visiveis.length} de ${painel.todas.length} avisos${
+                  painel.ocultasNaoLidas > 0
+                    ? `; ${painel.ocultasNaoLidas} não ${painel.ocultasNaoLidas === 1 ? 'lido ficou' : 'lidos ficaram'} de fora — marque estes como lidos para ver os próximos`
+                    : ''
+                }. `}
+              Aviso não lido fica aqui até você abrir, por até {RETENCAO_NAO_LIDA_DIAS} dias.
+            </p>
           )}
         </div>
       )}

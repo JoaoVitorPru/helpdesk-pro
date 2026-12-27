@@ -19,6 +19,7 @@ import {
   gerarNotificacoes,
   marcarLida,
   marcarTodasLidas,
+  montarPainel,
   podarLidas,
   rotuloContador,
 } from './notificacoes';
@@ -228,18 +229,25 @@ describe('notificações', () => {
     expect(daFernanda[0].texto).toBe('Status alterado para Em atendimento');
   });
 
-  it('ignora eventos fora da janela, ordena do mais recente e limita a quantidade', () => {
+  it('evento fora da janela de 72h só fica enquanto não lido; ordena do mais recente; painel com teto avisado', () => {
     const antigo = atribuirChamado(base, 'Alex Ribeiro', new Date(AGORA.getTime() - 100 * H));
-    expect(gerarNotificacoes([antigo], tecnico, AGORA).some((n) => n.tipo === 'atribuido')).toBe(false);
+    const doAntigo = gerarNotificacoes([antigo], tecnico, AGORA).filter((n) => n.tipo === 'atribuido');
+    expect(doAntigo).toHaveLength(1);
+    expect(doAntigo[0].antiga).toBe(true);
+    expect(montarPainel(doAntigo, new Set([doAntigo[0].id])).todas).toHaveLength(0); // lido e antigo: sai
 
     const muitos = Array.from({ length: 50 }, (_, i) =>
       atribuirChamado({ ...base, id: `x${i}`, codigo: `CH-${3000 + i}` }, 'Alex Ribeiro', new Date(AGORA.getTime() - i * 60_000)),
     );
     const ns = gerarNotificacoes(muitos, tecnico, AGORA);
-    expect(ns).toHaveLength(MAX_NOTIFICACOES);
+    expect(ns).toHaveLength(50); // sem teto calado na geração
     for (let i = 1; i < ns.length; i++) {
       expect(new Date(ns[i - 1].criadoEm).getTime()).toBeGreaterThanOrEqual(new Date(ns[i].criadoEm).getTime());
     }
+    const painel = montarPainel(ns, new Set());
+    expect(painel.visiveis).toHaveLength(MAX_NOTIFICACOES);
+    expect(painel.ocultas).toBe(50 - MAX_NOTIFICACOES);
+    expect(painel.ocultasNaoLidas).toBe(50 - MAX_NOTIFICACOES);
   });
 
   it('ids são estáveis entre gerações (permite guardar as lidas)', () => {

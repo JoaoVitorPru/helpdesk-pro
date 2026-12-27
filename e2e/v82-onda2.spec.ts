@@ -60,9 +60,10 @@ test('ações em lote na fila e filtro por tag', async ({ page }) => {
   await nav(page).getByRole('button', { name: /^Chamados/ }).click();
   await expect(page.getByText(/· #vip/)).toBeVisible();
 
-  const caixas = page.getByLabel(/^Selecionar chamado CH-/);
-  await caixas.nth(0).check();
-  await caixas.nth(1).check();
+  // Duas linhas que ainda não são "Baixa" (não depende da ordem da fila).
+  const naoBaixa = page.locator('.tabela-fila tbody tr').filter({ has: page.locator('[data-label="Prioridade"]', { hasNotText: 'Baixa' }) });
+  await naoBaixa.nth(0).getByLabel(/^Selecionar chamado CH-/).check();
+  await naoBaixa.nth(1).getByLabel(/^Selecionar chamado CH-/).check();
   await expect(page.getByText(/2 selecionados/)).toBeVisible();
   await page.getByLabel('Prioridade em lote').selectOption('baixa');
   await page.getByRole('button', { name: 'Aplicar nos 2' }).click();

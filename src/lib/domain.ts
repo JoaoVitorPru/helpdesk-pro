@@ -74,6 +74,10 @@ export interface EventoHistorico {
   id: string;
   descricao: string;
   criadoEm: string;
+  /** Quem fez (nome), quando se sabe. Ausente em dado antigo/automação: não se inventa. */
+  autor?: string;
+  /** Id de quem fez (conta real: historico.autor_id gravado pelo servidor). */
+  autorId?: string | null;
 }
 
 export interface Chamado {
@@ -576,10 +580,20 @@ export interface Metricas {
   ativos: number;
   slaVencidos: number;
   slaEmRisco: number;
-  /** Tempo médio de resolução em horas (só chamados resolvidos/fechados). */
+  /**
+   * Tempo médio de resolução em horas (só chamados resolvidos/fechados), da
+   * abertura à resolução em tempo corrido. INCLUI o tempo aguardando o
+   * solicitante (decisão documentada: dado antigo não tem as pausas gravadas,
+   * então descontar daria número diferente para casos iguais). As telas rotulam
+   * "inclui espera do solicitante".
+   */
   tempoMedioResolucaoHoras: number | null;
-  /** % de chamados encerrados dentro do SLA. */
+  /** % de chamados encerrados dentro do SLA = slaCumpridos ÷ slaEncerrados. */
   percentualSlaCumprido: number | null;
+  /** Encerrados com resolução registrada e dentro do prazo. */
+  slaCumpridos: number;
+  /** Encerrados com resolução registrada (fechado sem resolver fica fora). */
+  slaEncerrados: number;
   porPrioridade: Record<Prioridade, number>;
   porCategoria: Record<Categoria, number>;
   /** Soma de reaberturas registradas. */
@@ -685,6 +699,8 @@ export function calcularMetricas(chamados: Chamado[], agora: Date = new Date()):
     slaEmRisco,
     tempoMedioResolucaoHoras: qtdResolucao ? somaResolucao / qtdResolucao : null,
     percentualSlaCumprido: slaEncerrados ? (slaCumpridos / slaEncerrados) * 100 : null,
+    slaCumpridos,
+    slaEncerrados,
     porPrioridade,
     porCategoria,
     reaberturas,
@@ -751,6 +767,11 @@ export interface Filtros {
   empresaId?: string;
   /** Só chamados com esta tag. Vazio = todas. */
   tag?: string;
+  /**
+   * Recorte "Precisa de você agora" da tela Hoje (lib/hoje.ts → precisaDeVoce).
+   * Aplicado pela tela da fila (filtrarFila), porque depende de agora e de quem está logado.
+   */
+  precisaDeVoce?: boolean;
 }
 
 export const FILTROS_VAZIOS: Filtros = {
@@ -764,11 +785,18 @@ export const FILTROS_VAZIOS: Filtros = {
   responsavel: '',
   empresaId: '',
   tag: '',
+  precisaDeVoce: false,
 };
 
-export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[] {
+/** Filtra e ordena (padrão: SLA mais perto primeiro — ver `ordenarChamados`). */
+export function filtrarChamados(
+  chamados: Chamado[],
+  filtros: Filtros,
+  ordem: OrdemFila = 'sla',
+  agora: Date = new Date(),
+): Chamado[] {
   const termo = filtros.busca.trim().toLowerCase();
-  return chamados
+  const filtrados = chamados
     .filter((c) => {
       if (filtros.apenasAtivos && (c.status === 'resolvido' || c.status === 'fechado'))
         return false;
@@ -787,16 +815,110 @@ export function filtrarChamados(chamados: Chamado[], filtros: Filtros): Chamado[
         if (!alvo.includes(termo)) return false;
       }
       return true;
-    })
-    .sort((a, b) => {
-      const peso: Record<Prioridade, number> = { critica: 0, alta: 1, media: 2, baixa: 3 };
-      const ativoA = statusAtivo(a.status) ? 0 : 1;
-      const ativoB = statusAtivo(b.status) ? 0 : 1;
-      if (ativoA !== ativoB) return ativoA - ativoB;
-      if (peso[a.prioridade] !== peso[b.prioridade])
-        return peso[a.prioridade] - peso[b.prioridade];
-      return new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime();
     });
+  return ordenarChamados(filtrados, ordem, agora);
+}
+
+// ---------------------------------------------------------------------------
+// Ordem da fila (lista e quadro usam a mesma)
+// ---------------------------------------------------------------------------
+
+export type OrdemFila = 'sla' | 'antigos' | 'novos' | 'prioridade' | 'atualizados';
+export const ORDENS_FILA: OrdemFila[] = ['sla', 'antigos', 'novos', 'prioridade', 'atualizados'];
+export const ROTULO_ORDEM: Record<OrdemFila, string> = {
+  sla: 'SLA mais perto',
+  antigos: 'Mais antigos',
+  novos: 'Mais novos',
+  prioridade: 'Prioridade',
+  atualizados: 'Atualizados há pouco',
+};
+
+const PESO_PRIORIDADE: Record<Prioridade, number> = { critica: 0, alta: 1, media: 2, baixa: 3 };
+
+/** ms do campo ISO; inválido vira null (nunca NaN na comparação). */
+function msOuNull(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Compara dois números onde null (sem dado) vai sempre para o fim. */
+function crescenteNuloNoFim(a: number | null, b: number | null): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a - b;
+}
+
+/**
+ * Prazo de resolução que ainda resta, em ms (negativo = vencido há tanto).
+ * Usa o mesmo relógio do SLA (pausas e expediente): no modo comercial a
+ * comparação é pelo instante de parede em que o prazo cai. null = sem prazo
+ * calculável (data de abertura inválida).
+ */
+export function slaRestanteMs(chamado: Chamado, agora: Date = new Date(), politica: PoliticaSla = politicaAtual): number | null {
+  if (msOuNull(chamado.criadoEm) === null) return null;
+  const prazo = prazoSla(chamado, politica, agora).getTime();
+  return Number.isFinite(prazo) ? prazo - agora.getTime() : null;
+}
+
+/**
+ * Ordena a fila. Regras (valem para todas as ordens):
+ * 1. Ativos (aberto, em atendimento, aguardando) sempre antes de resolvidos/fechados —
+ *    encerrado nunca fura a fila ativa.
+ * 2. Dentro dos ativos, conforme a ordem escolhida:
+ *    - 'sla' (padrão): prazo de SLA restante crescente — vencido há mais tempo
+ *      primeiro, depois em risco, depois folgado. Empate: o mais antigo primeiro.
+ *      Sem prazo calculável (abertura inválida) vai para o fim dos ativos: não some
+ *      e não sobe para o topo por engano.
+ *    - 'antigos': abertura mais antiga primeiro (quem espera há mais tempo).
+ *    - 'novos': abertura mais recente primeiro.
+ *    - 'prioridade': crítica → baixa; empate pelo SLA restante e depois o mais antigo.
+ *    - 'atualizados': última atualização mais recente primeiro.
+ * 3. Encerrados: os resolvidos/fechados mais recentemente primeiro (ou a ordem
+ *    escolhida, quando for por data de abertura/atualização).
+ * Desempate final pelo código, para a ordem não "pular" entre renderizações.
+ */
+export function ordenarChamados(
+  chamados: Chamado[],
+  ordem: OrdemFila = 'sla',
+  agora: Date = new Date(),
+  politica: PoliticaSla = politicaAtual,
+): Chamado[] {
+  const restante = new Map<string, number | null>();
+  const resto = (c: Chamado) => {
+    if (!restante.has(c.id)) restante.set(c.id, slaRestanteMs(c, agora, politica));
+    return restante.get(c.id)!;
+  };
+  const maisAntigo = (a: Chamado, b: Chamado) => crescenteNuloNoFim(msOuNull(a.criadoEm), msOuNull(b.criadoEm));
+  const maisNovo = (a: Chamado, b: Chamado) => crescenteNuloNoFim(neg(msOuNull(a.criadoEm)), neg(msOuNull(b.criadoEm)));
+  const atualizado = (a: Chamado, b: Chamado) => crescenteNuloNoFim(neg(msOuNull(a.atualizadoEm)), neg(msOuNull(b.atualizadoEm)));
+  const porSla = (a: Chamado, b: Chamado) => crescenteNuloNoFim(resto(a), resto(b));
+  const encerradoEm = (c: Chamado) => neg(msOuNull(c.resolvidoEm) ?? msOuNull(c.atualizadoEm));
+  return [...chamados].sort((a, b) => {
+    const ativoA = statusAtivo(a.status) ? 0 : 1;
+    const ativoB = statusAtivo(b.status) ? 0 : 1;
+    if (ativoA !== ativoB) return ativoA - ativoB;
+    let r = 0;
+    if (ativoA === 0) {
+      if (ordem === 'sla') r = porSla(a, b) || maisAntigo(a, b);
+      else if (ordem === 'antigos') r = maisAntigo(a, b);
+      else if (ordem === 'novos') r = maisNovo(a, b);
+      else if (ordem === 'prioridade') r = PESO_PRIORIDADE[a.prioridade] - PESO_PRIORIDADE[b.prioridade] || porSla(a, b) || maisAntigo(a, b);
+      else r = atualizado(a, b);
+    } else {
+      if (ordem === 'antigos') r = maisAntigo(a, b);
+      else if (ordem === 'novos') r = maisNovo(a, b);
+      else if (ordem === 'atualizados') r = atualizado(a, b);
+      else if (ordem === 'prioridade') r = PESO_PRIORIDADE[a.prioridade] - PESO_PRIORIDADE[b.prioridade] || crescenteNuloNoFim(encerradoEm(a), encerradoEm(b));
+      else r = crescenteNuloNoFim(encerradoEm(a), encerradoEm(b));
+    }
+    return r || a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true });
+  });
+}
+
+function neg(n: number | null): number | null {
+  return n === null ? null : -n;
 }
 
 export function formatarDuracao(horas: number): string {
@@ -1379,7 +1501,7 @@ export function resumoParaCsv(m: Metricas): string {
     ['Fechados', m.fechados],
     ['SLA vencido', m.slaVencidos],
     ['SLA em risco', m.slaEmRisco],
-    ['Tempo médio de resolução (h)', arredondar(m.tempoMedioResolucaoHoras)],
+    ['Tempo médio de resolução (h, inclui espera do solicitante)', arredondar(m.tempoMedioResolucaoHoras)],
     ['SLA cumprido (%)', arredondar(m.percentualSlaCumprido)],
     ['Taxa de reabertura (%)', arredondar(m.taxaReaberturaPercentual)],
     ['Satisfação média (1-5)', arredondar(m.satisfacaoMedia, 2)],

@@ -27,6 +27,8 @@
 .chat-envio { display: flex; gap: 8px; align-items: flex-end; }
 .chat-envio textarea, .chat-envio input { flex: 1; min-height: 44px; }
 .chat-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.chat-pedido-ok { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+.chat-pedido-ok .icone { color: var(--b-verde-fg, currentColor); flex-shrink: 0; margin-top: 2px; }
 .chat-check { display: flex; gap: 8px; align-items: center; font-size: var(--fs-corpo); }
 .chat-inicio { display: flex; flex-direction: column; gap: 10px; }
 .chat-estado { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
