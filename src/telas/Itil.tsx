@@ -64,7 +64,7 @@ export function TelaItil(props: Props) {
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Problemas e mudanças (ITIL)" explicacao={props.modo !== 'demo' ? 'Nesta conta, problemas e mudanças ficam neste navegador até rodar supabase/v7.sql.' : undefined} />
+          <TituloComSelo titulo="Problemas e mudanças (ITIL)" rotuloSelo={props.modo === 'demo' ? 'Demo' : 'Neste navegador'} explicacao={props.modo === 'demo' ? 'Demonstração: problemas e mudanças ficam neste navegador, com dados de exemplo.' : 'Problemas e mudanças ainda ficam salvos só neste navegador — eles não acompanham a sua conta em outro aparelho.'} />
           <p className="texto-suave">
             Problema agrupa chamados da mesma causa. Mudança registra o que vai ser alterado no ambiente, com
             risco, janela e aprovação.

@@ -362,6 +362,16 @@ a.botao-primario {
   color: var(--b-azul-fg);
 }
 
+button.selo-origem-botao {
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.selo-origem-botao:hover {
+  text-decoration: underline;
+}
+
 .selo-pausa {
   background: var(--b-neutro-bg);
   color: var(--b-neutro-fg);

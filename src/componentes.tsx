@@ -426,18 +426,33 @@ export function SeloDemo({ explicacao, rotulo = 'Demo' }: { explicacao: string; 
   );
 }
 
-/** Linha do título da tela: h1 + selo Demo, sem mexer no nome do heading. */
-export function TituloComSelo({ titulo, explicacao, id }: { titulo: ReactNode; explicacao?: string; id?: string }) {
+/**
+ * Linha do título da tela: h1 + selo de escopo, sem mexer no nome do heading.
+ * O rótulo acompanha o modo: "Demo" só na demonstração; na conta real, quem
+ * chama passa "Conta real" (salvo no servidor) ou "Neste navegador" (ainda
+ * local) — selo "Demo" em conta real era mentira visual.
+ */
+export function TituloComSelo({
+  titulo,
+  explicacao,
+  rotuloSelo = 'Demo',
+  id,
+}: {
+  titulo: ReactNode;
+  explicacao?: string;
+  rotuloSelo?: string;
+  id?: string;
+}) {
   return (
     <div className="titulo-linha">
       <h1 id={id}>{titulo}</h1>
-      {explicacao && <SeloDemo explicacao={explicacao} />}
+      {explicacao && <SeloDemo explicacao={explicacao} rotulo={rotuloSelo} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Skeleton (carregamento breve ao trocar de tela)
+// Skeleton (só durante carregamento real / Suspense)
 // ---------------------------------------------------------------------------
 
 function Osso({ largura, altura = 12, style }: { largura?: string | number; altura?: number; style?: CSSProperties }) {

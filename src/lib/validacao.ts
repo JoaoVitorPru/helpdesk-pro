@@ -317,7 +317,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
   disparos: arr(obj(
     {
       id: 's', webhookId: 's', webhookNome: 's', url: 's', evento: 's', chamadoCodigo: 's', em: 'd',
-      resultado: en(['simulado']),
+      resultado: en(['simulado']), teste: 'b',
       payload: obj(
         {
           evento: 's', enviado_em: 'd',

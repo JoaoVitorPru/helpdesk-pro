@@ -7,6 +7,12 @@ describe('aplicativo instalável', () => {
     expect(telaDoAtalho('#/atalho/novo')).toBe('novo');
     expect(telaDoAtalho('#/atalho/chamados')).toBe('chamados');
     expect(telaDoAtalho('#/atalho/chat')).toBe('conversa');
+    // Por papel: técnico cai na fila de chat da Entrada, não na tela do solicitante.
+    expect(telaDoAtalho('#/atalho/chat', 'tecnico')).toBe('chat');
+    expect(telaDoAtalho('#/atalho/chat', 'solicitante')).toBe('conversa');
+    expect(telaDoAtalho('#/atalho/chamados', 'tecnico')).toBe('chamados');
+    expect(telaDoAtalho('#/atalho/chamados', 'solicitante')).toBe('inicio');
+    expect(telaDoAtalho('#/atalho/novo', 'tecnico')).toBe('novo');
     expect(telaDoAtalho('#/ajuda')).toBeNull();
     expect(telaDoAtalho('')).toBeNull();
   });

@@ -6,6 +6,7 @@ import {
   horasSla,
   normalizarChamado,
   politicaSlaAtual,
+  prazoEfetivoServico,
   prazoSla,
   primeiraResposta,
   resumoPrimeiraResposta,
@@ -46,6 +47,21 @@ describe('política de SLA', () => {
     expect(horasSla({ prioridade: 'media', criadoEm: '', slaHoras: 2 })).toBe(2);
     expect(horasSla({ prioridade: 'critica', criadoEm: '', slaHoras: 40 })).toBe(4);
     expect(horasSla({ prioridade: 'baixa', criadoEm: '', slaHoras: null })).toBe(72);
+  });
+
+  it('prazo efetivo do serviço é o menor entre prioridade e serviço (o que a vitrine mostra)', () => {
+    // Serviço promete 40h, mas prioridade crítica nasce com 4h.
+    expect(prazoEfetivoServico('critica', 40)).toBe(4);
+    // Serviço mais exigente que a prioridade: vale o do serviço.
+    expect(prazoEfetivoServico('baixa', 24)).toBe(24);
+    expect(prazoEfetivoServico('media', 24)).toBe(24);
+    // SLA próprio da empresa entra na conta.
+    const politica: PoliticaSla = {
+      ...POLITICA_SLA_PADRAO,
+      slaPorEmpresa: [{ empresaId: 'emp-1', horas: { media: 6 } }],
+    };
+    expect(prazoEfetivoServico('media', 24, 'emp-1', politica)).toBe(6);
+    expect(prazoEfetivoServico('media', 24, 'outra', politica)).toBe(24);
   });
 });
 

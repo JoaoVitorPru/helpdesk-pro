@@ -5,6 +5,7 @@ import {
   alternarPermissao,
   atribuirCargo,
   cargoEfetivo,
+  permissaoBloqueadaNoServidor,
   pode,
   podeVerTela,
   resumoCargo,
@@ -69,5 +70,26 @@ describe('permissões por cargo', () => {
     expect(podeVerTela(CARGOS_PADRAO, 'auditor', 'itil')).toBe(true);
     expect(podeVerTela(CARGOS_PADRAO, 'atendente', 'automacao')).toBe(false);
     expect(podeVerTela(CARGOS_PADRAO, 'solicitante', 'conhecimento')).toBe(true);
+  });
+});
+
+describe('permissaoBloqueadaNoServidor (matriz × RLS fixa)', () => {
+  it('cargos.editar só o administrador tem no servidor', () => {
+    expect(permissaoBloqueadaNoServidor('tecnico_senior', 'cargos.editar')).toMatch(/administrador/);
+    expect(permissaoBloqueadaNoServidor('admin', 'cargos.editar')).toBeNull();
+  });
+
+  it('auditor não escreve e atendente não gerencia e-mail no servidor', () => {
+    expect(permissaoBloqueadaNoServidor('auditor', 'chamados.gerenciar')).toMatch(/somente leitura/);
+    expect(permissaoBloqueadaNoServidor('auditor', 'dashboard.ver')).toBeNull();
+    expect(permissaoBloqueadaNoServidor('atendente', 'email.gerenciar')).toMatch(/caixa de e-mail/);
+    expect(permissaoBloqueadaNoServidor('tecnico', 'email.gerenciar')).toBeNull();
+  });
+
+  it('solicitante só abre/comenta; o resto a matriz decide', () => {
+    expect(permissaoBloqueadaNoServidor('solicitante', 'dashboard.ver')).toMatch(/Solicitante/);
+    expect(permissaoBloqueadaNoServidor('solicitante', 'chamados.abrir')).toBeNull();
+    expect(permissaoBloqueadaNoServidor('tecnico', 'ativos.gerenciar')).toBeNull();
+    expect(permissaoBloqueadaNoServidor('atendente', 'ativos.gerenciar')).toBeNull();
   });
 });

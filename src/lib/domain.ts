@@ -60,7 +60,7 @@ export interface Comentario {
   texto: string;
   criadoEm: string; // ISO
   anexos?: Anexo[];
-  /** 'email': resposta enviada como e-mail (simulado na demo) ou recebida por e-mail. */
+  /** 'email': resposta registrada como e-mail (simulado nos dois modos) ou recebida por e-mail. */
   canal?: 'portal' | 'email';
   /** Comentário gerado por automação/macro de regra (não conta como primeira resposta humana). */
   automatico?: boolean;
@@ -371,6 +371,21 @@ export function horasSla(chamado: ChamadoSla, politica: PoliticaSla = politicaAt
     : SLA_HORAS[chamado.prioridade];
   const servico = chamado.slaHoras;
   return typeof servico === 'number' && Number.isFinite(servico) && servico >= 1 ? Math.min(base, Math.min(servico, 720)) : base;
+}
+
+/**
+ * Prazo que o chamado de um serviço do catálogo realmente nasce tendo: o
+ * menor entre o prazo da prioridade (ou o da empresa) e o prazo do serviço.
+ * É este número que a vitrine mostra — mostrar só o do serviço prometia
+ * mais tempo do que o chamado teria.
+ */
+export function prazoEfetivoServico(
+  prioridade: Prioridade,
+  slaHorasServico: number,
+  empresaId?: string | null,
+  politica: PoliticaSla = politicaAtual,
+): number {
+  return horasSla({ prioridade, criadoEm: '', slaHoras: slaHorasServico, empresaId: empresaId ?? null }, politica);
 }
 
 /** Pausas válidas e ordenadas (dado antigo/adulterado não envenena o relógio). */

@@ -14,10 +14,44 @@ async function entrarComo(page: Page, nome: string) {
   await entrarDemo(page, nome);
 }
 
-test('onboarding do solicitante: passos guiados, avanço e dispensa que persiste', async ({ page }) => {
+/**
+ * Primeiros passos do solicitante mora abaixo do conteúdo da Início e só
+ * aparece sem chamado em andamento (quem já tem chamado aberto não precisa
+ * do tour empurrando a tela). A Fernanda da demo tem chamado ativo: prova
+ * que a região some nesse caso, fecha os chamados dela no armazenamento
+ * local da demo e recarrega para exercitar avanço/dispensa.
+ */
+async function entrarSolicitanteSemChamadoAberto(page: Page) {
   await entrarComo(page, 'Fernanda Rocha');
+  await expect(page.getByRole('heading', { name: /Fernanda/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Primeiros passos' })).toBeHidden();
+  await page.evaluate(() => {
+    const chave = 'helpdesk-pro-chamados-v1';
+    const chamados = JSON.parse(localStorage.getItem(chave) ?? '[]') as Array<Record<string, unknown>>;
+    for (const c of chamados) {
+      if (
+        c.solicitante === 'Fernanda Rocha' &&
+        ['aberto', 'em_atendimento', 'aguardando_solicitante'].includes(String(c.status))
+      ) {
+        c.status = 'fechado';
+      }
+    }
+    localStorage.setItem(chave, JSON.stringify(chamados));
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Fernanda/ })).toBeVisible();
+}
+
+test('onboarding do solicitante: passos guiados, avanço e dispensa que persiste', async ({ page }) => {
+  await entrarSolicitanteSemChamadoAberto(page);
   const passos = page.getByRole('region', { name: 'Primeiros passos' });
   await expect(passos).toBeVisible();
+  // Abaixo do conteúdo principal da Início, não empurrando o convite.
+  const convite = await page.getByRole('region', { name: 'Precisa de ajuda?' }).boundingBox();
+  const caixaPassos = await passos.boundingBox();
+  expect(convite).not.toBeNull();
+  expect(caixaPassos).not.toBeNull();
+  expect(caixaPassos!.y).toBeGreaterThan(convite!.y);
   await expect(passos.getByText('0 de 4')).toBeVisible();
   await expect(passos.getByText(/Precisa de ajuda\? Abra um chamado/)).toBeVisible();
   await passos.getByRole('button', { name: 'Já sei, próximo' }).click();
@@ -163,7 +197,7 @@ test('SDK/MCP documentados na tela de integrações, sem fingir serviço hospeda
 
 test('mobile: primeiros passos e segurança cabem na tela do celular', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await entrarComo(page, 'Fernanda Rocha');
+  await entrarSolicitanteSemChamadoAberto(page);
   const passos = page.getByRole('region', { name: 'Primeiros passos' });
   await expect(passos).toBeVisible();
   const caixa = await passos.boundingBox();

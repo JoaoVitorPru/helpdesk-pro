@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowDown, ArrowUp, ChevronRight, LayoutGrid, Plus, Search, Trash } from 'lucide-react';
-import { CATEGORIAS, PRIORIDADES, ROTULO_PRIORIDADE, type Categoria, type Prioridade, type Usuario } from '../lib/domain';
+import { CATEGORIAS, PRIORIDADES, ROTULO_PRIORIDADE, prazoEfetivoServico, type Anexo, type Categoria, type Prioridade, type Usuario } from '../lib/domain';
 import {
   ROTULO_TIPO_CAMPO,
   buscarServicos,
@@ -17,7 +17,7 @@ import type { Ativo } from '../lib/ativos';
 import { ETAPAS_POR_TIPO, ROTULO_TIPO_APROVACAO, tipoAprovacaoDoServico, type TipoAprovacao } from '../lib/aprovacoes';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
-import { EstadoVazio, Modal } from '../componentes';
+import { EstadoVazio, Modal, SeletorImagens } from '../componentes';
 import { AREAS_ATENDIMENTO, ROTULO_AREA, areaDoServico, servicosDaArea, type AreaAtendimento } from '../lib/onda5';
 import type { Equipe } from '../lib/equipes';
 import { ICONES_SERVICO } from '../icones';
@@ -102,17 +102,20 @@ function PedidoServico({
   ativos,
   onVoltar,
   onPedir,
+  onEnviarAnexo,
 }: {
   servico: Servico;
   usuario: Usuario;
   ativos: Ativo[];
   onVoltar: () => void;
   onPedir: (dados: NovoChamadoDados) => Promise<void>;
+  onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
 }) {
   const [valores, setValores] = useState<ValoresFormulario>({});
   const [observacao, setObservacao] = useState('');
   const [departamento, setDepartamento] = useState(usuario.departamento ?? 'Administrativo');
   const [ativoId, setAtivoId] = useState('');
+  const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
 
@@ -133,7 +136,7 @@ function PedidoServico({
         categoria: p.categoria,
         prioridade: p.prioridade,
         departamento,
-        anexos: [],
+        anexos,
         origem: 'catalogo',
         servicoId: p.servicoId,
         servicoNome: p.servicoNome,
@@ -156,7 +159,7 @@ function PedidoServico({
         <div>
           <h1>{servico.nome}</h1>
           <p className="texto-suave">
-            {servico.descricao} Prazo de atendimento: {prazoEmTexto(servico.slaHoras)}.
+            {servico.descricao} Prazo de atendimento: {prazoEmTexto(prazoEfetivoServico(servico.prioridade, servico.slaHoras, usuario.empresaId))}.
           </p>
         </div>
       </header>
@@ -198,6 +201,10 @@ function PedidoServico({
               </select>
             </label>
           )}
+        </div>
+        <div className="campo-anexo">
+          <span className="rotulo-campo">Anexar imagem (opcional)</span>
+          <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar imagem" />
         </div>
         <label>
           Observação (opcional)
@@ -450,6 +457,8 @@ export function Catalogo({
   servicoInicialId = null,
   onPedir,
   onSalvar,
+  onEnviarAnexo,
+  onNovoChamado,
 }: {
   servicos: Servico[];
   podeGerenciar: boolean;
@@ -459,6 +468,8 @@ export function Catalogo({
   servicoInicialId?: string | null;
   onPedir: (dados: NovoChamadoDados) => Promise<void>;
   onSalvar: (lista: Servico[], detalhe: string) => void;
+  onEnviarAnexo: (arquivo: File) => Promise<Anexo>;
+  onNovoChamado: () => void;
 }) {
   const [termo, setTermo] = useState('');
   const [area, setArea] = useState<AreaAtendimento | 'todas'>('todas');
@@ -469,7 +480,7 @@ export function Catalogo({
   const lista = servicosDaArea(buscarServicos(servicos, termo, gerenciar && podeGerenciar), area);
 
   if (servico && !(gerenciar && podeGerenciar)) {
-    return <PedidoServico servico={servico} usuario={usuario} ativos={ativos} onVoltar={() => setEscolhido(null)} onPedir={onPedir} />;
+    return <PedidoServico servico={servico} usuario={usuario} ativos={ativos} onVoltar={() => setEscolhido(null)} onPedir={onPedir} onEnviarAnexo={onEnviarAnexo} />;
   }
 
   const modoGerenciar = gerenciar && podeGerenciar;
@@ -520,7 +531,12 @@ export function Catalogo({
         </div>
 
         {lista.length === 0 ? (
-          <EstadoVazio icone={LayoutGrid} titulo="Nenhum serviço encontrado" texto="Se não achar, abra um chamado comum descrevendo o pedido." />
+          <EstadoVazio
+            icone={LayoutGrid}
+            titulo="Nenhum serviço encontrado"
+            texto="Se não achar, abra um chamado comum descrevendo o pedido."
+            acao={{ rotulo: 'Abrir um chamado', onClick: onNovoChamado }}
+          />
         ) : (
           <ul className="catalogo-lista">
             {lista.map((s) => (
@@ -530,7 +546,7 @@ export function Catalogo({
                     <span className="catalogo-texto">
                       <strong>{s.nome}</strong>
                       <small>
-                        {areaDoServico(s)} · {s.categoria} · {ROTULO_PRIORIDADE[s.prioridade]} · prazo {prazoEmTexto(s.slaHoras)} · {s.campos.length}{' '}
+                        {areaDoServico(s)} · {s.categoria} · {ROTULO_PRIORIDADE[s.prioridade]} · prazo do serviço {prazoEmTexto(s.slaHoras)} (o chamado nasce com o menor entre ele e o da prioridade) · {s.campos.length}{' '}
                         {s.campos.length === 1 ? 'campo' : 'campos'}
                         {s.ativo ? '' : ' · oculto'}
                       </small>
@@ -559,7 +575,7 @@ export function Catalogo({
                       <strong>{s.nome}</strong>
                       <small>{s.descricao}</small>
                       <small>Quem atende: {ROTULO_AREA[areaDoServico(s)]}</small>
-                      <small className="catalogo-prazo">Prazo: {prazoEmTexto(s.slaHoras)}</small>
+                      <small className="catalogo-prazo">Prazo de atendimento: {prazoEmTexto(prazoEfetivoServico(s.prioridade, s.slaHoras, usuario.empresaId))}</small>
                     </span>
                     <span className="catalogo-acao-pedir">
                       Pedir

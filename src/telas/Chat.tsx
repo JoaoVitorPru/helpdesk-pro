@@ -148,6 +148,7 @@ export function WidgetChat({
   nomeFixo,
   demo,
   avisoEscopo,
+  onAbrirChamado,
 }: {
   conversas: Conversa[];
   onAtualizar: AtualizarConversas;
@@ -156,6 +157,8 @@ export function WidgetChat({
   nomeFixo?: string;
   demo: boolean;
   avisoEscopo?: string;
+  /** Com callback, o selo do chamado vira botão; sem, é só texto. */
+  onAbrirChamado?: (codigo: string) => void;
 }) {
   const chaveMinha = `${CHAVE_MINHA_CONVERSA}:${origem}:${nomeFixo ?? 'visitante'}`;
   const [minhaId, setMinhaId] = useState<string | null>(() => {
@@ -240,11 +243,18 @@ export function WidgetChat({
       <p className="chat-estado">
         <span className={`badge chat-badge-${conversa.estado}`}>{ROTULO_ESTADO_CONVERSA[conversa.estado]}</span>
         {conversa.tecnico && <span className="texto-suave">com {conversa.tecnico}</span>}
-        {conversa.chamadoCodigo && (
-          <span className="selo-origem">
-            <Ticket size={14} aria-hidden="true" /> Chamado {conversa.chamadoCodigo}
-          </span>
-        )}
+        {conversa.chamadoCodigo &&
+          (onAbrirChamado ? (
+            <button
+              type="button"
+              className="selo-origem selo-origem-botao"
+              onClick={() => onAbrirChamado(conversa.chamadoCodigo!)}
+            >
+              <Ticket size={14} aria-hidden="true" /> Abrir chamado {conversa.chamadoCodigo}
+            </button>
+          ) : (
+            <span className="texto-suave">Chamado {conversa.chamadoCodigo}</span>
+          ))}
       </p>
       <Mensagens conversa={conversa} lado="visitante" />
       {!encerrada && (
@@ -289,26 +299,28 @@ export function ChatSolicitante({
   conversas,
   modo,
   onAtualizar,
+  onAbrirChamado,
 }: {
   usuario: Usuario;
   conversas: Conversa[];
   modo: Escopo;
   onAtualizar: AtualizarConversas;
+  onAbrirChamado?: (codigo: string) => void;
 }) {
   const explicacao =
     modo === 'demo'
       ? 'Demonstração: não há técnico de plantão. Para ver os dois lados, entre como técnico em outra aba (Entrada → Chat) ou use “Simular resposta do técnico”. As respostas simuladas aparecem marcadas.'
-      : 'Com a conta real, a conversa sincroniza pelo banco (supabase/v13.sql): o técnico responde de outro aparelho. Se as tabelas ainda não foram executadas no projeto, ela fica neste navegador e o app avisa.';
+      : 'A conversa fica salva na sua conta: o técnico responde e você vê em qualquer aparelho.';
   return (
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Chat com a TI" explicacao={explicacao} />
+          <TituloComSelo titulo="Chat com a TI" explicacao={explicacao} rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} />
           <p className="texto-suave">Para dúvidas rápidas. Se precisar de mais tempo, a conversa vira um chamado.</p>
         </div>
       </header>
       <section className="painel chat-painel">
-        <WidgetChat conversas={conversas} onAtualizar={onAtualizar} origem="portal" nomeFixo={usuario.nome} demo={modo === 'demo'} />
+        <WidgetChat conversas={conversas} onAtualizar={onAtualizar} origem="portal" nomeFixo={usuario.nome} demo={modo === 'demo'} onAbrirChamado={onAbrirChamado} />
       </section>
     </>
   );
@@ -375,13 +387,13 @@ export function TelaChat({
   }
   const explicacao = demo
     ? 'Demonstração: visitantes “(visitante simulado)” e falas marcadas como simulado são geradas pelo app. Para conversar de verdade, abra a central de ajuda pública em outra aba deste navegador e inicie um chat.'
-    : 'A fila mostra as conversas da conta real sincronizadas pelo banco (supabase/v13.sql), além das deste navegador.';
+    : 'A fila mostra as conversas salvas na conta, de qualquer aparelho.';
 
   return (
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Chat ao vivo" explicacao={explicacao} />
+          <TituloComSelo titulo="Chat ao vivo" explicacao={explicacao} rotuloSelo={demo ? 'Demo' : 'Conta real'} />
         </div>
       </header>
 

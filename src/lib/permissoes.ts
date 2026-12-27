@@ -229,6 +229,32 @@ export function pode(cargos: Cargo[], cargoId: CargoId, permissao: Permissao): b
   return cargoPorId(cargos, cargoId).permissoes.includes(permissao);
 }
 
+/**
+ * Permissões que a matriz NÃO consegue afrouxar na conta real: o servidor
+ * (RLS por cargo, v15/v16/v18) tem limites fixos e a matriz editável só
+ * controla o app. Conceder estas na tela faria a pessoa editar e o envio
+ * ser descartado — por isso a tela trava a caixa e explica. Só os casos
+ * provados no SQL entram aqui; o resto continua editável e, se divergir,
+ * o descarte é avisado na hora (useOperacao).
+ * Retorna o motivo, ou null se a matriz pode decidir.
+ */
+export function permissaoBloqueadaNoServidor(cargoId: CargoId, permissao: Permissao): string | null {
+  if (cargoId === 'admin') return null;
+  if (permissao === 'cargos.editar')
+    return 'No servidor, só o administrador edita cargos e permissões.';
+  if (cargoId === 'solicitante' && permissao !== 'chamados.abrir' && permissao !== 'chamados.comentar')
+    return 'Solicitante só abre e acompanha os próprios chamados no servidor.';
+  if (permissao === 'email.gerenciar' && (cargoId === 'atendente' || cargoId === 'auditor'))
+    return 'No servidor, a caixa de e-mail é de administrador, sênior e técnico.';
+  const escrita =
+    permissao.endsWith('.gerenciar') || permissao.endsWith('.editar') ||
+    permissao === 'chamados.abrir' || permissao === 'chamados.comentar' ||
+    permissao === 'chat.atender' || permissao === 'aprovacoes.decidir';
+  if (cargoId === 'auditor' && escrita)
+    return 'Auditor é somente leitura no servidor: nenhuma escrita é aceita.';
+  return null;
+}
+
 /** Alterna uma permissão na matriz (admin é imutável: sempre tudo). */
 export function alternarPermissao(cargos: Cargo[], cargoId: CargoId, permissao: Permissao): Cargo[] {
   if (cargoId === 'admin') return cargos;

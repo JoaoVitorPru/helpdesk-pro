@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, ChevronRight, CircleCheck, SquarePlus } from 'lucide-react';
 import type { Artigo, Chamado, Usuario } from '../lib/domain';
 import { ROTULO_STATUS_SIMPLES, aguardaAvaliacao, chamadoAtivo } from '../lib/papeis';
@@ -87,6 +87,11 @@ function LinhaChamado({ chamado, agora, onAbrir }: { chamado: Chamado; agora: Da
 
 export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, onNovo, onConhecimento, onAbrirArtigo }: InicioSolicitanteProps) {
   const ordenados = useMemo(() => ordenar(chamados), [chamados]);
+  // A lista principal é o que pede atenção: em andamento + aguardando avaliação.
+  // Concluído antigo fica atrás de um toque, sem empurrar o resto para baixo.
+  const principais = ordenados.filter((c) => chamadoAtivo(c) || aguardaAvaliacao(c));
+  const concluidos = ordenados.filter((c) => !chamadoAtivo(c) && !aguardaAvaliacao(c));
+  const [mostrarConcluidos, setMostrarConcluidos] = useState(false);
   const sugestoes = artigos.slice(0, MAX_ARTIGOS);
   const frase = situacao(chamados);
 
@@ -125,17 +130,42 @@ export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, 
             />
           </div>
         ) : (
-          <ul className="sol-lista sol-painel">
-            {ordenados.map((c) => (
-              <LinhaChamado key={c.id} chamado={c} agora={agora} onAbrir={onAbrir} />
-            ))}
-          </ul>
+          <>
+            {principais.length > 0 ? (
+              <ul className="sol-lista sol-painel">
+                {principais.map((c) => (
+                  <LinhaChamado key={c.id} chamado={c} agora={agora} onAbrir={onAbrir} />
+                ))}
+              </ul>
+            ) : (
+              <p className="texto-suave sol-sem-ativos">Nenhum chamado em andamento. Tudo resolvido por aqui.</p>
+            )}
+            {concluidos.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="botao-secundario sol-ver-concluidos"
+                  aria-expanded={mostrarConcluidos}
+                  onClick={() => setMostrarConcluidos((v) => !v)}
+                >
+                  {mostrarConcluidos ? 'Esconder concluídos' : `Ver concluídos (${concluidos.length})`}
+                </button>
+                {mostrarConcluidos && (
+                  <ul className="sol-lista sol-painel">
+                    {concluidos.map((c) => (
+                      <LinhaChamado key={c.id} chamado={c} agora={agora} onAbrir={onAbrir} />
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </>
         )}
       </section>
 
       {sugestoes.length > 0 && (
         <section className="sol-secao" aria-labelledby="sol-artigos-titulo">
-          <h2 id="sol-artigos-titulo">Resolva sozinho em poucos minutos</h2>
+          <h2 id="sol-artigos-titulo">Guias rápidos</h2>
           <ul className="cartoes-artigo">
             {sugestoes.map((a) => {
               const Ic = ICONE_CATEGORIA[a.categoria];
@@ -147,7 +177,6 @@ export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, 
                     </span>
                     <span className="cartao-artigo-texto">
                       <span className="cartao-artigo-titulo">{a.titulo}</span>
-                      <span className="cartao-artigo-categoria">{a.categoria}</span>
                     </span>
                     <ChevronRight size={18} className="sol-linha-seta" aria-hidden="true" />
                   </button>

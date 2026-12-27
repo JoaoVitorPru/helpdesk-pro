@@ -169,6 +169,14 @@ export function PaginaStatusPublica() {
         </button>
       </header>
       <h1>Status dos serviços</h1>
+      {doBanco ? (
+        <p className="texto-suave">Status publicado pela equipe de suporte, direto do banco de dados.</p>
+      ) : (
+        <p className="texto-suave">
+          <SeloDemo explicacao="Página de demonstração: os serviços e incidentes abaixo são os guardados neste navegador, não o status oficial de uma empresa." />{' '}
+          Página de demonstração: reflete este navegador.
+        </p>
+      )}
       <p className={`status-resumo status-resumo-${resumo.estado}`} role="status">
         <PontoEstado estado={resumo.estado} /> {resumo.texto}
       </p>
@@ -209,16 +217,9 @@ export function PaginaStatusPublica() {
         </section>
       )}
       <p className="texto-suave">
-        Precisa de ajuda? <a href="#/ajuda">Abra a central de ajuda</a> ou fale com a TI pelo chat.
+        Precisa de ajuda? <a href="#/ajuda">Abra a central de ajuda</a> ou{' '}
+        <a href="#/widget">fale com a TI pelo chat</a>.
       </p>
-      {doBanco ? (
-        <p className="texto-suave">Status publicado pela equipe de suporte, direto do banco de dados.</p>
-      ) : (
-        <p className="texto-suave">
-          <SeloDemo explicacao="A tabela pública de status (supabase/v13.sql) ainda não respondeu neste projeto, então a página reflete os serviços guardados neste navegador." />{' '}
-          Página de demonstração: reflete este navegador.
-        </p>
-      )}
     </main>
   );
 }
@@ -237,7 +238,9 @@ export function PaginaWidget() {
     <main className="pagina-widget">
       <h1><MarcaIcone /> Falar com a TI</h1>
       <p className="texto-suave">
-        Conte o problema: a conversa entra na fila do chat da central e pode virar chamado.
+        Demonstração sem login: a conversa fica neste navegador e só aparece para o técnico que abrir a
+        demonstração no mesmo navegador. Quem entra na conta conversa de verdade, entre aparelhos, pelo
+        chat do app.
       </p>
       <WidgetChat
         conversas={conversas}
@@ -260,8 +263,9 @@ export function SecaoWidget() {
       <h2>Widget de chat para o seu site</h2>
       <p>
         Cole esta linha no HTML de qualquer página (antes de <code>&lt;/body&gt;</code>): aparece um botão
-        “Falar com a TI” que abre o chat da central, com pré-chat de nome e e-mail. A conversa entra na
-        fila do chat e pode virar chamado, igual à central de ajuda.
+        “Falar com a TI” que abre o chat, com pré-chat de nome e e-mail. Atenção ao escopo: sem login, a
+        conversa fica neste navegador (demonstração) — ela não entra numa fila real nem vira chamado
+        sozinha. Quem entra na conta usa o chat logado, que sincroniza entre aparelhos.
       </p>
       <pre className="codigo-bloco" data-testid="snippet-widget">{snippet}</pre>
       <div className="acoes-form">
@@ -279,11 +283,8 @@ export function SecaoWidget() {
         </a>
       </div>
       <p className="texto-suave">
-        Honestidade: sem login, a conversa do widget fica neste navegador (o técnico vê abrindo a
-        demonstração no mesmo navegador) — abrir escrita anônima no banco seria convite a spam.
-        Quem entra na conta usa o chat logado, que sincroniza entre aparelhos
-        (<code>supabase/v13.sql</code>). O widget não carrega nenhum serviço de terceiro e a página
-        embutida não tem login nem ações de conta.
+        O widget não carrega nenhum serviço de terceiro e a página embutida não tem login nem ações de
+        conta — abrir escrita anônima no banco seria convite a spam.
       </p>
     </section>
   );
@@ -364,6 +365,7 @@ export function TelaStatus({
         <div>
           <TituloComSelo
             titulo="Página de status"
+            rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'}
             explicacao="O que todo mundo vê em #/status, sem login: serviços, incidentes em andamento e histórico. Incidente ativo também vira aviso dentro do app para os solicitantes."
           />
           <p className="subtitulo"><PontoEstado estado={resumo.estado} /> {resumo.texto}</p>
@@ -594,6 +596,7 @@ export function TelaCmdb({
         <div>
           <TituloComSelo
             titulo="CMDB — o que depende do quê"
+            rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'}
             explicacao="Itens de configuração (serviço, sistema, ativo) ligados entre si. Escolha um item e veja: se ele cair, o que mais é afetado — calculado pelo grafo de dependências."
           />
           <p className="subtitulo">Cadastro manual e honesto: descoberta automática de rede/ativos (discovery) é produto à parte, com agente e operação — não é fingido aqui.</p>
@@ -905,6 +908,7 @@ export function TelaCampo({
         <div>
           <TituloComSelo
             titulo="Serviço em campo"
+            rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'}
             explicacao="Ordem de serviço a partir do chamado: agenda do dia, checklist, foto de evidência e assinatura na tela. Funciona offline no PWA: o que você mexer sem rede fica marcado e sincroniza (local) quando a rede voltar. Sem GPS nem roteirização paga."
           />
           <p className="subtitulo">
@@ -1142,6 +1146,7 @@ export function TelaImportar({
         <div>
           <TituloComSelo
             titulo="Importar por CSV"
+            rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'}
             explicacao="Traga chamados, ativos ou solicitantes de outro sistema (ou de uma planilha). Você vê a prévia linha a linha antes de gravar: erro e duplicado ficam de fora, nada é duplicado."
           />
           <p className="subtitulo">Exportar já existe: CSV da fila de chamados, do dashboard, dos relatórios e da auditoria. Aqui também dá para baixar o modelo e exportar ativos/solicitantes cadastrados.</p>

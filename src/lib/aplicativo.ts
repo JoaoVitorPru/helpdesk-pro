@@ -21,11 +21,21 @@ export const ATALHOS_APP: AtalhoApp[] = [
   { nome: 'Chat com a TI', descricao: 'Conversar com um técnico agora', url: './#/atalho/chat' },
 ];
 
-/** Rota de atalho do PWA (#/atalho/...) → tela do app. */
-export function telaDoAtalho(hash: string): 'novo' | 'chamados' | 'conversa' | null {
+/**
+ * Rota de atalho do PWA (#/atalho/...) → tela do app, por papel: o chat do
+ * técnico é a fila da Entrada ('chat'), o do solicitante é a conversa com a
+ * TI ('conversa'); "meus chamados" do solicitante é a Início. Sem o papel,
+ * devolve o destino do solicitante (quem chama corrige ao saber quem entrou).
+ */
+export function telaDoAtalho(
+  hash: string,
+  papel?: 'tecnico' | 'solicitante',
+): 'novo' | 'chamados' | 'inicio' | 'chat' | 'conversa' | null {
   const m = hash.match(/^#\/atalho\/(novo|chamados|chat)\/?$/);
   if (!m) return null;
-  return m[1] === 'chat' ? 'conversa' : (m[1] as 'novo' | 'chamados');
+  if (m[1] === 'chat') return papel === 'tecnico' ? 'chat' : 'conversa';
+  if (m[1] === 'chamados') return papel === 'solicitante' ? 'inicio' : 'chamados';
+  return 'novo';
 }
 
 export interface ItemChecklistApp {

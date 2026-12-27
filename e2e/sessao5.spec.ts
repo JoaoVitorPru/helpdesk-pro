@@ -117,7 +117,9 @@ test('catálogo: lista com prazo em texto; gerenciar é discreto e só para quem
   await irPara(page, 'Serviços');
   await expect(page.getByRole('heading', { name: 'Catálogo de serviços' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gerenciar serviços' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Redefinir senha ou MFA.*Prazo: até .*Pedir/ })).toBeVisible();
+  // Prazo efetivo em texto claro ("Prazo de atendimento: até …"), não o
+  // prazo cru do serviço: alta + 2h do serviço = até 2 horas.
+  await expect(page.getByRole('button', { name: /Redefinir senha ou MFA.*Prazo de atendimento: até 2 horas Pedir/ })).toBeVisible();
 
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());

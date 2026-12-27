@@ -28,11 +28,12 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
   await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Entrada');
   await expect(page.getByRole('heading', { name: 'Caixa de e-mail' })).toBeVisible();
-  // Simulação rotulada por um selo discreto; a explicação abre ao tocar.
-  const selo = page.getByRole('button', { name: 'Demo', exact: true });
-  await expect(selo).toHaveAttribute('title', /Na demonstração, a caixa é simulada: os e-mails são exemplos/);
+  // Simulação rotulada por um selo discreto ("Simulado": vale nos dois
+  // modos, não só na demo); a explicação abre ao tocar.
+  const selo = page.getByRole('button', { name: 'Simulado', exact: true });
+  await expect(selo).toHaveAttribute('title', /Caixa simulada nos dois modos: os e-mails aqui são exemplos/);
   await selo.click();
-  await expect(page.getByRole('note')).toContainText('Nenhuma caixa real é lida e nada é enviado');
+  await expect(page.getByRole('note')).toContainText('Nenhuma caixa de e-mail real é lida e nenhum e-mail é enviado');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('note')).toBeHidden();
 
@@ -54,7 +55,7 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
   await expect(page.getByTestId('email-item').filter({ hasText: 'Scanner da multifuncional' })).toContainText(/Virou CH-\d+/);
   await page.getByTestId('email-leitura').getByRole('button', { name: /^Abrir CH-/ }).click();
   await expect(page.getByRole('heading', { name: 'Scanner da multifuncional não envia para o e-mail' })).toBeVisible();
-  await expect(page.getByText(/Veio por e-mail · carlos\.mendes@empresa\.example/)).toBeVisible();
+  await expect(page.getByText(/Quem pediu por e-mail · carlos\.mendes@empresa\.example/)).toBeVisible();
   // Regra padrão "Impressoras com a Beatriz" atuou na criação (registrado no Histórico, recolhido).
   await page.getByRole('button', { name: /^Histórico/ }).click();
   await expect(page.getByText(/Automação “Impressoras com a Beatriz”/)).toBeVisible();
@@ -68,15 +69,16 @@ test('e-mail vira chamado; macro em 1 clique; resposta sai como e-mail (simulado
   await expect(page.getByText(/Macro “Recebido, já estou vendo” aplicada por Alex Ribeiro/)).toBeVisible();
   await expect(page.getByLabel('Técnico responsável')).toHaveValue(/Alex Ribeiro/);
 
-  // Resposta como e-mail: prévia com o código no assunto e registro honesto de simulação.
+  // Resposta como e-mail: prévia com o código no assunto e registro honesto
+  // de simulação — "registrar", nunca "enviar": nenhum e-mail sai ainda.
   await page.getByPlaceholder(/Responder como/).fill('Ajustei o SMTP da multifuncional. Pode testar?');
-  await expect(page.getByLabel(/Enviar também como e-mail para carlos\.mendes@empresa\.example/)).toBeChecked();
+  await expect(page.getByLabel(/Registrar como e-mail para carlos\.mendes@empresa\.example \(simulado — nenhum e-mail sai ainda\)/)).toBeChecked();
   const previa = page.getByRole('figure', { name: 'Prévia do e-mail de saída' });
   await expect(previa).toContainText(/Re: \[CH-\d+\] Scanner da multifuncional/);
-  await expect(previa).toContainText('simulado');
-  await page.getByRole('button', { name: 'Responder por e-mail' }).click();
-  await expect(page.getByText('Resposta registrada e e-mail de saída gerado (simulado).')).toBeVisible();
-  await expect(page.getByText(/Resposta enviada como e-mail para carlos\.mendes@empresa\.example/)).toBeVisible();
+  await expect(previa).toContainText('nenhum e-mail sai ainda');
+  await page.getByRole('button', { name: 'Responder e registrar e-mail simulado' }).click();
+  await expect(page.getByText('Resposta registrada. O e-mail é simulado: nenhum e-mail foi enviado.')).toBeVisible();
+  await expect(page.getByText(/Resposta registrada como e-mail para carlos\.mendes@empresa\.example/)).toBeVisible();
 });
 
 test('resposta por e-mail com [CH-1045] no assunto entra na conversa certa; .eml importa', async ({ page }) => {
@@ -116,7 +118,9 @@ test('triagem sugere categoria no novo chamado e a automação registra no log',
   // Detalhes ficam recolhidos; o resumo já mostra a sugestão da triagem.
   const detalhes = page.getByRole('button', { name: /^Detalhes \(opcional\)/ });
   await expect(detalhes).toHaveAttribute('aria-expanded', 'false');
-  await expect(detalhes).toContainText(/Impressora .*sugerida pela triagem/);
+  // Linguagem simples: "sugerida pelo texto", sem o jargão "triagem".
+  await expect(detalhes).toContainText(/Impressora .*sugerida pelo texto/);
+  await expect(detalhes).not.toContainText('sugerida pela triagem');
   await detalhes.click();
   await expect(page.getByRole('combobox', { name: /Categoria/ })).toHaveValue('Impressora');
   await expect(page.getByText('sugerida').first()).toBeVisible();
@@ -191,7 +195,9 @@ test('webhooks: teste gera disparo simulado e visível no log', async ({ page })
   await page.getByRole('button', { name: /^Webhooks/ }).click();
   await page.getByRole('button', { name: 'Testar' }).first().click();
   await page.getByRole('button', { name: /Disparos/ }).click();
-  await expect(page.getByText('simulado').first()).toBeVisible();
+  // O log rotula o disparo de teste como teste com chamado de exemplo
+  // (não um "simulado" genérico que se confunde com a nota do selo).
+  await expect(page.getByText('teste · chamado de exemplo', { exact: true })).toBeVisible();
   await expect(page.getByText(/hooks\.exemplo\.com\.br/).first()).toBeVisible();
 });
 

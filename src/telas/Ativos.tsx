@@ -194,7 +194,7 @@ export function TelaAtivos({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Ativos" explicacao={modo !== 'demo' ? 'Nesta conta, o cadastro de ativos fica neste navegador até rodar supabase/v4.sql. O vínculo no chamado já vai para o banco quando a coluna existe.' : undefined} />
+          <TituloComSelo titulo="Ativos" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: o cadastro de ativos fica neste navegador, com dados de exemplo.' : 'Os ativos ficam salvos na sua conta: o cadastro aparece em qualquer aparelho em que você entrar.'} />
           <p className="texto-suave">Equipamentos com patrimônio, responsável e garantia — e todos os chamados de cada um.</p>
         </div>
         <div className="cabecalho-acoes">
@@ -333,7 +333,7 @@ export function MeusEquipamentos({
   agora: Date;
   modo: Escopo;
   onAbrirChamado: (id: string) => void;
-  onNovoChamado: () => void;
+  onNovoChamado: (ativoId: string) => void;
 }) {
   const meus = ativosDoResponsavel(ativos, usuario.nome);
   return (
@@ -351,7 +351,7 @@ export function MeusEquipamentos({
             titulo="Nenhum equipamento no seu nome"
             texto={
               modo !== 'demo'
-                ? 'Na conta real, o inventário ainda é cadastrado pela TI neste navegador; ele aparece aqui quando estiver no banco (supabase/v4.sql).'
+                ? 'Quando a TI registrar um notebook, monitor ou celular para você, ele aparece aqui.'
                 : 'Quando a TI registrar um notebook, monitor ou celular para você, ele aparece aqui.'
             }
           />
@@ -381,7 +381,7 @@ export function MeusEquipamentos({
                     : `${doAtivo.length} ${doAtivo.length === 1 ? 'chamado' : 'chamados'} · último: ${ROTULO_STATUS[doAtivo[0].status].toLowerCase()}`}
                 </p>
                 {doAtivo.length > 0 && <HistoricoAtivo chamados={doAtivo} onAbrir={onAbrirChamado} />}
-                <button type="button" className="botao-secundario botao-pequeno" onClick={onNovoChamado}>
+                <button type="button" className="botao-secundario botao-pequeno" onClick={() => onNovoChamado(a.id)}>
                   <Plus size={14} className="icone" /> Abrir chamado sobre ele
                 </button>
               </li>

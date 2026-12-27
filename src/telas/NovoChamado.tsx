@@ -15,6 +15,7 @@ import {
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { SecaoRecolhivel, SeletorImagens } from '../componentes';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, registrarTriagem, triar } from '../lib/triagem';
+import { CHAVE_CONTEXTO_ARTIGO, lerContextoArtigo } from '../lib/helpcenter';
 import type { Ativo } from '../lib/ativos';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { useToast } from '../toast';
@@ -25,6 +26,7 @@ const MIN_TEXTO_TRIAGEM = 12;
 export function NovoChamado({
   artigos,
   ativos = [],
+  ativoInicialId = null,
   departamentoInicial,
   podeGerenciar = false,
   onCriar,
@@ -36,6 +38,8 @@ export function NovoChamado({
 }: {
   artigos: Artigo[];
   ativos?: Ativo[];
+  /** Equipamento vindo de "Abrir chamado sobre ele" (Meus equipamentos). */
+  ativoInicialId?: string | null;
   departamentoInicial?: string;
   podeGerenciar?: boolean;
   onCriar: (dados: NovoChamadoDados) => Promise<void>;
@@ -54,16 +58,25 @@ export function NovoChamado({
     } catch { return {}; }
   })();
   const [titulo, setTitulo] = useState(rascunho.titulo ?? '');
-  const [descricao, setDescricao] = useState(rascunho.descricao ?? '');
+  // Veio da central de ajuda ("não resolveu"): a descrição já conta o guia tentado.
+  const [descricao, setDescricao] = useState(() => {
+    if (rascunho.descricao?.trim()) return rascunho.descricao;
+    const contexto = lerContextoArtigo(sessionStorage);
+    return contexto ? `${contexto}\n\n` : (rascunho.descricao ?? '');
+  });
   useEffect(() => {
     try {
       if (titulo || descricao) sessionStorage.setItem('helpdesk-pro-rascunho-novo', JSON.stringify({ titulo, descricao }));
       else sessionStorage.removeItem('helpdesk-pro-rascunho-novo');
     } catch { /* ignora */ }
   }, [titulo, descricao]);
+  useEffect(() => {
+    // Contexto do artigo é de uso único: lido na abertura, apagado em seguida.
+    try { sessionStorage.removeItem(CHAVE_CONTEXTO_ARTIGO); } catch { /* ignora */ }
+  }, []);
   const [categoriaEscolhida, setCategoria] = useState<Categoria | null>(null);
   const [prioridadeEscolhida, setPrioridade] = useState<Prioridade | null>(null);
-  const [ativoId, setAtivoId] = useState('');
+  const [ativoId, setAtivoId] = useState(ativoInicialId ?? '');
   const [departamento, setDepartamento] = useState(departamentoInicial ?? 'Administrativo');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [resolvidoPeloArtigo, setResolvidoPeloArtigo] = useState(false);
@@ -176,14 +189,16 @@ export function NovoChamado({
     );
   }
 
+  const classificacaoDefinida = textoSuficiente || categoriaEscolhida !== null || prioridadeEscolhida !== null;
   const resumoDetalhes = [
-    categoria,
-    `prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}`,
+    classificacaoDefinida ? categoria : '',
+    classificacaoDefinida ? `prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}` : '',
     departamento,
     anexos.length ? `${anexos.length} ${anexos.length === 1 ? 'imagem' : 'imagens'}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
+  const ativoSelecionado = ativos.find((a) => a.id === ativoId) ?? null;
 
   return (
     <>
@@ -200,6 +215,11 @@ export function NovoChamado({
           )}
         </div>
       </header>
+      {ativoSelecionado && (
+        <p className="texto-suave novo-sobre-ativo">
+          Sobre: <strong>{ativoSelecionado.tipo} · {ativoSelecionado.modelo}</strong> (patrimônio {ativoSelecionado.patrimonio})
+        </p>
+      )}
       <form className="form-novo" onSubmit={enviar}>
         <label>
           Título do problema
@@ -269,7 +289,7 @@ export function NovoChamado({
               {(categoriaSugerida || prioridadeSugerida) && (
                 <>
                   {' · '}
-                  <span className="selo-sugerido">sugerida pela triagem</span>
+                  <span className="selo-sugerido">sugerida pelo texto</span>
                 </>
               )}
             </>
@@ -298,7 +318,7 @@ export function NovoChamado({
               <select value={prioridade} onChange={(e) => setPrioridade(e.target.value as Prioridade)}>
                 {PRIORIDADES.map((p) => (
                   <option key={p} value={p}>
-                    {ROTULO_PRIORIDADE[p]} — SLA de {SLA_HORAS[p]}h
+                    {ROTULO_PRIORIDADE[p]}{podeGerenciar ? ` — SLA de ${SLA_HORAS[p]}h` : ''}
                   </option>
                 ))}
               </select>
@@ -328,8 +348,14 @@ export function NovoChamado({
                 ))}
               </ul>
               <p className="texto-suave">
-                Sugerida por palavras do texto, sem IA externa · {ROTULO_SENTIMENTO[sugestao.sentimento]} ·{' '}
-                {ROTULO_URGENCIA[sugestao.urgencia]} · confiança {sugestao.confianca}
+                {podeGerenciar ? (
+                  <>
+                    Sugerida por palavras do texto, sem IA externa · {ROTULO_SENTIMENTO[sugestao.sentimento]} ·{' '}
+                    {ROTULO_URGENCIA[sugestao.urgencia]} · confiança {sugestao.confianca}
+                  </>
+                ) : (
+                  'Sugerida pelo texto que você escreveu. Se não estiver certo, é só trocar acima.'
+                )}
               </p>
             </details>
           )}

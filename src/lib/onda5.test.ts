@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chamadoTeste, comentarioTeste } from './fabricaTeste';
 import {
   DADOS_ONDA5_PADRAO,
+  PASSOS_TECNICO,
   EQUIPES_ESM,
   SERVICOS_ESM,
   alternarAssistente,
@@ -11,6 +12,7 @@ import {
   correlacionarChamados,
   estadoOnboarding,
   mascararPii,
+  passosVisiveis,
   previaRetencao,
   servicosDaArea,
   semelhanca,
@@ -187,6 +189,20 @@ describe('onboarding guiado', () => {
     expect(estadoOnboarding(d, 'tecnico', 'Ana').concluidos).toEqual([]);
     d = atualizarOnboarding(d, 'solicitante', 'Ana', { dispensado: true });
     expect(estadoOnboarding(d, 'solicitante', 'Ana').dispensado).toBe(true);
+  });
+
+  it('passo da Entrada some para cargo sem email.gerenciar (não cai no Hoje marcando feito)', () => {
+    const semEmail = passosVisiveis('tecnico', () => false).map((p) => p.id);
+    expect(semEmail).not.toContain('tec-entrada');
+    expect(semEmail).toContain('tec-fila');
+    const comEmail = passosVisiveis('tecnico', (p) => p === 'email.gerenciar').map((p) => p.id);
+    expect(comEmail).toContain('tec-entrada');
+    expect(passosVisiveis('solicitante', () => false).length).toBeGreaterThan(0);
+  });
+
+  it('passo do Hoje não promete aprovações pendentes (não há essa seção lá)', () => {
+    const hoje = PASSOS_TECNICO.find((p) => p.id === 'tec-hoje')!;
+    expect(hoje.texto).not.toMatch(/aprovaç/i);
   });
 });
 

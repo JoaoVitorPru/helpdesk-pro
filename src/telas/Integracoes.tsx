@@ -16,14 +16,15 @@ import { ConfirmarModal, EstadoVazio, Modal, SecaoRecolhivel, TituloComSelo } fr
 import { formatarData } from '../lib/util';
 import {
   CATALOGO_INTEGRACOES,
-  ROTULO_ESTADO_INTEGRACAO,
+  rotuloIntegracao,
   alternarConexao,
   estadoIntegracao,
   resumoMarketplace,
   type ConexaoIntegracao,
 } from '../lib/marketplace';
 
-const URL_PROJETO = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://SEU-PROJETO.supabase.co';
+const URL_EXEMPLO = 'https://SEU-PROJETO.supabase.co';
+const URL_PROJETO_REAL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || URL_EXEMPLO;
 
 function BlocoCodigo({ codigo, rotulo }: { codigo: string; rotulo: string }) {
   const [copiado, setCopiado] = useState(false);
@@ -86,58 +87,62 @@ interface Endpoint {
 
 const H = `  -H "apikey: $SUPABASE_ANON_KEY" \\\n  -H "Authorization: Bearer $TOKEN"`;
 
-const ENDPOINTS: Endpoint[] = [
+function endpoints(urlProjeto: string): Endpoint[] {
+  return [
   {
     metodo: 'GET',
     caminho: '/rest/v1/chamados',
     titulo: 'Listar chamados ativos',
     quem: 'Técnico vê todos; solicitante só os próprios (RLS).',
-    curl: `curl "${URL_PROJETO}/rest/v1/chamados?select=codigo,titulo,status,prioridade,criado_em&status=in.(aberto,em_atendimento)&order=criado_em.desc" \\\n${H}`,
+    curl: `curl "${urlProjeto}/rest/v1/chamados?select=codigo,titulo,status,prioridade,criado_em&status=in.(aberto,em_atendimento)&order=criado_em.desc" \\\n${H}`,
   },
   {
     metodo: 'GET',
     caminho: '/rest/v1/chamados?codigo=eq.…',
     titulo: 'Um chamado com comentários e histórico',
     quem: 'Quem pode ler o chamado.',
-    curl: `curl "${URL_PROJETO}/rest/v1/chamados?codigo=eq.CH-1049&select=*,comentarios(texto,criado_em),historico(descricao,criado_em)" \\\n${H}`,
+    curl: `curl "${urlProjeto}/rest/v1/chamados?codigo=eq.CH-1049&select=*,comentarios(texto,criado_em),historico(descricao,criado_em)" \\\n${H}`,
   },
   {
     metodo: 'POST',
     caminho: '/rest/v1/chamados',
     titulo: 'Abrir chamado',
     quem: 'Qualquer usuário autenticado, sempre em nome dele mesmo (solicitante_id = auth.uid()).',
-    curl: `curl -X POST "${URL_PROJETO}/rest/v1/chamados" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -H "Prefer: return=representation" \\\n  -d '{"titulo":"VPN não conecta em casa","descricao":"Erro 809 ao conectar desde ontem à noite.","categoria":"Rede","prioridade":"alta","departamento":"Comercial","solicitante_id":"<seu-uuid>"}'`,
+    curl: `curl -X POST "${urlProjeto}/rest/v1/chamados" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -H "Prefer: return=representation" \\\n  -d '{"titulo":"VPN não conecta em casa","descricao":"Erro 809 ao conectar desde ontem à noite.","categoria":"Rede","prioridade":"alta","departamento":"Comercial","solicitante_id":"<seu-uuid>"}'`,
   },
   {
     metodo: 'PATCH',
     caminho: '/rest/v1/chamados?id=eq.…',
     titulo: 'Mudar status / atribuir',
     quem: 'Só técnico (policy chamados_atualizacao_tecnico).',
-    curl: `curl -X PATCH "${URL_PROJETO}/rest/v1/chamados?id=eq.<uuid-do-chamado>" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"status":"em_atendimento","tecnico_id":"<uuid-do-tecnico>"}'`,
+    curl: `curl -X PATCH "${urlProjeto}/rest/v1/chamados?id=eq.<uuid-do-chamado>" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"status":"em_atendimento","tecnico_id":"<uuid-do-tecnico>"}'`,
   },
   {
     metodo: 'POST',
     caminho: '/rest/v1/comentarios',
     titulo: 'Comentar',
     quem: 'Técnico ou quem abriu o chamado.',
-    curl: `curl -X POST "${URL_PROJETO}/rest/v1/comentarios" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"chamado_id":"<uuid-do-chamado>","autor_id":"<seu-uuid>","texto":"Reiniciei o roteador, pode testar?"}'`,
+    curl: `curl -X POST "${urlProjeto}/rest/v1/comentarios" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"chamado_id":"<uuid-do-chamado>","autor_id":"<seu-uuid>","texto":"Reiniciei o roteador, pode testar?"}'`,
   },
   {
     metodo: 'POST',
     caminho: '/rest/v1/rpc/avaliar_chamado',
     titulo: 'Avaliar atendimento (1–5)',
     quem: 'Só quem abriu, depois de resolvido (função controlada).',
-    curl: `curl -X POST "${URL_PROJETO}/rest/v1/rpc/avaliar_chamado" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"p_chamado":"<uuid-do-chamado>","p_nota":5}'`,
+    curl: `curl -X POST "${urlProjeto}/rest/v1/rpc/avaliar_chamado" \\\n${H} \\\n  -H "Content-Type: application/json" \\\n  -d '{"p_chamado":"<uuid-do-chamado>","p_nota":5}'`,
   },
-];
+  ];
+}
 
-const CURL_TOKEN = `curl -X POST "${URL_PROJETO}/auth/v1/token?grant_type=password" \\
+const curlToken = (urlProjeto: string) => `curl -X POST "${urlProjeto}/auth/v1/token?grant_type=password" \\
   -H "apikey: $SUPABASE_ANON_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"email":"voce@empresa.com","password":"sua-senha"}'
 # → copie "access_token" da resposta para a variável TOKEN`;
 
-function DocApi() {
+function DocApi({ demo }: { demo: boolean }) {
+  // Na demonstração, endereço de exemplo: a URL real do projeto não aparece.
+  const urlProjeto = demo ? URL_EXEMPLO : URL_PROJETO_REAL;
   const exemplo = chamadosSeed()[0];
   const payloadApp = JSON.stringify(montarPayload('chamado.status_alterado', exemplo, { ...exemplo, status: 'aberto' }, new Date(exemplo.atualizadoEm)), null, 2);
   return (
@@ -154,16 +159,17 @@ function DocApi() {
           <code>Authorization: Bearer</code>.
         </p>
         <p className="texto-suave">
-          Base: <code>{URL_PROJETO}</code>
-          {URL_PROJETO.includes('SEU-PROJETO') && ' (sem variáveis de ambiente neste build — troque pelo seu projeto).'}
+          Base: <code>{urlProjeto}</code>
+          {demo && ' (endereço de exemplo da demonstração).'}
+          {!demo && urlProjeto === URL_EXEMPLO && ' (sem variáveis de ambiente neste build — troque pelo seu projeto).'}
         </p>
-        <ExemploCodigo rotulo="obter token" codigo={CURL_TOKEN} />
+        <ExemploCodigo rotulo="obter token" codigo={curlToken(urlProjeto)} />
       </section>
 
       <section aria-labelledby="titulo-api-endpoints">
         <h2 id="titulo-api-endpoints" className="hub-h2">Endpoints</h2>
         <ul className="lista-hub lista-endpoints">
-          {ENDPOINTS.map((e) => (
+          {endpoints(urlProjeto).map((e) => (
             <li key={e.titulo} className="endpoint">
               <span className="lista-hub-principal">
                 <span>
@@ -190,7 +196,7 @@ function DocApi() {
         </p>
         <ExemploCodigo
           rotulo="rodar o exemplo de SDK"
-          codigo={`SUPABASE_URL=${URL_PROJETO} \
+          codigo={`SUPABASE_URL=${urlProjeto} \
 SUPABASE_ANON_KEY=... \
 HELPDESK_EMAIL=voce@empresa.com HELPDESK_SENHA=... \
 node examples/sdk-exemplo.mjs`}
@@ -204,7 +210,7 @@ node examples/sdk-exemplo.mjs`}
                   command: 'node',
                   args: ['tools/mcp-server.mjs'],
                   env: {
-                    SUPABASE_URL: URL_PROJETO,
+                    SUPABASE_URL: urlProjeto,
                     SUPABASE_ANON_KEY: '...',
                     HELPDESK_TOKEN: '<access_token de um usuário real>',
                   },
@@ -314,7 +320,8 @@ export function Integracoes({
   onSalvarConexoes?: (lista: ConexaoIntegracao[], detalhe: string) => void;
 }) {
   const [aba, setAba] = useState<'marketplace' | 'api' | 'webhooks' | 'log'>('api');
-  const resumo = resumoMarketplace(conexoes);
+  const demo = modo === 'demo';
+  const resumo = resumoMarketplace(conexoes, demo ? 'demo' : 'real');
   const [editando, setEditando] = useState<Webhook | null>(null);
   const [excluindo, setExcluindo] = useState<Webhook | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -331,6 +338,7 @@ export function Integracoes({
       chamadoCodigo: exemplo.codigo,
       em: agora.toISOString(),
       resultado: 'simulado',
+      teste: true,
       payload: montarPayload(w.eventos[0] ?? 'chamado.criado', exemplo, null, agora),
     });
     setAba('log');
@@ -340,7 +348,7 @@ export function Integracoes({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="API e webhooks" explicacao={`${modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, nada sai daqui: cada webhook gera o payload e um registro no log, e “Conectada (simulação)” só registra a conexão. WhatsApp oficial exige custo aprovado e nunca é ligado por conta própria. Em produção, use os Database Webhooks do Supabase.`} />
+          <TituloComSelo titulo="API e webhooks" rotuloSelo={demo ? 'Demo' : 'Conta real'} explicacao={`${demo ? 'Na demonstração' : 'Na conta real'}, os disparos de webhook dentro do app são simulados: geram o payload e um registro no log, sem sair daqui. “Conectada (simulação)” só registra a conexão. WhatsApp oficial exige custo aprovado e nunca é ligado por conta própria.`} />
         </div>
         {aba === 'webhooks' && (
           <div className="cabecalho-acoes">
@@ -357,13 +365,13 @@ export function Integracoes({
 
       <div className="abas abas-discretas" role="group" aria-label="Integrações">
         <button type="button" aria-pressed={aba === 'marketplace'} className={aba === 'marketplace' ? 'ativo' : ''} onClick={() => setAba('marketplace')}>
-          Marketplace <span className="abas-contagem">{resumo.conectadas + resumo.simuladasConectadas}/{resumo.total}</span>
+          Marketplace <span className="abas-contagem">{resumo.simuladasConectadas}/{resumo.conectaveis} simuladas</span>
         </button>
         <button type="button" aria-pressed={aba === 'api'} className={aba === 'api' ? 'ativo' : ''} onClick={() => setAba('api')}>
           API REST
         </button>
         <button type="button" aria-pressed={aba === 'webhooks'} className={aba === 'webhooks' ? 'ativo' : ''} onClick={() => setAba('webhooks')}>
-          Webhooks <span className="abas-contagem">{webhooks.filter((w) => w.ativo).length}</span>
+          Webhooks <span className="abas-contagem">{webhooks.filter((w) => w.ativo).length} ativos</span>
         </button>
         <button type="button" aria-pressed={aba === 'log'} className={aba === 'log' ? 'ativo' : ''} onClick={() => setAba('log')}>
           Disparos <span className="abas-contagem">{disparos.length}</span>
@@ -374,7 +382,7 @@ export function Integracoes({
         <>
           <ul className="grade-marketplace">
             {CATALOGO_INTEGRACOES.map((item) => {
-              const estado = estadoIntegracao(item, conexoes);
+              const estado = estadoIntegracao(item, conexoes, demo ? 'demo' : 'real');
               const conexao = conexoes.find((c) => c.integracaoId === item.id);
               return (
                 <li key={item.id} className="painel cartao-integracao">
@@ -388,7 +396,7 @@ export function Integracoes({
                     <p>{item.comoFunciona}</p>
                   </details>
                   <div className="acoes-integracao">
-                    <span className={`badge badge-integracao-${estado}`}>{ROTULO_ESTADO_INTEGRACAO[estado]}</span>
+                    <span className={`badge badge-integracao-${estado}`}>{rotuloIntegracao(item, estado)}</span>
                     {item.natureza === 'simulada' && onSalvarConexoes && (
                       <button
                         type="button"
@@ -424,7 +432,7 @@ export function Integracoes({
         </>
       )}
 
-      {aba === 'api' && <DocApi />}
+      {aba === 'api' && <DocApi demo={demo} />}
 
       {aba === 'webhooks' &&
         (webhooks.length === 0 ? (
@@ -436,7 +444,13 @@ export function Integracoes({
                 <div className="cartao-config-topo">
                   <h2 className="hub-item-nome">{w.nome}</h2>
                   <div className="cartao-config-acoes">
-                    <button type="button" className="botao-secundario botao-pequeno" onClick={() => testar(w)}>
+                    <button
+                      type="button"
+                      className="botao-secundario botao-pequeno"
+                      onClick={() => testar(w)}
+                      disabled={!w.ativo}
+                      title={w.ativo ? 'Gera um disparo de teste com um chamado de exemplo (simulado, nada sai daqui)' : 'Webhook desativado: ative para testar'}
+                    >
                       <Send size={14} className="icone" /> Testar
                     </button>
                     <button type="button" className="botao-icone-claro" aria-label={`Editar ${w.nome}`} onClick={() => setEditando(w)}>
@@ -472,7 +486,7 @@ export function Integracoes({
                 {disparos.map((d) => (
                   <li key={d.id}>
                     <button type="button" aria-expanded={aberto === d.id} onClick={() => setAberto(aberto === d.id ? null : d.id)}>
-                      <span className="selo-simulado">simulado</span>
+                      <span className="selo-simulado">{d.teste ? 'teste · chamado de exemplo' : 'simulado'}</span>
                       <span className="log-disparo-resumo">
                         <strong>{resumoDisparo(d)}</strong>
                         <small className="texto-suave">

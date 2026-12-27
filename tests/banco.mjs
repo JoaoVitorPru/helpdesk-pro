@@ -826,6 +826,69 @@ ok('perfil: dono limpa o caminho da foto', !r.erro && r.rows.length === 1, r.err
 r = await como(W.tec, `delete from storage.objects where bucket_id='avatares' and name='${W.tec}/avatar.jpg' returning id`);
 ok('perfil: dono apaga a própria foto', !r.erro && r.rows.length === 1, r.erro?.message);
 
+
+// --- Cargo de pessoa pelo administrador (v20) -------------------------------
+// RPC definir_cargo_pessoa: só admin ativo, nunca o próprio cargo, cargo
+// inválido recusado, papel×cargo coerentes na mesma transação.
+const v20 = readFileSync(join(raiz, 'supabase', 'v20-cargo-admin.sql'), 'utf8');
+for (const rodada of [1, 2]) {
+  const erroV20 = await tentar(v20);
+  ok(`cargo-admin: v20 executa (rodada ${rodada})`, !erroV20, erroV20 ? String(erroV20.message).slice(0, 300) : '');
+  if (erroV20) { console.error(erroV20); process.exit(1); }
+}
+// Admin promove solicitante a atendente: papel e cargo mudam juntos.
+r = await como(W.admin, `select * from public.definir_cargo_pessoa('${W.sol}', 'atendente')`);
+ok('cargo-admin: admin promove solicitante a atendente (papel+cargo)',
+  !r.erro && r.rows[0]?.papel === 'tecnico' && r.rows[0]?.cargo === 'atendente',
+  r.erro?.message ?? JSON.stringify(r.rows));
+// E devolve a solicitante: coerência nos dois sentidos.
+r = await como(W.admin, `select * from public.definir_cargo_pessoa('${W.sol}', 'solicitante')`);
+ok('cargo-admin: admin devolve a solicitante (papel+cargo)',
+  !r.erro && r.rows[0]?.papel === 'solicitante' && r.rows[0]?.cargo === 'solicitante',
+  r.erro?.message ?? JSON.stringify(r.rows));
+// Não-admin não troca (sênior, técnico, auditor, solicitante).
+for (const [quem, uid] of [['sênior', W.senior], ['técnico', W.tec], ['auditor', W.au], ['solicitante', W.sol]]) {
+  r = await como(uid, `select * from public.definir_cargo_pessoa('${W.at}', 'admin')`);
+  ok(`cargo-admin: ${quem} não troca cargo de ninguém`, !!r.erro, JSON.stringify(r.rows));
+}
+r = await comoAnon(`select * from public.definir_cargo_pessoa('${W.at}', 'admin')`);
+ok('cargo-admin: anon não executa a RPC', !!r.erro, JSON.stringify(r.rows));
+// Cargo inválido e pessoa inexistente são recusados sem alterar nada.
+r = await como(W.admin, `select * from public.definir_cargo_pessoa('${W.at}', 'superusuario')`);
+ok('cargo-admin: cargo inválido é recusado', !!r.erro, JSON.stringify(r.rows));
+r = await como(W.admin, `select * from public.definir_cargo_pessoa('a9999999-9999-9999-9999-999999999999', 'tecnico')`);
+ok('cargo-admin: pessoa inexistente é recusada', !!r.erro, JSON.stringify(r.rows));
+{
+  const [{ cargo }] = await q(`select cargo from public.perfis where id='${W.at}'`);
+  ok('cargo-admin: recusas não alteraram o cargo alvo', cargo === 'atendente', cargo);
+}
+// Admin não troca o próprio cargo (nem rebaixar sem querer).
+r = await como(W.admin, `select * from public.definir_cargo_pessoa('${W.admin}', 'tecnico')`);
+ok('cargo-admin: admin não troca o próprio cargo', !!r.erro, JSON.stringify(r.rows));
+{
+  const [{ cargo }] = await q(`select cargo from public.perfis where id='${W.admin}'`);
+  ok('cargo-admin: admin continua admin depois da recusa', cargo === 'admin', cargo);
+}
+// Admin desativado perde o poder (meu_cargo respeita ativo).
+await db.exec(`update public.perfis set ativo=false where id='${W.admin}'`);
+r = await como(W.admin, `select * from public.definir_cargo_pessoa('${W.at}', 'tecnico')`);
+ok('cargo-admin: admin desativado não troca cargo', !!r.erro, JSON.stringify(r.rows));
+await db.exec(`update public.perfis set ativo=true where id='${W.admin}'`);
+// Sem policy nova em perfis e sem grant de escrita para authenticated.
+{
+  const pol = await q(`select policyname from pg_policies where schemaname='public' and tablename='perfis' order by 1`);
+  ok('cargo-admin: nenhuma policy nova em perfis',
+    JSON.stringify(pol.map((x) => x.policyname)) === JSON.stringify(['perfis_edicao_propria', 'perfis_leitura']),
+    JSON.stringify(pol));
+  const grants = await q(
+    `select privilege_type, column_name from information_schema.column_privileges
+      where table_schema='public' and table_name='perfis' and grantee='authenticated'
+        and privilege_type='UPDATE' order by 2`);
+  ok('cargo-admin: UPDATE em perfis continua só nome/avatar_caminho',
+    JSON.stringify(grants.map((g) => g.column_name)) === JSON.stringify(['avatar_caminho', 'nome']),
+    JSON.stringify(grants));
+}
+
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }
 await db.close();

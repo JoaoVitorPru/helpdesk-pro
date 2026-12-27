@@ -213,7 +213,7 @@ export function TelaContratos({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Contratos e horas" explicacao={modo !== 'demo' ? 'Contratos e apontamentos ficam salvos neste navegador. Cada apontamento também entra no histórico do chamado no banco.' : undefined} />
+          <TituloComSelo titulo="Contratos e horas" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: contratos e apontamentos ficam neste navegador, com dados de exemplo.' : 'Contratos e apontamentos ficam salvos na sua conta. Cada apontamento também entra no histórico do chamado.'} />
           <p className="texto-suave">
             Horas contratadas por cliente ou departamento, consumidas pelo tempo apontado nos chamados. Alerta em 80% e 100% do mês.
           </p>

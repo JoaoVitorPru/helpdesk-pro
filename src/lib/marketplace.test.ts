@@ -4,6 +4,7 @@ import {
   alternarConexao,
   estadoIntegracao,
   resumoMarketplace,
+  rotuloIntegracao,
   type ConexaoIntegracao,
 } from './marketplace';
 
@@ -16,8 +17,18 @@ describe('marketplace de integrações', () => {
     expect(CATALOGO_INTEGRACOES.length).toBeGreaterThanOrEqual(10);
   });
 
-  it('nativa já está conectada; WhatsApp exige custo e não conecta aqui', () => {
-    expect(estadoIntegracao(item('api-rest'), [])).toBe('conectada');
+  it('nativa tem selo honesto por modo; WhatsApp exige custo e não conecta aqui', () => {
+    // Na demo, API/webhooks são simulados; e-mail é parcial; só o chat funciona.
+    expect(estadoIntegracao(item('api-rest'), [], 'demo')).toBe('simulado-aqui');
+    expect(estadoIntegracao(item('webhooks'), [], 'demo')).toBe('simulado-aqui');
+    expect(estadoIntegracao(item('email'), [], 'demo')).toBe('parcial');
+    expect(estadoIntegracao(item('chat'), [], 'demo')).toBe('funciona-no-app');
+    // Na conta real, API funciona; webhooks são parciais (envio fora do app).
+    expect(estadoIntegracao(item('api-rest'), [], 'real')).toBe('funciona-no-app');
+    expect(estadoIntegracao(item('webhooks'), [], 'real')).toBe('parcial');
+    expect(estadoIntegracao(item('email'), [], 'real')).toBe('parcial');
+    expect(rotuloIntegracao(item('email'), 'parcial')).toBe('Parcial — falta provedor');
+    expect(rotuloIntegracao(item('api-rest'), 'simulado-aqui')).toBe('Simulado aqui');
     expect(estadoIntegracao(item('whatsapp'), [])).toBe('requer-custo');
     expect(alternarConexao([], item('whatsapp'), 'João')).toEqual([]);
     expect(alternarConexao([], item('api-rest'), 'João')).toEqual([]);
@@ -33,13 +44,15 @@ describe('marketplace de integrações', () => {
     expect(alternarConexao(conectadas, item('slack'), 'João')).toEqual([]);
   });
 
-  it('resumo conta conectadas reais e simuladas separadas', () => {
+  it('resumo não infla o contador com nativas', () => {
     const conexoes: ConexaoIntegracao[] = [
       { integracaoId: 'slack', conectadaEm: '2026-12-23T12:00:00Z', porQuem: 'João' },
     ];
-    const r = resumoMarketplace(conexoes);
-    expect(r.total).toBe(CATALOGO_INTEGRACOES.length);
-    expect(r.conectadas).toBe(4);
-    expect(r.simuladasConectadas).toBe(1);
+    const demo = resumoMarketplace(conexoes, 'demo');
+    expect(demo.total).toBe(CATALOGO_INTEGRACOES.length);
+    expect(demo.funcionando).toBe(1); // só o chat, na demo
+    expect(demo.simuladasConectadas).toBe(1);
+    expect(demo.conectaveis).toBe(CATALOGO_INTEGRACOES.filter((i) => i.natureza === 'simulada').length);
+    expect(resumoMarketplace(conexoes, 'real').funcionando).toBe(2); // API + chat
   });
 });

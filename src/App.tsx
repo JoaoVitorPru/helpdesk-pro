@@ -58,9 +58,12 @@ import {
 import {
   aoMudarSessao,
   aplicarRetornoImplicit,
+  definirCargoPessoa,
   definirNovaSenha,
   enviarFotoPerfil,
   listarFotosPerfis,
+  listarPessoasCargo,
+  type PessoaCargo,
   obterSessao,
   removerFotoPerfil,
   sair as sairSupabase,
@@ -87,7 +90,9 @@ import {
   HUBS_TECNICO,
   TELAS_COM_FILTRO_EMPRESA,
   TELAS_ENTRADA,
+  chamadoAtivo,
   chamadosVisiveisPara,
+  ehSolicitanteDoChamado,
   hubDaTela,
   type IdHub,
   podeGerenciar as podeGerenciarPapel,
@@ -162,7 +167,7 @@ import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa }
 import { pendentesDeAprovacao } from './lib/aprovacoes';
 import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, FotosPerfilProvider, MarcaIcone, Modal, SecaoRecolhivel } from './componentes';
 import { baixarArquivo, focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
-import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
+import { useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
 import { ListaContaFolha, MenuConta, type ItemConta } from './telas/MenuConta';
 import { ProvedorToast, useToast } from './toast';
@@ -174,6 +179,7 @@ import {
   pode as podePermissao,
   podeVerTela,
   telasDoCargo,
+  type CargoId,
   type Permissao,
 } from './lib/permissoes';
 import { novoProblema, refletirFechamentoNosChamados, type Problema } from './lib/itil';
@@ -183,6 +189,7 @@ import {
   atualizarOnboarding,
   correlacionarChamados,
   estadoOnboarding,
+  passosVisiveis,
   type AcaoRetencao,
   type ConfigRetencao,
   type DadosOnda5,
@@ -584,12 +591,16 @@ function Aplicacao() {
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   /** Fotos de perfil por nome vindas do servidor (conta real), com o dono da busca. */
   const [fotosServidor, setFotosServidor] = useState<{ uid: string; fotos: Record<string, string> } | null>(null);
+  /** Pessoas e cargos do servidor (tela de permissões, conta real). */
+  const [pessoasServidor, setPessoasServidor] = useState<{ uid: string; lista: PessoaCargo[] } | null>(null);
+  const [erroPessoasServidor, setErroPessoasServidor] = useState<string | null>(null);
+  const [recargaPessoas, setRecargaPessoas] = useState(0);
   const [artigos, setArtigos] = useState<Artigo[]>([]);
   const [tela, setTela] = useState<Tela>(() => {
-    const destino = telaDoAtalho(window.location.hash);
-    if (destino && usuarioDemoInicial) {
+    const destino = usuarioDemoInicial ? telaDoAtalho(window.location.hash, usuarioDemoInicial.papel) : null;
+    if (destino) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      return destino === 'chamados' && usuarioDemoInicial.papel !== 'tecnico' ? 'inicio' : destino;
+      return destino;
     }
     // Rota persistente: recarregar/link direto mantém a tela (rodada 3 nº 37).
     const rota = lerRotaApp(window.location.hash);
@@ -609,6 +620,8 @@ function Aplicacao() {
   const [confirmarExemplos, setConfirmarExemplos] = useState(false);
   /** Serviço pré-escolhido ao entrar no catálogo por um atalho (ex.: tela inicial do solicitante). */
   const [servicoInicial, setServicoInicial] = useState<string | null>(null);
+  /** Equipamento pré-selecionado no Novo chamado (Meus equipamentos → "sobre ele"). */
+  const [ativoInicial, setAtivoInicial] = useState<string | null>(null);
   /** Acordeões da barra lateral: fechados por padrão; o hub da tela ativa abre sozinho. */
   const [hubsAbertos, setHubsAbertos] = useState<Partial<Record<IdHub, boolean>>>(lerHubsSalvos);
   const [hubAutoAberto, setHubAutoAberto] = useState<IdHub | null>(null);
@@ -762,7 +775,7 @@ function Aplicacao() {
       limparDados();
       const rota = lerRotaApp(window.location.hash);
       if (rota?.chamadoCodigo) setCodigoRota(rota.chamadoCodigo);
-      setTela(rota?.tela ?? telaInicial(u.papel));
+      setTela(telaDoAtalho(window.location.hash, u.papel) ?? rota?.tela ?? telaInicial(u.papel));
       setModoAcesso('supabase');
       setUsuario(u);
     };
@@ -842,8 +855,6 @@ function Aplicacao() {
 
   // Carga inicial de dados
   const idUsuario = usuario ? (usuario.id ?? usuario.nome) : null;
-  // Skeleton breve ao entrar no app (por usuário) e a cada troca de tela principal.
-  const esqueletoTela = useEsqueletoBreve(`${idUsuario ?? ''}:${tela}`);
   useEffect(() => {
     if (!idUsuario) return;
     let ativo = true;
@@ -884,6 +895,39 @@ function Aplicacao() {
       ativo = false;
     };
   }, [uidReal]);
+  // Cargos do servidor só quando a tela de permissões abre na conta real:
+  // a lista mostra perfis.cargo, nunca atribuição local por nome.
+  useEffect(() => {
+    if (!uidReal || tela !== 'permissoes') return;
+    let ativo = true;
+    listarPessoasCargo()
+      .then((lista) => {
+        if (!ativo) return;
+        setPessoasServidor({ uid: uidReal, lista });
+        setErroPessoasServidor(null);
+      })
+      .catch((e) => {
+        if (!ativo) return;
+        setPessoasServidor(null);
+        setErroPessoasServidor(e instanceof Error ? e.message : 'Não foi possível carregar as pessoas do servidor.');
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [uidReal, tela, recargaPessoas]);
+
+  async function trocarCargoServidor(pessoa: PessoaCargo, cargo: CargoId) {
+    // Rejeita com a mensagem honesta (v20 pendente, não-admin etc.) para a
+    // tela mostrar sem fingir sucesso nem gravar atribuição local.
+    const confirmada = await definirCargoPessoa(pessoa.id, cargo);
+    setPessoasServidor((atual) =>
+      atual
+        ? { ...atual, lista: atual.lista.map((x) => (x.id === confirmada.id ? confirmada : x)) }
+        : atual,
+    );
+    auditar('cargos.alterar', confirmada.nome, `cargo no servidor agora é ${confirmada.cargo}`);
+  }
+
   const fotosPerfis: Record<string, string> =
     modoAcesso === 'supabase'
       ? {
@@ -906,6 +950,14 @@ function Aplicacao() {
       await salvarNomePerfil(nome);
       setUsuario({ ...usuario, nome });
       auditar('config.alterar', 'perfil', 'alterou o nome de exibição');
+      // Os chamados guardam o nome antigo até recarregar; o recorte por id
+      // (ehSolicitanteDoChamado) já mantém os próprios visíveis, e a
+      // recarga traz o nome novo também para solicitante/técnico nas listas.
+      try {
+        const [c, t] = await Promise.all([repositorio.listarChamados(), repositorio.listarTecnicos()]);
+        setChamados(c);
+        setTecnicos(t);
+      } catch { /* nome salvo vale; as listas atualizam na próxima carga */ }
       return;
     }
     // Demo: renomeia também nos chamados locais, senão a solicitante
@@ -980,7 +1032,7 @@ function Aplicacao() {
       }
       setChamados((l) => inserirOuSubstituir(l, ev.chamado));
       // Solicitante só é avisado dos próprios chamados.
-      if (usuario && usuario.papel !== 'tecnico' && ev.chamado.solicitante !== usuario.nome) return;
+      if (usuario && usuario.papel !== 'tecnico' && !ehSolicitanteDoChamado(ev.chamado, usuario)) return;
       const meu = (meusIds.current.get(ev.chamado.id) ?? 0) > Date.now() - 5000;
       if (!meu) {
         const texto = `${ev.tipo === 'criado' ? 'Novo chamado' : 'Chamado atualizado'}: ${ev.chamado.codigo} · ${ev.chamado.titulo}`;
@@ -1353,6 +1405,7 @@ function Aplicacao() {
     setSelecionadoId(null);
     setMaisAberto(false);
     setServicoInicial(null);
+    setAtivoInicial(null);
   }, []);
 
   const focarBuscaFila = useCallback(() => {
@@ -1522,17 +1575,11 @@ function Aplicacao() {
     sessionStorage.setItem(CHAVE_DEMO_NESTA_ABA, '1');
     setChamados([]);
     setSelecionadoId(null);
-    const destino = telaDoAtalho(window.location.hash);
+    const destino = telaDoAtalho(window.location.hash, u.papel);
     if (destino) window.history.replaceState(null, '', window.location.pathname + window.location.search);
     const rota = lerRotaApp(window.location.hash);
     if (rota?.chamadoCodigo) setCodigoRota(rota.chamadoCodigo);
-    setTela(
-      destino
-        ? destino === 'chamados' && u.papel !== 'tecnico'
-          ? 'inicio'
-          : destino
-        : (rota?.tela ?? telaInicial(u.papel)),
-    );
+    setTela(destino ?? rota?.tela ?? telaInicial(u.papel));
     const salvo = lerPerfisDemo()[u.nome];
     const comPerfil: Usuario = salvo ? { ...u, nome: salvo.nome ?? u.nome, fotoUrl: salvo.fotoUrl } : u;
     setModoAcesso('demo');
@@ -1585,7 +1632,7 @@ function Aplicacao() {
     const anterior = chamados.find((c) => c.id === novo.id);
     if (!anterior) return null;
     if (usuario?.papel === 'solicitante') {
-      const dono = anterior.solicitanteId && usuario.id ? anterior.solicitanteId === usuario.id : anterior.solicitante === usuario.nome;
+      const dono = ehSolicitanteDoChamado(anterior, usuario);
       if (!dono) { notificar('Você só altera os seus próprios chamados.', 'erro'); return null; }
       if (
         novo.tecnico !== anterior.tecnico || novo.prioridade !== anterior.prioridade || novo.categoria !== anterior.categoria ||
@@ -1752,7 +1799,7 @@ function Aplicacao() {
       return false;
     }
     if (usuario.papel === 'solicitante') {
-      const dono = chamado.solicitanteId && usuario.id ? chamado.solicitanteId === usuario.id : chamado.solicitante === usuario.nome;
+      const dono = ehSolicitanteDoChamado(chamado, usuario);
       if (!dono) { notificar('Você só comenta nos seus próprios chamados.', 'erro'); return false; }
       if (canal === 'email') { notificar('Resposta por e-mail é só da equipe.', 'erro'); return false; }
       if (interna) { notificar('Nota interna é só da equipe.', 'erro'); return false; }
@@ -1768,7 +1815,7 @@ function Aplicacao() {
         repositorio.comentar(chamado, { texto, anexos, canal, interna, mencoes }, usuario),
       );
       if (canal === 'email') {
-        // Registro de saída: na demo nada é enviado (ver README → e-mail real).
+        // Registro de saída simulado nos dois modos: nenhum e-mail sai ainda.
         const saida = montarEmailSaida(salvo, texto, usuario.nome);
         const iso = new Date().toISOString();
         const comHistorico: Chamado = {
@@ -1778,7 +1825,7 @@ function Aplicacao() {
             ...salvo.historico,
             {
               id: `ev-${Date.now()}-${salvo.historico.length}-mail`,
-              descricao: `Resposta enviada como e-mail para ${saida.para} — “${saida.assunto}” (simulado: nenhum e-mail sai da demonstração)`,
+              descricao: `Resposta registrada como e-mail para ${saida.para} — “${saida.assunto}” (simulado: nenhum e-mail foi enviado)`,
               criadoEm: iso,
             },
           ],
@@ -1799,7 +1846,7 @@ function Aplicacao() {
         } catch { /* comentário já gravado; status pode ser retomado pela equipe */ }
       }
       setChamados((l) => inserirOuSubstituir(l, salvo));
-      notificar(interna ? 'Nota interna salva (só a equipe vê).' : canal === 'email' ? 'Resposta registrada e e-mail de saída gerado (simulado).' : 'Comentário enviado.');
+      notificar(interna ? 'Nota interna salva (só a equipe vê).' : canal === 'email' ? 'Resposta registrada. O e-mail é simulado: nenhum e-mail foi enviado.' : 'Comentário enviado.');
       if (!interna) void aposMudanca(chamado, salvo, 'comentario_adicionado', texto); // regra não reage a nota interna
       return true;
     } catch (e) {
@@ -1831,7 +1878,7 @@ function Aplicacao() {
   }
 
   async function avaliar(chamado: Chamado, nota: number) {
-    if (!usuario || chamado.solicitante !== usuario.nome) {
+    if (!usuario || !ehSolicitanteDoChamado(chamado, usuario)) {
       notificar('Só quem abriu o chamado avalia o atendimento.', 'erro');
       return;
     }
@@ -1906,6 +1953,12 @@ function Aplicacao() {
     if (!novo) return;
     atualizarOp('caixa', (l) => l.map((x) => (x.id === item.id ? { ...x, estado: 'convertido', chamadoCodigo: novo.codigo } : x)));
     notificar(`E-mail convertido no chamado ${novo.codigo}.`);
+    if (modoAcesso === 'supabase')
+      notificar(
+        `Atenção: o ${novo.codigo} ficou no seu nome. Quem enviou (${item.email}) não foi vinculado ` +
+          'a uma conta e não verá o chamado no portal; o remetente ficou registrado como requerente no chamado.',
+        'erro',
+      );
   }
 
   const divergenciasConfirmadas = useRef(new Set<string>());
@@ -2199,14 +2252,23 @@ function Aplicacao() {
       prioridade: d.prioridade,
       departamento: 'Administrativo',
       anexos: [],
-      // Na demo o chamado fica no nome de quem conversou; no Supabase o RLS registra no nome do técnico.
+      // Na demo o chamado fica no nome de quem conversou; na conta real o
+      // servidor registra no nome de quem converteu (policy de criação exige
+      // solicitante = quem cria) e o e-mail de quem pediu fica como requerente.
       solicitante: d.solicitante,
+      emailRemetente: conversa.email ?? null,
     });
     if (!novo) return null;
     await registrarNoHistorico(novo, `Chamado criado a partir do chat ao vivo com ${conversa.visitante} (transcrição na descrição)`);
     atualizarOp('conversas', (l) => l.map((c) => (c.id === conversa.id ? vincularChamado(c, novo.codigo) : c)));
     auditar('chat.converter', novo.codigo, `conversa com ${conversa.visitante}`);
     notificar(`Conversa virou o chamado ${novo.codigo}.`);
+    if (modoAcesso === 'supabase')
+      notificar(
+        `Atenção: o ${novo.codigo} ficou no seu nome. ${conversa.visitante} não foi vinculado a uma conta ` +
+          'e não verá o chamado no portal; quem pediu ficou registrado como requerente no chamado.',
+        'erro',
+      );
     return novo.codigo;
   }
 
@@ -2289,8 +2351,25 @@ function Aplicacao() {
 
   function abrirPorCodigo(codigo: string) {
     const c = chamados.find((x) => x.codigo === codigo);
-    if (c) setSelecionadoId(c.id);
-    else notificar(`${codigo} não está na lista de chamados (pode ser um exemplo de demonstração).`, 'info');
+    if (!c) {
+      notificar(`${codigo} não está na lista de chamados (pode ser um exemplo de demonstração).`, 'info');
+      return;
+    }
+    if (chamadosVisiveis.some((x) => x.id === c.id)) {
+      setSelecionadoId(c.id);
+      return;
+    }
+    if (usuario?.papel === 'tecnico' && empresaFiltroEfetivo !== 'todas') {
+      notificar(`O chamado ${codigo} é de outra empresa e está fora do filtro atual.`, 'info', {
+        rotulo: 'Limpar filtro e abrir',
+        onClick: () => {
+          filtrarEmpresa('todas');
+          setSelecionadoId(c.id);
+        },
+      });
+      return;
+    }
+    notificar(`O chamado ${codigo} não está disponível para o seu usuário.`, 'info');
   }
 
   // ---- render --------------------------------------------------------------
@@ -2592,7 +2671,9 @@ function Aplicacao() {
 
   const tipoEsqueleto =
     telaEfetiva === 'dashboard' ? 'dashboard' : telaEfetiva === 'conhecimento' ? 'artigos' : visao === 'quadro' && telaEfetiva === 'chamados' ? 'quadro' : 'lista';
-  const mostrarEsqueleto = carregando || (!selecionado && telaEfetiva !== 'novo' && esqueletoTela);
+  // Skeleton só com carregamento real (carga inicial) ou Suspense de tela lazy —
+  // nada de espera artificial ao trocar de tela com o dado já pronto.
+  const mostrarEsqueleto = carregando;
   /** Trilha do detalhe no topo do conteúdo (no computador). A data longa saiu daqui. */
   const trilhaDetalhe = selecionado ? `${tecnico ? 'Chamados' : 'Meus chamados'} / ${selecionado.codigo}` : null;
   /** Título curto da barra superior do celular. */
@@ -2611,7 +2692,24 @@ function Aplicacao() {
   const ativosSelecionaveis = tecnico
     ? cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo).filter((a) => a.situacao !== 'baixado')
     : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
-  const abrirDetalhe = (id: string) => setSelecionadoId(id);
+  const abrirDetalhe = (id: string) => {
+    if (chamadosVisiveis.some((c) => c.id === id)) {
+      setSelecionadoId(id);
+      return;
+    }
+    const existe = chamados.some((c) => c.id === id);
+    if (existe && tecnico && empresaFiltroEfetivo !== 'todas') {
+      notificar('Esse chamado é de outra empresa e está fora do filtro atual.', 'info', {
+        rotulo: 'Limpar filtro e abrir',
+        onClick: () => {
+          filtrarEmpresa('todas');
+          setSelecionadoId(id);
+        },
+      });
+      return;
+    }
+    if (existe) notificar('Esse chamado não está disponível para o seu usuário.', 'info');
+  };
   const aprovacaoSel = selecionado ? aprovacaoDoChamado(op.aprovacoes, selecionado.codigo) : null;
   // Seletor de empresa só onde ele filtra; some se não há empresa (a não ser que um filtro antigo precise ser desfeito).
   const mostrarFiltroEmpresa =
@@ -2631,8 +2729,8 @@ function Aplicacao() {
       ? {
           texto: 'Conta real',
           titulo: backendCompleto
-            ? 'Conta real: chamados e cadastros das ondas 3–5 ficam no Supabase'
-            : 'Conta real: chamados ficam no Supabase; cadastros das ondas 3–5 aguardam supabase/v12–v14 e ficam neste navegador',
+            ? 'Conta real: chamados e cadastros ficam salvos na sua conta'
+            : 'Conta real: chamados ficam salvos na sua conta; alguns cadastros ainda ficam neste navegador',
           classe: 'selo-conectado',
         }
       : { texto: 'Demo', titulo: 'Modo demonstração: dados de exemplo, só neste navegador', classe: '' };
@@ -3008,6 +3106,8 @@ function Aplicacao() {
             usuario={u}
             ativos={ativosSelecionaveis}
             onPedir={criarEAbrir}
+            onEnviarAnexo={enviarAnexo}
+            onNovoChamado={() => irPara('novo')}
             onSalvar={(lista, detalhe) => salvarGuardado('catalogo.gerenciar', 'servicos', lista, 'config.alterar', 'Catálogo de serviços', detalhe)}
           />
         );
@@ -3031,7 +3131,11 @@ function Aplicacao() {
             agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
-            onNovoChamado={() => irPara('novo')}
+            onNovoChamado={(ativoId) => {
+              setAtivoInicial(ativoId);
+              setTela('novo');
+              setSelecionadoId(null);
+            }}
           />
         );
       case 'automacao':
@@ -3091,7 +3195,7 @@ function Aplicacao() {
           />
         );
       case 'conversa':
-        return <ChatSolicitante usuario={u} conversas={op.conversas} modo={escopo} onAtualizar={(fn) => atualizarOp('conversas', fn)} />;
+        return <ChatSolicitante usuario={u} conversas={op.conversas} modo={escopo} onAtualizar={(fn) => atualizarOp('conversas', fn)} onAbrirChamado={abrirPorCodigo} />;
       case 'equipes':
         return (
           <TelaEquipes
@@ -3230,9 +3334,16 @@ function Aplicacao() {
               ]),
             ]}
             meuNome={u.nome}
+            meuId={u.id ?? null}
             meuCargo={cargoAtual}
             podeEditar={pode('cargos.editar')}
             modo={escopo}
+            pessoasServidor={
+              modoAcesso === 'supabase' && pessoasServidor && pessoasServidor.uid === u.id ? pessoasServidor.lista : null
+            }
+            erroPessoasServidor={modoAcesso === 'supabase' ? erroPessoasServidor : null}
+            onTrocarCargoServidor={trocarCargoServidor}
+            onRecarregarPessoas={() => setRecargaPessoas((n) => n + 1)}
             onSalvarCargos={(lista, detalhe) => salvarGuardado('cargos.editar', 'cargos', lista, 'cargos.alterar', 'Matriz de permissões', detalhe)}
             onSalvarAtribuicoes={(lista, detalhe) => salvarGuardado('cargos.editar', 'atribuicoesCargo', lista, 'cargos.alterar', 'Cargo de pessoa', detalhe)}
           />
@@ -3357,8 +3468,10 @@ function Aplicacao() {
       default:
         return (
           <NovoChamado
+            key={ativoInicial ?? 'novo'}
             artigos={artigosValidos}
             ativos={ativosSelecionaveis}
+            ativoInicialId={ativoInicial}
             departamentoInicial={u.departamento}
             podeGerenciar={podeGerenciar}
             onCriar={criarEAbrir}
@@ -3706,9 +3819,9 @@ function Aplicacao() {
           </div>
         ) : (
           <div key={telaEfetiva} className="tela-entrada">
-            {(telaEfetiva === 'inicio' || telaEfetiva === 'dashboard') && (
+            {telaEfetiva === 'dashboard' && (
               <PrimeirosPassos
-                papel={usuario.papel}
+                passos={passosVisiveis(usuario.papel, (p) => pode(p as Permissao))}
                 estado={estadoOnboarding(op.onda5, usuario.papel, usuario.nome)}
                 onMudar={(mudanca) =>
                   salvarOnda5(atualizarOnboarding(opRef.current.onda5, usuario.papel, usuario.nome, mudanca))
@@ -3717,6 +3830,16 @@ function Aplicacao() {
               />
             )}
             {renderTela()}
+            {telaEfetiva === 'inicio' && !chamadosVisiveis.some(chamadoAtivo) && (
+              <PrimeirosPassos
+                passos={passosVisiveis(usuario.papel, (p) => pode(p as Permissao))}
+                estado={estadoOnboarding(op.onda5, usuario.papel, usuario.nome)}
+                onMudar={(mudanca) =>
+                  salvarOnda5(atualizarOnboarding(opRef.current.onda5, usuario.papel, usuario.nome, mudanca))
+                }
+                onIrPara={(t) => irPara(t as Tela)}
+              />
+            )}
           </div>
         )}
         </Suspense>
@@ -3747,7 +3870,10 @@ function Aplicacao() {
                     onClick={() => irPara('conhecimento')}
                   >
                     <BookOpen size={18} className="icone" aria-hidden="true" />
-                    <span>Base de conhecimento</span>
+                    <span className="folha-mais-texto">
+                      <span>Base de conhecimento</span>
+                      <small className="folha-mais-descricao">Artigos e respostas prontas</small>
+                    </span>
                   </button>
                 </li>
               )}
@@ -3760,7 +3886,10 @@ function Aplicacao() {
                   }}
                 >
                   <Search size={18} className="icone" aria-hidden="true" />
-                  <span>Busca rápida</span>
+                  <span className="folha-mais-texto">
+                    <span>Busca rápida</span>
+                    <small className="folha-mais-descricao">Chamados e artigos num lugar só</small>
+                  </span>
                 </button>
               </li>
             </ul>
@@ -3780,7 +3909,10 @@ function Aplicacao() {
                           onClick={() => irPara(item.tela)}
                         >
                           <Ic size={18} className="icone" aria-hidden="true" />
-                          <span>{item.rotulo}</span>
+                          <span className="folha-mais-texto">
+                            <span>{item.rotulo}</span>
+                            {item.descricao && <small className="folha-mais-descricao">{item.descricao}</small>}
+                          </span>
                           {contadorNav(item.contador)}
                         </button>
                       </li>

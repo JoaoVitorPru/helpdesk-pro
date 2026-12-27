@@ -14,12 +14,23 @@ const entrarComo = (page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') => entr
 test.describe('computador', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('ferramentas simuladas: um selo Demo no cabeçalho, sem parágrafo longo', async ({ page }) => {
+  test('ferramentas simuladas: um selo de escopo no cabeçalho, sem parágrafo longo', async ({ page }) => {
     await entrarComo(page, 'Alex Ribeiro');
-    for (const tela of ['Entrada', 'Aprovações', 'Automação e triagem', 'API e webhooks', 'Empresas', 'Auditoria', 'Cargos e permissões']) {
+    // O selo diz o escopo honesto da tela: "Demo" na demonstração; a caixa
+    // de e-mail é simulada nos dois modos, então o selo dela é "Simulado".
+    const seloPorTela: Record<string, string> = {
+      Entrada: 'Simulado',
+      'Aprovações': 'Demo',
+      'Automação e triagem': 'Demo',
+      'API e webhooks': 'Demo',
+      Empresas: 'Demo',
+      Auditoria: 'Demo',
+      'Cargos e permissões': 'Demo',
+    };
+    for (const [tela, rotuloSelo] of Object.entries(seloPorTela)) {
       await irPara(page, tela);
       const cabecalho = page.getByRole('main').locator('header.cabecalho').first();
-      const selo = cabecalho.getByRole('button', { name: 'Demo', exact: true });
+      const selo = cabecalho.getByRole('button', { name: rotuloSelo, exact: true });
       await expect(selo, tela).toHaveCount(1);
       // A explicação continua acessível (title + descrição), só não ocupa a dobra.
       await expect(selo, tela).toHaveAttribute('title', /.{40,}/);

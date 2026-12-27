@@ -26,7 +26,7 @@ export function TelaAuditoria({ registros, modo }: { registros: RegistroAuditori
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Auditoria" explicacao={modo === 'demo' ? 'Na demonstração, a trilha fica neste navegador e registra só o que for feito aqui. Os dados de exemplo não têm passado auditado.' : 'Esta tela mostra as ações feitas neste navegador. A trilha que não pode ser alterada fica no banco: supabase/v4.sql cria a tabela de auditoria.'} />
+          <TituloComSelo titulo="Auditoria" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: a trilha fica neste navegador e registra só o que for feito aqui. Os dados de exemplo não têm passado auditado.' : 'As ações registradas ficam salvas na sua conta e aparecem em qualquer aparelho.'} />
           <p className="texto-suave">Cada ação registrada com autor, horário e o que mudou. Registros não são editáveis pela interface.</p>
         </div>
         <div className="cabecalho-acoes">

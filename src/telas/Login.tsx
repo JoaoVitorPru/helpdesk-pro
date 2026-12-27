@@ -399,7 +399,7 @@ export function TelaLogin({
 
       <section className="acesso-demo" aria-label="Demonstração sem cadastro">
         <div className="acesso-divisor" aria-hidden="true">
-          <span>{supabaseDisponivel ? 'ainda não tem conta?' : 'demonstração'}</span>
+          <span>{supabaseDisponivel ? 'só quer conhecer?' : 'demonstração'}</span>
         </div>
         <button
           type="button"

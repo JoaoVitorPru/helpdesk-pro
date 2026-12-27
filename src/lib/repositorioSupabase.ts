@@ -396,8 +396,11 @@ export function criarRepositorioSupabase(): Repositorio {
       const v10 = await temFilaV10();
       if ((dados.paiId || dados.seguidores?.length) && !v10)
         throw new Error('Para chamado filho/CC na conta real, rode supabase/v10.sql no projeto. Nada foi criado.');
-      // RLS: quem cria é sempre o próprio usuário. Pedido em nome de outra pessoa (e-mail)
-      // fica registrado no texto e no histórico.
+      // RLS: quem cria é sempre o próprio usuário (a policy de criação exige
+      // solicitante_id = auth.uid() e o trigger congela a coluna depois).
+      // Pedido convertido de e-mail/chat fica no nome de quem converteu; quem
+      // pediu fica registrado como requerente no texto, no histórico e em
+      // email_remetente — vincular à conta da pessoa exige RPC nova no banco.
       const quem = dados.solicitante?.trim() || usuario.nome;
       const { data, error } = await comTimeout((signal) => cliente
         .from('chamados')
@@ -445,7 +448,8 @@ export function criarRepositorioSupabase(): Repositorio {
         return normalizarChamado({
           id, codigo: 'CH-novo', titulo: textoDeCampo(dados.titulo, 200),
           descricao: textoDeCampo(dados.descricao, 20_000), categoria: dados.categoria,
-          prioridade: dados.prioridade, status: 'aberto', solicitante: quem,
+          // Espelho do servidor: solicitante é quem criou, não o remetente.
+          prioridade: dados.prioridade, status: 'aberto', solicitante: usuario.nome,
           solicitanteId: usuario.id, departamento: textoDeCampo(dados.departamento, 200),
           tecnico: null, tecnicoId: null, criadoEm: iso, atualizadoEm: iso,
           resolvidoEm: null, reaberturas: 0, resolucoes: 0, satisfacao: null,

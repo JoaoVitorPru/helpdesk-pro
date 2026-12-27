@@ -25,6 +25,7 @@ import v16Sql from '../../supabase/v16-completude.sql?raw';
 import v17Sql from '../../supabase/v17-validar-constraints.sql?raw';
 import v18Sql from '../../supabase/v18-auditoria-onda3.sql?raw';
 import v19Sql from '../../supabase/v19-perfil.sql?raw';
+import v20Sql from '../../supabase/v20-cargo-admin.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -44,6 +45,7 @@ const arquivos: Array<[string, string]> = [
   ['v17-validar-constraints.sql', v17Sql],
   ['v18-auditoria-onda3.sql', v18Sql],
   ['v19-perfil.sql', v19Sql],
+  ['v20-cargo-admin.sql', v20Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -247,5 +249,26 @@ describe('SQL v19 (perfil) — foto e nome só do dono', () => {
     expect(v19Sql).toContain('grant update (nome, avatar_caminho) on public.perfis to authenticated');
     expect(v19Sql).toContain('using (id = auth.uid() and public.conta_ativa())');
     expect(v19Sql).toContain('avatar_caminho = id::text');
+  });
+});
+
+describe('SQL v20 (cargo de pessoa pelo administrador)', () => {
+  it('RPC restrita a admin ativo, sem policy nova e com grants mínimos', () => {
+    expect(v20Sql).toContain('definir_cargo_pessoa');
+    expect(v20Sql).toContain("public.meu_cargo()"); // admin ativo (v15)
+    expect(v20Sql).toContain('security definer');
+    expect(v20Sql).toContain('revoke all on function public.definir_cargo_pessoa(uuid, text) from public, anon');
+    expect(v20Sql).toContain('grant execute on function public.definir_cargo_pessoa(uuid, text) to authenticated');
+    const corpo = v20Sql.split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n');
+    expect(corpo).not.toMatch(/create policy/i);
+    expect(corpo).not.toMatch(/grant (select|insert|update|delete)/i);
+  });
+
+  it('ninguém troca o próprio cargo e papel×cargo mudam juntos', () => {
+    expect(v20Sql).toContain('p_pessoa = auth.uid()');
+    expect(v20Sql).toContain("case when p_cargo = 'solicitante' then 'solicitante' else 'tecnico' end");
+    expect(v20Sql).toContain('Cargo inválido');
+    expect(v20Sql).toContain('begin;');
+    expect(v20Sql).toContain('commit;');
   });
 });

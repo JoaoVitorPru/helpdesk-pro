@@ -513,6 +513,21 @@ export interface PassoOnboarding {
   /** Tela que o botão do passo abre. */
   tela: string;
   rotuloAcao: string;
+  /** Permissão necessária para a tela do passo existir para o cargo. */
+  permissao?: string;
+}
+
+/**
+ * Passos que fazem sentido para o cargo: passo cuja tela o cargo não vê
+ * (ex.: Entrada sem email.gerenciar) some da lista, em vez de cair no Hoje
+ * e marcar feito sem a pessoa ter visto nada.
+ */
+export function passosVisiveis(
+  papel: string,
+  pode: (permissao: string) => boolean,
+): PassoOnboarding[] {
+  const passos = papel === 'tecnico' ? PASSOS_TECNICO : PASSOS_SOLICITANTE;
+  return passos.filter((p) => !p.permissao || pode(p.permissao));
 }
 
 export const PASSOS_SOLICITANTE: PassoOnboarding[] = [
@@ -557,7 +572,7 @@ export const PASSOS_TECNICO: PassoOnboarding[] = [
   {
     id: 'tec-hoje',
     titulo: 'Hoje mostra o que pede atenção',
-    texto: 'SLA em risco, aprovações pendentes e os números do dia, sem precisar caçar na fila.',
+    texto: 'SLA em risco e os números do dia, sem precisar caçar na fila.',
     tela: 'dashboard',
     rotuloAcao: 'Ver o Hoje',
   },
@@ -567,6 +582,7 @@ export const PASSOS_TECNICO: PassoOnboarding[] = [
     texto: 'Conversa e e-mail viram chamado com um clique, já com o histórico junto.',
     tela: 'caixa',
     rotuloAcao: 'Abrir a Entrada',
+    permissao: 'email.gerenciar',
   },
   {
     id: 'tec-base',

@@ -72,13 +72,18 @@ test('multi-empresa: filtro recorta a fila e solicitante só vê a própria empr
   await expect(page.getByText('CH-1045')).toHaveCount(0);
 });
 
-test('marketplace: conectar simulado, nativa conectada e WhatsApp exige custo', async ({ page }) => {
+test('marketplace: conectar simulado, nativa com selo honesto por modo e WhatsApp exige custo', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'API e webhooks');
   await page.getByRole('button', { name: /Marketplace/ }).click();
   await expect(page.getByText('Slack', { exact: true })).toBeVisible();
   await expect(page.getByText('Exige custo aprovado', { exact: true })).toBeVisible();
-  await expect(page.getByText('Conectada', { exact: true }).first()).toBeVisible();
+  // Nativa não ganha "Conectada" de vitrine: na demo, API/webhooks são
+  // simulados aqui, e-mail é parcial (falta provedor) e só o chat funciona.
+  await expect(page.getByText('Conectada', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Simulado aqui', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Parcial — falta provedor', { exact: true })).toBeVisible();
+  await expect(page.getByText('Funciona no app', { exact: true })).toBeVisible();
 
   const cartaoSlack = page.locator('.cartao-integracao', { hasText: 'Slack' }).first();
   await cartaoSlack.getByRole('button', { name: /Conectar/ }).click();

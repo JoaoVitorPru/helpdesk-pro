@@ -3,17 +3,16 @@ import { ArrowLeft, Eye, Moon, Search, Sun, ThumbsDown, ThumbsUp } from 'lucide-
 import { ARTIGOS } from '../lib/artigos';
 import { CATEGORIAS, buscarArtigos, type Artigo, type Categoria } from '../lib/domain';
 import { buscarArtigosAproximado } from '../lib/assistente';
-import { governanca, hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
+import { governanca, guardarContextoArtigo, hashDoArtigo, percentualUtil, registrarVisualizacao, registrarVoto } from '../lib/helpcenter';
 import { carregarEstatisticas, carregarParte, salvarEstatisticas, salvarParte } from '../lib/operacao';
 import { artigosEfetivos, registrarBuscaSemResultado } from '../lib/onda3';
-import { salvarTema, temaInicial, type Tema } from '../lib/armazenamento';
+import { carregarVotosAjuda, gravarVotosAjuda, salvarTema, temaInicial, type EscopoPessoa, type Tema, type VotosAjuda } from '../lib/armazenamento';
 import { ArtigoLeitura, EstadoVazio, MarcaIcone, Modal } from '../componentes';
 import { WidgetChat, useConversasPublicas } from './Chat';
 import { registrarBuscaPublicaNoBanco } from '../lib/sincronizacao';
-import { registrarVotoArtigoBanco } from '../lib/pessoalSync';
+import { escopoVotosAtual, registrarVotoArtigoBanco } from '../lib/pessoalSync';
 
 const CHAVE_VISTOS = 'helpdesk-pro-ajuda-vistos';
-const CHAVE_VOTOS = 'helpdesk-pro-ajuda-votos';
 
 function lerSet(chave: string, armazenamento: Storage): Set<string> {
   try {
@@ -47,7 +46,19 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
   const [termo, setTermo] = useState('');
   const [categoria, setCategoria] = useState<Categoria | 'todas'>('todas');
   const [stats, setStats] = useState(() => carregarEstatisticas());
-  const [votos, setVotos] = useState(() => lerSet(CHAVE_VOTOS, localStorage));
+  // Voto é por escopo+pessoa (conta/demo/público), resolvido ao abrir:
+  // votar numa conta não bloqueia o voto de outra pessoa neste navegador.
+  const [escopoVoto, setEscopoVoto] = useState<EscopoPessoa | null>(null);
+  const [votos, setVotos] = useState<VotosAjuda>({});
+  useEffect(() => {
+    let ativo = true;
+    escopoVotosAtual().then((escopo) => {
+      if (!ativo) return;
+      setEscopoVoto(escopo);
+      setVotos(carregarVotosAjuda(escopo));
+    }).catch(() => undefined);
+    return () => { ativo = false; };
+  }, []);
   // Artigos publicados no app (onda 3) valem aqui também; rascunho, arquivado
   // e artigo de uma empresa só não aparecem na central pública.
   const [onda3, setOnda3] = useState(() => carregarParte('demo', 'onda3'));
@@ -131,19 +142,19 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
   const semFiltro = !termo.trim() && categoria === 'todas';
 
   function votar(util: boolean) {
-    if (!artigo || votos.has(artigo.id)) return;
+    if (!artigo || !escopoVoto || votos[artigo.id]) return;
     const novo = registrarVoto(stats, artigo.id, util);
     setStats(novo);
     salvarEstatisticas(novo);
-    const v = new Set(votos);
-    v.add(artigo.id);
+    const v: VotosAjuda = { ...votos, [artigo.id]: util ? 'sim' : 'nao' };
     setVotos(v);
-    localStorage.setItem(CHAVE_VOTOS, JSON.stringify([...v]));
-    localStorage.setItem(`${CHAVE_VOTOS}:${artigo.id}`, util ? 'sim' : 'nao');
+    gravarVotosAjuda(escopoVoto, v);
     void registrarVotoArtigoBanco(artigo.id, util);
+    // Não resolveu: o artigo tentado vai para a descrição do Novo chamado.
+    if (!util) guardarContextoArtigo(sessionStorage, artigo.titulo);
   }
 
-  const votoDado = artigo ? localStorage.getItem(`${CHAVE_VOTOS}:${artigo.id}`) : null;
+  const votoDado = artigo ? (votos[artigo.id] ?? null) : null;
   const estat = artigo ? stats[artigo.id] : undefined;
 
   return (
@@ -182,17 +193,20 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
             <p className="texto-suave ajuda-meta">
               <Eye size={14} aria-hidden="true" /> {estat?.visualizacoes ?? 0} visualizações
               {percentualUtil(estat) !== null && ` · ${Math.round(percentualUtil(estat)!)}% disseram que resolveu`}
+              {' · números de exemplo da demonstração'}
             </p>
             <ArtigoLeitura artigo={artigo} />
             <section className="ajuda-voto" aria-labelledby="titulo-voto">
-              {votos.has(artigo.id) ? (
+              {votoDado ? (
                 <div role="status">
                   <h2 id="titulo-voto">{votoDado === 'nao' ? 'Obrigado por avisar.' : 'Que bom que resolveu!'}</h2>
                   {votoDado === 'nao' ? (
                     <p>
-                      Vamos revisar este artigo. Se o problema continua, entre no HelpDesk e abra um chamado — o técnico
-                      já vai saber o que você tentou.{' '}
-                      <a href="./#">Entrar e abrir chamado</a>
+                      Vamos revisar este artigo. Se o problema continua, abra um chamado: a descrição já começa
+                      contando que você tentou este guia.{' '}
+                      <a href="./#/novo" onClick={() => guardarContextoArtigo(sessionStorage, artigo.titulo)}>
+                        Entrar e abrir chamado
+                      </a>
                     </p>
                   ) : (
                     <p className="texto-suave">Seu voto ajuda a equipe a saber quais artigos funcionam.</p>
@@ -202,10 +216,10 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
                 <>
                   <h2 id="titulo-voto">Isso resolveu seu problema?</h2>
                   <div className="ajuda-voto-botoes">
-                    <button type="button" className="botao-secundario" onClick={() => votar(true)}>
+                    <button type="button" className="botao-secundario" disabled={!escopoVoto} onClick={() => votar(true)}>
                       <ThumbsUp size={16} className="icone" /> Sim, resolveu
                     </button>
-                    <button type="button" className="botao-secundario" onClick={() => votar(false)}>
+                    <button type="button" className="botao-secundario" disabled={!escopoVoto} onClick={() => votar(false)}>
                       <ThumbsDown size={16} className="icone" /> Não resolveu
                     </button>
                   </div>
@@ -309,7 +323,7 @@ export function CentralAjuda({ artigoId }: { artigoId?: string }) {
         </Modal>
       )}
       <footer className="ajuda-rodape texto-suave">
-        Central pública de demonstração · contagens e votos ficam neste navegador.
+        Central pública de demonstração · os números são de exemplo e as contagens ficam neste navegador; voto de quem está logado também fica salvo na conta.
       </footer>
     </div>
   );

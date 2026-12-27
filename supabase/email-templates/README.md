@@ -27,8 +27,9 @@ Abrir o link só mostra a tela de confirmação; a verificação
 navegador, mesmo diferente do que pediu o e-mail. Convite e recuperação
 caem na tela de criar senha; confirmação entra direto.
 
-**Validade única: 24 horas** — é o que app e templates dizem. Para ser
-verdade, o painel precisa estar com **Email OTP expiration = 86400**
+**Validade única: 24 horas** (links e código de reautenticação) — é o que
+app e templates dizem. Para ser verdade, o painel precisa estar com
+**Email OTP expiration = 86400**
 (Authentication → Sign In / Providers → Email). Só o link mais novo
 vale: pedir outro e-mail invalida o anterior.
 
@@ -42,10 +43,23 @@ indicado, cole o conteúdo inteiro do arquivo no corpo e salve.
 | --- | --- | --- | --- |
 | `confirmar-conta.html` | Confirm signup | Confirme sua conta no HelpDesk Pro | `signup` |
 | `recuperar-senha.html` | Reset password | Redefina sua senha do HelpDesk Pro | `recovery` |
-| `convite.html` | Invite user | Você foi convidado para o HelpDesk Pro | `invite` |
+| `convite.html` | Invite user | Seu convite para o HelpDesk Pro | `invite` |
 | `trocar-email.html` | Change email address | Confirme a troca de e-mail no HelpDesk Pro | `email_change` |
 | `link-magico.html` | Magic link | Seu link de acesso ao HelpDesk Pro | `magiclink` |
-| `reautenticacao.html` | Reauthentication | Confirme que é você no HelpDesk Pro | — (código) |
+| `reautenticacao.html` | Reauthentication | Confirme que é você no HelpDesk Pro | — (só código, sem link) |
+
+## Quem dispara cada um hoje
+
+- **Com gatilho no app/painel hoje:** confirmar conta (cadastro), recuperar
+  senha (*Esqueci minha senha*) e convite (enviado pelo painel; o aceite
+  cai na tela de criar senha do app).
+- **Sem gatilho no app hoje — só via painel/futuro, sem tela no app hoje:**
+  link mágico (`link-magico.html`), troca de e-mail (`trocar-email.html`)
+  e reautenticação (`reautenticacao.html`). Os templates ficam prontos e
+  colados no painel para quando essas telas existirem; ninguém recebe
+  esses e-mails pelo fluxo atual do app. A reautenticação é **só o
+  código** (`{{ .Token }}`), sem botão nem link — link verificaria no GET
+  e seria consumido por scanner de e-mail, padrão abolido na 8.13.
 
 ## Variáveis usadas
 

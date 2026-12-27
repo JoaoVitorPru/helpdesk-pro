@@ -44,17 +44,20 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     alterado nem forçado — a constraint dele segue NOT VALID, nomeada
     com a contagem de violadores. Idempotente: reexecutar depois de
     corrigir o dado fecha o que restou.
-12. `supabase/v18-auditoria-onda3.sql` **por último** — varredura de
+12. `supabase/v18-auditoria-onda3.sql` — varredura de
     segurança/qualidade sobre v8.1–v8.9: aprovação não nasce aprovada,
     chat não forja mensagem de sistema nem recebe em conversa encerrada,
     conta desativada não lê, leitura por cargo alinhada à matriz padrão
     (caixa de e-mail fora de atendente/auditor etc.), tetos de
     tags/pausas/seguidores e a RPC `anonimizar_chamado` da retenção LGPD
     (só admin/sênior, só chamado fechado; devolve os caminhos dos anexos
-    para o app apagar do Storage). Depois dela, reexecutar a v17 valida
-    as 3 constraints novas. Roteiro:
-    `workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/roteiro-v18-auditoria-onda3.md`.
-13. `supabase/v19-perfil.sql` **por último** — perfil da conta (8.14):
+    para o app apagar do Storage).
+13. `supabase/v17-validar-constraints.sql` **de novo** — segunda passada
+    só de validação, para validar as 3 constraints novas que a v18 criou.
+    É a única reexecução da cadeia e não reabre furo: a v17 não cria nem
+    altera policy, só valida constraint. (No projeto publicado foi assim:
+    v17 → v18 → v17, em 24/12/2026.)
+14. `supabase/v19-perfil.sql` — perfil — perfil da conta (8.14):
     coluna `perfis.avatar_caminho` (constraint impede apontar para a pasta
     de outra pessoa), bucket **privado** `avatares` (1 MB, só JPEG — o app
     recorta/reduz antes), leitura só autenticada via URL assinada, escrita
@@ -62,10 +65,19 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     com grant por coluna (só `nome`/`avatar_caminho`) + policy da própria
     linha. Sem ela, "Meu perfil" abre e e-mail/senha/tema funcionam;
     salvar nome/foto avisa que falta executar a v19.
+15. `supabase/v20-cargo-admin.sql` **por último** — cargo de pessoa (8.15):
+    RPC `definir_cargo_pessoa` restrita a admin ativo para trocar papel+cargo
+    de outra pessoa por id (bloqueia o próprio cargo e rebaixar o último
+    admin). Sem ela, a tela de Cargos mostra o cargo real do servidor e a
+    troca avisa que falta ativar no servidor, sem fingir que trocou.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
-novos reabre furos** (policy permissiva soma por OR): o último arquivo
-executado deve ser sempre o mais novo. v8 em diante são transacionais;
+novos reabre furos** (policy permissiva soma por OR) — a única exceção é a
+segunda passada da v17 depois da v18 (passo 13), que só valida constraints
+e não toca em policy. Fora isso, o último arquivo executado deve ser
+sempre o mais novo; a cadeia termina na v20. No projeto publicado ela já
+foi executada inteira: schema–v9 em 23/12/2026; v10–v14, v15+v16 e
+v17→v18→v17 em 24/12/2026; v19 em 26/12/2026; v20 pendente de execução. v8 em diante são transacionais;
 schema/v4/v6/v7 não têm begin/commit. Validação reproduzível da cadeia
 inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
 
@@ -81,6 +93,8 @@ inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
   `supabase/email-templates/` (colar no painel, ver o README de lá): os 5
   com link apontam para `#/confirmar?token_hash={{ .TokenHash }}&type=…`
   e só concluem no clique do botão (`verifyOtp`), sem consumir no GET.
+  Link mágico, troca de e-mail e reautenticação **não têm tela no app
+  hoje** — são só via painel/futuro (ver o README dos templates).
 - **Email OTP expiration = 86400** (24 horas, Authentication → Sign In /
   Providers → Email): é a validade que app e templates prometem para
   todos os links de e-mail (confirmação, convite, recuperação, link

@@ -884,6 +884,18 @@ textarea:focus {
   margin-left: auto;
 }
 
+.folha-mais-texto {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.folha-mais-descricao {
+  font-size: var(--fs-apoio);
+  font-weight: 400;
+  color: var(--texto-suave);
+}
+
 .folha-mais-conta {
   display: flex;
   align-items: center;

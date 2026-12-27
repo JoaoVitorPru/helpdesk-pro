@@ -127,10 +127,28 @@ export function podeGerenciar(usuario: Pick<Usuario, 'papel'> | null | undefined
   return !!usuario && ehTecnico(usuario);
 }
 
+/**
+ * Este chamado é do solicitante? Na conta real quem identifica é o id:
+ * renomear no Meu perfil não pode fazer os próprios chamados sumirem
+ * (o nome gravado no chamado é o antigo até recarregar), e homônimo com
+ * id diferente nunca herda chamado alheio. Sem id dos dois lados (demo,
+ * chamado antigo), o nome decide.
+ */
+export function ehSolicitanteDoChamado(
+  chamado: Pick<Chamado, 'solicitante' | 'solicitanteId'>,
+  usuario: Pick<Usuario, 'id' | 'nome'>,
+): boolean {
+  if (chamado.solicitanteId && usuario.id) return chamado.solicitanteId === usuario.id;
+  return chamado.solicitante === usuario.nome;
+}
+
 /** Técnico vê todos os chamados; solicitante só os que ele mesmo abriu. */
-export function chamadosVisiveisPara(chamados: Chamado[], usuario: Pick<Usuario, 'nome' | 'papel'>): Chamado[] {
+export function chamadosVisiveisPara(
+  chamados: Chamado[],
+  usuario: Pick<Usuario, 'id' | 'nome' | 'papel'>,
+): Chamado[] {
   if (ehTecnico(usuario)) return chamados;
-  return chamados.filter((c) => c.solicitante === usuario.nome);
+  return chamados.filter((c) => ehSolicitanteDoChamado(c, usuario));
 }
 
 export function telaInicial(papel: Papel): TelaApp {

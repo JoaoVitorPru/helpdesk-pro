@@ -7,6 +7,7 @@ import { enfileirarOutbox, flushOutbox } from './outbox';
 import { ehUuid, sondarBackend, type UsuarioSync } from './sincronizacao';
 import { enviarFiltrosBanco, enviarLidasBanco, enviarVotoBanco } from './sincronizacaoV16';
 import { supabase } from './supabase';
+import { CHAVE_USUARIO_DEMO, escopoDaPessoa, type EscopoPessoa } from './armazenamento';
 
 export const escopoPessoal = (usuarioId: string): string => `conta:${usuarioId}`;
 
@@ -55,4 +56,27 @@ export async function registrarVotoArtigoBanco(artigoId: string, util: boolean):
   } catch {
     /* voto local já registrado; o outbox tenta de novo depois */
   }
+}
+
+/**
+ * Escopo do voto da central de ajuda neste navegador: conta real logada,
+ * perfil da demonstração salvo, ou público sem login. Cada escopo vota
+ * uma vez por artigo — o voto de uma pessoa não bloqueia o de outra.
+ */
+export async function escopoVotosAtual(): Promise<EscopoPessoa> {
+  try {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const id = data.session?.user.id;
+      if (id) return escopoDaPessoa({ id });
+    }
+  } catch { /* sem sessão legível: cai para demo/público */ }
+  try {
+    const bruto = localStorage.getItem(CHAVE_USUARIO_DEMO);
+    if (bruto) {
+      const demo = JSON.parse(bruto) as { nome?: string; cargo?: string };
+      if (demo && (demo.cargo || demo.nome)) return escopoDaPessoa(demo);
+    }
+  } catch { /* ignora */ }
+  return escopoDaPessoa(null);
 }

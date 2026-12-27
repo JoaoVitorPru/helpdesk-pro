@@ -49,7 +49,9 @@
 .cartao-integracao .categoria-integracao { font-size: var(--fs-apoio); font-weight: 700; color: var(--texto-suave); }
 .cartao-integracao .como-funciona { font-size: var(--fs-apoio); color: var(--texto-suave); flex: 1; }
 .cartao-integracao .acoes-integracao { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
-.badge-integracao-conectada { background: var(--b-verde-bg); color: var(--b-verde-fg); }
+.badge-integracao-funciona-no-app { background: var(--b-verde-bg); color: var(--b-verde-fg); }
+.badge-integracao-simulado-aqui { background: var(--b-amarelo-bg); color: var(--b-amarelo-fg); }
+.badge-integracao-parcial { background: var(--b-laranja-bg); color: var(--b-laranja-fg); }
 .badge-integracao-conectada-simulada { background: var(--b-amarelo-bg); color: var(--b-amarelo-fg); }
 .badge-integracao-disponivel { background: var(--b-neutro-bg); color: var(--b-neutro-fg); }
 .badge-integracao-requer-custo { background: var(--b-laranja-bg); color: var(--b-laranja-fg); }

@@ -657,13 +657,13 @@ export function DetalheChamado({
       {podeGerenciar && !notaInterna && (
         <label className="check check-email">
           <input type="checkbox" checked={comoEmail} onChange={(e) => setComoEmail(e.target.checked)} />
-          Enviar também como e-mail para {chamado.emailRemetente || chamado.solicitante}
+          Registrar como e-mail para {chamado.emailRemetente || chamado.solicitante} (simulado — nenhum e-mail sai ainda)
         </label>
       )}
       {emailSaida && (
         <figure className="previa-email" aria-label="Prévia do e-mail de saída">
           <figcaption>
-            Prévia do e-mail de saída <span className="selo-simulado">simulado</span>
+            Prévia do e-mail (simulado) <span className="selo-simulado">nenhum e-mail sai ainda</span>
           </figcaption>
           <dl>
             <div>
@@ -677,7 +677,7 @@ export function DetalheChamado({
           </dl>
           <pre>{emailSaida.corpo}</pre>
           <p className="texto-suave previa-email-nota">
-            Na demonstração nada é enviado: a resposta fica na conversa e o envio é registrado no histórico.
+            Nada é enviado de verdade, nem na demonstração nem na conta real: a resposta fica na conversa e o registro simulado entra no histórico.
           </p>
         </figure>
       )}
@@ -695,7 +695,7 @@ export function DetalheChamado({
         </div>
         <button type="submit" className="botao-primario" disabled={!comentario.trim() || enviando}>
           {comoEmail && podeGerenciar && !notaInterna ? <Mail size={16} className="icone" /> : <Send size={16} className="icone" />}
-          {enviando ? 'Enviando…' : notaInterna && podeGerenciar ? 'Salvar nota interna' : comoEmail && podeGerenciar ? 'Responder por e-mail' : 'Enviar comentário'}
+          {enviando ? 'Enviando…' : notaInterna && podeGerenciar ? 'Salvar nota interna' : comoEmail && podeGerenciar ? 'Responder e registrar e-mail simulado' : 'Enviar comentário'}
         </button>
       </div>
     </form>
@@ -747,8 +747,11 @@ export function DetalheChamado({
             )}
             {chamado.origem === 'email' && (
               <span className="selo-origem">
-                Veio por e-mail{chamado.emailRemetente ? ` · ${chamado.emailRemetente}` : ''}
+                Quem pediu por e-mail{chamado.emailRemetente ? ` · ${chamado.emailRemetente}` : ''}
               </span>
+            )}
+            {chamado.origem !== 'email' && chamado.emailRemetente && (
+              <span className="selo-origem">Quem pediu · {chamado.emailRemetente}</span>
             )}
             {chamado.servicoNome && <span className="selo-origem">Catálogo · {chamado.servicoNome}</span>}
           </p>

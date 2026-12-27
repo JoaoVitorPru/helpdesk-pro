@@ -18,7 +18,7 @@ import {
   type Status,
   type Usuario,
 } from '../lib/domain';
-import { carregarFiltrosSalvos, filtroJaSalvo, gravarFiltrosSalvos, type VisaoChamados } from '../lib/armazenamento';
+import { carregarFiltrosSalvos, escopoDaPessoa, filtroJaSalvo, gravarFiltrosSalvos, type VisaoChamados } from '../lib/armazenamento';
 import { enfileirarPessoal } from '../lib/pessoalSync';
 import { assumirChamado, exigeConfirmacao, podeAssumir, proximaAcao } from '../lib/fluxo';
 import { ConfirmarModal, EstadoVazio, MarcadorPrioridade, MarcadorStatus, TextoSla } from '../componentes';
@@ -77,7 +77,14 @@ export function ListaChamados({
   const [solucao, setSolucao] = useState('');
   const [assumindoDeOutro, setAssumindoDeOutro] = useState<Chamado | null>(null);
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
-  const [salvos, setSalvos] = useState<FiltroSalvo[]>(carregarFiltrosSalvos);
+  // Filtros salvos são da pessoa (conta/demo), nunca do navegador inteiro.
+  const escopoFiltros = escopoDaPessoa(usuario);
+  const [salvos, setSalvos] = useState<FiltroSalvo[]>(() => carregarFiltrosSalvos(escopoFiltros));
+  const [escopoSalvos, setEscopoSalvos] = useState(escopoFiltros);
+  if (escopoSalvos !== escopoFiltros) {
+    setEscopoSalvos(escopoFiltros);
+    setSalvos(carregarFiltrosSalvos(escopoFiltros));
+  }
   const [nomeNovo, setNomeNovo] = useState<string | null>(null);
   const [buscaDigitada, setBuscaDigitada] = useState('');
   useEffect(() => {
@@ -160,7 +167,7 @@ export function ListaChamados({
     }
     const novos = [...salvos, { id: `fs-${Date.now()}`, nome, filtros }];
     setSalvos(novos);
-    gravarFiltrosSalvos(novos);
+    gravarFiltrosSalvos(escopoFiltros, novos);
     enfileirarPessoal(usuario, 'filtros', novos);
     setNomeNovo(null);
     notificar(`Filtro “${nome}” salvo.`);
@@ -169,7 +176,7 @@ export function ListaChamados({
   function excluir(f: FiltroSalvo) {
     const novos = salvos.filter((s) => s.id !== f.id);
     setSalvos(novos);
-    gravarFiltrosSalvos(novos);
+    gravarFiltrosSalvos(escopoFiltros, novos);
     enfileirarPessoal(usuario, 'filtros', novos);
     notificar(`Filtro “${f.nome}” excluído.`, 'info');
   }
@@ -350,7 +357,11 @@ export function ListaChamados({
                     type="button"
                     className="chip-aplicar"
                     aria-pressed={ativo}
-                    onClick={() => setFiltros({ ...FILTROS_VAZIOS, ...f.filtros })}
+                    onClick={() => {
+                      const aplicados = { ...FILTROS_VAZIOS, ...f.filtros };
+                      setFiltros(aplicados);
+                      setBuscaDigitada(aplicados.busca);
+                    }}
                     title={`${qtd} ${qtd === 1 ? 'chamado' : 'chamados'}`}
                   >
                     {f.nome}

@@ -81,7 +81,7 @@ export function TelaRelatorios({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Relatórios personalizados" explicacao={modo !== 'demo' ? 'As visões salvas ficam neste navegador. Os números vêm dos chamados da conta e dos cadastros deste navegador (equipes, horas, aprovações, chat).' : undefined} />
+          <TituloComSelo titulo="Relatórios personalizados" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: visões e números ficam neste navegador, com dados de exemplo.' : 'As visões salvas ficam na sua conta. Os números vêm dos chamados e cadastros da conta.'} />
         </div>
         <div className="cabecalho-acoes">
           <button type="button" className="botao-secundario" onClick={exportarCsv} disabled={semBlocos}>

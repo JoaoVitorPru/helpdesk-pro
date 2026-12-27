@@ -12,7 +12,7 @@
 // ainda não existem no projeto, tudo continua local e o usuário é avisado
 // uma vez — nada finge ter subido. Demonstração nunca sincroniza.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { carregarFiltrosSalvos, carregarLidas, gravarFiltrosSalvos, gravarLidas } from './lib/armazenamento';
+import { carregarFiltrosSalvos, carregarLidas, escopoDaPessoa, gravarFiltrosSalvos, gravarLidas } from './lib/armazenamento';
 import { anexarAuditoria, novoRegistro, type AcaoAuditoria } from './lib/auditoria';
 import { definirPoliticaSla, type PoliticaSla, type Usuario } from './lib/domain';
 import { chaveLidas, podarLidas } from './lib/notificacoes';
@@ -194,6 +194,26 @@ export function useOperacao(
     aoAvisarRef.current?.(mensagem);
   }, []);
 
+  // Divergência matriz editável × RLS fixa: a tela deixou editar (permissão
+  // concedida na matriz), mas o servidor não aceita este cargo para esta
+  // parte. Descartar em silêncio fingia sucesso — avisa, no máximo uma vez
+  // por parte a cada 5 minutos para não virar spam a cada tecla.
+  const ultimoAvisoDescarte = useRef(new Map<string, number>());
+  const avisarDescarte = useCallback((quem: UsuarioSync, parte: string) => {
+    // Trilha de auditoria local de quem não escreve no banco (auditor) não
+    // é edição do usuário: avisar aqui seria ruído, não divergência.
+    if (parte === 'auditoria') return;
+    const agora = Date.now();
+    if (agora - (ultimoAvisoDescarte.current.get(parte) ?? 0) < 5 * 60_000) return;
+    ultimoAvisoDescarte.current.set(parte, agora);
+    avisarSempre(
+      `A alteração em ${ROTULO_PARTE[parte] ?? parte} ficou só neste navegador: ` +
+        `o servidor não aceita o seu cargo (${quem.cargo ?? quem.papel}) para isso, ` +
+        'mesmo com a permissão marcada na matriz. A matriz controla o app; ' +
+        'os limites do servidor por cargo ela não afrouxa. Peça a um administrador.',
+    );
+  }, [avisarSempre]);
+
   const aplicarParte = useCallback(
     <K extends ParteOperacao>(parte: K, valor: DadosOperacao[K]) => {
       if (!salvarParte(escopo, parte, valor)) return;
@@ -256,7 +276,12 @@ export function useOperacao(
         }
         if (ehParteV16(parte)) {
           if (!estado.v16) return { ok: false, adiar: true };
-          if (!podeEnviarParte(quem, parte)) return { ok: true }; // cargo mudou: não tenta o que a RLS recusa
+          if (!podeEnviarParte(quem, parte)) {
+            // Cargo mudou desde a edição: não tenta o que a RLS recusa, mas
+            // também não finge que subiu.
+            avisarDescarte(quem, parte);
+            return { ok: true };
+          }
           const ctx = await obterContexto();
           const valor = opRef.current[parte];
           const r = await enviarParteV16(parte, valor, quem, ctx);
@@ -287,7 +312,7 @@ export function useOperacao(
       const r = await enviarVotoBanco(operacao.artigoId, operacao.util, quem);
       return concluir('voto', r.falhas, r.permanente, r.avisos);
     },
-    [aplicarParte, avisar, avisarSempre, escopo, obterContexto],
+    [aplicarParte, avisar, avisarDescarte, avisarSempre, escopo, obterContexto],
   );
 
   const flush = useCallback(async () => {
@@ -316,13 +341,17 @@ export function useOperacao(
   }, [flush]);
 
   const enfileirarParte = useCallback(
-    (parte: string) => {
+    (parte: string, origem: 'edicao' | 'carga' = 'carga') => {
       const quem = usuarioSyncRef.current;
-      if (!quem || !podeEnviarParte(quem, parte)) return;
+      if (!quem) return;
+      if (!podeEnviarParte(quem, parte)) {
+        if (origem === 'edicao') avisarDescarte(quem, parte);
+        return;
+      }
       enfileirarOutbox(escopo, { tipo: 'parte', parte });
       agendarFlush();
     },
-    [escopo, agendarFlush],
+    [escopo, agendarFlush, avisarDescarte],
   );
 
   // Retry periódico + ao voltar a conexão/aba (o backoff do outbox decide).
@@ -450,12 +479,15 @@ export function useOperacao(
               carregarFiltrosBanco(quem), carregarLidasBanco(),
             ]);
             if (ativo) {
-              const filtrosLocais = carregarFiltrosSalvos();
+              // Só os filtros DESTA conta unem com o banco (chave por pessoa;
+              // a chave global antiga, de origem desconhecida, nunca sobe).
+              const escopoFiltros = escopoDaPessoa(quem);
+              const filtrosLocais = carregarFiltrosSalvos(escopoFiltros);
               const chaveFiltro = (f: { nome: string; filtros: unknown }) => `${f.nome}|${JSON.stringify(f.filtros)}`;
               const doBanco = new Set(filtrosBanco.map(chaveFiltro));
               const soLocais = filtrosLocais.filter((f) => !doBanco.has(chaveFiltro(f)));
               const unidos = [...filtrosBanco, ...soLocais];
-              gravarFiltrosSalvos(unidos);
+              gravarFiltrosSalvos(escopoFiltros, unidos);
               if (soLocais.length) enfileirarOutbox(escopo, { tipo: 'pessoal', chave: 'filtros', valor: unidos });
               const chave = chaveLidas({ id: quem.id, nome: quem.nome });
               const lidasLocais = carregarLidas(chave);
@@ -540,7 +572,7 @@ export function useOperacao(
               enfileirarOutbox(escopo, { tipo: 'apagar', tabela: colecao.tabela, ids: removidos, rotulo: colecao.rotulo });
           }
         }
-        enfileirarParte(parte);
+        enfileirarParte(parte, 'edicao');
       }
       return true;
     },

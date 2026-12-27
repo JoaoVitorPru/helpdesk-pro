@@ -196,7 +196,7 @@ export function TelaAprovacoes({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Aprovações" explicacao={`${modo === 'demo' ? 'Demonstração' : 'Neste navegador'}: não há papel separado de gestor. O técnico logado registra a decisão de cada etapa em nome do aprovador (${usuario.nome} fica como responsável pelo registro). Nenhum e-mail de aprovação é enviado.`} />
+          <TituloComSelo titulo="Aprovações" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={`${modo === 'demo' ? 'Demonstração, neste navegador' : 'Salvo na sua conta'}: não há papel separado de gestor. O técnico logado registra a decisão de cada etapa em nome do aprovador (${usuario.nome} fica como responsável pelo registro). Nenhum e-mail de aprovação é enviado.`} />
           <p className="texto-suave">
             Pedidos de compra e de acesso esperam aprovação, etapa por etapa, antes de o atendimento começar. Recusar exige um comentário.
           </p>

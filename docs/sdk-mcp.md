@@ -1,4 +1,4 @@
-# SDK e MCP do HelpDesk Pro (v8.5)
+# SDK e MCP do HelpDesk Pro (desde a v8.5)
 
 Duas formas de operar o HelpDesk Pro por fora do app, sem custo novo e sem
 serviço hospedado novo. As duas falam com a **API REST que o Supabase gera
@@ -83,7 +83,10 @@ printf '%s\n%s\n' \
   PostgREST, com RLS. Mudança de esquema muda a API.
 - Não há chaves de API por integração nem rate limit próprio; vale o do
   Supabase e o token de cada usuário (que expira e precisa renovar).
-- Cadastros que vivem neste navegador (macros, catálogo, equipes etc. até
-  executar as migrações `supabase/v*.sql`) não aparecem na API.
+- Os cadastros da operação (macros, catálogo, equipes etc.) sincronizam
+  com o banco desde a 8.8 (`supabase/v16-completude.sql`, executado no
+  projeto publicado) — não vivem só neste navegador. O SDK/MCP de exemplo
+  só expõe chamados e comentários; consultar os cadastros é pela API REST
+  direto, com as mesmas policies de RLS.
 - O MCP não decide nada sozinho: quem chama a ferramenta é o agente/cliente
   MCP, com as permissões do token configurado.

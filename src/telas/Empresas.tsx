@@ -113,7 +113,7 @@ export function TelaEmpresas({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Empresas" explicacao={modo === 'demo' ? 'Na demonstração, o isolamento entre empresas é feito pelo app (com testes): quem pede ajuda numa empresa não vê chamados de outra. Na conta real, rode supabase/v6.sql para o banco impor o mesmo isolamento.' : 'Nesta conta, as empresas ficam neste navegador até rodar supabase/v6.sql. Depois disso, o banco impõe o isolamento.'} />
+          <TituloComSelo titulo="Empresas" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: quem pede ajuda numa empresa não vê chamados de outra; os cadastros ficam neste navegador.' : 'As empresas ficam salvas na sua conta, e quem pede ajuda numa empresa não vê chamados de outra.'} />
           <p className="texto-suave">
             Chamados, contratos e equipamentos separados por cliente.
           </p>

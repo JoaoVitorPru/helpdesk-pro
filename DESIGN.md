@@ -150,8 +150,8 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   `--borda-campo`, raio 6, cor `--texto-suave`, sem fundo e sem caixa-alta. A explicação vai no
   `title`, em `aria-describedby` e numa nota que abre ao tocar (no celular não há hover); Esc e
   clique fora fecham. Substitui o parágrafo de simulação. Ação simulada dentro da tela continua
-  rotulada junto dela ("(simulação)" no SSO e no marketplace, selo "simulado" na fala do chat e na
-  prévia do e-mail de saída).
+  rotulada junto dela ("(simulação)" no marketplace, selo "simulado" na fala do chat e na
+  prévia do e-mail de saída). Não há SSO simulado.
 - **Aviso necessário** (`.aviso-simulacao`): só quando o usuário precisa saber algo para
   agir (ex.: somente leitura por cargo). Texto curto, faixa neutra `--superficie-2` com
   borda 1px, sem fundo roxo e sem faixa lateral.
@@ -201,9 +201,13 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   Avatar mostra a foto quando há (contexto nome→URL em `componentes.tsx`, cobre sidebar, folha
   Mais, comentários, listas e saudação); sem foto ou com erro de carga, iniciais com a cor
   determinística de sempre.
-- **Login** (`.acesso-*`): marca + uma frase, h1 "Entrar" e dois caminhos lado a lado em 1440×900
-  sem rolar (demonstração com os 4 perfis em lista + SSO simulado | conta real). No celular a
-  ordem é a mesma, empilhada. O único primário é "Entrar com conta real".
+- **Login** (`.acesso-*`, 8.13/8.14): marca + uma frase e h1 "Entrar". A **conta real vem
+  primeiro e sozinha** — e-mail, senha e o único primário **Entrar**; *Esqueci minha senha* e
+  *Criar conta* como links discretos, e o SSO corporativo (Google/Microsoft) discreto abaixo:
+  é **real** via Supabase Auth, só falta habilitar o provedor no painel — sem SSO simulado.
+  A demonstração local sem cadastro fica **recolhida abaixo**, atrás do botão **Só quero
+  conhecer**, que expande os perfis de exemplo. Sem abas e sem formulário de e-mail da demo.
+  Mesma ordem no computador e no celular (empilhada), sem rolar para achar a ação principal.
 - **Celular:** barra inferior com Hoje/Início · Chamados/Serviços · Novo (central) ·
   Entrada/Ajuda · Mais. A folha "Mais" é agrupada por hub + Conta, sem descrição por item.
   Topo mínimo: nome da tela (via `data-titulo`, sem duplicar o h1) + selo + sino.

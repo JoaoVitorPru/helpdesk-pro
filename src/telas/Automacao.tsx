@@ -536,7 +536,7 @@ export function Automacao({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Automação e triagem" explicacao={modo === 'demo' ? 'Na demonstração, as regras rodam no navegador, simulando o servidor. As regras por tempo rodam enquanto um técnico está conectado. Uma regra não dispara outra.' : 'Nesta conta, as regras rodam na sessão de um técnico conectado. Para rodar 24 horas, o mesmo motor (src/lib/regras.ts) pode ir para uma Edge Function. Uma regra não dispara outra.'} />
+          <TituloComSelo titulo="Automação e triagem" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: as regras rodam neste navegador, simulando o servidor. As regras por tempo rodam enquanto um técnico está conectado. Uma regra não dispara outra.' : 'As regras ficam salvas na sua conta e rodam na sessão de um técnico conectado. Uma regra não dispara outra.'} />
           <p className="texto-suave">Regras do tipo “quando… se… então…” por evento ou por tempo, com registro de cada execução.</p>
         </div>
         {aba === 'regras' && (
@@ -550,7 +550,7 @@ export function Automacao({
 
       <div className="abas" role="group" aria-label="Automação">
         <button type="button" aria-pressed={aba === 'regras'} className={aba === 'regras' ? 'ativo' : ''} onClick={() => setAba('regras')}>
-          Regras <span className="chip-contador">{regras.filter((r) => r.ativa).length}</span>
+          Regras <span className="chip-contador">{regras.filter((r) => r.ativa).length} ativas</span>
         </button>
         <button type="button" aria-pressed={aba === 'fluxo'} className={aba === 'fluxo' ? 'ativo' : ''} onClick={() => setAba('fluxo')}>
           <Workflow size={14} className="icone" /> Fluxo visual

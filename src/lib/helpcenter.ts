@@ -156,3 +156,55 @@ export function lerRotaAjuda(hash: string): { artigoId?: string } | null {
 export function hashDoArtigo(id?: string): string {
   return id ? `${ROTA_AJUDA}/${encodeURIComponent(id)}` : ROTA_AJUDA;
 }
+
+// ---------------------------------------------------------------------------
+// Contexto do artigo que não resolveu → descrição do Novo chamado.
+// A central pública guarda o título na aba (sessionStorage); o formulário
+// lê uma única vez e apaga. Sem isso, "o técnico já vai saber o que você
+// tentou" era promessa vazia.
+// ---------------------------------------------------------------------------
+
+export const CHAVE_CONTEXTO_ARTIGO = 'helpdesk-pro-contexto-artigo';
+
+/** Frase que abre a descrição do chamado. Título limitado e sem quebras. */
+export function textoContextoArtigo(titulo: string): string {
+  const limpo = titulo.replace(/\s+/g, ' ').trim().slice(0, 160);
+  return `Tentei o guia '${limpo}' e não resolveu.`;
+}
+
+type ArmazenamentoMinimo = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Guarda o artigo tentado para o próximo Novo chamado desta aba. */
+export function guardarContextoArtigo(armazenamento: ArmazenamentoMinimo, titulo: string): void {
+  try {
+    armazenamento.setItem(CHAVE_CONTEXTO_ARTIGO, JSON.stringify({ titulo: titulo.slice(0, 200) }));
+  } catch {
+    /* armazenamento indisponível: o chamado abre sem o contexto */
+  }
+}
+
+/** Lê o contexto sem apagar. Dado inválido vira null, sem quebrar. */
+export function lerContextoArtigo(armazenamento: ArmazenamentoMinimo): string | null {
+  try {
+    const bruto = armazenamento.getItem(CHAVE_CONTEXTO_ARTIGO);
+    if (!bruto) return null;
+    const dados: unknown = JSON.parse(bruto);
+    if (!dados || typeof dados !== 'object') return null;
+    const titulo = (dados as { titulo?: unknown }).titulo;
+    if (typeof titulo !== 'string' || !titulo.trim()) return null;
+    return textoContextoArtigo(titulo);
+  } catch {
+    return null;
+  }
+}
+
+/** Lê e apaga o contexto (uso único). */
+export function consumirContextoArtigo(armazenamento: ArmazenamentoMinimo): string | null {
+  const texto = lerContextoArtigo(armazenamento);
+  try {
+    armazenamento.removeItem(CHAVE_CONTEXTO_ARTIGO);
+  } catch {
+    /* ignora */
+  }
+  return texto;
+}

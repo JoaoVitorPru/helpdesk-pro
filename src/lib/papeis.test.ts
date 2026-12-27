@@ -11,6 +11,7 @@ import {
   hubDaTela,
   ROTULO_STATUS_SIMPLES,
   chamadosVisiveisPara,
+  ehSolicitanteDoChamado,
   ehTecnico,
   podeGerenciar,
   resumoSolicitante,
@@ -75,6 +76,34 @@ describe('chamadosVisiveisPara', () => {
 
   it('técnico vê todos', () => {
     expect(chamadosVisiveisPara(todos, { nome: 'Técnico', papel: 'tecnico' })).toEqual(todos);
+  });
+
+  it('renomear no perfil não faz os próprios chamados sumirem (id manda)', () => {
+    const meu = chamado({ solicitante: 'Ana Souza', solicitanteId: 'uuid-ana' });
+    const vis = chamadosVisiveisPara([meu, doBruno], {
+      id: 'uuid-ana',
+      nome: 'Ana Souza Silva',
+      papel: 'solicitante',
+    });
+    expect(vis).toEqual([meu]);
+  });
+
+  it('homônimo com id diferente não herda chamado alheio pelo nome', () => {
+    const daOutraAna = chamado({ solicitante: 'Ana Souza', solicitanteId: 'uuid-outra' });
+    expect(
+      chamadosVisiveisPara([daOutraAna], { id: 'uuid-ana', nome: 'Ana Souza', papel: 'solicitante' }),
+    ).toEqual([]);
+    expect(ehSolicitanteDoChamado(daOutraAna, { id: 'uuid-ana', nome: 'Ana Souza' })).toBe(false);
+  });
+
+  it('sem id dos dois lados (demo/chamado antigo), o nome decide', () => {
+    expect(ehSolicitanteDoChamado(daAna, { nome: 'Ana Souza' })).toBe(true);
+    expect(
+      ehSolicitanteDoChamado(chamado({ solicitante: 'Ana Souza', solicitanteId: null }), {
+        id: 'uuid-ana',
+        nome: 'Ana Souza',
+      }),
+    ).toBe(true);
   });
 });
 

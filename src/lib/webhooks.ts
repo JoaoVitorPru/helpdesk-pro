@@ -35,8 +35,10 @@ export interface DisparoWebhook {
   evento: EventoWebhook;
   chamadoCodigo: string;
   em: string;
-  /** Sempre 'simulado' na demo: nenhuma requisição de rede é feita. */
+  /** Sempre 'simulado': nenhuma requisição de rede é feita pelo app. */
   resultado: 'simulado';
+  /** Disparo do botão "Testar", com chamado de exemplo — rotulado no log. */
+  teste?: boolean;
   payload: PayloadWebhook;
 }
 

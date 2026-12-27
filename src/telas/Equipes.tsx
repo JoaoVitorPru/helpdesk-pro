@@ -209,7 +209,7 @@ export function TelaEquipes({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Equipes e filas" explicacao={modo !== 'demo' ? 'Equipes e atribuições ficam salvas neste navegador. As transferências também entram no histórico do chamado no banco.' : undefined} />
+          <TituloComSelo titulo="Equipes e filas" rotuloSelo={modo === 'demo' ? 'Demo' : 'Conta real'} explicacao={modo === 'demo' ? 'Demonstração: equipes e atribuições ficam neste navegador, com dados de exemplo.' : 'Equipes e atribuições ficam salvas na sua conta e valem em qualquer aparelho.'} />
           <p className="texto-suave">
             Cada chamado cai na fila da equipe da sua categoria. Transfira quando for de outra equipe — o motivo fica no histórico.
           </p>

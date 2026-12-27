@@ -123,7 +123,7 @@ export function BaseConhecimento({
           <div>
             <TituloComSelo
               titulo="Governança da base"
-              explicacao="Números de exemplo somados ao que for lido e votado na central de ajuda pública neste navegador. Em produção, iriam para o banco (supabase/v4.sql)."
+              explicacao="Números de exemplo da demonstração, somados ao que for lido e votado neste navegador. Voto de quem está logado também fica salvo na conta."
             />
           </div>
         </header>

@@ -404,3 +404,85 @@ export async function trocarSenha(novaSenha: string): Promise<void> {
   );
   if (error) throw new Error(traduzirErroAuth(error.message));
 }
+
+// ---------------------------------------------------------------------------
+// Cargo de pessoa na conta real (coerência rodada 2): o cargo efetivo é
+// perfis.cargo e só o administrador troca o de outra pessoa, pela RPC de
+// supabase/v20-cargo-admin.sql. Sem a v20 executada, a troca avisa que
+// falta ativar no servidor — nunca grava atribuição local fingindo valer.
+// ---------------------------------------------------------------------------
+
+export interface PessoaCargo {
+  id: string;
+  nome: string;
+  papel: 'tecnico' | 'solicitante';
+  /** Cargo do servidor; null = valor desconhecido/ausente (não inventa). */
+  cargo: CargoId | null;
+}
+
+const CARGOS_CONHECIDOS: CargoId[] = ['admin', 'tecnico_senior', 'tecnico', 'atendente', 'solicitante', 'auditor'];
+const cargoConhecido = (v: unknown): CargoId | null =>
+  CARGOS_CONHECIDOS.includes(v as CargoId) ? (v as CargoId) : null;
+
+const ERRO_V20_PENDENTE =
+  'Trocar cargo ainda não está ativado no servidor. Quem administra o projeto precisa executar supabase/v20-cargo-admin.sql no painel do Supabase; depois disso, a troca aqui vale de verdade. Nada foi alterado.';
+
+/** Pessoas e cargos como o servidor conhece (técnico lê perfis pelo RLS). */
+export async function listarPessoasCargo(): Promise<PessoaCargo[]> {
+  const { data, error } = await comTimeout(
+    (signal) =>
+      cliente()
+        .from('perfis')
+        .select('id, nome, papel, cargo')
+        .order('nome')
+        .limit(500)
+        .abortSignal(signal),
+    15_000,
+    'Não foi possível carregar as pessoas',
+  );
+  if (error) throw new Error('Não foi possível carregar as pessoas e cargos do servidor agora.');
+  return (data ?? []).flatMap((linha) => {
+    const l = linha as { id?: unknown; nome?: unknown; papel?: unknown; cargo?: unknown };
+    if (typeof l.id !== 'string' || typeof l.nome !== 'string') return [];
+    return [{
+      id: l.id,
+      nome: l.nome.slice(0, 120),
+      papel: l.papel === 'tecnico' ? ('tecnico' as const) : ('solicitante' as const),
+      cargo: cargoConhecido(l.cargo),
+    }];
+  });
+}
+
+/**
+ * Troca o cargo de outra pessoa no servidor e devolve a linha confirmada.
+ * Erro da RPC (não-admin, próprio cargo, cargo inválido) vem em português
+ * da própria função e é mostrado como está; função ausente = v20 pendente.
+ */
+export async function definirCargoPessoa(pessoaId: string, cargo: CargoId): Promise<PessoaCargo> {
+  const { data, error } = await comTimeout(
+    (signal) =>
+      cliente().rpc('definir_cargo_pessoa', { p_pessoa: pessoaId, p_cargo: cargo }).abortSignal(signal),
+    20_000,
+    'A troca de cargo demorou demais',
+  );
+  if (error) {
+    const m = error.message ?? '';
+    if (/definir_cargo_pessoa|schema cache|function .* does not exist/i.test(m))
+      throw new Error(ERRO_V20_PENDENTE);
+    if (/administrador|cargo inválido|próprio cargo|não encontrada/i.test(m))
+      throw new Error(m);
+    throw new Error('Não foi possível trocar o cargo agora. Confira a conexão e tente de novo.');
+  }
+  const linha = (Array.isArray(data) ? data[0] : data) as
+    | { id?: unknown; nome?: unknown; papel?: unknown; cargo?: unknown }
+    | undefined;
+  const confirmado = cargoConhecido(linha?.cargo);
+  if (!linha || typeof linha.id !== 'string' || !confirmado)
+    throw new Error('O servidor não confirmou a troca de cargo. Recarregue a tela para conferir.');
+  return {
+    id: linha.id,
+    nome: typeof linha.nome === 'string' ? linha.nome.slice(0, 120) : '',
+    papel: linha.papel === 'tecnico' ? 'tecnico' : 'solicitante',
+    cargo: confirmado,
+  };
+}

@@ -50,7 +50,7 @@ export function TelaPlantao({
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Escala de plantão" explicacao={modo !== 'demo' ? 'Nesta conta, a escala fica neste navegador até rodar supabase/v7.sql.' : undefined} />
+          <TituloComSelo titulo="Escala de plantão" rotuloSelo={modo === 'demo' ? 'Demo' : 'Neste navegador'} explicacao={modo === 'demo' ? 'Demonstração: a escala fica neste navegador, com dados de exemplo.' : 'A escala ainda fica salva só neste navegador — ela não acompanha a sua conta em outro aparelho.'} />
           <p className="texto-suave">
             Chamado crítico ou alto aberto durante o plantão já nasce atribuído ao plantonista da equipe.
           </p>

@@ -20,9 +20,12 @@ test('solicitante: Início convida, ajuda em cartões e estado vazio acolhedor',
   await entrarDemo(page, 'Fernanda Rocha');
   await expect(page.getByRole('heading', { name: 'Precisa de ajuda?' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('button', { name: 'Novo chamado', exact: true })).toBeVisible();
-  // Ajuda como cartão tocável com categoria, não link azul cru.
-  const cartao = page.getByRole('button', { name: /Outlook pedindo senha toda hora/ });
-  await expect(cartao).toContainText('Microsoft 365');
+  // Ajuda como cartão tocável só com o título (categoria saiu do cartão:
+  // menos poluição), dentro de "Guias rápidos" — não link azul cru.
+  await expect(page.getByRole('region', { name: 'Guias rápidos' })).toBeVisible();
+  const cartao = page.getByRole('button', { name: 'Outlook pedindo senha toda hora', exact: true });
+  await expect(cartao).toBeVisible();
+  await expect(cartao).not.toContainText('Microsoft 365');
   await cartao.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');

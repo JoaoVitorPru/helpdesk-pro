@@ -7,12 +7,15 @@ import {
   diasDesdeRevisao,
   estatisticasIniciais,
   governanca,
+  consumirContextoArtigo,
+  guardarContextoArtigo,
   hashDoArtigo,
   lerRotaAjuda,
   marcarRevisado,
   percentualUtil,
   registrarVisualizacao,
   registrarVoto,
+  textoContextoArtigo,
 } from './helpcenter';
 
 const agora = local(2026, 12, 23, 10);
@@ -103,5 +106,38 @@ describe('rota pública', () => {
   it('hashDoArtigo faz ida e volta', () => {
     expect(lerRotaAjuda(hashDoArtigo('kb com espaço'))).toEqual({ artigoId: 'kb com espaço' });
     expect(hashDoArtigo()).toBe(ROTA_AJUDA);
+  });
+});
+
+describe('contexto do artigo que não resolveu', () => {
+  function armazenamentoFalso() {
+    const mapa = new Map<string, string>();
+    return {
+      getItem: (k: string) => mapa.get(k) ?? null,
+      setItem: (k: string, v: string) => void mapa.set(k, v),
+      removeItem: (k: string) => void mapa.delete(k),
+    };
+  }
+
+  it('monta a frase da descrição e limita o título', () => {
+    expect(textoContextoArtigo('Wi-Fi não conecta')).toBe("Tentei o guia 'Wi-Fi não conecta' e não resolveu.");
+    expect(textoContextoArtigo('a\n  b')).toBe("Tentei o guia 'a b' e não resolveu.");
+    expect(textoContextoArtigo('x'.repeat(300)).length).toBeLessThan(200);
+  });
+
+  it('guarda, consome uma única vez e apaga', () => {
+    const a = armazenamentoFalso();
+    expect(consumirContextoArtigo(a)).toBeNull();
+    guardarContextoArtigo(a, 'Impressora offline');
+    expect(consumirContextoArtigo(a)).toBe("Tentei o guia 'Impressora offline' e não resolveu.");
+    expect(consumirContextoArtigo(a)).toBeNull();
+  });
+
+  it('dado inválido no armazenamento vira null, sem quebrar', () => {
+    const a = armazenamentoFalso();
+    a.setItem('helpdesk-pro-contexto-artigo', 'não é json');
+    expect(consumirContextoArtigo(a)).toBeNull();
+    a.setItem('helpdesk-pro-contexto-artigo', JSON.stringify({ titulo: 42 }));
+    expect(consumirContextoArtigo(a)).toBeNull();
   });
 });

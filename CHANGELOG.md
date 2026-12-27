@@ -4,6 +4,58 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.15.0] — 2026-12-26
+
+Auditoria de coerência pedida pelo dono ("veja se tem coisas que não fazem
+sentido"): três lentes independentes (solicitante, técnico, textos/docs) +
+lente extra do Claude Code Pro. 695 testes unitários + 149 E2E + 185
+verificações de banco.
+
+### Corrigido
+- **Nada finge o que não faz**: skeleton artificial de ~420 ms na primeira
+  visita a cada tela removido (skeleton só em carga real); e-mail de saída
+  do chamado rotulado simulado nos dois modos; caixa de e-mail não promete
+  mais que mensagens "chegam aqui"; marketplace sem selo "Conectada" falso
+  (honesto por modo, contador sem inflar); textos "fica neste navegador
+  até rodar supabase/vX.sql" defasados trocados pela verdade (cadastros
+  sincronizam desde a 8.8; ITIL/plantão declaram que ainda são locais);
+  selo "Demo" não aparece mais na conta real; demo não mostra mais a URL
+  real do Supabase em Integrações.
+- **Cargo de pessoa na conta real** trocava só no nome e não valia: nova
+  `supabase/v20-cargo-admin.sql` (RPC restrita a admin ativo, papel+cargo
+  juntos, sem trocar o próprio cargo nem rebaixar o último admin) e tela
+  mostrando o cargo do servidor. **Pendente de execução no projeto
+  publicado** — até lá a troca avisa e não finge. Matriz de permissões:
+  envio descartado por limite fixo do servidor agora avisa, e caixas que
+  afrouxariam além do banco ficam travadas.
+- **Renomear no Meu perfil** fazia os próprios chamados sumirem (filtro por
+  nome): agora o id manda, com recarga das listas. Filtros salvos e votos
+  da central de ajuda separados por escopo+pessoa (não vazam da demo para
+  a conta real). Chamado convertido de e-mail/chat na conta real avisa que
+  fica no nome de quem converteu, com remetente como requerente visível.
+- **Catálogo** mostra o prazo efetivo (menor entre prioridade e serviço),
+  pedido de serviço aceita anexo (Reembolso pedia e não tinha campo) e
+  vazio tem ação. "Abrir chamado sobre ele" leva o equipamento. Central de
+  ajuda rotula números de exemplo e "Não resolveu" passa o guia tentado
+  para o Novo chamado.
+- **Início do solicitante**: saudação+convite primeiro, Primeiros passos
+  depois e some com chamado aberto, concluídos recolhidos, "Guias
+  rápidos" sem promessa de tempo nem categoria em jargão. Novo chamado sem
+  "SLA/confiança/tom" para solicitante. Login: divisor "só quer conhecer?".
+  Filtro rápido sincroniza a busca; contadores "N ativas"; webhook de
+  teste rotulado e desligado não testa; onboarding sem promessa falsa e
+  filtrado por cargo; atalho PWA de chat por papel; folha "Mais" com
+  descrições; status/widget com ressalva antes da promessa; clique fora
+  do filtro de empresa avisa em vez de botão morto; selo do chamado no
+  chat vira botão.
+- **Documentação verdadeira**: README/DESIGN/backend/sdk-mcp sem instrução
+  de executar SQL já executado, números unificados, login do DESIGN
+  conforme 8.13, templates sem gatilho marcados, reautenticação só com
+  código (sem link que consome no GET), convite sem afirmar papel, widget
+  no Docker declarado bloqueado, MCP anunciando a versão atual.
+- A v19 foi executada no projeto publicado em 26/12/2026 (registro da
+  8.14 dizia pendente).
+
 ## [8.14.0] — 2026-12-26
 
 Início do solicitante refeita a pedido do dono (print do celular: espaço

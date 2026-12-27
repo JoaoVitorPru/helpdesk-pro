@@ -15,13 +15,12 @@ import {
   type FatorTotp,
 } from '../lib/mfa';
 import {
-  PASSOS_SOLICITANTE,
-  PASSOS_TECNICO,
   previaRetencao,
   type AcaoRetencao,
   type ConfigRetencao,
   type EstadoOnboarding,
   type GrupoCorrelacao,
+  type PassoOnboarding,
 } from '../lib/onda5';
 import { ConfirmarModal, TituloComSelo } from '../componentes';
 
@@ -258,19 +257,19 @@ export function TelaSeguranca({
 // ---- Primeiros passos (onboarding guiado, sem modal) ------------------------
 
 export function PrimeirosPassos({
-  papel,
+  passos,
   estado,
   onMudar,
   onIrPara,
 }: {
-  papel: Usuario['papel'];
+  /** Já filtrados pelo cargo (passosVisiveis): passo sem permissão não aparece. */
+  passos: PassoOnboarding[];
   estado: EstadoOnboarding;
   onMudar: (mudanca: Partial<EstadoOnboarding>) => void;
   onIrPara: (tela: string) => void;
 }) {
-  const passos = papel === 'tecnico' ? PASSOS_TECNICO : PASSOS_SOLICITANTE;
   const feitos = passos.filter((p) => estado.concluidos.includes(p.id)).length;
-  if (estado.dispensado || feitos === passos.length) return null;
+  if (passos.length === 0 || estado.dispensado || feitos === passos.length) return null;
   const atual = passos.find((p) => !estado.concluidos.includes(p.id))!;
 
   return (

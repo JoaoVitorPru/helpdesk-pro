@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { prefereMenosMovimento } from './lib/util';
+import { useEffect, useState } from 'react';
 
 /**
  * Anima um número de onde estava até `alvo` (ease-out). Com prefers-reduced-motion,
@@ -9,34 +8,6 @@ export function useContagem(alvo: number): number {
   // Sem count-up em métrica: animar passando por valores falsos faz quem lê
   // rápido (ou usa leitor de tela) receber número errado (rodada 3 nº 36).
   return Number.isFinite(alvo) ? alvo : 0;
-}
-
-/**
- * true durante `ms` depois que `chave` muda (e na montagem). Serve para mostrar um
- * skeleton breve ao trocar de tela; some sozinho, sem depender de nada externo.
- */
-export function useEsqueletoBreve(chave: string): boolean {
-  // Skeleton só se a espera passar de 150 ms e só na primeira visita à tela:
-  // 420 ms artificiais em TODA troca faziam o app parecer lento onde é rápido.
-  const visitadas = useRef(new Set<string>());
-  const [visivelPara, setVisivelPara] = useState<string | null>(null);
-  useEffect(() => {
-    if (visitadas.current.has(chave) || prefereMenosMovimento()) {
-      visitadas.current.add(chave);
-      return;
-    }
-    const mostrar = setTimeout(() => setVisivelPara(chave), 150);
-    const esconder = setTimeout(() => {
-      visitadas.current.add(chave);
-      setVisivelPara((atual) => (atual === chave ? null : atual));
-    }, 570);
-    return () => {
-      clearTimeout(mostrar);
-      clearTimeout(esconder);
-      visitadas.current.add(chave);
-    };
-  }, [chave]);
-  return visivelPara === chave;
 }
 
 /** true depois que a página rolou mais que `limite` px. */

@@ -169,7 +169,6 @@ function LeituraEmail({
 export function CaixaEmail({
   itens,
   chamados,
-  modo,
   onAtualizarItens,
   onConverter,
   onAnexar,
@@ -234,16 +233,16 @@ export function CaixaEmail({
   }
 
   const explicacao =
-    `${modo === 'demo' ? 'Na demonstração' : 'Neste navegador'}, a caixa é simulada: os e-mails são exemplos ou arquivos .eml ` +
-    'que você importa. Nenhuma caixa real é lida e nada é enviado. Ligar num provedor de verdade está no README.';
+    'Caixa simulada nos dois modos: os e-mails aqui são exemplos ou arquivos .eml que você importa. ' +
+    'Nenhuma caixa de e-mail real é lida e nenhum e-mail é enviado.';
 
   return (
     <>
       <header className="cabecalho">
         <div>
-          <TituloComSelo titulo="Caixa de e-mail" explicacao={explicacao} />
+          <TituloComSelo titulo="Caixa de e-mail" explicacao={explicacao} rotuloSelo="Simulado" />
           <p className="texto-suave">
-            Mensagens para <code>{ENDERECO_CENTRAL}</code> chegam aqui. Converta em chamado ou, se for resposta, anexe à conversa.
+            Exemplo de como seria a caixa de <code>{ENDERECO_CENTRAL}</code>: nenhuma mensagem real chega aqui ainda. Converta um e-mail de exemplo (ou um .eml importado) em chamado ou anexe à conversa.
           </p>
         </div>
         <div className="cabecalho-acoes email-importar">
