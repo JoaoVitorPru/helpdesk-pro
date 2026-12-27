@@ -4,7 +4,8 @@ import { alvoDoArrasto, limitar, passoMola, type EixoMola } from '../lib/cena3d'
 
 /**
  * Arte dos slides de boas-vindas (8.20.0, cena 3D na 8.21.0, celular
- * com layout de iPhone e arrasto interativo na 8.22.0): um celular
+ * com layout de iPhone e arrasto interativo na 8.22.0, aparelho
+ * refinado na 8.22.1 (barra de status sem sobreposição)): um celular
  * flutuando em perspectiva, meio de lado/diagonal, ao lado da janela
  * do site, como o dono pediu. Dá para arrastar o celular com o dedo
  * ou o mouse — ele gira com inércia e volta sozinho para a pose
@@ -218,8 +219,8 @@ function BarraInferior({ ativo }: { ativo: number }) {
       <path d="M0 266h150" stroke="var(--borda)" strokeWidth="1" />
       {itens.map((item, i) => (
         <g key={item}>
-          <circle cx={20 + i * 27.5} cy="278" r="4" className={i === ativo ? 'arte-primaria' : 'arte-suave'} opacity={i === ativo ? 1 : 0.5} />
-          <text x={20 + i * 27.5} y="291" textAnchor="middle" className="arte-rotulo-aba">
+          <circle cx={17 + i * 29} cy="277" r="4.2" className={i === ativo ? 'arte-primaria' : 'arte-suave'} opacity={i === ativo ? 1 : 0.5} />
+          <text x={17 + i * 29} y="290" textAnchor="middle" className={`arte-rotulo-aba${i === ativo ? ' arte-rotulo-aba-ativa' : ''}`}>
             {item}
           </text>
         </g>
@@ -273,29 +274,30 @@ function JanelaSite() {
   );
 }
 
-/** Barra de status do iPhone: hora à esquerda, sinal/wifi/bateria à direita. */
+/** Barra de status do iPhone: hora à esquerda, sinal/wifi/bateria à
+ * direita, cada ícone com respiro próprio e sem encostar na ilha. */
 function BarraStatus() {
   return (
     <div className="cena3d-status" aria-hidden="true">
       <span className="cena3d-hora">9:41</span>
-      <svg viewBox="0 0 46 12" focusable="false">
+      <svg viewBox="0 0 52 12" focusable="false">
         {/* sinal */}
         <g fill="currentColor">
-          <rect x="0" y="7" width="2.6" height="4" rx="0.8" />
-          <rect x="3.6" y="5.4" width="2.6" height="5.6" rx="0.8" />
-          <rect x="7.2" y="3.8" width="2.6" height="7.2" rx="0.8" />
-          <rect x="10.8" y="2.2" width="2.6" height="8.8" rx="0.8" opacity="0.35" />
+          <rect x="0" y="7.2" width="2.8" height="3.8" rx="0.9" />
+          <rect x="4" y="5.5" width="2.8" height="5.5" rx="0.9" />
+          <rect x="8" y="3.8" width="2.8" height="7.2" rx="0.9" />
+          <rect x="12" y="2.1" width="2.8" height="8.9" rx="0.9" opacity="0.35" />
         </g>
         {/* wifi */}
-        <g fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-          <path d="M17.5 4.6a6.4 6.4 0 0 1 8 0" />
-          <path d="M19.6 7.3a3.4 3.4 0 0 1 3.8 0" />
+        <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M20.2 4.4a7 7 0 0 1 8.8 0" />
+          <path d="M22.5 7.2a4 4 0 0 1 4.2 0" />
         </g>
-        <circle cx="21.5" cy="10" r="1.15" fill="currentColor" />
+        <circle cx="24.6" cy="10.1" r="1.2" fill="currentColor" />
         {/* bateria */}
-        <rect x="29" y="2.4" width="13" height="7.2" rx="2.2" fill="none" stroke="currentColor" opacity="0.45" />
-        <rect x="30.4" y="3.8" width="8.6" height="4.4" rx="1.2" fill="currentColor" />
-        <path d="M43.6 5v2.6a1.8 1.8 0 0 0 0-2.6Z" fill="currentColor" opacity="0.45" />
+        <rect x="33.5" y="2.3" width="14.5" height="7.4" rx="2.4" fill="none" stroke="currentColor" opacity="0.45" />
+        <rect x="35" y="3.8" width="9.5" height="4.4" rx="1.3" fill="currentColor" />
+        <path d="M49.6 4.9v2.8a2 2 0 0 0 0-2.8Z" fill="currentColor" opacity="0.45" />
       </svg>
     </div>
   );

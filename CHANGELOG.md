@@ -4,6 +4,32 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.22.1] — 2026-12-27
+
+Refino do aparelho da apresentação, a pedido do Jota depois de ver a
+8.22.0 no iPhone dele ("gostei bastante do celular 3D; só tenho um
+problema: os ícones do celular, tipo bateria e câmera, estão muito
+um por cima do outro, meio estranho; foque nesse celular, melhore
+ele um pouquinho mais"). 852 testes unitários + 190 E2E + 202
+verificações de banco.
+
+### Barra de status sem sobreposição e aparelho mais fiel
+- **Causa raiz**: a regra `.cena3d-tela svg` (largura/altura 100%)
+  vencia a do SVG da barra de status e esticava sinal/wifi/bateria
+  por baixo da Dynamic Island. Agora só o SVG direto da tela ocupa
+  100% (`.cena3d-tela > svg`) e os ícones têm tamanho próprio, cada
+  um com respiro, em uma linha só com a hora e a ilha.
+- **Aparelho**: celular um pouco maior, ilha menor com lente mais
+  discreta, botões laterais mais finos e nas alturas do iPhone,
+  reflexo de vidro mais leve, home indicator mais fino e selo do
+  passo sem cobrir a barra de abas. Rótulos das abas espaçados por
+  igual (antes "Início"/"Mais" encostavam nas curvas e os rótulos se
+  emendavam), com o rótulo da aba ativa em azul.
+- Conferido em zoom antes/depois, claro/escuro, celular/desktop,
+  nos três slides e nos ângulos extremos do arrasto, com lente
+  visual do Claude Code Pro do dono. Interação, fluxo e
+  acessibilidade intactos; bundle dentro do orçamento.
+
 ## [8.22.0] — 2026-12-27
 
 Experimento pedido pelo Jota sobre a cena da 8.21 ("chegou bem bom,

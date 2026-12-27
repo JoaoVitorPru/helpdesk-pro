@@ -261,7 +261,7 @@ virou teste (`src/lib/seed.test.ts`, 6 testes).
 Nenhuma mudança de comportamento, banco ou segurança nesta versão. (A
 v17/v18, pendentes na época, foram executadas em 24/12/2026.)
 
-### Novidades das 8.12–8.22 — identidade, conta e maratona de revisão
+### Novidades das 8.12–8.22.1 — identidade, conta e maratona de revisão
 
 - **8.12 (25/12/2026) — identidade headset + azul**: sai o "H" e o
   verde-petróleo; entra em todo lugar o emblema headset do ícone do
@@ -356,6 +356,12 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   briga com a rolagem vertical da página (`touch-action: pan-y`),
   60 fps medidos arrastando com CPU 4× mais lenta e tudo parado com
   `prefers-reduced-motion`.
+- **8.22.1 (27/12/2026) — aparelho da apresentação refinado**: o dono
+  viu a 8.22.0 no iPhone e apontou os ícones da barra de status um
+  por cima do outro; a causa era uma regra CSS que esticava o SVG
+  de sinal/wifi/bateria por baixo da Dynamic Island. Barra de
+  status refeita com respiro entre hora, ilha e ícones, lente mais
+  discreta, botões laterais e abas espaçados como no aparelho real.
 
 ### O que é real e o que é simulado
 
