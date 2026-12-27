@@ -42,6 +42,9 @@ verificações de banco. SQL novo: `supabase/v22-anexos-pdf-log.sql`
 com mensagem honesta). Correção de registro: a v20 **foi** executada no
 banco real em 26/12/2026 (23h28, com templates de convite/reautenticação
 reaplicados) — README/backend diziam pendente; v21 segue pendente.
+*Correção de registro (27/12/2026, depois desta release): v21 e v22
+foram executadas no banco real em 27/12/2026 — a cadeia SQL está
+completa até a v22.*
 
 ### Busca e fila
 - **Busca global completa**: descrição, comentários, pessoas, tags e

@@ -88,6 +88,10 @@ cada uma na hora do envio.
 
 ## Onda 2 (v8.17) — o que mudou e o que reaplicar no painel
 
+*Estado: os 6 templates foram reaplicados no painel do projeto publicado
+em 26–27/12/2026. A lista abaixo fica como registro do que mudou e do
+roteiro para reaplicar num projeto novo.*
+
 Mudanças nos 6 arquivos (reaplicar **os 6** no painel, um a um, conferindo a
 pré-visualização antes de salvar — em especial a saudação com nome):
 

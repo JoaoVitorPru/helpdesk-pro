@@ -203,7 +203,10 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   determinística de sempre.
 - **Login** (`.acesso-*`, 8.13/8.14): marca + uma frase e h1 "Entrar". A **conta real vem
   primeiro e sozinha** — e-mail, senha e o único primário **Entrar**; *Esqueci minha senha* e
-  *Criar conta* como links discretos, e o SSO corporativo (Google/Microsoft) discreto abaixo:
+  *Criar conta* como links discretos, e o SSO corporativo (Google/Microsoft) discreto abaixo,
+  **só quando o provedor está habilitado de verdade no Supabase** (8.18.1: o app lê
+  `GET /auth/v1/settings` do Auth e falha fechado — provedor desligado, nenhum botão;
+  em 27/12/2026 Google/Microsoft estavam desligados no projeto publicado, então não aparecia):
   é **real** via Supabase Auth, só falta habilitar o provedor no painel — sem SSO simulado.
   A demonstração local sem cadastro fica **recolhida abaixo**, atrás do botão **Só quero
   conhecer**, que expande os perfis de exemplo. Sem abas e sem formulário de e-mail da demo.

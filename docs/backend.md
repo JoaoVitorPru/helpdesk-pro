@@ -86,10 +86,10 @@ novos reabre furos** (policy permissiva soma por OR) — a única exceção é a
 segunda passada da v17 depois da v18 (passo 13), que só valida constraints
 e não toca em policy. Fora isso, o último arquivo executado deve ser
 sempre o mais novo; a cadeia termina na v22. No projeto publicado ela já
-foi executada até a v20: schema–v9 em 23/12/2026; v10–v14, v15+v16 e
+foi executada até a v22: schema–v9 em 23/12/2026; v10–v14, v15+v16 e
 v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026 (v20 executada às
 23h28, com templates de convite/reautenticação reaplicados no painel);
-v21 e v22 pendentes de execução. v8 em diante são transacionais;
+v21 e v22 executadas em 27/12/2026. v8 em diante são transacionais;
 schema/v4/v6/v7 não têm begin/commit. Validação reproduzível da cadeia
 inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
 

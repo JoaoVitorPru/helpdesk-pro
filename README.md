@@ -17,7 +17,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ## Funcionalidades
 
 - **Login simples, uma ação principal**: conta real primeiro e sozinha (e-mail, senha, **Entrar**; *Esqueci minha senha* e *Criar conta* como links discretos, SSO corporativo discreto — botão só aparece com o provedor habilitado no Supabase) e demonstração local sem cadastro recolhida abaixo, atrás do botão **Só quero conhecer** — mesma ordem no computador e no celular, sem abas, sem formulário de e-mail da demo e sem SSO simulado
-- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (tela **Hoje**, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação com avatar e frase de situação, convite com botão grande de abrir chamado, **Meus chamados** em painel (estado vazio acolhedor quando não há nenhum) e ajuda em cartões tocáveis com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem a tela **Hoje**, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco (cadeia SQL executada no projeto publicado até `supabase/v20-cargo-admin.sql`; para um projeto novo, a ordem completa e obrigatória está em [`docs/backend.md`](docs/backend.md) — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
+- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (tela **Hoje**, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação com avatar e frase de situação, convite com botão grande de abrir chamado, **Meus chamados** em painel (estado vazio acolhedor quando não há nenhum) e ajuda em cartões tocáveis com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem a tela **Hoje**, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco (cadeia SQL executada no projeto publicado até `supabase/v22-anexos-pdf-log.sql`, em 27/12/2026; para um projeto novo, a ordem completa e obrigatória está em [`docs/backend.md`](docs/backend.md) — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -40,7 +40,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 - **Ações rápidas na fila e no quadro**: assumir o chamado e avançar o status sem abrir o detalhe, com **confirmação antes de fechar**
 - **Notificações internas** (sininho com contador): chamado atribuído a você, SLA em risco/vencido e comentário novo, com lidas persistidas por usuário
 - **Filtros salvos** na fila (inclui "Meus urgentes" e "Sem técnico" prontos)
-- **Acabamento de produto**: ícones Lucide, tipografia Figtree, avatares com iniciais coloridas, estados vazios ilustrados, skeleton de carregamento, animações suaves (desligadas com `prefers-reduced-motion`) e números da tela **Hoje** animados
+- **Acabamento de produto**: ícones Lucide, tipografia Figtree, avatares com iniciais coloridas, estados vazios ilustrados, skeleton só durante carregamento real (o artificial foi removido na 8.15), animações suaves (desligadas com `prefers-reduced-motion`) e números da tela **Hoje** animados
 - **Modo escuro** persistido, respeitando a preferência do sistema
 - **Busca global (Ctrl+K)**, atalhos de teclado (`n`, `c`, `d`, `k`, `/`, `?`), toasts de confirmação e barra de SLA consumido no detalhe
 - **Exportação CSV** da fila filtrada e do resumo da tela **Hoje**
@@ -261,6 +261,64 @@ virou teste (`src/lib/seed.test.ts`, 6 testes).
 Nenhuma mudança de comportamento, banco ou segurança nesta versão. (A
 v17/v18, pendentes na época, foram executadas em 24/12/2026.)
 
+### Novidades das 8.12–8.18.1 — identidade, conta e maratona de revisão
+
+- **8.12 (25/12/2026) — identidade headset + azul**: sai o "H" e o
+  verde-petróleo; entra em todo lugar o emblema headset do ícone do
+  iPhone/PWA (ladrilho navy, headset branco, microfone azul `#3b82f6`) e
+  a cor principal passa a ser o azul do microfone (`#2563eb` no claro,
+  para o texto branco passar no contraste AA; `#60a5fa` no escuro).
+  Favicon, ícones PWA/maskable, apple-touch, splash iOS, widget e os 6
+  templates de e-mail regenerados do mesmo desenho
+  (`tools/gerar-emblema.py`).
+- **8.13 (25/12/2026) — login refeito e e-mail sem fricção**: conta real
+  primeiro e sozinha, demonstração recolhida abaixo atrás de **Só quero
+  conhecer** (sem abas, sem formulário de e-mail da demo, sem SSO
+  simulado); causa do "link expirado toda hora" corrigida (retorno
+  implícito dos links do painel capturado antes do cliente PKCE e
+  aplicado com `setSession`, sem trocar outra conta em silêncio);
+  convite/recuperação caem em tela de criar senha; rota `#/confirmar`
+  conclui só no clique (`verifyOtp`), então scanner de e-mail não
+  consome o link; validade única de 24 horas.
+- **8.14 (26/12/2026) — Início da solicitante e Meu perfil**: saudação
+  com avatar e frase de situação, convite com botão grande, **Meus
+  chamados** em painel e ajuda em cartões tocáveis; **Meu perfil** com
+  foto (recorte no navegador), nome de exibição, e-mail somente leitura,
+  troca de senha e tema — na conta real, nome/foto no Supabase
+  (`supabase/v19-perfil.sql`, executado em 26/12/2026).
+- **8.15 (26/12/2026) — análise de coerência**: nada finge o que não faz
+  (skeleton artificial removido, e-mail de saída rotulado simulado nos
+  dois modos, marketplace honesto por modo, textos de sincronização
+  defasados corrigidos); cargo de pessoa na conta real de verdade via
+  RPC de admin (`supabase/v20-cargo-admin.sql`, executado em
+  26/12/2026).
+- **8.15.1 (26/12/2026) — checklist de segurança de 11 itens** conferido
+  item a item com evidência: 7 feitos, 1 não se aplica (sem API de IA
+  paga — o assistente é local, gasto zero) e 3 parciais que dependem do
+  Supabase/plano (rate limit/CAPTCHA, backup do banco no plano gratuito,
+  expiração do JWT). Detalhe e limites em [`SECURITY.md`](SECURITY.md).
+- **8.16–8.18 (27/12/2026) — maratona de revisão em 3 ondas** (lentes
+  independentes: solicitante, técnico, backend/e-mail, performance e
+  acessibilidade, com Claude Code Pro): onda 1 corrigiu defeitos graves de
+  integridade e perda de dado (texto digitado não se perde, rascunho por
+  pessoa, trava otimista, retry sem duplicar, notificações honestas);
+  onda 2 mediu e cortou performance (chunk principal de ~308,6 kB para
+  203,9 kB gzip, **−34%**, com orçamento de bundle executável), pôs
+  axe-core nos E2E e reescreveu as policies de RLS na forma
+  `(select auth.uid())` (`supabase/v21-performance-rls.sql`, executado em
+  27/12/2026); onda 3 fechou detalhes (busca global completa, ITIL
+  amarrado ao detalhe, macros que transferem de equipe, ADRs em
+  `docs/adr/`) e preparou anexos PDF/log no bucket
+  (`supabase/v22-anexos-pdf-log.sql`, executado em 27/12/2026 — a parte
+  do cliente liga depois, sem fingir anexo que o app ainda recusa).
+- **8.18.1 (27/12/2026) — SSO honesto**: defeito achado testando no
+  iPhone — tocar em entrar com conta corporativa jogava a pessoa na
+  página crua de JSON do Supabase, porque Google/Microsoft não estão
+  habilitados no projeto. Agora o botão corporativo **só aparece com o
+  provedor habilitado de verdade** (o app lê `GET /auth/v1/settings` do
+  Auth e falha fechado) e revalida no clique. Habilitar no painel faz o
+  botão aparecer sozinho, sem novo deploy (passo a passo abaixo).
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (selo *simulado* ou aviso neutro na própria tela).
@@ -332,8 +390,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 835 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 175 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 841 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 179 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -365,8 +423,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (675)
-npm run test:e2e # testes E2E no navegador (Playwright, 175)
+npm test         # testes das regras de negócio (841)
+npm run test:e2e # testes E2E no navegador (Playwright, 179)
 npm run build    # build de produção
 ```
 
@@ -425,7 +483,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v22-anexos-pdf-log.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v20 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em 27/12/2026 — ver `SECURITY.md`).
+2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v22-anexos-pdf-log.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v22 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em 27/12/2026 — ver `SECURITY.md`).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -456,7 +514,7 @@ As decisões grandes estão registradas como ADRs curtos em [`docs/adr/`](docs/a
 
 ## Testes
 
-835 testes unitários + 202 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+841 testes unitários + 202 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -464,11 +522,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 835 testes unitários
+# ✓ 841 testes unitários
 npm run test:banco
 # ✓ 202 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22, Postgres local)
 npm run test:e2e
-# ✓ 175 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 179 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)
@@ -612,8 +670,8 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 835 testes unitários,
-`npm audit --audit-level=high`, build e 175 E2E no Playwright, com timeout e
+(`ci.yml`: lint, typecheck do app + E2E + configs, 841 testes unitários,
+`npm audit --audit-level=high`, build e 179 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
 tem. Até lá, a suíte roda localmente antes de cada release — os números deste
@@ -649,6 +707,20 @@ diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 ![campo mobile](docs/screenshots/campo-mobile.png)
 ![fluxo visual](docs/screenshots/fluxo-visual.png)
 ![importar csv](docs/screenshots/importar-csv.png)
+
+## Segundo cérebro (Obsidian)
+
+Além deste repositório, o projeto tem um **segundo cérebro no Obsidian**:
+78 notas ligadas entre si (produto, decisões, arquitetura, versões,
+auditorias, concorrência, pendências, entrevista e operação), criado em
+27/12/2026 a pedido do dono. Decisão do dono: o vault vive **separado**
+deste repositório (não é commitado aqui inteiro) e é entregue como zip
+(`helpdesk-pro-segundo-cerebro.zip`) para abrir no Obsidian. Este
+repositório continua sendo a fonte do código, do histórico de versões
+([`CHANGELOG.md`](CHANGELOG.md)), das decisões
+([`docs/adr/`](docs/adr/README.md)) e da segurança
+([`SECURITY.md`](SECURITY.md)); o vault é a camada de estudo e defesa do
+projeto.
 
 ## Próximos passos
 

@@ -1,6 +1,14 @@
 # Segurança — HelpDesk Pro
 
-Última conferência: **26/12/2026** (v8.15.1) — checklist de segurança de
+Última conferência: **27/12/2026** (v8.18.1) — maratona de revisão em
+3 ondas (v8.16–v8.18, lentes independentes de solicitante, técnico,
+backend/e-mail, performance e acessibilidade, com Claude Code Pro) e
+correção do SSO honesto (v8.18.1: botão corporativo só com o provedor
+habilitado de verdade no Supabase Auth, falha fechado — defeito achado
+pelo dono testando no iPhone, em que o clique caía na página crua de
+JSON do provedor desligado). A cadeia SQL foi executada no projeto
+publicado até a **v22** (v21-performance-rls e v22-anexos-pdf-log em
+27/12/2026). Antes: **26/12/2026** (v8.15.1) — checklist de segurança de
 11 itens enviado pelo dono (rotas com login, token que expira, limite de
 login, senha com hash, dados isolados/IDOR, chaves protegidas, entrada
 validada, upload limitado, erros escondidos, limite de gasto em API de
@@ -17,8 +25,8 @@ JWT são do Supabase Auth. Achado corrigido na v8.15.1: erro cru da RPC
 de anonimização ia à tela; agora é mensagem genérica. **Não verificado
 nesta conferência**: painel do Supabase (rate limits, CAPTCHA, backups
 do plano), banco real ao vivo e aparelho físico — a conclusão de RLS
-vale para a cadeia SQL executada em ordem (até a v20, executada e
-verificada em 26/12/2026; rodar script antigo depois enfraquece
+vale para a cadeia SQL executada em ordem (até a v22, executada em
+27/12/2026; rodar script antigo depois enfraquece
 policies, ver resíduos). Antes: auditoria de **24/12/2026** (onda 3,
 v8.10.0) — varredura de segurança/qualidade sobre v8.1–v8.9 em 6 lentes
 independentes (RLS/cargos, XSS/injeção, vazamento entre
@@ -123,7 +131,9 @@ relatório da onda; o que resta aberto, abaixo e nos resíduos.
 
 **Continua aberto:** executar v17 e depois v18 no banco real (com o
 inventário conferido antes — a divergência de 22 nomes da onda 2 segue
-sem explicação); técnico sem escopo de empresa (equipe central única;
+sem explicação) — *correção de registro (27/12/2026): v17→v18→v17 foram
+executadas no projeto publicado em 24/12/2026, e a cadeia seguiu até a
+v22 em 27/12/2026; o restante desta lista continua valendo*; técnico sem escopo de empresa (equipe central única;
 se virar MSP, é vazamento); MFA não obrigatório para todas as contas;
 webhook simulado (disparo real exige anti-SSRF + segredo); widget sem
 login e presença entre aparelhos locais; clickjacking no GitHub Pages;
@@ -186,7 +196,10 @@ caixa de e-mail nem solicitantes importados.
 
 Resíduos honestos da v7.3.0: **v8 e v9 não executadas no banco real** (a
 conta real publicada continua com o desenho anterior até o administrador
-rodar schema→v4→v6→v7→v8→v9 — runbook em `docs/backend.md`); CI fora do
+rodar schema→v4→v6→v7→v8→v9 — runbook em `docs/backend.md`) — *correção
+de registro (27/12/2026): schema–v9 foram executados em 23/12/2026 e a
+cadeia seguiu até a v22 em 27/12/2026; os demais resíduos abaixo
+continuam valendo*; CI fora do
 repositório por escopo `workflow` do dono; clickjacking residual na demo
 do GitHub Pages apesar do paliativo; webhook continua **simulado** —
 disparo real exige resolver o destino no remetente e conectar no IP
@@ -204,7 +217,9 @@ para acesso anônimo.
 
 ## O que ainda depende de quem administra (não é código)
 
-0. **Executar a v17 e depois a v18** no projeto publicado (nessa ordem),
+0. ~~**Executar a v17 e depois a v18** no projeto publicado (nessa ordem)~~
+   — **executado em 24/12/2026** (v17→v18→v17; cadeia até a v22 em
+   27/12/2026). Registro histórico do que era o passo:
    conferindo o inventário antes e parando se divergir — roteiros em
    `workspace/proactivity/helpdesk-pro-banco-2026-12-24/` (v17) e
    `workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/` (v18).
@@ -212,7 +227,8 @@ para acesso anônimo.
    da matriz e conta desativada lendo continuam valendo no banco real,
    e anonimizar pela retenção avisa que não fez. Depois da v18,
    reexecutar a v17 valida as 3 constraints novas.
-1. **Executar `supabase/v8-seguranca.sql`** no SQL Editor do projeto
+1. ~~**Executar `supabase/v8-seguranca.sql`** no SQL Editor do projeto~~
+   — **executado em 23/12/2026** (schema–v9). Registro histórico:
    publicado, na ordem schema → v4 → v6 → v7 → **v8 por último** — sem
    isso, os achados 1–5 e 20 continuam valendo no banco real, mesmo com o
    app corrigido. Depois, revisar `perfis`: rebaixar qualquer conta técnica
@@ -228,7 +244,8 @@ para acesso anônimo.
    (escolha explícita "Continuar como …"). Erro de login não distingue
    conta não confirmada de senha errada (anti-enumeração), mas a saída
    de reenvio é genérica e sempre visível após o erro.
-3. Executar `v12.sql` → `v13.sql` → `v14.sql` (nesta ordem, depois de
+3. ~~Executar `v12.sql` → `v13.sql` → `v14.sql`~~ — **executado em
+   24/12/2026**. Registro histórico: (nesta ordem, depois de
    v10/v11 já executados em 23/12/2026) para os cadastros das ondas 3–5
    morarem no banco; sem elas, o app detecta, avisa e mantém esses
    cadastros no navegador. As migrações são idempotentes e transacionais.
@@ -241,7 +258,11 @@ para acesso anônimo.
    forjam.
 4. Habilitar provedor SSO (Google/Microsoft) se for usar login corporativo.
 5. Validar Realtime no navegador e revisar backups do plano Supabase.
-6. **Executar `supabase/v21-performance-rls.sql`** (Onda 2, v8.17) no SQL
+6. ~~**Executar `supabase/v21-performance-rls.sql`** (Onda 2, v8.17) no SQL~~
+   — **executada em 27/12/2026**, junto com a
+   `supabase/v22-anexos-pdf-log.sql` (bucket de anexos aceita PDF/texto
+   além de imagem; a parte do cliente liga depois, sem fingir anexo que
+   o app ainda recusa). Registro histórico do passo:
    Editor: índices nas 36 FKs sem índice líder + composto quente de
    `chamados` e reescrita programática das 212 policies para a forma
    `(select auth.uid())`/`(select helper())` (InitPlan em vez de chamada
@@ -256,7 +277,8 @@ para acesso anônimo.
    técnico continuam lendo). Helpers com argumento de coluna
    (`pode_ver_chamado(id)`) e `auth.uid()` dentro de função/trigger ficam
    como estão de propósito: dependem da linha ou são uma chamada por
-   operação. **Não executada no banco real nesta onda.**
+   operação. **Não executada no banco real nesta onda** (executada em
+   27/12/2026 — ver a correção no início deste item).
 
 ## Resíduos conhecidos (aceitos e documentados)
 
