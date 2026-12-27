@@ -21,8 +21,12 @@ const TETOS = {
   // 8.21: teto do CSS +300 B gzip pela cena 3D dos slides de
   // boas-vindas (celular flutuando pedido pelo dono), feita só com
   // CSS/SVG no código, sem biblioteca; o JS segue 210,0/214,0 kB.
+  // 8.22: teto do CSS +100 B gzip pelo layout de iPhone do celular
+  // da cena (Dynamic Island, botões laterais, barra de status, home
+  // indicator) e pelo arrasto interativo, depois de enxugar a cena
+  // de +133 B para +31 B sobre o teto anterior; JS 211,0/214,0 kB.
   js: { cru: 674_000, gzip: 214_000 },
-  css: { cru: 177_000, gzip: 32_400 },
+  css: { cru: 177_000, gzip: 32_500 },
 };
 
 const dist = join(process.cwd(), 'dist');

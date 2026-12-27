@@ -1,17 +1,21 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PointerEvent } from 'react';
+import { alvoDoArrasto, limitar, passoMola, type EixoMola } from '../lib/cena3d';
 
 /**
- * Arte dos slides de boas-vindas (8.20.0, cena 3D na 8.21.0): um
- * celular flutuando em perspectiva ao lado da janela do site, como o
- * dono pediu ("alguma coisa 3D, um celular flutuando perto do site").
- * Tudo desenhado no código — CSS 3D + SVG nos tokens do tema, sem
- * biblioteca nem imagem externa — e a tela do celular é a miniatura
- * fiel daquele passo (formulário de novo chamado, andamento com
- * conversa e avaliação, central de ajuda). É decoração: o texto do
- * slide continua sendo a explicação, por isso tudo é aria-hidden.
- * O movimento é só transform/opacity (compositor, sem travar no
- * celular) e some com prefers-reduced-motion.
+ * Arte dos slides de boas-vindas (8.20.0, cena 3D na 8.21.0, celular
+ * com layout de iPhone e arrasto interativo na 8.22.0): um celular
+ * flutuando em perspectiva, meio de lado/diagonal, ao lado da janela
+ * do site, como o dono pediu. Dá para arrastar o celular com o dedo
+ * ou o mouse — ele gira com inércia e volta sozinho para a pose
+ * (física pura em lib/cena3d.ts). Tudo desenhado no código — CSS 3D
+ * + SVG nos tokens do tema, sem biblioteca nem imagem externa — e a
+ * tela do celular é a miniatura fiel daquele passo. É decoração: o
+ * texto do slide continua sendo a explicação, por isso tudo é
+ * aria-hidden. O movimento é só transform/opacity (compositor, sem
+ * travar no celular), o arrasto horizontal não briga com a rolagem
+ * vertical da página (touch-action: pan-y) e tudo para com
+ * prefers-reduced-motion.
  */
 
 function Emblema({ x, y, escala = 0.42 }: { x: number; y: number; escala?: number }) {
@@ -57,11 +61,11 @@ function Linha({
 function TelaAbrirChamado() {
   return (
     <svg viewBox="0 0 150 306" focusable="false">
-      <Emblema x={14} y={26} />
-      <text x={40} y={40} className="arte-titulo-tela">
+      <Emblema x={14} y={30} />
+      <text x={40} y={44} className="arte-titulo-tela">
         Novo chamado
       </text>
-      <Linha x={40} y={46} largura={44} opacidade={0.5} altura={5} />
+      <Linha x={40} y={50} largura={44} opacidade={0.5} altura={5} />
       <Linha x={14} y={74} largura={66} opacidade={0.8} />
       <rect x="14" y="84" width="122" height="64" rx="10" className="arte-campo" />
       <Linha x={24} y={96} largura={96} opacidade={0.45} />
@@ -94,11 +98,11 @@ function TelaAcompanhar() {
   ] as const;
   return (
     <svg viewBox="0 0 150 306" focusable="false">
-      <Emblema x={14} y={26} />
-      <text x={40} y={40} className="arte-titulo-tela">
+      <Emblema x={14} y={30} />
+      <text x={40} y={44} className="arte-titulo-tela">
         Seu chamado
       </text>
-      <Linha x={40} y={46} largura={52} opacidade={0.5} altura={5} />
+      <Linha x={40} y={50} largura={52} opacidade={0.5} altura={5} />
       {/* linha de andamento em linguagem simples */}
       <path d="M26 66v76" stroke="var(--trilha)" strokeWidth="3.5" strokeLinecap="round" />
       <path d="M26 66v38" className="arte-linha-progresso" strokeWidth="3.5" strokeLinecap="round" />
@@ -154,11 +158,11 @@ function TelaCentralAjuda() {
   ] as const;
   return (
     <svg viewBox="0 0 150 306" focusable="false">
-      <Emblema x={14} y={26} />
-      <text x={40} y={40} className="arte-titulo-tela">
+      <Emblema x={14} y={30} />
+      <text x={40} y={44} className="arte-titulo-tela">
         Central de ajuda
       </text>
-      <Linha x={40} y={46} largura={40} opacidade={0.5} altura={5} />
+      <Linha x={40} y={50} largura={40} opacidade={0.5} altura={5} />
       <rect x="14" y="64" width="122" height="30" rx="15" className="arte-campo" />
       <circle cx="30" cy="77" r="5.5" fill="none" className="arte-linha-azul" strokeWidth="2.2" />
       <path d="m34 81 4.5 4.5" className="arte-linha-azul" strokeWidth="2.2" />
@@ -211,11 +215,11 @@ function BarraInferior({ ativo }: { ativo: number }) {
   const itens = ['Início', 'Serviços', 'Novo', 'Ajuda', 'Mais'];
   return (
     <g>
-      <path d="M0 274h150" stroke="var(--borda)" strokeWidth="1" />
+      <path d="M0 266h150" stroke="var(--borda)" strokeWidth="1" />
       {itens.map((item, i) => (
         <g key={item}>
-          <circle cx={15 + i * 30} cy="286" r="4" className={i === ativo ? 'arte-primaria' : 'arte-suave'} opacity={i === ativo ? 1 : 0.5} />
-          <text x={15 + i * 30} y="300" textAnchor="middle" className="arte-rotulo-aba">
+          <circle cx={20 + i * 27.5} cy="278" r="4" className={i === ativo ? 'arte-primaria' : 'arte-suave'} opacity={i === ativo ? 1 : 0.5} />
+          <text x={20 + i * 27.5} y="291" textAnchor="middle" className="arte-rotulo-aba">
             {item}
           </text>
         </g>
@@ -269,31 +273,195 @@ function JanelaSite() {
   );
 }
 
+/** Barra de status do iPhone: hora à esquerda, sinal/wifi/bateria à direita. */
+function BarraStatus() {
+  return (
+    <div className="cena3d-status" aria-hidden="true">
+      <span className="cena3d-hora">9:41</span>
+      <svg viewBox="0 0 46 12" focusable="false">
+        {/* sinal */}
+        <g fill="currentColor">
+          <rect x="0" y="7" width="2.6" height="4" rx="0.8" />
+          <rect x="3.6" y="5.4" width="2.6" height="5.6" rx="0.8" />
+          <rect x="7.2" y="3.8" width="2.6" height="7.2" rx="0.8" />
+          <rect x="10.8" y="2.2" width="2.6" height="8.8" rx="0.8" opacity="0.35" />
+        </g>
+        {/* wifi */}
+        <g fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M17.5 4.6a6.4 6.4 0 0 1 8 0" />
+          <path d="M19.6 7.3a3.4 3.4 0 0 1 3.8 0" />
+        </g>
+        <circle cx="21.5" cy="10" r="1.15" fill="currentColor" />
+        {/* bateria */}
+        <rect x="29" y="2.4" width="13" height="7.2" rx="2.2" fill="none" stroke="currentColor" opacity="0.45" />
+        <rect x="30.4" y="3.8" width="8.6" height="4.4" rx="1.2" fill="currentColor" />
+        <path d="M43.6 5v2.6a1.8 1.8 0 0 0 0-2.6Z" fill="currentColor" opacity="0.45" />
+      </svg>
+    </div>
+  );
+}
+
+interface EstadoCena {
+  ry: EixoMola;
+  rx: EixoMola;
+  alvoRy: number;
+  alvoRx: number;
+  arrastando: boolean;
+  inicioX: number;
+  inicioY: number;
+  baseRy: number;
+  baseRx: number;
+  ultimoAlvoRy: number;
+  ultimoAlvoRx: number;
+  ultimoTempo: number;
+  quadro: number;
+}
+
 export function ArteApresentacao({ passo }: { passo: number }) {
   const Tela = TELAS[passo] ?? TELAS[0];
   const selo = SELOS[passo] ?? SELOS[0];
   const cenaRef = useRef<HTMLDivElement>(null);
   const semMovimento = useRef(false);
+  const estado = useRef<EstadoCena>({
+    ry: { atual: 0, velocidade: 0 },
+    rx: { atual: 0, velocidade: 0 },
+    alvoRy: 0,
+    alvoRx: 0,
+    arrastando: false,
+    inicioX: 0,
+    inicioY: 0,
+    baseRy: 0,
+    baseRx: 0,
+    ultimoAlvoRy: 0,
+    ultimoAlvoRx: 0,
+    ultimoTempo: 0,
+    quadro: 0,
+  });
 
-  // Inclinação leve seguindo o mouse (só mouse: no toque, arrastar a
-  // página não pode brigar com a cena). Quem pede menos movimento no
-  // sistema não ganha inclinação nenhuma.
-  function inclinar(evento: PointerEvent<HTMLDivElement>) {
-    if (evento.pointerType !== 'mouse' || semMovimento.current) return;
+  useEffect(() => {
+    const consulta = window.matchMedia('(prefers-reduced-motion: reduce)');
+    semMovimento.current = consulta.matches;
+    const aoMudar = () => {
+      semMovimento.current = consulta.matches;
+    };
+    consulta.addEventListener('change', aoMudar);
+    const e = estado.current;
+    return () => {
+      consulta.removeEventListener('change', aoMudar);
+      cancelAnimationFrame(e.quadro);
+    };
+  }, []);
+
+  function aplicar() {
+    const cena = cenaRef.current;
+    if (!cena) return;
+    const e = estado.current;
+    cena.style.setProperty('--cena-ry', `${e.ry.atual.toFixed(2)}deg`);
+    cena.style.setProperty('--cena-rx', `${e.rx.atual.toFixed(2)}deg`);
+  }
+
+  // Laço da mola: só roda enquanto há movimento (arrasto, inércia ou
+  // retorno), mexendo só em variáveis de transform — compositor.
+  function girar() {
+    const e = estado.current;
+    if (e.quadro) return;
+    const passoQuadro = () => {
+      e.quadro = 0;
+      if (e.arrastando) {
+        // Segue o dedo/mouse com um respiro, sem atraso perceptível.
+        e.ry.atual += (e.alvoRy - e.ry.atual) * 0.4;
+        e.rx.atual += (e.alvoRx - e.rx.atual) * 0.4;
+        aplicar();
+        e.quadro = requestAnimationFrame(passoQuadro);
+        return;
+      }
+      const assentouRy = passoMola(e.ry, e.alvoRy);
+      const assentouRx = passoMola(e.rx, e.alvoRx);
+      aplicar();
+      if (!assentouRy || !assentouRx) e.quadro = requestAnimationFrame(passoQuadro);
+    };
+    e.quadro = requestAnimationFrame(passoQuadro);
+  }
+
+  function comecarArrasto(evento: PointerEvent<HTMLDivElement>) {
+    // Só botão principal/toque: clique direito abre menu e prenderia
+    // a cena no estado de arrasto.
+    if (semMovimento.current || evento.button !== 0) return;
+    const e = estado.current;
+    e.arrastando = true;
+    e.inicioX = evento.clientX;
+    e.inicioY = evento.clientY;
+    e.baseRy = e.ry.atual;
+    e.baseRx = e.rx.atual;
+    e.ultimoAlvoRy = e.alvoRy;
+    e.ultimoAlvoRx = e.alvoRx;
+    e.ultimoTempo = evento.timeStamp;
+    e.ry.velocidade = 0;
+    e.rx.velocidade = 0;
+    try {
+      evento.currentTarget.setPointerCapture(evento.pointerId);
+    } catch {
+      // Ponteiro sintético (teste) pode não capturar: o arrasto segue.
+    }
+    cenaRef.current?.classList.add('arrastando', 'ja-arrastou');
+    girar();
+  }
+
+  function mover(evento: PointerEvent<HTMLDivElement>) {
+    if (semMovimento.current) return;
+    const e = estado.current;
+    if (e.arrastando) {
+      const alvo = alvoDoArrasto(
+        e.baseRy,
+        e.baseRx,
+        evento.clientX - e.inicioX,
+        evento.clientY - e.inicioY,
+      );
+      // Velocidade do arremesso, em graus por quadro (~16 ms).
+      const dt = Math.max(1, evento.timeStamp - e.ultimoTempo);
+      e.ry.velocidade = limitar(((alvo.ry - e.ultimoAlvoRy) / dt) * 16, 6);
+      e.rx.velocidade = limitar(((alvo.rx - e.ultimoAlvoRx) / dt) * 16, 4);
+      e.ultimoAlvoRy = alvo.ry;
+      e.ultimoAlvoRx = alvo.rx;
+      e.ultimoTempo = evento.timeStamp;
+      e.alvoRy = alvo.ry;
+      e.alvoRx = alvo.rx;
+      girar();
+      return;
+    }
+    // Sem arrastar, inclinação leve seguindo o mouse (só mouse: no
+    // toque, quem manda é o arrasto e a rolagem da página).
+    if (evento.pointerType !== 'mouse') return;
     const cena = cenaRef.current;
     if (!cena) return;
     const caixa = cena.getBoundingClientRect();
-    const x = (evento.clientX - caixa.left) / caixa.width - 0.5;
-    const y = (evento.clientY - caixa.top) / caixa.height - 0.5;
-    cena.style.setProperty('--cena-ry', `${(x * 10).toFixed(2)}deg`);
-    cena.style.setProperty('--cena-rx', `${(-y * 7).toFixed(2)}deg`);
+    e.alvoRy = ((evento.clientX - caixa.left) / caixa.width - 0.5) * 10;
+    e.alvoRx = -((evento.clientY - caixa.top) / caixa.height - 0.5) * 7;
+    girar();
+  }
+
+  function soltar(evento: PointerEvent<HTMLDivElement>) {
+    const e = estado.current;
+    if (!e.arrastando) return;
+    e.arrastando = false;
+    // Parou antes de soltar: sem arremesso fantasma da última velocidade.
+    if (evento.timeStamp - e.ultimoTempo > 80) {
+      e.ry.velocidade = 0;
+      e.rx.velocidade = 0;
+    }
+    // Volta para a pose diagonal carregando a inércia do arremesso.
+    e.alvoRy = 0;
+    e.alvoRx = 0;
+    cenaRef.current?.classList.remove('arrastando');
+    girar();
   }
 
   function endireitar() {
-    const cena = cenaRef.current;
-    if (!cena) return;
-    cena.style.setProperty('--cena-ry', '0deg');
-    cena.style.setProperty('--cena-rx', '0deg');
+    const e = estado.current;
+    if (e.arrastando) return;
+    e.alvoRy = 0;
+    e.alvoRx = 0;
+    girar();
   }
 
   return (
@@ -301,19 +469,25 @@ export function ArteApresentacao({ passo }: { passo: number }) {
       className="apresentacao-arte"
       aria-hidden="true"
       ref={cenaRef}
-      onPointerEnter={() => {
-        semMovimento.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      }}
-      onPointerMove={inclinar}
+      onPointerDown={comecarArrasto}
+      onPointerMove={mover}
+      onPointerUp={soltar}
+      onPointerCancel={soltar}
       onPointerLeave={endireitar}
     >
       <div className="cena3d-palco">
         <JanelaSite />
         <div className="cena3d-flutua">
           <div className="cena3d-celular">
+            <span className="cena3d-botao cena3d-acao" />
+            <span className="cena3d-botao cena3d-vol-mais" />
+            <span className="cena3d-botao cena3d-vol-menos" />
+            <span className="cena3d-botao cena3d-ligar" />
             <div className="cena3d-tela">
               <Tela />
-              <span className="cena3d-notch" />
+              <BarraStatus />
+              <span className="cena3d-island" />
+              <span className="cena3d-home" />
               <span className="cena3d-vidro" />
             </div>
           </div>
@@ -321,6 +495,7 @@ export function ArteApresentacao({ passo }: { passo: number }) {
         <span className={`cena3d-selo${selo.classe}`}>{selo.texto}</span>
       </div>
       <div className="cena3d-sombra" />
+      <span className="cena3d-dica">Arraste para girar</span>
     </div>
   );
 }

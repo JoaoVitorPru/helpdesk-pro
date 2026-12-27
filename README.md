@@ -261,7 +261,7 @@ virou teste (`src/lib/seed.test.ts`, 6 testes).
 Nenhuma mudança de comportamento, banco ou segurança nesta versão. (A
 v17/v18, pendentes na época, foram executadas em 24/12/2026.)
 
-### Novidades das 8.12–8.21 — identidade, conta e maratona de revisão
+### Novidades das 8.12–8.22 — identidade, conta e maratona de revisão
 
 - **8.12 (25/12/2026) — identidade headset + azul**: sai o "H" e o
   verde-petróleo; entra em todo lugar o emblema headset do ícone do
@@ -345,6 +345,16 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   a tela real de cada passo, selo em profundidade maior e sombra no
   chão. Flutuar anima só o compositor (60 fps medidos com CPU 4× mais
   lenta), inclinação leve com o mouse e tudo parado com
+  `prefers-reduced-motion`.
+- **8.22 (27/12/2026) — iPhone arrastável na apresentação**: o celular
+  da cena ganhou o **layout do iPhone** (moldura fina de titânio,
+  Dynamic Island com lente, botões laterais de ação/volume/ligar,
+  barra de status 9:41 com sinal/wifi/bateria e home indicator),
+  pose meio de lado/diagonal e **arrasto interativo** — com o dedo ou
+  o mouse ele gira com inércia e volta sozinho para a pose (física
+  pura em `src/lib/cena3d.ts`, testada). O arrasto horizontal não
+  briga com a rolagem vertical da página (`touch-action: pan-y`),
+  60 fps medidos arrastando com CPU 4× mais lenta e tudo parado com
   `prefers-reduced-motion`.
 
 ### O que é real e o que é simulado

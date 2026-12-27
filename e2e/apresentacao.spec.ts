@@ -101,7 +101,7 @@ test('cena 3D: celular flutuando, selo do passo e inclinação com o mouse', asy
   await page.mouse.move(0, 0);
   await expect
     .poll(() => cena.evaluate((el) => el.style.getPropertyValue('--cena-ry')))
-    .toBe('0deg');
+    .toBe('0.00deg');
 
   // Cada passo troca a tela do celular e o selo.
   await page.getByRole('button', { name: /^Passo 2:/ }).click();
@@ -133,4 +133,92 @@ test('slides no celular: sem rolagem lateral e alvos tocáveis', async ({ page }
   expect(caixa!.height).toBeGreaterThanOrEqual(44);
   await pularApresentacao(page);
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
+});
+
+test('cena 3D interativa: arrastar com o mouse gira e volta com inércia', async ({ page }) => {
+  const cena = page.locator('.apresentacao-arte');
+  // Layout de iPhone: Dynamic Island, botões laterais e home indicator.
+  await expect(page.locator('.cena3d-island')).toBeVisible();
+  await expect(page.locator('.cena3d-ligar')).toBeVisible();
+  await expect(page.locator('.cena3d-home')).toBeVisible();
+  await expect(page.locator('.cena3d-hora')).toHaveText('9:41');
+
+  const caixa = (await cena.boundingBox())!;
+  const centroX = caixa.x + caixa.width / 2;
+  const centroY = caixa.y + caixa.height / 2;
+  await page.mouse.move(centroX, centroY);
+  await page.mouse.down();
+  await page.mouse.move(centroX + 130, centroY - 30, { steps: 12 });
+  // Arrastou: a cena girou de verdade para a direita.
+  await expect
+    .poll(async () =>
+      parseFloat(await cena.evaluate((el) => el.style.getPropertyValue('--cena-ry'))),
+    )
+    .toBeGreaterThan(15);
+  await page.mouse.up();
+  // Soltou: a mola traz de volta à pose diagonal, sem ficar torto.
+  await expect
+    .poll(() => cena.evaluate((el) => el.style.getPropertyValue('--cena-ry')), {
+      timeout: 5000,
+    })
+    .toBe('0.00deg');
+  // E os controles do slide continuam clicáveis depois do arrasto.
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByText('Passo 2 de 3')).toBeVisible();
+});
+
+test('cena 3D interativa: arrasto de toque gira sem travar a página', async ({ page }) => {
+  const cena = page.locator('.apresentacao-arte');
+  const giro = await cena.evaluate((el) => {
+    const caixa = el.getBoundingClientRect();
+    const x = caixa.left + caixa.width / 2;
+    const y = caixa.top + caixa.height / 2;
+    const disparar = (tipo: string, cx: number, cy: number) =>
+      el.dispatchEvent(
+        new PointerEvent(tipo, {
+          pointerId: 7,
+          pointerType: 'touch',
+          clientX: cx,
+          clientY: cy,
+          bubbles: true,
+        }),
+      );
+    disparar('pointerdown', x, y);
+    disparar('pointermove', x - 120, y);
+    return new Promise<string>((resolve) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const valor = (el as HTMLElement).style.getPropertyValue('--cena-ry');
+          disparar('pointerup', x - 120, y);
+          resolve(valor);
+        }),
+      );
+    });
+  });
+  expect(parseFloat(giro)).toBeLessThan(-10);
+  // Soltou o dedo: volta sozinho para a pose.
+  await expect
+    .poll(() => cena.evaluate((el) => el.style.getPropertyValue('--cena-ry')), {
+      timeout: 5000,
+    })
+    .toBe('0.00deg');
+  // A cena deixa a rolagem vertical da página em paz.
+  const touchAction = await cena.evaluate((el) => getComputedStyle(el).touchAction);
+  expect(touchAction).toBe('pan-y');
+});
+
+test('cena 3D com menos movimento: arrastar não gira nada', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.getByText('Passo 1 de 3')).toBeVisible();
+  const cena = page.locator('.apresentacao-arte');
+  const caixa = (await cena.boundingBox())!;
+  await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(caixa.x + caixa.width / 2 + 130, caixa.y + caixa.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  const giro = await cena.evaluate((el) => el.style.getPropertyValue('--cena-ry'));
+  expect(giro === '' || giro === '0.00deg').toBe(true);
 });

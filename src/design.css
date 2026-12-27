@@ -3483,11 +3483,11 @@ ol.gov-lista > .gov-linha::before {
   font-weight: 600;
 }
 
-/* Arte do slide (8.20, cena 3D na 8.21): celular flutuando em
-   perspectiva ao lado da janela do site, tudo desenhado no código
-   (CSS 3D + SVG nos tokens do tema), sem imagem externa. O flutuar
-   anima a propriedade `translate`, separada do `transform` da
-   perspectiva: só compositor, sem custo de layout no celular. */
+/* Arte do slide (8.20, 3D na 8.21, iPhone arrastável na 8.22):
+   celular em perspectiva, diagonal, ao lado do site — CSS 3D + SVG
+   no código, sem imagem externa. Arrastar gira com inércia e volta
+   (lib/cena3d.ts); touch-action pan-y preserva a rolagem vertical.
+   Flutuar anima `translate`: só compositor, sem custo de layout. */
 .apresentacao-arte {
   position: relative;
   width: min(348px, 100%);
@@ -3495,6 +3495,14 @@ ol.gov-lista > .gov-linha::before {
   animation: entrada 320ms ease-out;
   background: radial-gradient(closest-side at 50% 42%, color-mix(in srgb, var(--selecao-bg) 55%, transparent), transparent 74%);
   perspective: 1100px;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.apresentacao-arte.ja-arrastou .cena3d-dica {
+  opacity: 0;
 }
 
 .cena3d-palco {
@@ -3502,7 +3510,22 @@ ol.gov-lista > .gov-linha::before {
   inset: 0;
   transform-style: preserve-3d;
   transform: rotateX(var(--cena-rx, 0deg)) rotateY(var(--cena-ry, 0deg));
-  transition: transform 350ms ease-out;
+}
+
+/* Convite ao arrasto, some ao primeiro toque. */
+.cena3d-dica {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  color: var(--texto-suave);
+  font: 600 11px var(--fonte);
+}
+
+.cena3d-dica,
+.cena3d-status,
+.cena3d-island,
+.cena3d-home {
+  pointer-events: none;
 }
 
 .cena3d-site,
@@ -3534,35 +3557,106 @@ ol.gov-lista > .gov-linha::before {
   animation-delay: -2.4s;
 }
 
-/* Celular na frente, flutuando e inclinado em 3D. */
+/* Celular na frente, diagonal em 3D. */
 .cena3d-flutua {
   position: absolute;
-  right: 4%;
+  right: 5%;
   top: 0;
   transform: translateZ(48px);
 }
 
+/* Layout de iPhone: moldura fina de titânio, proporção do aparelho. */
 .cena3d-celular {
   position: relative;
-  width: min(138px, 41vw);
-  aspect-ratio: 138 / 282;
-  padding: 9px;
-  border-radius: 38px;
-  background: linear-gradient(145deg, #2e394b, #0c1320 55%, #1d2738);
+  width: min(140px, 41vw);
+  aspect-ratio: 140 / 288;
+  padding: 4px;
+  border-radius: 44px;
+  background: linear-gradient(150deg, #9aa0a8, #43484f 30%, #171a1e 55%, #5d646e 85%);
   box-shadow:
-    inset 0 0 0 2px rgb(255 255 255 / 0.16),
-    inset 0 0 0 5px #05080e,
-    inset -4px 0 8px rgb(255 255 255 / 0.12),
+    inset 0 0 0 2px #05070a,
+    inset -5px 0 10px #ffffff24,
     18px 28px 36px var(--sombra);
-  transform: rotateY(-17deg) rotateX(4deg);
+  transform: rotateZ(-6deg) rotateY(-24deg) rotateX(7deg);
+}
+
+/* Botões laterais: ação/volume à esquerda, ligar à direita. */
+.cena3d-botao {
+  position: absolute;
+  width: 3px;
+  border-radius: 2px;
+  background: #4a5058;
+}
+
+.cena3d-acao,
+.cena3d-vol-mais,
+.cena3d-vol-menos {
+  left: -3px;
+}
+
+.cena3d-acao {
+  top: 15%;
+  height: 14px;
+}
+
+.cena3d-vol-mais,
+.cena3d-vol-menos {
+  height: 24px;
+}
+
+.cena3d-vol-mais {
+  top: 21%;
+}
+
+.cena3d-vol-menos {
+  top: 31%;
+}
+
+.cena3d-ligar {
+  right: -3px;
+  top: 23%;
+  height: 38px;
 }
 
 .cena3d-tela {
   position: relative;
   height: 100%;
   overflow: hidden;
-  border-radius: 30px;
+  border-radius: 39px;
   background: var(--painel);
+}
+
+/* Barra de status do iPhone. */
+.cena3d-status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 13px 0 20px;
+  color: var(--texto);
+}
+
+.cena3d-hora {
+  font: 700 10px var(--fonte);
+}
+
+.cena3d-status svg {
+  width: 30px;
+}
+
+/* Home indicator abaixo das abas. */
+.cena3d-home {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 46px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--texto);
+  opacity: 0.5;
+  translate: -50% 0;
 }
 
 .cena3d-site svg,
@@ -3572,15 +3666,26 @@ ol.gov-lista > .gov-linha::before {
   height: 100%;
 }
 
-.cena3d-notch {
+/* Dynamic Island com a lente da câmera. */
+.cena3d-island {
   position: absolute;
-  top: 7px;
+  top: 8px;
   left: 50%;
-  width: 52px;
-  height: 15px;
+  width: 40px;
+  height: 13px;
   border-radius: 999px;
-  background: #05080e;
+  background: #05070a;
   translate: -50% 0;
+}
+
+.cena3d-island::after {
+  content: '';
+  position: absolute;
+  inset: 3.5px 7px auto auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1c3350;
 }
 
 /* Reflexo de vidro sobre a tela. */
@@ -3594,8 +3699,8 @@ ol.gov-lista > .gov-linha::before {
 .cena3d-selo {
   --amp: -12px;
   position: absolute;
-  right: 42%;
-  top: 74%;
+  right: 44%;
+  top: 79%;
   padding: 7px 14px;
   border-radius: 999px;
   background: var(--primaria);
@@ -3816,6 +3921,14 @@ ol.gov-lista > .gov-linha::before {
   .cena3d-selo,
   .cena3d-sombra {
     animation: none;
+  }
+
+  .apresentacao-arte {
+    cursor: auto;
+  }
+
+  .cena3d-dica {
+    display: none;
   }
 
   .cena3d-palco {

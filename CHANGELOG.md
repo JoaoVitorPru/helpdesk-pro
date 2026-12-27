@@ -4,6 +4,48 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.22.0] — 2026-12-27
+
+Experimento pedido pelo Jota sobre a cena da 8.21 ("chegou bem bom,
+mas melhor um pouco a aparência desse celular para ele ficar com o
+layout do iPhone; tenta fazer em 3D, meio de lado, diagonal, meio que
+se mexendo; ou interativo também, que a pessoa mesmo possa mexer com
+a mão ou com o mouse — só para ver se fica legal, senão nós
+voltamos"): o celular virou um iPhone de verdade, diagonal e
+arrastável. Ficou legal e ficou. 852 testes unitários + 190 E2E +
+202 verificações de banco.
+
+### iPhone diagonal e arrastável nos três slides
+- **Layout de iPhone**: moldura fina de titânio na proporção do
+  aparelho, Dynamic Island com lente da câmera, botões laterais
+  (ação e volume à esquerda, ligar à direita), barra de status 9:41
+  com sinal/wifi/bateria e home indicator abaixo da barra de abas
+  real do solicitante. Pose meio de lado/diagonal
+  (`rotateZ(-6deg) rotateY(-24deg) rotateX(7deg)`), janela do site
+  atrás e selo do passo em profundidade, como na 8.21.
+- **Interativo**: arrastar com o dedo ou o mouse gira a cena com
+  inércia e ela volta sozinha para a pose com mola que passa um
+  pouco do ponto e assenta (física pura em `src/lib/cena3d.ts`,
+  5 testes unitários; E2E de arrasto com mouse e com toque). O
+  arrasto horizontal não briga com a rolagem vertical da página
+  (`touch-action: pan-y` — swipe vertical continua rolando), clique
+  direito não prende a cena, parar antes de soltar não arremessa
+  (sem inércia fantasma) e a dica "Arraste para girar" some depois
+  do primeiro arrasto. Tudo parado com `prefers-reduced-motion`,
+  inclusive dica e cursor; arte decorativa (`aria-hidden`), fluxo
+  da 8.19 intacto, axe nos slides.
+- **Performance e orçamento**: 60 fps medidos arrastando com CPU 4×
+  mais lenta (mediana e p95 de 16,7 ms por quadro); JS
+  211,1/214,0 kB gzip; teto do CSS subiu 100 B gzip com
+  justificativa em `tools/orcamento-bundle.mjs`, depois de enxugar
+  a cena de +133 B para +31 B sobre o teto anterior.
+- Lente visual do Claude Code do Jota comparou antes/depois e os
+  achados foram corrigidos: Dynamic Island cobrindo sinal/wifi,
+  abas "Início"/"Mais" cortadas pelo canto, selo sobre o aparelho,
+  dica prometendo arrasto com movimento reduzido, arremesso
+  fantasma ao parar antes de soltar e clique direito prendendo o
+  arrasto.
+
 ## [8.21.0] — 2026-12-27
 
 Apresentação de boas-vindas em 3D, a pedido do Jota ("melhorou muito,
