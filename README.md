@@ -261,7 +261,7 @@ virou teste (`src/lib/seed.test.ts`, 6 testes).
 Nenhuma mudança de comportamento, banco ou segurança nesta versão. (A
 v17/v18, pendentes na época, foram executadas em 24/12/2026.)
 
-### Novidades das 8.12–8.19 — identidade, conta e maratona de revisão
+### Novidades das 8.12–8.20 — identidade, conta e maratona de revisão
 
 - **8.12 (25/12/2026) — identidade headset + azul**: sai o "H" e o
   verde-petróleo; entra em todo lugar o emblema headset do ícone do
@@ -331,6 +331,14 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   neles. A marca de "já viu" fica neste navegador
   (`src/lib/apresentacao.ts`, decisão pura testada) e sobrevive até à
   limpeza de dados da demonstração.
+- **8.20 (27/12/2026) — arte da apresentação**: cada slide ganhou uma
+  **cena desenhada em SVG** (`src/telas/apresentacaoArte.tsx`) —
+  miniatura fiel da tela real do passo (formulário de novo chamado
+  com foto anexada e selo "Recebido"; andamento Aguardando → Sendo
+  atendido → Resolvido com conversa e avaliação; central de ajuda
+  com busca e selo "45 guias"). Sem imagem externa: tokens do tema,
+  claro/escuro, movimento leve que para sozinho e respeita
+  `prefers-reduced-motion`.
 
 ### O que é real e o que é simulado
 

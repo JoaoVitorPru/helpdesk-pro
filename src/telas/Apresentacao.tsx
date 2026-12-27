@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronRight, LifeBuoy, MessagesSquare, SquarePlus, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
+import { ArteApresentacao } from './apresentacaoArte';
 import { MarcaIcone } from '../componentes';
 import type { ModoLogin } from './Login';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 
 /**
- * Apresentação de boas-vindas (8.19.0): três slides passo a passo antes
+ * Apresentação de boas-vindas (8.19.0, arte 8.20.0): três slides passo a passo antes
  * da tela de cadastro, só para quem chega novo (a decisão de mostrar
  * mora em lib/apresentacao.ts). Uma ideia por slide, em linguagem de
  * quem pede ajuda, descrevendo só o que o sistema faz de verdade.
@@ -16,14 +17,12 @@ import { ROTA_AJUDA } from '../lib/helpcenter';
 export type DestinoApresentacao = ModoLogin | 'demo';
 
 interface Slide {
-  icone: LucideIcon;
   titulo: string;
   texto: string;
 }
 
 const SLIDES: Slide[] = [
   {
-    icone: SquarePlus,
     titulo: 'Deu problema? Abra um chamado em segundos',
     texto:
       'Conte o que aconteceu, cole uma foto do erro se tiver, e pronto: ' +
@@ -31,15 +30,13 @@ const SLIDES: Slide[] = [
       'ou mandar mensagem solta.',
   },
   {
-    icone: MessagesSquare,
     titulo: 'Acompanhe até resolver',
     texto:
       'Você vê o andamento em linguagem simples — aguardando atendimento, ' +
-      'sendo atendido, concluído — e conversa com o técnico dentro do ' +
+      'sendo atendido, resolvido — e conversa com o técnico dentro do ' +
       'próprio chamado. No fim, avalia se resolveu.',
   },
   {
-    icone: LifeBuoy,
     titulo: 'Muita coisa você resolve sozinho',
     texto:
       'A central de ajuda tem 45 guias passo a passo (senha, impressora, ' +
@@ -61,7 +58,6 @@ export function TelaApresentacao({
   const primeiroRender = useRef(true);
   const slide = SLIDES[passo];
   const ultimo = passo === SLIDES.length - 1;
-  const Icone = slide.icone;
 
   // Ao trocar de slide, o foco vai para o título: quem usa teclado ou
   // leitor de tela ouve o passo novo em vez de ficar no botão antigo.
@@ -87,9 +83,7 @@ export function TelaApresentacao({
         <p className="apresentacao-passo">
           Passo {passo + 1} de {SLIDES.length}
         </p>
-        <div className="apresentacao-icone" aria-hidden="true">
-          <Icone size={34} strokeWidth={1.8} />
-        </div>
+        <ArteApresentacao key={passo} passo={passo} />
         <h1 className="apresentacao-titulo" ref={tituloRef} tabIndex={-1}>
           {slide.titulo}
         </h1>

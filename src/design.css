@@ -3483,14 +3483,131 @@ ol.gov-lista > .gov-linha::before {
   font-weight: 600;
 }
 
-.apresentacao-icone {
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  background: var(--hover);
-  color: var(--primaria-texto);
+/* Arte do slide (8.20): cena desenhada em SVG da tela real daquele
+   passo, nos tokens do tema — claro e escuro sem imagem externa. */
+.apresentacao-arte {
+  width: min(348px, 100%);
+  animation: arte-entra 320ms ease-out;
+}
+
+.apresentacao-arte svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible; /* sombra do selo flutuante não corta na borda */
+}
+
+@keyframes arte-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.arte-cartao {
+  fill: var(--painel);
+  stroke: var(--borda);
+}
+
+.arte-campo {
+  fill: var(--campo);
+  stroke: var(--borda);
+}
+
+.arte-superficie {
+  fill: var(--superficie-2);
+}
+
+.arte-fundo-azul {
+  fill: var(--selecao-bg);
+}
+
+
+.arte-primaria {
+  fill: var(--primaria);
+}
+
+.arte-sobre {
+  fill: var(--sobre-primaria);
+}
+
+.arte-texto {
+  fill: var(--texto);
+}
+
+.arte-suave {
+  fill: var(--texto-suave);
+}
+
+.arte-emblema {
+  fill: var(--emblema-fundo);
+}
+
+.arte-ambar {
+  fill: var(--destaque-borda);
+}
+
+
+.arte-linha-azul {
+  stroke: var(--primaria-texto);
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arte-linha-progresso {
+  stroke: var(--primaria);
+  fill: none;
+}
+
+.arte-sombra {
+  filter: drop-shadow(0 8px 14px var(--sombra));
+}
+
+.arte-rotulo {
+  font: 600 10.5px var(--fonte);
+  fill: var(--texto-suave);
+}
+
+.arte-rotulo-atual {
+  fill: var(--primaria-texto);
+  font-weight: 700;
+}
+
+.arte-rotulo-busca {
+  font: 500 12.5px var(--fonte);
+  fill: var(--texto-suave);
+}
+
+.arte-rotulo-botao {
+  font: 700 12px var(--fonte);
+  fill: var(--sobre-primaria);
+}
+
+.arte-rotulo-selo {
+  font: 700 12.5px var(--fonte);
+  fill: var(--sobre-primaria);
+}
+
+.arte-flutua,
+.arte-flutua-lento {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: arte-flutua 3.6s ease-in-out 3 alternate;
+}
+
+.arte-flutua-lento {
+  animation-duration: 4.8s;
+  animation-delay: 0.7s;
+}
+
+@keyframes arte-flutua {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-4px);
+  }
 }
 
 .apresentacao-titulo {
@@ -3574,9 +3691,22 @@ ol.gov-lista > .gov-linha::before {
   min-height: 44px;
 }
 
+@media (max-width: 520px) {
+  /* Links empilham no celular: o separador ficaria solto no fim da linha. */
+  .apresentacao-links > span {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .apresentacao-ponto::before {
     transition: none;
+  }
+
+  .apresentacao-arte,
+  .arte-flutua,
+  .arte-flutua-lento {
+    animation: none;
   }
 }
 

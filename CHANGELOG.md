@@ -4,6 +4,35 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.20.0] — 2026-12-27
+
+Apresentação de boas-vindas mais bonita, a pedido do Jota ("faz uma
+apresentação mais bonita com desenhos, imagens, demonstração"): cada
+slide trocou o ícone solto por uma cena desenhada em SVG no próprio
+código — miniatura fiel da tela real daquele passo. 847 testes
+unitários + 185 E2E + 202 verificações de banco.
+
+### Arte dos três slides
+- **Passo 1**: o formulário de novo chamado desenhado (emblema,
+  campo de descrição, foto do erro anexada, botão **Abrir chamado**)
+  com selo flutuante **Recebido**.
+- **Passo 2**: a linha de andamento real (Aguardando → Sendo
+  atendido → Resolvido), a conversa dentro do chamado e o selo de
+  avaliação com cinco estrelas.
+- **Passo 3**: a central de ajuda desenhada (busca com o placeholder
+  real "Ex.: impressora offline", guias de senha/impressora/rede) com
+  selo **45 guias** — o número verdadeiro.
+- **Sem imagem externa nem cara de banco de imagem**: SVG nos tokens
+  do tema (claro e escuro acompanham), identidade headset + azul,
+  movimento leve que para sozinho e respeita `prefers-reduced-motion`,
+  arte decorativa (`aria-hidden`) — o texto continua sendo a
+  explicação. Lente visual do Claude Code do Jota revisou e os
+  achados de fidelidade foram corrigidos (rótulos reais de status,
+  nada de check que a central não tem, um enfeite flutuante por
+  slide, separador dos links sem ficar solto no celular).
+- Fluxo da 8.19 intacto: só primeira visita, pular, já tenho conta,
+  demonstração expandida, foco no título, axe nos slides.
+
 ## [8.19.0] — 2026-12-27
 
 Apresentação de boas-vindas pedida pelo Jota: três slides passo a passo
