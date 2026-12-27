@@ -8,7 +8,7 @@
 // abaixo em dist/sw.js por `helpdesk-pro-v<package.json>-<hash do build>`.
 // Deploy novo = bytes novos = o navegador instala o SW novo, o activate
 // apaga o cache antigo e o app avisa "Nova versão". NÃO fixe uma versão aqui.
-const VERSAO = 'helpdesk-pro-v8.19.0-86bf5148042c8822';
+const VERSAO = 'helpdesk-pro-v8.20.0-caf3d3a40b2930a2';
 const PREFIXO_CACHE = 'helpdesk-pro-';
 /* Teto de entradas do cache desta versão (pré-cache + runtime): asset novo
  * pedido no runtime não faz o cache crescer sem limite dentro da versão. */
