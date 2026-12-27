@@ -1,13 +1,32 @@
 # Segurança — HelpDesk Pro
 
-Última auditoria: **24/12/2026** (onda 3, v8.10.0) — varredura de
-segurança/qualidade sobre v8.1–v8.9 em 6 lentes independentes
-(RLS/cargos, XSS/injeção, vazamento entre empresas/papéis, outbox/sync,
-auth/MFA/sessão, qualidade/performance), com escopo/limites declarados
-antes dos achados e evidência por sonda reproduzível. Correções de app
-na v8.10.0; correções de banco em `supabase/v18-auditoria-onda3.sql`,
-**ainda não executada** no projeto publicado (roteiro em
-`workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/`). Antes:
+Última conferência: **26/12/2026** (v8.15.1) — checklist de segurança de
+11 itens enviado pelo dono (rotas com login, token que expira, limite de
+login, senha com hash, dados isolados/IDOR, chaves protegidas, entrada
+validada, upload limitado, erros escondidos, limite de gasto em API de
+IA, backup), verificado item a item com evidência de código, testes
+(unitários, E2E e `npm run test:banco`), histórico do git e lente
+independente do Claude Code Pro. Resultado: 7 feitos, 1 não se aplica
+(sem API de IA paga — assistente é local, gasto zero), 3 parciais por
+dependerem do Supabase/plano, não do código: limite de login é o rate
+limit do Supabase Auth (o app só traduz o erro; CAPTCHA exige chave
+própria), backup do banco real depende do plano do Supabase (plano
+gratuito não tem backup automático — o app exporta/restaura JSON dos
+cadastros locais e documenta isso sem fingir), e expiração/refresh do
+JWT são do Supabase Auth. Achado corrigido na v8.15.1: erro cru da RPC
+de anonimização ia à tela; agora é mensagem genérica. **Não verificado
+nesta conferência**: painel do Supabase (rate limits, CAPTCHA, backups
+do plano), banco real ao vivo e aparelho físico — a conclusão de RLS
+vale para a cadeia SQL executada em ordem (até a v20, executada e
+verificada em 26/12/2026; rodar script antigo depois enfraquece
+policies, ver resíduos). Antes: auditoria de **24/12/2026** (onda 3,
+v8.10.0) — varredura de segurança/qualidade sobre v8.1–v8.9 em 6 lentes
+independentes (RLS/cargos, XSS/injeção, vazamento entre
+empresas/papéis, outbox/sync, auth/MFA/sessão, qualidade/performance),
+com escopo/limites declarados antes dos achados e evidência por sonda
+reproduzível. Correções de app na v8.10.0; correções de banco em
+`supabase/v18-auditoria-onda3.sql`, executada no projeto publicado em
+24/12/2026 (depois v19-perfil e v20-cargo-admin, em 26/12/2026). Antes:
 revisão completa do banco em 4 lentes independentes (v8.7.0,
 `supabase/v15-revisao-banco.sql` + `v16-completude.sql`, executados no
 projeto publicado em 24/12/2026; validação reproduzível em
@@ -19,9 +38,9 @@ constraints NOT VALID da cadeia (v9 §7, v15 §9, v16) inventariando
 `pg_constraint` sem lista fixa, com falha isolada por constraint e
 relatório de violadores — sem alterar dado. Provado localmente
 (`npm run test:banco`, hoje 147 verificações com a onda 3: inventário exato, dados nos
-limites, 42 violadores rejeitados, violador antigo isolado); a
-execução no projeto publicado é o passo que falta e só ela prova que
-não há dado antigo violador. Antes: 23/12/2026, em
+limites, 42 violadores rejeitados, violador antigo isolado); executada
+no projeto publicado em 24/12/2026 (42 constraints validadas, depois as
+3 novas da v18; 0 NOT VALID restantes). Antes: 23/12/2026, em
 duas rodadas de dez varreduras (v7.1.0 e v7.2.0)
 (as duas primeiras guiadas por 5 skills de segurança: Claude
 Security/Anthropic, OWASP, Supabase official, Cloudflare security-audit e

@@ -4,6 +4,25 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.15.1] — 2026-12-26
+
+Conferência item a item do checklist de segurança de um vídeo enviado pelo
+dono (rotas com login, token que expira, limite de login, senha com hash,
+dados isolados/IDOR, chaves protegidas, entrada validada, upload limitado,
+erros escondidos, limite de gasto em API de IA, backup), com evidência de
+código/testes/git e lente independente do Claude Code Pro.
+
+### Corrigido
+- **Erro cru da RPC de anonimização ia à tela** (`repositorioSupabase.ts`):
+  a mensagem do servidor (constraint/policy/SQL) era interpolada no erro
+  mostrado ao técnico. Agora é a mensagem genérica padrão, como no resto
+  do repositório. Era a única interpolação de erro cru restante.
+- **SECURITY.md defasado**: dizia que a v18 ainda não tinha sido executada
+  no projeto publicado; v18 (24/12), v19-perfil e v20-cargo-admin (26/12)
+  já foram executadas e verificadas. Cabeçalho atualizado com a conferência
+  do checklist e os limites dela (painel do Supabase e plano gratuito sem
+  backup automático não são verificáveis pelo repositório).
+
 ## [8.15.0] — 2026-12-26
 
 Auditoria de coerência pedida pelo dono ("veja se tem coisas que não fazem

@@ -570,7 +570,9 @@ export function criarRepositorioSupabase(): Repositorio {
           throw new Error(
             'Anonimizar na conta real pede supabase/v18-auditoria-onda3.sql executado no projeto. Nada foi anonimizado.',
           );
-        throw new Error(`Não foi possível anonimizar o chamado: ${msg}`);
+        // Erro cru da RPC (constraint/policy/SQL) não vai à tela — mesmo
+        // padrão de falhou(): mensagem genérica, detalhe fica no servidor.
+        throw new Error('Não foi possível anonimizar o chamado. Tente de novo; se continuar, avise a TI.');
       }
       // A RPC devolve os caminhos dos anexos apagados da tabela; o arquivo
       // sai do Storage aqui (policy de exclusão é admin/sênior).
