@@ -14,6 +14,8 @@ import {
 } from '../lib/domain';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { SecaoRecolhivel, SeletorImagens } from '../componentes';
+import { ErroCampo, ResumoErros } from '../formErros';
+import { itensDoResumo, propsDeErro, useErrosFormulario } from '../formErrosEstado';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, registrarTriagem, triar } from '../lib/triagem';
 import { CHAVE_CONTEXTO_ARTIGO, lerContextoArtigo } from '../lib/helpcenter';
 import type { Ativo } from '../lib/ativos';
@@ -23,6 +25,15 @@ import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
 
 /** Abaixo disso o texto ainda é curto demais para a triagem opinar. */
 const MIN_TEXTO_TRIAGEM = 12;
+
+/** Mesma redação no resumo e junto ao campo. */
+const REGRAS_NOVO = {
+  titulo: (v: string) => (v.trim().length < 8 ? 'Dê um título claro ao problema (mínimo de 8 caracteres).' : null),
+  descricao: (v: string) =>
+    v.trim().length < 20
+      ? 'Descreva o problema com mais detalhes (mínimo de 20 caracteres): o que acontece, desde quando e o que você já tentou.'
+      : null,
+};
 
 export function NovoChamado({
   artigos,
@@ -81,7 +92,9 @@ export function NovoChamado({
   const [resolvidoPeloArtigo, setResolvidoPeloArtigo] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [erros, setErros] = useState<{ titulo?: string; descricao?: string }>({});
+  // Padrão único de erro (formErros.tsx): resumo focável + erro junto ao campo.
+  const { erros, validarTodos, aoMudar, aoSair } = useErrosFormulario(REGRAS_NOVO);
+  const [sinalResumo, setSinalResumo] = useState(0);
   const [erroEnvio, setErroEnvio] = useState(false);
   const refTitulo = useRef<HTMLInputElement>(null);
   const refDescricao = useRef<HTMLTextAreaElement>(null);
@@ -120,14 +133,13 @@ export function NovoChamado({
       notificar('Que bom! Nenhum chamado foi aberto.', 'info');
       return;
     }
-    // Todos os erros de uma vez, junto ao campo, foco no primeiro.
-    const novosErros: typeof erros = {};
-    if (titulo.trim().length < 8) novosErros.titulo = 'Dê um título claro ao problema (mínimo de 8 caracteres).';
-    if (descricao.trim().length < 20)
-      novosErros.descricao = 'Descreva o problema com mais detalhes (mínimo de 20 caracteres): o que acontece, desde quando e o que você já tentou.';
-    setErros(novosErros);
-    if (novosErros.titulo) { refTitulo.current?.focus(); return; }
-    if (novosErros.descricao) { refDescricao.current?.focus(); return; }
+    // Todos os erros de uma vez: resumo no topo recebe o foco, cada item
+    // leva ao campo; o texto digitado fica onde está.
+    const novosErros = validarTodos({ titulo, descricao });
+    if (novosErros.titulo || novosErros.descricao) {
+      setSinalResumo((n) => n + 1);
+      return;
+    }
     setEnviando(true);
     setErroEnvio(false);
     try {
@@ -228,18 +240,25 @@ export function NovoChamado({
           Sobre: <strong>{ativoSelecionado.tipo} · {ativoSelecionado.modelo}</strong> (patrimônio {ativoSelecionado.patrimonio})
         </p>
       )}
-      <form className="form-novo" onSubmit={enviar}>
+      <form className="form-novo" onSubmit={enviar} noValidate>
+        <ResumoErros
+          itens={itensDoResumo(erros, [
+            { campo: 'titulo', idCampo: 'novo-titulo' },
+            { campo: 'descricao', idCampo: 'novo-descricao' },
+          ])}
+          focarSinal={sinalResumo}
+        />
         <label>
           Título do problema
           <input maxLength={200}
             ref={refTitulo}
             placeholder="Ex.: Outlook não sincroniza e pede senha toda hora"
             value={titulo}
-            aria-invalid={erros.titulo ? true : undefined}
-            aria-describedby={erros.titulo ? 'erro-titulo-novo' : undefined}
-            onChange={(e) => setTitulo(e.target.value)}
+            {...propsDeErro('novo-titulo', erros.titulo)}
+            onChange={(e) => { setTitulo(e.target.value); aoMudar('titulo', e.target.value); }}
+            onBlur={(e) => aoSair('titulo', e.target.value)}
           />
-          {erros.titulo && <span className="erro-campo" id="erro-titulo-novo" role="alert">{erros.titulo}</span>}
+          <ErroCampo idCampo="novo-titulo" erro={erros.titulo} />
         </label>
         <label>
           Descrição
@@ -248,11 +267,11 @@ export function NovoChamado({
             rows={6}
             placeholder="O que está acontecendo? Desde quando? Aparece alguma mensagem de erro? O que você já tentou?"
             value={descricao}
-            aria-invalid={erros.descricao ? true : undefined}
-            aria-describedby={erros.descricao ? 'erro-descricao-novo' : undefined}
-            onChange={(e) => setDescricao(e.target.value)}
+            {...propsDeErro('novo-descricao', erros.descricao)}
+            onChange={(e) => { setDescricao(e.target.value); aoMudar('descricao', e.target.value); }}
+            onBlur={(e) => aoSair('descricao', e.target.value)}
           />
-          {erros.descricao && <span className="erro-campo" id="erro-descricao-novo" role="alert">{erros.descricao}</span>}
+          <ErroCampo idCampo="novo-descricao" erro={erros.descricao} />
         </label>
 
         {sugestoes.length > 0 && (

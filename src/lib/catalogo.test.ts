@@ -31,7 +31,12 @@ describe('serviços padrão', () => {
 describe('formulário do serviço', () => {
   it('aponta obrigatórios vazios e valores inválidos', () => {
     const erros = validarFormulario(onboarding, { ...valoresOk, nome: ' ', inicio: '11/01/2027', equipamento: 'Tablet' });
-    expect(erros).toEqual({ nome: 'Campo obrigatório.', inicio: 'Data inválida.', equipamento: 'Escolha uma das opções.' });
+    // v8.17: a mensagem nomeia o campo (vai igual para o resumo de erros e para junto do campo).
+    expect(erros).toEqual({
+      nome: 'Preencha “Nome completo de quem chega”.',
+      inicio: '“Data de início”: informe uma data válida (dia, mês e ano).',
+      equipamento: 'Escolha uma das opções de “Equipamento”.',
+    });
   });
 
   it('formulário completo não tem erros; opcional vazio é aceito', () => {

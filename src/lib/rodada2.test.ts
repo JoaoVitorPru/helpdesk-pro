@@ -49,7 +49,7 @@ describe('rodada 2 — adversarial/performance', () => {
     expect(idDoRotulo('Constructor')).toBe('constructor_campo');
     const servico = { ...SERVICOS_PADRAO[0], campos: [{ id: 'constructor', rotulo: 'Constructor', tipo: 'texto' as const, obrigatorio: true }] };
     expect(() => validarFormulario(servico, {})).not.toThrow();
-    expect(validarFormulario(servico, {})).toEqual({ constructor: 'Campo obrigatório.' });
+    expect(validarFormulario(servico, {})).toEqual({ constructor: 'Preencha “Constructor”.' });
     expect(camposPreenchidos(servico, {})).toEqual([]);
   });
 

@@ -454,7 +454,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-803 testes unitários + 185 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+814 testes unitários + 199 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -462,12 +462,60 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 803 testes unitários
+# ✓ 814 testes unitários
 npm run test:banco
-# ✓ 185 verificações de banco (cadeia SQL + RLS por papel, Postgres local)
+# ✓ 199 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21, Postgres local)
 npm run test:e2e
-# ✓ 149 testes no navegador (incl. 11 da onda 5 em e2e/v85-onda5.spec.ts: onboarding dos dois papéis, MFA rotulado na demo, correlação aceitar/recusar, ESM RH até a fila, assistente desligado por empresa + auditoria/PII, retenção com prévia, SDK/MCP e mobile)
+# ✓ 168 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
+
+## Performance (medida, com orçamento)
+
+O chunk principal — o que login e demonstração baixam antes de qualquer
+clique — caiu de **1.031.531 B crus / ~308,6 kB gzip** (v8.16) para
+**642.563 B / 203,9 kB gzip** (v8.17): cliente Supabase, seed da demo,
+artigos da ajuda e o motor de sincronização viraram chunks carregados só
+quando usados. A meta de referência (< 200 kB gzip) **não** foi alcançada:
+o que resta é App + domínio + validação do estado persistido, e cortar
+mais exige refatorar essa fronteira — registrado, não escondido.
+
+Há um orçamento executável: `npm run build && npm run orcamento:bundle`
+mede o JS/CSS principal (cru e gzip) e **falha** se passar do teto
+(alcançado + ~5%, em `tools/orcamento-bundle.mjs`). O CI que rodaria isso
+automaticamente continua fora do remoto (escopo `workflow`, ver abaixo).
+
+Render com base grande (demo local, Chromium, medido): linhas da tabela e
+cartões do kanban memoizados — "Mostrar mais" caiu de ~458 ms (1.000 linhas
+exibidas, medição da lente) para ~90–175 ms; busca com debounce de 250 ms
+e contagens dos filtros rápidos memoizadas — digitar com 3.000 chamados
+fica em ~33 ms/tecla depois que o motor de regras assenta (a lente mediu
+50–107 ms). O relógio de SLA saiu da raiz: o tique de 60 s só re-renderiza
+quem mostra prazo. No banco, a v21 põe as policies na forma
+`(select auth.uid())`/`(select helper())`: no harness local, `count(*)`
+em 3.000 chamados caiu de 67,5 ms para 1,7 ms (solicitante) e de 31,4 ms
+para 1,6 ms (técnico) — número de laboratório (PGlite), não promessa do
+banco real.
+
+## Acessibilidade (alvo WCAG 2.2 AA, escopo declarado)
+
+Alvo: **WCAG 2.2 AA**. O que é verificado automaticamente:
+`e2e/acessibilidade.spec.ts` roda **axe-core** (`@axe-core/playwright`,
+tags `wcag2a/wcag2aa/wcag21a/wcag21aa/wcag22aa`) no login (inclusive com
+erro de formulário), início/novo/detalhe do solicitante, hoje/fila/detalhe
+do técnico e central de ajuda pública, falhando em violações
+`serious`/`critical`; contraste dos tokens é calculado em teste unitário
+(`src/lib/contraste.test.ts`: estrela vazia ≥ 3:1 e "Avalie o
+atendimento" ≥ 4,5:1 nos dois temas). Erro de formulário segue um padrão
+único (resumo focável "Há um problema" + erro inline com a mesma redação,
+`aria-invalid`/`aria-describedby`, erro some ao corrigir, nada digitado é
+apagado); trocar de tela move o foco para o título (`h1`).
+
+O que isso **não** prova: o axe cobre só o verificável por máquina
+(~30–40% dos critérios). Ordem de leitura com sentido, qualidade de texto
+alternativo, fluxo completo só com teclado/leitor de tela real e aparelho
+físico continuam dependendo de teste manual — conformidade total **não**
+é declarada. Achou uma barreira? Abra uma issue no repositório descrevendo
+a tela e o que travou.
 
 ## Estrutura
 
@@ -551,9 +599,11 @@ docs/screenshots/      capturas das telas para este README
 Auditoria registrada em [`SECURITY.md`](SECURITY.md), com achados por
 severidade. No projeto publicado, a cadeia SQL já foi executada até
 `supabase/v19-perfil.sql` (schema–v9 em 23/12/2026; v10–v14, v15+v16 e
-v17→v18→v17 em 24/12/2026; v19 em 26/12/2026) — pendente só a
+v17→v18→v17 em 24/12/2026; v19 em 26/12/2026) — pendentes a
 `supabase/v20-cargo-admin.sql` (troca de cargo por admin; sem ela a tela
-avisa e não finge que trocou). Para recriar o backend do zero, a ordem única e obrigatória está
+avisa e não finge que trocou) e a `supabase/v21-performance-rls.sql`
+(índices de FK + policies na forma `(select auth.uid())`; sem ela tudo
+funciona, só mais lento conforme a base cresce). Para recriar o backend do zero, a ordem única e obrigatória está
 em [`docs/backend.md`](docs/backend.md); reexecutar arquivo antigo depois
 dos novos reabre furos. Histórico de versões em
 [`CHANGELOG.md`](CHANGELOG.md); cada versão tem tag e release no GitHub.
@@ -561,8 +611,8 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 803 testes unitários,
-`npm audit --audit-level=high`, build e 163 E2E no Playwright, com timeout e
+(`ci.yml`: lint, typecheck do app + E2E + configs, 814 testes unitários,
+`npm audit --audit-level=high`, build e 168 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
 tem. Até lá, a suíte roda localmente antes de cada release — os números deste

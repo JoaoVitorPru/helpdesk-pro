@@ -71,7 +71,7 @@ import {
   salvarNomePerfil,
   trocarSenha,
   usuarioDaSessao,
-} from './lib/auth';
+} from './lib/contaReal';
 import { dataUrlParaBlob } from './lib/perfil';
 import {
   atalhosTeclaAtivos,
@@ -110,7 +110,15 @@ import {
   type Repositorio,
   type Tecnico,
 } from './lib/repositorio';
-import { limparRetornoEmailGuardado, retornoEmailErro, retornoEmailImplicit, supabaseConfigurado } from './lib/supabase';
+import {
+  chaveSessaoSupabase,
+  haSessaoRealGuardada,
+  limparRetornoEmailGuardado,
+  retornoEmailErro,
+  retornoEmailImplicit,
+  retornoPkceNaUrl,
+  supabaseConfigurado,
+} from './lib/supabaseConfig';
 import { descreverMudancas } from './lib/auditoria';
 import { executarMacro, type Macro } from './lib/macros';
 import {
@@ -122,8 +130,7 @@ import {
   type ResultadoRegras,
 } from './lib/regras';
 import { simularDisparos } from './lib/webhooks';
-import { divergenciaRemetente, emailParaChamado, montarEmailSaida, type ItemCaixa } from './lib/email';
-import { apagarDadosDoTitular, pedidoDeExclusao } from './lib/lgpd';
+import type { ItemCaixa } from './lib/email'; // funções entram por import() no uso (fora do login)
 import { ROTA_AJUDA, lerRotaAjuda } from './lib/helpcenter';
 import { chamadoDaLinha, lerRotaPublicaOnda4, type DadosOnda4, type LinhaImportacao } from './lib/onda4';
 import { hashDaRota, lerRotaApp } from './lib/rotas';
@@ -138,7 +145,7 @@ import {
   type RetornoAuth,
   type TipoLinkEmail,
 } from './lib/fluxo-auth';
-import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, restaurarEstatisticas, type Escopo } from './lib/operacao';
+import { LIMITE_LOG, chavesDaDemo, definirAvisoQuota, escopoDaConta, limparEscopo, apagarEstatisticasAjuda, type Escopo } from './lib/operacao';
 import { triar, registrarTriagem } from './lib/triagem';
 import {
   cadastrosDaEmpresa,
@@ -168,15 +175,19 @@ import { alertaAoApontar, contratoDoCliente, formatarMinutos, novoApontamento } 
 import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa } from './lib/chat';
 import { pendentesDeAprovacao } from './lib/aprovacoes';
 import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, FotosPerfilProvider, MarcaIcone, Modal, SecaoRecolhivel } from './componentes';
-import { baixarArquivo, focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
+import { baixarArquivo, focarQuandoExistir, focarTituloDaTela, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useInstalacaoPwa, useRolouAlem } from './hooks';
-import { CentralNotificacoes } from './telas/Notificacoes';
+import type { CentralNotificacoes as CentralNotificacoesTipo } from './telas/Notificacoes';
+import { SeloSincronizacao } from './telas/SeloSincronizacao';
 import { ListaContaFolha, MenuConta, type ItemConta } from './telas/MenuConta';
 import { ProvedorToast, useToast } from './toast';
-import { ehConflitoEdicao, textoListagemLimitada, type ListagemLimitada } from './lib/integridade';
+import { definirAvisoTeto, ehConflitoEdicao, textoListagemLimitada, type ListagemLimitada } from './lib/integridade';
 import { ErroTela } from './ErroFatal';
 import { TelaConfirmarEmail, TelaLogin, TelaTrocaConta, type ModoLogin } from './telas/Login';
 import { useOperacao } from './useOperacao';
+import { ErroCampo, ResumoErros } from './formErros';
+import { itensDoResumo, propsDeErro, useErrosFormulario } from './formErrosEstado';
+import { agoraDoRelogio, comRelogio, useAgora, useEfeitoPorMinuto } from './relogio';
 import {
   cargoEfetivo,
   cargoPorId,
@@ -186,7 +197,7 @@ import {
   type CargoId,
   type Permissao,
 } from './lib/permissoes';
-import { novoProblema, refletirFechamentoNosChamados, type Problema } from './lib/itil';
+import type { Problema } from './lib/itil'; // idem: import() no uso
 import {
   aplicarRetencaoEm,
   assistenteLigado,
@@ -199,7 +210,7 @@ import {
   type DadosOnda5,
   type GrupoCorrelacao,
 } from './lib/onda5';
-import { confirmarCodigoTotp, desafioPendente } from './lib/mfa';
+import { confirmarCodigoTotp, contaRealCarregada, desafioPendente, quandoContaRealCarregar } from './lib/contaReal';
 import { tecnicoDoPlantaoPara } from './lib/plantao';
 import {
   escolherTecnico,
@@ -209,7 +220,6 @@ import {
   prepararDivisao,
   vincularPai,
 } from './lib/fila';
-import { PainelFila } from './telas/Fila';
 import {
   acaoAguardando,
   aplicarAutoFechamento,
@@ -228,13 +238,9 @@ import {
   tarefaLoopSeNotaBaixa,
   type DadosOnda3,
 } from './lib/onda3';
-import {
-  anexarRegistroBackup,
-  montarBackup,
-  nomeArquivoBackup,
-  novoRegistroBackup,
-  type PacoteBackup,
-} from './lib/backup';
+// backup/LGPD só rodam por ação explícita: entram por import() no clique
+// (fora do chunk principal).
+import type { PacoteBackup } from './lib/backup';
 import { deveNotificarLocal, notificarLocal, permissaoNotificacaoAtual, telaDoAtalho } from './lib/aplicativo';
 import { ehHorarioUtil } from './lib/expediente';
 import { apagarRascunhosLegados, donoDoRascunho, limparRascunhos } from './lib/rascunho';
@@ -248,6 +254,11 @@ const BaseConhecimento = lazy(() =>
 const BuscaGlobal = lazy(() =>
   import('./telas/BuscaGlobal').then((m) => ({ default: m.BuscaGlobal })),
 );
+// Sino e painel da fila só existem logado: fora do chunk do login/demo.
+const CentralNotificacoes = lazy(() =>
+  import('./telas/Notificacoes').then((m) => ({ default: m.CentralNotificacoes })),
+);
+const PainelFila = lazy(() => import('./telas/Fila').then((m) => ({ default: m.PainelFila })));
 const Dashboard = lazy(() => import('./telas/Dashboard').then((m) => ({ default: m.Dashboard })));
 const DetalheChamado = lazy(() =>
   import('./telas/DetalheChamado').then((m) => ({ default: m.DetalheChamado })),
@@ -303,6 +314,50 @@ const TelaSeguranca = lazy(() => import('./telas/Onda5').then((m) => ({ default:
 const PrimeirosPassos = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.PrimeirosPassos })));
 // 8.14 — perfil e configurações da conta
 const TelaPerfil = lazy(() => import('./telas/Perfil').then((m) => ({ default: m.Perfil })));
+
+// Telas que mostram prazo/SLA assinam o relógio sozinhas (relogio.tsx):
+// o tique de 60 s re-renderiza só a tela aberta, não a raiz.
+const AutomacaoR = comRelogio(Automacao);
+const BaseConhecimentoR = comRelogio(BaseConhecimento);
+const DashboardR = comRelogio(Dashboard);
+const DetalheChamadoR = comRelogio(DetalheChamado);
+const InicioSolicitanteR = comRelogio(InicioSolicitante);
+const ListaChamadosR = comRelogio(ListaChamados);
+const MeusEquipamentosR = comRelogio(MeusEquipamentos);
+const PainelTempoR = comRelogio(PainelTempo);
+const TelaAtivosR = comRelogio(TelaAtivos);
+const TelaChatR = comRelogio(TelaChat);
+const TelaContratosR = comRelogio(TelaContratos);
+const TelaEmpresasR = comRelogio(TelaEmpresas);
+const TelaEquipesR = comRelogio(TelaEquipes);
+const TelaExpedienteR = comRelogio(TelaExpediente);
+const TelaPlantaoR = comRelogio(TelaPlantao);
+const TelaRelatoriosR = comRelogio(TelaRelatorios);
+
+/** Sino: gera as notificações com a hora do relógio (SLA em risco/vencido muda com o tempo) sem re-renderizar a raiz. */
+function SinoNotificacoes({
+  chamados,
+  tarefasLoop,
+  politica,
+  ...props
+}: Omit<Parameters<typeof CentralNotificacoesTipo>[0], 'notificacoes' | 'agora'> & {
+  chamados: Chamado[];
+  tarefasLoop: DadosOnda3['tarefasLoop'];
+  /** A política de SLA vale via definirPoliticaSla; entra aqui só para recalcular quando muda. */
+  politica: unknown;
+}) {
+  const agora = useAgora();
+  const notificacoes = useMemo(
+    () => gerarNotificacoes(chamados, props.usuario, agora, tarefasLoop),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chamados, props.usuario, agora, politica, tarefasLoop],
+  );
+  return (
+    <Suspense fallback={null}>
+      <CentralNotificacoes {...props} notificacoes={notificacoes} agora={agora} />
+    </Suspense>
+  );
+}
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
@@ -517,6 +572,97 @@ function Roteador() {
   return <Aplicacao />;
 }
 
+/**
+ * Criar/definir senha pelo link do e-mail (convite ou recuperação), no
+ * padrão único de erro: resumo focável + erro junto ao campo, some ao
+ * corrigir, nada apagado. Erro do servidor (link expirado) fica abaixo.
+ */
+function FormularioNovaSenha({
+  convite,
+  salvando,
+  erroServidor,
+  onSalvar,
+  onCancelar,
+}: {
+  convite: boolean;
+  salvando: boolean;
+  erroServidor: string;
+  onSalvar: (novaSenha: string) => void;
+  onCancelar: () => void;
+}) {
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+  const forca = avaliarSenha(novaSenha);
+  const regras = useMemo(
+    () => ({
+      nova: (v: string) => (avaliarSenha(v).nivel === 0 ? avaliarSenha(v).rotulo : null),
+      confirmar: (v: string) => (v !== novaSenha ? 'As duas senhas não são iguais. Confira e tente de novo.' : null),
+    }),
+    [novaSenha],
+  );
+  const { erros, validarTodos, aoMudar, aoSair } = useErrosFormulario(regras);
+  const [sinalResumo, setSinalResumo] = useState(0);
+  return (
+    <form
+      className="login-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        const problemas = validarTodos({ nova: novaSenha, confirmar: confirmarSenha });
+        if (problemas.nova || problemas.confirmar) {
+          setSinalResumo((n) => n + 1);
+          return;
+        }
+        onSalvar(novaSenha);
+      }}
+    >
+      <ResumoErros
+        itens={itensDoResumo(erros, [
+          { campo: 'nova', idCampo: 'nova-senha' },
+          { campo: 'confirmar', idCampo: 'confirmar-senha' },
+        ])}
+        focarSinal={sinalResumo}
+      />
+      <label>
+        Nova senha
+        <input
+          maxLength={128}
+          type="password"
+          value={novaSenha}
+          {...propsDeErro('nova-senha', erros.nova)}
+          onChange={(e) => { setNovaSenha(e.target.value); aoMudar('nova', e.target.value); }}
+          onBlur={(e) => aoSair('nova', e.target.value)}
+          autoComplete="new-password"
+          autoFocus
+        />
+        <span className="forca-senha" aria-live="polite">
+          <span className="forca-senha-trilha"><span className={`forca-senha-barra nivel-${forca.nivel}`} /></span>
+          <small className="texto-suave">{novaSenha ? forca.rotulo : 'Mínimo de 8 caracteres.'}</small>
+        </span>
+        <ErroCampo idCampo="nova-senha" erro={erros.nova} />
+      </label>
+      <label>
+        Repita a nova senha
+        <input
+          maxLength={128}
+          type="password"
+          value={confirmarSenha}
+          {...propsDeErro('confirmar-senha', erros.confirmar)}
+          onChange={(e) => { setConfirmarSenha(e.target.value); aoMudar('confirmar', e.target.value); }}
+          onBlur={(e) => aoSair('confirmar', e.target.value)}
+          autoComplete="new-password"
+        />
+        <ErroCampo idCampo="confirmar-senha" erro={erros.confirmar} />
+      </label>
+      {erroServidor && <p className="erro" role="alert">{erroServidor}</p>}
+      <button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando…' : convite ? 'Criar senha e entrar' : 'Salvar nova senha'}</button>
+      <button type="button" className="link-discreto" onClick={onCancelar}>
+        Cancelar e sair
+      </button>
+    </form>
+  );
+}
+
 function Aplicacao() {
   const notificar = useToast();
   const [tema, setTema] = useState<Tema>(temaInicial);
@@ -534,7 +680,12 @@ function Aplicacao() {
   );
   // Mesmo com demo salva, espera a leitura da sessão real: evita mostrar a
   // demo por um instante e trocar para a conta real logo em seguida.
-  const [verificandoSessao, setVerificandoSessao] = useState(supabaseConfigurado);
+  // Sem sessão real guardada (nem retorno de link/PKCE na URL), o login
+  // aparece na hora: o cliente Supabase só é baixado quando a conta real
+  // for usada (lib/contaReal.ts).
+  const [verificandoSessao, setVerificandoSessao] = useState(
+    () => supabaseConfigurado && (haSessaoRealGuardada() || Boolean(retornoEmailImplicit) || retornoPkceNaUrl()),
+  );
   /** Criar senha pelo link do e-mail: convite (sem senha) ou recuperação. */
   const [definirSenha, setDefinirSenha] = useState<'convite' | 'recuperacao' | null>(null);
   /** Link de e-mail de outra conta que a sessão aberta: escolha explícita. */
@@ -582,8 +733,6 @@ function Aplicacao() {
   const processarRetornoRef = useRef<
     ((sessaoAtual: Awaited<ReturnType<typeof obterSessao>>, forcar?: boolean) => Promise<void>) | null
   >(null);
-  const [novaSenha, setNovaSenha] = useState('');
-  const [confirmarSenha, setConfirmarSenha] = useState('');
   const [erroNovaSenha, setErroNovaSenha] = useState('');
   const [salvandoSenha, setSalvandoSenha] = useState(false);
   const repositorioBase: Repositorio =
@@ -654,7 +803,6 @@ function Aplicacao() {
   }, []);
   const [instalarIosAberto, setInstalarIosAberto] = useState(false);
   const instalacao = useInstalacaoPwa();
-  const [agora, setAgora] = useState(() => new Date());
   const [visao, setVisao] = useState<VisaoChamados>(carregarVisao);
   /** Recorte vindo de outra tela (ex.: "Ver os outros N" de Hoje); a fila consome e limpa. */
   const [filtroFilaInicial, setFiltroFilaInicial] = useState<Filtros | null>(null);
@@ -674,10 +822,16 @@ function Aplicacao() {
   const donoRascunho = usuario ? donoDoRascunho(escopo, usuario) : '';
   // Migração (até 8.15.1): rascunho antigo sem dono não aparece para ninguém.
   useEffect(() => apagarRascunhosLegados(), []);
-  const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp, estadoBackend } = useOperacao(escopo, usuario, {
+  const { op, opRef, atualizar: atualizarOp, auditar, restaurar: restaurarOp, estadoBackend, tentarAgora: tentarSyncAgora } = useOperacao(escopo, usuario, {
     contaReal: modoAcesso === 'supabase',
     aoAvisar: (mensagem) => notificar(mensagem, 'info'),
   });
+
+  // Lista de pessoas no teto de segurança (20.000) avisa — nunca some calada.
+  useEffect(() => {
+    definirAvisoTeto((mensagem) => notificar(mensagem, 'info'));
+    return () => definirAvisoTeto(null);
+  }, [notificar]);
 
   // Storage cheio avisa (não falha em silêncio).
   useEffect(() => {
@@ -703,11 +857,8 @@ function Aplicacao() {
     salvarTema(tema);
   }, [tema]);
 
-  // Relógio (SLA ao vivo)
-  useEffect(() => {
-    const t = setInterval(() => setAgora(new Date()), 60_000);
-    return () => clearInterval(t);
-  }, []);
+  // Relógio (SLA ao vivo): fora da raiz (relogio.tsx). Só as telas que
+  // mostram prazo assinam o tique; os motores por tempo usam useEfeitoPorMinuto.
 
   // Sessão real (Supabase). Se a pessoa escolheu a demonstração nesta aba,
   // um login feito em outra aba não troca o modo no meio do uso. Sem essa
@@ -864,21 +1015,43 @@ function Aplicacao() {
     };
     processarRetornoRef.current = processarRetornoImplicit;
 
-    obterSessao()
-      .then(async (sessaoAtual) => {
-        if (retornoEmailImplicit) await processarRetornoImplicit(sessaoAtual);
-        else await aplicar(sessaoAtual);
-      })
-      .catch(() => undefined)
-      .finally(() => ativo && setVerificandoSessao(false));
-    const cancelar = aoMudarSessao((s, evento) => {
-      if (evento === 'PASSWORD_RECOVERY' && !segurandoRetornoRef.current) setDefinirSenha('recuperacao');
-      // Fora do callback do Supabase para evitar deadlock com chamadas ao cliente.
-      setTimeout(() => void aplicar(s, evento).catch(() => undefined), 0);
-    });
+    // Liga a conta real: lê a sessão guardada e assina as mudanças. Roda na
+    // abertura só se há o que restaurar (sessão guardada, retorno de link ou
+    // PKCE); senão, espera o chunk da conta real chegar (login real
+    // começado nesta aba) ou outra aba gravar uma sessão — a demo e o login
+    // não baixam o cliente Supabase à toa.
+    let cancelar: (() => void) | null = null;
+    const iniciar = () => {
+      if (cancelar || !ativo) return;
+      cancelar = () => undefined;
+      obterSessao()
+        .then(async (sessaoAtual) => {
+          if (retornoEmailImplicit) await processarRetornoImplicit(sessaoAtual);
+          else await aplicar(sessaoAtual);
+        })
+        .catch(() => undefined)
+        .finally(() => ativo && setVerificandoSessao(false));
+      cancelar = aoMudarSessao((s, evento) => {
+        if (evento === 'PASSWORD_RECOVERY' && !segurandoRetornoRef.current) setDefinirSenha('recuperacao');
+        // Fora do callback do Supabase para evitar deadlock com chamadas ao cliente.
+        setTimeout(() => void aplicar(s, evento).catch(() => undefined), 0);
+      });
+    };
+    const chaveSessao = chaveSessaoSupabase();
+    const aoGravarOutraAba = (e: StorageEvent) => {
+      if (chaveSessao && e.key === chaveSessao && e.newValue) iniciar();
+    };
+    let pararDeEsperar: (() => void) | null = null;
+    if (contaRealCarregada() || haSessaoRealGuardada() || retornoEmailImplicit || retornoPkceNaUrl()) iniciar();
+    else {
+      pararDeEsperar = quandoContaRealCarregar(iniciar);
+      window.addEventListener('storage', aoGravarOutraAba);
+    }
     return () => {
       ativo = false;
-      cancelar();
+      cancelar?.();
+      pararDeEsperar?.();
+      window.removeEventListener('storage', aoGravarOutraAba);
     };
     // notificar é estável (useCallback no ProvedorToast): roda uma vez.
   }, [notificar]);
@@ -1220,7 +1393,7 @@ function Aplicacao() {
   // e um render por lote na demo; o resto entra nos ciclos seguintes.
   const tentativasTempo = useRef(new Set<string>());
   const motorRodando = useRef(false);
-  useEffect(() => {
+  useEfeitoPorMinuto((agora) => {
     if (!usuario || carregando || !podeGerenciarRef.current || motorRodando.current) return;
     const { regras, macros } = opRef.current;
     const escalonar = regras.find((r) => r.id === ID_REGRA_ESCALONAMENTO)?.ativa !== false;
@@ -1363,14 +1536,13 @@ function Aplicacao() {
       if (cic) cic(idAgendado);
       else window.clearTimeout(idAgendado);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chamados, agora, usuario, carregando, op.regras]);
+  }, [chamados, usuario, carregando, op.regras]);
 
   // 8.2: aguardando solicitante — lembrete e auto-fechamento configurados.
   // Roda no navegador de quem está logado (como o motor de regras); na conta
   // real, cada chamado é gravado pelo repositório com RLS.
   const aguardandoRodando = useRef(false);
-  useEffect(() => {
+  useEfeitoPorMinuto((agora) => {
     if (!usuario || carregando || aguardandoRodando.current) return;
     const devidos = chamados
       .map((c) => ({ c, ...acaoAguardando(c, opRef.current.onda2, agora) }))
@@ -1404,8 +1576,7 @@ function Aplicacao() {
         aguardandoRodando.current = false;
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chamados, agora, usuario, carregando]);
+  }, [chamados, usuario, carregando]);
 
   // Filtro de empresa órfão (demo → conta real, empresa apagada) vale "todas".
   const empresaFiltroEfetivo: FiltroEmpresa =
@@ -1434,11 +1605,12 @@ function Aplicacao() {
             chamadosOperacao.filter(
               (c) => !op.problemas.some((p) => p.status !== 'fechado' && p.chamados.includes(c.codigo)),
             ),
-            agora,
+            // Janela em dias: a hora do último tique basta (sem re-render por minuto).
+            agoraDoRelogio(),
             op.onda5.correlacoesRecusadas,
           )
         : [],
-    [tela, chamadosOperacao, op.problemas, op.onda5.correlacoesRecusadas, agora],
+    [tela, chamadosOperacao, op.problemas, op.onda5.correlacoesRecusadas],
   );
   const selecionado = chamadosVisiveis.find((c) => c.id === selecionadoId) ?? null;
   // Onda 3: artigos que valem agora (publicados da camada editada por cima),
@@ -1474,11 +1646,6 @@ function Aplicacao() {
     salvarVisao(v);
   }, []);
 
-  const notificacoes = useMemo(
-    () => (usuario ? gerarNotificacoes(chamadosVisiveis, usuario, agora, op.onda3.tarefasLoop) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chamadosVisiveis, usuario, agora, op.politica, op.onda3.tarefasLoop],
-  );
 
   // Tela fora do papel (ex.: solicitante caindo no dashboard) cai na inicial do papel.
   const telasPermitidasCargo = usuario
@@ -1504,7 +1671,7 @@ function Aplicacao() {
     const rotulo = selecionadoId ? 'Detalhe do chamado' : (META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro');
     document.title = `${rotulo} · HelpDesk Pro`;
     if (primeiraTela.current) { primeiraTela.current = false; return; }
-    document.getElementById('conteudo')?.focus({ preventScroll: true });
+    return focarTituloDaTela();
   }, [telaEfetiva, selecionadoId]);
 
   // Rota por hash: voltar/avançar e link direto mantêm tela e chamado.
@@ -1667,7 +1834,7 @@ function Aplicacao() {
     setTela('dashboard');
     // Se havia sessão real em outra aba enquanto esta estava na demo, ela
     // passa a valer agora que a escolha pela demo terminou.
-    if (!eraSupabase && supabaseConfigurado) {
+    if (!eraSupabase && supabaseConfigurado && (contaRealCarregada() || haSessaoRealGuardada())) {
       const geracao = geracaoSessao.current;
       const sessao = await obterSessao().catch(() => null);
       if (sessao && geracao === geracaoSessao.current) {
@@ -1889,6 +2056,7 @@ function Aplicacao() {
       );
       if (canal === 'email') {
         // Registro de saída simulado nos dois modos: nenhum e-mail sai ainda.
+        const { montarEmailSaida } = await import('./lib/email');
         const saida = montarEmailSaida(salvo, texto, usuario.nome);
         const iso = new Date().toISOString();
         const comHistorico: Chamado = {
@@ -1991,7 +2159,7 @@ function Aplicacao() {
       localStorage.setItem(CHAVE_USUARIO, JSON.stringify(original));
     }
     restaurarOp();
-    restaurarEstatisticas();
+    apagarEstatisticasAjuda();
     tentativasTempo.current.clear();
     setSelecionadoId(null);
     setMaisAberto(false);
@@ -2018,6 +2186,7 @@ function Aplicacao() {
   async function converterEmail(item: ItemCaixa, classificacao: { categoria: Categoria; prioridade: Prioridade }, pessoa: string) {
     if (!usuario) return;
     if (!pode('email.gerenciar')) { notificar('Seu cargo não gerencia a caixa de e-mail.', 'erro'); return; }
+    const { emailParaChamado } = await import('./lib/email');
     const base = emailParaChamado(item, [pessoa]);
     const sugestao = triar({ titulo: base.titulo, descricao: base.descricao });
     const novo = await criarChamado({
@@ -2047,6 +2216,7 @@ function Aplicacao() {
   async function anexarEmail(item: ItemCaixa, chamado: Chamado) {
     if (!usuario) return;
     if (!pode('email.gerenciar')) { notificar('Seu cargo não gerencia a caixa de e-mail.', 'erro'); return; }
+    const { divergenciaRemetente } = await import('./lib/email');
     const divergencia = divergenciaRemetente(item, chamado);
     const chaveDiv = `${item.id}|${chamado.id}`;
     if (divergencia && !divergenciasConfirmadas.current.has(chaveDiv)) {
@@ -2075,6 +2245,7 @@ function Aplicacao() {
 
   async function apagarMeusDados() {
     if (!usuario || modoAcesso !== 'demo' || !repositorio.substituirTodos) return;
+    const { apagarDadosDoTitular } = await import('./lib/lgpd');
     const r = apagarDadosDoTitular({ id: usuario.id, nome: usuario.nome }, {
       chamados: await repositorio.listarChamados(),
       ativos: op.ativos,
@@ -2108,6 +2279,7 @@ function Aplicacao() {
 
   async function pedirExclusaoReal() {
     if (!usuario) return;
+    const { pedidoDeExclusao } = await import('./lib/lgpd');
     const p = pedidoDeExclusao(usuario);
     await criarEAbrir({
       titulo: p.titulo,
@@ -2369,6 +2541,7 @@ function Aplicacao() {
   /** Resolver/fechar problema reflete nos chamados ligados ainda ativos. */
   async function refletirProblema(problema: Problema) {
     if (!pode('itil.gerenciar')) { notificar('Seu cargo não gerencia problemas.', 'erro'); return; }
+    const { refletirFechamentoNosChamados } = await import('./lib/itil');
     const alterados = refletirFechamentoNosChamados(problema, chamadosRef.current, new Date(), opRef.current.aprovacoes);
     for (const alterado of alterados) {
       const anterior = chamadosRef.current.find((c) => c.id === alterado.id);
@@ -2389,9 +2562,17 @@ function Aplicacao() {
       );
   }
 
-  function exportarBackup() {
+  async function exportarBackup() {
     if (!usuario) return;
     if (!pode('backup.gerenciar')) { notificar('Seu cargo não exporta backup.', 'erro'); return; }
+    let mod: typeof import('./lib/backup');
+    try {
+      mod = await import('./lib/backup');
+    } catch {
+      notificar('Não foi possível preparar o backup agora. Confira a conexão e tente de novo.', 'erro');
+      return;
+    }
+    const { anexarRegistroBackup, montarBackup, nomeArquivoBackup, novoRegistroBackup } = mod;
     const pacote = montarBackup(chamados, opRef.current, usuario.nome, escopo === 'demo' ? 'demo' : 'conta', VERSAO_APP);
     const nome = nomeArquivoBackup();
     baixarJson(nome, pacote);
@@ -2406,6 +2587,15 @@ function Aplicacao() {
     if (!pode('backup.gerenciar')) return 'Seu cargo não restaura backup.';
     if (modoAcesso !== 'demo' || !repositorio.substituirTodos)
       return 'Na conta real, restaurar não escreve no Supabase: use o backup do próprio Supabase (painel do projeto). Aqui, o arquivo cobre a demonstração e os cadastros deste navegador.';
+    // Módulo do backup antes de mexer em qualquer dado (falha de download
+    // não deixa restauração pela metade).
+    let modBackup: typeof import('./lib/backup');
+    try {
+      modBackup = await import('./lib/backup');
+    } catch {
+      return 'Não foi possível preparar a restauração agora. Confira a conexão e tente de novo. Nada foi alterado.';
+    }
+    const { anexarRegistroBackup, novoRegistroBackup } = modBackup;
     // Atômico: snapshot prévio; qualquer falha de gravação faz rollback
     // completo (chamados + cadastros) em vez de estado híbrido persistido.
     const snapshotChamados = chamadosRef.current;
@@ -2474,7 +2664,6 @@ function Aplicacao() {
       </div>
     );
   if (definirSenha) {
-    const forca = avaliarSenha(novaSenha);
     const convite = definirSenha === 'convite';
     return (
       <main className="login-fundo login-fundo-centro">
@@ -2486,12 +2675,11 @@ function Aplicacao() {
               ? 'Você aceitou o convite para o HelpDesk Pro. Escolha a senha que vai usar para entrar — é só isso que falta.'
               : 'Você chegou pelo link de recuperação enviado ao seu e-mail. Escolha a nova senha da conta — ela vale já no próximo acesso.'}
           </p>
-          <form
-            className="login-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (forca.nivel === 0) return setErroNovaSenha(forca.rotulo);
-              if (novaSenha !== confirmarSenha) return setErroNovaSenha('As duas senhas não são iguais. Confira e tente de novo.');
+          <FormularioNovaSenha
+            convite={convite}
+            salvando={salvandoSenha}
+            erroServidor={erroNovaSenha}
+            onSalvar={(novaSenha) => {
               setErroNovaSenha('');
               setSalvandoSenha(true);
               void definirNovaSenha(novaSenha)
@@ -2499,8 +2687,6 @@ function Aplicacao() {
                   const origem = definirSenha;
                   setDefinirSenha(null);
                   segurandoRetornoRef.current = false;
-                  setNovaSenha('');
-                  setConfirmarSenha('');
                   notificar(origem === 'convite' ? 'Senha criada. Bem-vindo ao HelpDesk Pro!' : 'Senha redefinida.');
                   // Entra pela porta normal: se a conta tem MFA, o código
                   // do autenticador é pedido agora (recovery não pula).
@@ -2510,25 +2696,8 @@ function Aplicacao() {
                 .catch((err) => setErroNovaSenha(err instanceof Error ? err.message : 'Não foi possível redefinir. O link pode ter expirado — peça um novo em "Esqueci minha senha".'))
                 .finally(() => setSalvandoSenha(false));
             }}
-          >
-            <label>
-              Nova senha
-              <input maxLength={128} type="password" value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)} autoComplete="new-password" autoFocus />
-              <span className="forca-senha" aria-live="polite">
-                <span className="forca-senha-trilha"><span className={`forca-senha-barra nivel-${forca.nivel}`} /></span>
-                <small className="texto-suave">{novaSenha ? forca.rotulo : 'Mínimo de 8 caracteres.'}</small>
-              </span>
-            </label>
-            <label>
-              Repita a nova senha
-              <input maxLength={128} type="password" value={confirmarSenha} onChange={(e) => setConfirmarSenha(e.target.value)} autoComplete="new-password" />
-            </label>
-            {erroNovaSenha && <p className="erro" role="alert">{erroNovaSenha}</p>}
-            <button type="submit" className="botao-primario" disabled={salvandoSenha}>{salvandoSenha ? 'Salvando…' : convite ? 'Criar senha e entrar' : 'Salvar nova senha'}</button>
-            <button type="button" className="link-discreto" onClick={() => { setDefinirSenha(null); segurandoRetornoRef.current = false; void sairSupabase(); }}>
-              Cancelar e sair
-            </button>
-          </form>
+            onCancelar={() => { setDefinirSenha(null); segurandoRetornoRef.current = false; void sairSupabase(); }}
+          />
         </div>
       </main>
     );
@@ -2781,7 +2950,7 @@ function Aplicacao() {
     : TELAS_ENTRADA.includes(telaEfetiva)
       ? 'Entrada'
       : (itensNav.find((i) => i.tela === telaEfetiva)?.rotulo ??
-        (telaEfetiva === 'dashboard' ? 'Hoje' : telaEfetiva === 'novo' ? 'Novo chamado' : telaEfetiva === 'conhecimento' ? 'Base de conhecimento' : META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro'));
+        (telaEfetiva === 'dashboard' ? 'Hoje' : telaEfetiva === 'novo' ? 'Novo chamado' : telaEfetiva === 'conhecimento' ? 'Ajuda' : META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro'));
   const rotuloVoltar =
     telaEfetiva === 'chamados' || telaEfetiva === 'dashboard'
       ? 'Voltar para chamados'
@@ -3026,7 +3195,7 @@ function Aplicacao() {
     atualizarOp('onda5', dados);
   }
 
-  function aceitarCorrelacao(grupo: GrupoCorrelacao) {
+  async function aceitarCorrelacao(grupo: GrupoCorrelacao) {
     if (!pode('itil.gerenciar')) {
       notificar('Seu cargo não gerencia problemas (ITIL).', 'erro');
       return;
@@ -3036,6 +3205,7 @@ function Aplicacao() {
       : grupo.chamados.some((c) => c.prioridade === 'alta')
         ? 'alta'
         : 'media';
+    const { novoProblema } = await import('./lib/itil');
     const problema = novoProblema(
       {
         titulo: grupo.tituloSugerido,
@@ -3106,11 +3276,10 @@ function Aplicacao() {
     switch (telaEfetiva) {
       case 'inicio':
         return (
-          <InicioSolicitante
+          <InicioSolicitanteR
             usuario={u}
             chamados={chamadosVisiveis}
             artigos={artigosValidos}
-            agora={agora}
             onAbrir={abrirDetalhe}
             onNovo={() => irPara('novo')}
             onConhecimento={() => irPara('conhecimento')}
@@ -3119,9 +3288,8 @@ function Aplicacao() {
         );
       case 'dashboard':
         return (
-          <Dashboard
+          <DashboardR
             chamados={chamadosVisiveis}
-            agora={agora}
             politica={op.politica}
             nomeUsuario={u.nome}
             onAbrir={abrirDetalhe}
@@ -3138,9 +3306,8 @@ function Aplicacao() {
         );
       case 'chamados':
         return (
-          <ListaChamados
+          <ListaChamadosR
             chamados={chamadosVisiveis}
-            agora={agora}
             usuario={u}
             podeGerenciar={podeGerenciar}
             visao={visao}
@@ -3162,11 +3329,10 @@ function Aplicacao() {
         );
       case 'conhecimento':
         return (
-          <BaseConhecimento
+          <BaseConhecimentoR
             artigos={artigosValidos}
             podeGerenciar={pode('conhecimento.gerenciar') || pode('catalogo.gerenciar')}
             podeEditar={pode('conhecimento.gerenciar')}
-            agora={agora}
             onAbrirArtigo={setArtigoAbertoId}
             onNovoChamado={() => irPara('novo')}
             onAuditar={(detalhe) => auditar('config.alterar', 'Base de conhecimento', detalhe)}
@@ -3218,10 +3384,9 @@ function Aplicacao() {
         );
       case 'ativos':
         return (
-          <TelaAtivos
+          <TelaAtivosR
             ativos={cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo)}
             chamados={chamadosOperacao}
-            agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
             onSalvar={(lista, detalhe) => salvarGuardado('ativos.gerenciar', 'ativos', mesclarFiltrados(op.ativos, cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo), lista), 'config.alterar', 'Ativos', detalhe)}
@@ -3229,11 +3394,10 @@ function Aplicacao() {
         );
       case 'equipamentos':
         return (
-          <MeusEquipamentos
+          <MeusEquipamentosR
             ativos={op.ativos}
             chamados={chamadosVisiveis}
             usuario={u}
-            agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
             onNovoChamado={(ativoId) => {
@@ -3245,13 +3409,12 @@ function Aplicacao() {
         );
       case 'automacao':
         return (
-          <Automacao
+          <AutomacaoR
             regras={op.regras}
             execucoes={op.execucoes}
             macros={op.macros}
             tecnicos={tecnicos}
             chamados={chamadosOperacao}
-            agora={agora}
             modo={escopo}
             onAbrirChamado={abrirDetalhe}
             onSalvar={(lista, detalhe) => salvarGuardado('automacao.gerenciar', 'regras', lista, 'config.alterar', 'Regras de automação', detalhe)}
@@ -3260,10 +3423,9 @@ function Aplicacao() {
         );
       case 'expediente':
         return (
-          <TelaExpediente
+          <TelaExpedienteR
             politica={op.politica}
             chamados={chamadosOperacao}
-            agora={agora}
             onSalvar={(p, detalhe) => salvarGuardado('config.gerenciar', 'politica', p, 'config.alterar', 'Expediente e SLA', detalhe)}
             empresas={op.empresas}
             equipes={op.equipes}
@@ -3289,11 +3451,10 @@ function Aplicacao() {
         return <TelaAuditoria registros={op.auditoria} modo={escopo} />;
       case 'chat':
         return (
-          <TelaChat
+          <TelaChatR
             conversas={op.conversas}
             usuario={u}
             modo={escopo}
-            agora={agora}
             onAtualizar={(fn) => { if (pode('chat.atender')) atualizarOp('conversas', fn); else notificar('Seu cargo não atende o chat.', 'erro'); }}
             onCriarChamado={criarChamadoDoChat}
             onAbrirChamado={abrirPorCodigo}
@@ -3303,12 +3464,11 @@ function Aplicacao() {
         return <ChatSolicitante key={donoRascunho} usuario={u} conversas={op.conversas} modo={escopo} donoRascunho={donoRascunho} onAtualizar={(fn) => atualizarOp('conversas', fn)} onAbrirChamado={abrirPorCodigo} />;
       case 'equipes':
         return (
-          <TelaEquipes
+          <TelaEquipesR
             equipes={op.equipes}
             atribuicoes={op.atribuicoes}
             chamados={chamadosOperacao}
             tecnicos={tecnicos}
-            agora={agora}
             modo={escopo}
             onTransferir={transferirEquipe}
             roteamento={op.roteamento}
@@ -3330,11 +3490,10 @@ function Aplicacao() {
         );
       case 'contratos':
         return (
-          <TelaContratos
+          <TelaContratosR
             contratos={cadastrosDaEmpresa(op.contratos, empresaFiltroEfetivo)}
             apontamentos={op.apontamentos}
             chamados={chamadosOperacao}
-            agora={agora}
             modo={escopo}
             onSalvar={(lista, detalhe) => salvarGuardado('contratos.gerenciar', 'contratos', mesclarFiltrados(op.contratos, cadastrosDaEmpresa(op.contratos, empresaFiltroEfetivo), lista), 'config.alterar', 'Contratos e horas', detalhe)}
             onAbrirChamado={abrirPorCodigo}
@@ -3342,7 +3501,7 @@ function Aplicacao() {
         );
       case 'relatorios':
         return (
-          <TelaRelatorios
+          <TelaRelatoriosR
             dados={{
               chamados: chamadosOperacao,
               equipes: op.equipes,
@@ -3353,7 +3512,6 @@ function Aplicacao() {
               conversas: op.conversas,
             }}
             visoes={op.visoesRelatorio}
-            agora={agora}
             modo={escopo}
             onSalvarVisoes={(lista, detalhe) => salvarGuardado('relatorios.ver', 'visoesRelatorio', lista, 'config.alterar', 'Relatórios personalizados', detalhe)}
             onExportado={(formato, nome) => auditar('relatorio.exportar', nome, formato)}
@@ -3366,12 +3524,11 @@ function Aplicacao() {
         );
       case 'empresas':
         return (
-          <TelaEmpresas
+          <TelaEmpresasR
             empresas={op.empresas}
             chamados={chamados}
             filtro={empresaFiltroEfetivo}
             modo={escopo}
-            agora={agora}
             onFiltrar={filtrarEmpresa}
             onSalvar={(lista, detalhe) => salvarGuardado('empresas.gerenciar', 'empresas', lista, 'config.alterar', 'Empresas', detalhe)}
             assistente={
@@ -3416,11 +3573,10 @@ function Aplicacao() {
         );
       case 'plantao':
         return (
-          <TelaPlantao
+          <TelaPlantaoR
             turnos={op.plantoes}
             equipes={op.equipes}
             tecnicos={tecnicos.map((t) => t.nome)}
-            agora={agora}
             podeGerenciar={pode('plantao.gerenciar')}
             modo={escopo}
             onSalvar={(lista, detalhe) => salvarGuardado('plantao.gerenciar', 'plantoes', lista, 'plantao.alterar', 'Escala de plantão', detalhe)}
@@ -3495,7 +3651,8 @@ function Aplicacao() {
                 ? {
                     config: op.onda5.retencao,
                     chamados,
-                    agora,
+                    // Prazos em meses: a hora do último tique basta.
+                    agora: agoraDoRelogio(),
                     onSalvarConfig: (config: ConfigRetencao) => {
                       salvarOnda5({ ...opRef.current.onda5, retencao: config });
                       auditar('config.alterar', 'Retenção LGPD', `política ${config.ativa ? 'ativa' : 'desligada'}, ${config.meses} meses, ${config.acao}`);
@@ -3610,7 +3767,7 @@ function Aplicacao() {
         </div>
         <nav aria-label="Navegação principal">
           {itensNav.map((item) => botaoNav(item))}
-          <button type="button" className="nav-busca" onClick={() => setBuscaAberta(true)} aria-label="Busca rápida (Ctrl+K)">
+          <button type="button" className="nav-busca" onClick={() => setBuscaAberta(true)} aria-keyshortcuts="Control+K">
             <Search size={18} className="icone" />
             <span className="nav-rotulo nav-rotulo-longo">Busca rápida</span>
             <span className="nav-rotulo nav-rotulo-curto">Buscar</span>
@@ -3713,11 +3870,15 @@ function Aplicacao() {
           ) : (
             <span />
           )}
-          <CentralNotificacoes
+          {modoAcesso === 'supabase' && usuario.id && (
+            <SeloSincronizacao escopo={escopo} onTentarAgora={tentarSyncAgora} />
+          )}
+          <SinoNotificacoes
             key={usuario.id ?? usuario.nome}
             usuario={usuario}
-            notificacoes={notificacoes}
-            agora={agora}
+            chamados={chamadosVisiveis}
+            tarefasLoop={op.onda3.tarefasLoop}
+            politica={op.politica}
             onAbrir={abrirChamado}
             onAbrirFila={() => irPara(usuario.papel === 'tecnico' ? 'chamados' : 'inicio')}
             onChamadosComNovas={setChamadosComAvisoNovo}
@@ -3801,11 +3962,10 @@ function Aplicacao() {
           <Esqueleto tipo={tipoEsqueleto} />
         ) : selecionado ? (
           <div key={`detalhe-${selecionado.id}`} className="tela-entrada">
-            <DetalheChamado
+            <DetalheChamadoR
               chamado={selecionado}
               usuario={usuario}
               donoRascunho={donoRascunho}
-              agora={agora}
               tecnicos={tecnicos}
               artigos={artigosValidos}
               macros={op.macros}
@@ -3897,6 +4057,7 @@ function Aplicacao() {
                     </SecaoRecolhivel>
                   )}
                   {podeGerenciar && (
+                    <Suspense fallback={null}>
                     <PainelFila
                       chamado={selecionado}
                       todos={chamadosOperacao}
@@ -3917,13 +4078,13 @@ function Aplicacao() {
                       onDistribuir={() => void distribuirChamado(selecionado)}
                       onAbrirChamado={abrirDetalhe}
                     />
+                    </Suspense>
                   )}
                   {podeGerenciar && (
-                    <PainelTempo
+                    <PainelTempoR
                       chamado={selecionado}
                       apontamentos={op.apontamentos}
                       contratos={op.contratos}
-                      agora={agora}
                       onApontar={(min, desc) => apontarTempo(selecionado, min, desc)}
                     />
                   )}
@@ -3986,7 +4147,7 @@ function Aplicacao() {
                   >
                     <BookOpen size={18} className="icone" aria-hidden="true" />
                     <span className="folha-mais-texto">
-                      <span>Base de conhecimento</span>
+                      <span>Ajuda</span>
                       <small className="folha-mais-descricao">Artigos e respostas prontas</small>
                     </span>
                   </button>

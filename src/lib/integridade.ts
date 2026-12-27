@@ -71,6 +71,57 @@ export async function paginarComTeto<T>(opcoes: {
 
 const numero = (n: number) => n.toLocaleString('pt-BR');
 
+// ---------------------------------------------------------------------------
+// 6b) Listas de pessoas (técnicos, cargos, fotos): paginar até o fim
+// ---------------------------------------------------------------------------
+
+/** Pessoas por página (perfis). */
+export const PAGINA_PERFIS = 500;
+/** Trava de segurança: além disto a aba não carrega, e AVISA (nunca some calado). */
+export const TETO_PERFIS = 20_000;
+/** URLs assinadas por chamada ao Storage (o resto do app também assina em lotes de 100). */
+export const LOTE_ASSINATURA = 100;
+
+let avisoTeto: ((mensagem: string) => void) | null = null;
+/** Quem mostra o aviso de teto atingido (o App registra o toast). */
+export function definirAvisoTeto(cb: ((mensagem: string) => void) | null): void {
+  avisoTeto = cb;
+}
+export function avisarTeto(mensagem: string): void {
+  avisoTeto?.(mensagem);
+}
+
+/**
+ * Busca páginas [de, ate] até vir uma página incompleta (fim de verdade).
+ * Só para na trava de segurança — e então devolve `cortado: true` para quem
+ * chamou avisar. Ordem estável é responsabilidade de quem busca (coluna
+ * única de desempate, como `id`).
+ */
+export async function paginarAteOFim<T>(
+  buscarPagina: (de: number, ate: number) => Promise<T[]>,
+  pagina = PAGINA_PERFIS,
+  teto = TETO_PERFIS,
+): Promise<{ linhas: T[]; cortado: boolean }> {
+  const linhas: T[] = [];
+  for (let de = 0; de < teto; de += pagina) {
+    const ate = Math.min(de + pagina, teto) - 1;
+    const lote = await buscarPagina(de, ate);
+    linhas.push(...lote);
+    if (lote.length < ate - de + 1) return { linhas, cortado: false };
+  }
+  return { linhas, cortado: true };
+}
+
+/** Divide em lotes (ex.: caminhos para assinar no Storage). */
+export function emLotes<T>(itens: T[], tamanho = LOTE_ASSINATURA): T[][] {
+  const lotes: T[][] = [];
+  for (let i = 0; i < itens.length; i += tamanho) lotes.push(itens.slice(i, i + tamanho));
+  return lotes;
+}
+
+export const textoTetoPessoas = (oque: string): string =>
+  `Há mais de ${numero(TETO_PERFIS)} ${oque} no servidor: só os primeiros ${numero(TETO_PERFIS)} (em ordem alfabética) foram carregados nesta tela.`;
+
 /** Texto do aviso permanente da lista (equipe). Não promete busca no servidor: a busca do app é local. */
 export function textoListagemLimitada(l: ListagemLimitada): string {
   const de = l.total !== null ? ` de ${numero(l.total)}` : '';

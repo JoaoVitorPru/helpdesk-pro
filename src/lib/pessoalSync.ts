@@ -1,33 +1,27 @@
 // Sincronização pessoal (filtros salvos, notificações lidas, voto de
 // artigo) a partir das telas que vivem fora do useOperacao. Tudo passa
-// pelo mesmo outbox persistente da conta: enfileira primeiro, tenta enviar
-// já, e o que não for fica para o próximo flush (reabertura/online/timer
-// do useOperacao). Demonstração (sem uuid de conta) nunca enfileira.
-import { enfileirarOutbox, flushOutbox } from './outbox';
-import { ehUuid, sondarBackend, type UsuarioSync } from './sincronizacao';
-import { enviarFiltrosBanco, enviarLidasBanco, enviarVotoBanco } from './sincronizacaoV16';
-import { supabase } from './supabase';
+// pelo mesmo outbox persistente da conta: enfileira primeiro (aqui, na
+// hora, sem rede), tenta enviar já (./pessoalSyncMotor, chunk lazy com o
+// cliente Supabase), e o que não for fica para o próximo flush
+// (reabertura/online/timer do useOperacao). Demonstração (sem uuid de
+// conta) nunca enfileira nem baixa o motor.
+import { enfileirarOutbox } from './outbox';
+import { ehUuid, type UsuarioSync } from './syncLeve';
+import { haSessaoRealGuardada, supabaseConfigurado } from './supabaseConfig';
+import { contaRealCarregada } from './contaReal';
 import { CHAVE_USUARIO_DEMO, escopoDaPessoa, type EscopoPessoa } from './armazenamento';
 
 export const escopoPessoal = (usuarioId: string): string => `conta:${usuarioId}`;
 
+const carregarMotor = () => import('./pessoalSyncMotor');
+
 /** Tenta esvaziar só as operações pessoais/voto da fila desta conta. */
 export async function tentarFlushPessoal(usuario: UsuarioSync): Promise<void> {
-  await flushOutbox({
-    escopo: escopoPessoal(usuario.id),
-    executar: async (op) => {
-      if (op.tipo !== 'pessoal' && op.tipo !== 'voto') return { ok: false, adiar: true };
-      const estado = await sondarBackend();
-      if (!estado.v16) return { ok: false, adiar: true };
-      const r =
-        op.tipo === 'voto'
-          ? await enviarVotoBanco(op.artigoId, op.util, usuario)
-          : op.chave === 'filtros'
-            ? await enviarFiltrosBanco(op.valor as never, usuario)
-            : await enviarLidasBanco(op.valor as string[], usuario);
-      return r.falhas === 0 ? { ok: true } : { ok: false, permanente: r.permanente };
-    },
-  }).catch(() => undefined);
+  try {
+    await (await carregarMotor()).tentarFlushPessoal(usuario);
+  } catch {
+    /* motor não baixou (offline): a operação segue no outbox */
+  }
 }
 
 export function enfileirarPessoal(
@@ -40,19 +34,18 @@ export function enfileirarPessoal(
   void tentarFlushPessoal({ id: usuario.id, nome: usuario.nome, papel: usuario.papel, cargo: usuario.cargo });
 }
 
+/** Sessão real possível neste navegador? (sem isso, nem baixa o cliente) */
+const podeTerSessaoReal = (): boolean => supabaseConfigurado && (contaRealCarregada() || haSessaoRealGuardada());
+
 /**
  * Voto "isso resolveu?" na central de ajuda: sem login ou artigo de fábrica
  * (sem uuid no banco) fica só neste navegador — anon não escreve no banco.
  * Logado e artigo do banco: enfileira e tenta enviar na hora.
  */
 export async function registrarVotoArtigoBanco(artigoId: string, util: boolean): Promise<void> {
-  if (!supabase || !ehUuid(artigoId)) return;
+  if (!podeTerSessaoReal() || !ehUuid(artigoId)) return;
   try {
-    const { data } = await supabase.auth.getSession();
-    const id = data.session?.user.id;
-    if (!id) return;
-    enfileirarOutbox(escopoPessoal(id), { tipo: 'voto', artigoId, util });
-    await tentarFlushPessoal({ id, nome: '', papel: 'solicitante' });
+    await (await carregarMotor()).registrarVotoArtigoBanco(artigoId, util);
   } catch {
     /* voto local já registrado; o outbox tenta de novo depois */
   }
@@ -65,9 +58,8 @@ export async function registrarVotoArtigoBanco(artigoId: string, util: boolean):
  */
 export async function escopoVotosAtual(): Promise<EscopoPessoa> {
   try {
-    if (supabase) {
-      const { data } = await supabase.auth.getSession();
-      const id = data.session?.user.id;
+    if (podeTerSessaoReal()) {
+      const id = await (await carregarMotor()).idDaSessao();
       if (id) return escopoDaPessoa({ id });
     }
   } catch { /* sem sessão legível: cai para demo/público */ }

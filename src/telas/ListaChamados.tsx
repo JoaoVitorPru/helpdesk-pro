@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Download, FilterX, Kanban, List, Plus, SearchX, SlidersHorizontal, UserPlus, X } from 'lucide-react';
 import {
   CATEGORIAS,
@@ -36,6 +36,7 @@ import { ConfirmarModal, EstadoVazio, MarcadorPrioridade, MarcadorStatus, TextoS
 import { ICONE_STATUS } from '../icones';
 import { baixarCsv, dataParaNomeArquivo, formatarData, pilhaEsc, prenderFocoTab, tempoRelativo } from '../lib/util';
 import { useToast } from '../toast';
+import { useEstavel } from '../hooks';
 import { QuadroKanban } from './QuadroKanban';
 import { MIN_SOLUCAO, loteExigeSolucao, previaLote, tagsEmUso, type AcaoLote } from '../lib/onda2';
 import type { Equipe } from '../lib/equipes';
@@ -123,7 +124,11 @@ export function ListaChamados({
     const t = setTimeout(() => setFiltros((f) => (f.busca === buscaDigitada ? f : { ...f, busca: buscaDigitada })), 250);
     return () => clearTimeout(t);
   }, [buscaDigitada]);
-  const lista = filtrarFila(chamados, filtros, ordem, agora, nomeUsuario);
+  // Memo: "Mostrar mais", seleção e digitação (antes do debounce) não refiltram a lista toda.
+  const lista = useMemo(
+    () => filtrarFila(chamados, filtros, ordem, agora, nomeUsuario),
+    [chamados, filtros, ordem, agora, nomeUsuario],
+  );
   const [limiteGuardado, setLimiteGuardado] = useState<{ filtros: Filtros; limite: number }>({ filtros, limite: 100 });
   const limiteExibicao = limiteGuardado.filtros === filtros ? limiteGuardado.limite : 100;
   const setLimiteExibicao = (fn: (n: number) => number) =>
@@ -131,6 +136,19 @@ export function ListaChamados({
   const listaExibida = lista.slice(0, limiteExibicao);
   const prontos = filtrosProntos(nomeUsuario);
   const atalhos = [...prontos, ...salvos];
+  // Contagem dos chips: filtrarFila por atalho a cada render custava
+  // ~2 s/tecla com 3.000 chamados (medido) — só recalcula quando a base muda.
+  const contagensAtalhos = useMemo(
+    () =>
+      new Map(
+        atalhos.map((f) => [
+          f.id,
+          filtrarFila(chamados, { ...FILTROS_VAZIOS, ...f.filtros }, ordem, agora, nomeUsuario).length,
+        ]),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chamados, salvos, ordem, agora, nomeUsuario],
+  );
   const semFiltro = filtrosIguais(filtros, FILTROS_VAZIOS);
   /** Gaveta de filtros: painel lateral no computador, folha de baixo no celular (v8: em todos os tamanhos). */
   const [gavetaAberta, setGavetaAberta] = useState(false);
@@ -268,6 +286,11 @@ export function ListaChamados({
     if (c.tecnico && c.tecnico !== usuario.nome) setAssumindoDeOutro(c);
     else onAtualizar(assumirChamado(c, usuario), `${c.codigo} atribuído a você.`);
   }
+
+  const abrirEstavel = useEstavel(onAbrir);
+  const alternarSelecaoEstavel = useEstavel(alternarSelecao);
+  const assumirEstavel = useEstavel(assumir);
+  const pedirMudancaEstavel = useEstavel(pedirMudanca);
 
   function exportar() {
     if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
@@ -417,7 +440,7 @@ export function ListaChamados({
             <div className="filtros-salvos-chips">
             {atalhos.map((f) => {
               const ativo = filtrosIguais(filtros, f.filtros);
-              const qtd = filtrarFila(chamados, { ...FILTROS_VAZIOS, ...f.filtros }, ordem, agora, nomeUsuario).length;
+              const qtd = contagensAtalhos.get(f.id) ?? 0;
               return (
                 <span key={f.id} className={`chip ${ativo ? 'ativo' : ''}`}>
                   <button
@@ -670,9 +693,9 @@ export function ListaChamados({
           usuario={usuario}
           podeGerenciar={podeGerenciar}
           destacadoId={destacadoId}
-          onAbrir={onAbrir}
-          onMover={pedirMudanca}
-          onAssumir={assumir}
+          onAbrir={abrirEstavel}
+          onMover={pedirMudancaEstavel}
+          onAssumir={assumirEstavel}
           onVerNaLista={(status) => {
             setFiltros({ ...filtros, status });
             onMudarVisao('lista');
@@ -709,106 +732,23 @@ export function ListaChamados({
                 </tr>
               </thead>
               <tbody>
-                {listaExibida.map((c, i) => {
-                  // Uma ação por linha: sem responsável, Assumir; com responsável, o próximo passo
-                  // do fluxo (Iniciar, Resolver, Fechar). Assumir de outra pessoa fica no detalhe.
-                  const assume = podeGerenciar && !c.tecnico && podeAssumir(c, usuario);
-                  const acao = podeGerenciar && !assume ? proximaAcao(c) : null;
-                  const IcAcao = acao ? ICONE_STATUS[acao.para] : null;
-                  return (
-                    <tr
-                      key={c.id}
-                      onClick={() => onAbrir(c.id)}
-                      onKeyDown={(e) => {
-                        if (e.target !== e.currentTarget) return;
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onAbrir(c.id);
-                        }
-                      }}
-                      tabIndex={0}
-                      aria-label={`Abrir chamado ${c.codigo}: ${c.titulo}`}
-                      className={`linha-clicavel entrada-escalonada ${c.id === destacadoId ? 'destaque' : ''}`}
-                      style={{ '--i': Math.min(i, 12) } as CSSProperties}
-                    >
-                      {loteAtivo && (
-                        <td
-                          className="celula-selecao"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={`Selecionar chamado ${c.codigo}`}
-                            checked={selecionados.has(c.id)}
-                            onChange={() => alternarSelecao(c.id)}
-                          />
-                        </td>
-                      )}
-                      <td className="celula-principal">
-                        <span className="titulo-chamado">{c.titulo}</span>
-                        <small className="fila-meta">
-                          <span className="codigo">{c.codigo}</span>
-                          {' · '}
-                          {c.solicitante}
-                          {' · '}
-                          {c.categoria}
-                          {' · '}
-                          <time dateTime={c.criadoEm} title={`Aberto em ${formatarData(c.criadoEm)}`}>
-                            {tempoRelativo(c.criadoEm, agora)}
-                          </time>
-                          {c.tags && c.tags.length > 0 && (
-                            <span className="fila-tags"> · {c.tags.map((t) => `#${t}`).join(' ')}</span>
-                          )}
-                        </small>
-                      </td>
-                      <td data-label="Status">
-                        <MarcadorStatus status={c.status} />
-                      </td>
-                      <td data-label="Prioridade">
-                        <MarcadorPrioridade prioridade={c.prioridade} />
-                      </td>
-                      <td data-label="SLA">
-                        <TextoSla chamado={c} agora={agora} />
-                      </td>
-                      <td data-label="Responsável" className="celula-responsavel">
-                        {c.tecnico ? c.tecnico : <span className="texto-suave">Ninguém ainda</span>}
-                      </td>
-                      {podeGerenciar && (
-                        <td
-                          className="celula-acoes"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          {assume && (
-                            <button
-                              type="button"
-                              className="botao-acao"
-                              onClick={() => assumir(c)}
-                              aria-label={`Assumir chamado ${c.codigo}`}
-                              title="Atribuir a mim"
-                            >
-                              <UserPlus size={14} className="icone" />
-                              Assumir
-                            </button>
-                          )}
-                          {acao && IcAcao && (
-                            <button
-                              type="button"
-                              className="botao-acao"
-                              onClick={() => pedirMudanca(c, acao.para)}
-                              aria-label={`${acao.descricao}: ${c.codigo}`}
-                              title={acao.descricao}
-                            >
-                              <IcAcao size={14} className="icone" />
-                              {acao.rotulo}
-                            </button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
+                {listaExibida.map((c, i) => (
+                  <LinhaChamado
+                    key={c.id}
+                    chamado={c}
+                    indice={i}
+                    agora={agora}
+                    usuario={usuario}
+                    podeGerenciar={podeGerenciar}
+                    loteAtivo={loteAtivo}
+                    destacado={c.id === destacadoId}
+                    selecionado={selecionados.has(c.id)}
+                    onAbrir={abrirEstavel}
+                    onAlternarSelecao={alternarSelecaoEstavel}
+                    onAssumir={assumirEstavel}
+                    onPedirMudanca={pedirMudancaEstavel}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
@@ -941,6 +881,137 @@ export function ListaChamados({
     </>
   );
 }
+
+/**
+ * Linha da fila memoizada: "Mostrar mais", marcar seleção ou digitar na busca
+ * não re-renderizam as linhas já exibidas (só a que mudou). Callbacks vêm
+ * estáveis do pai (useEstavel); `agora` muda a cada minuto (SLA ao vivo).
+ */
+const LinhaChamado = memo(function LinhaChamado({
+  chamado: c,
+  indice,
+  agora,
+  usuario,
+  podeGerenciar,
+  loteAtivo,
+  destacado,
+  selecionado,
+  onAbrir,
+  onAlternarSelecao,
+  onAssumir,
+  onPedirMudanca,
+}: {
+  chamado: Chamado;
+  indice: number;
+  agora: Date;
+  usuario: Usuario;
+  podeGerenciar: boolean;
+  loteAtivo: boolean;
+  destacado: boolean;
+  selecionado: boolean;
+  onAbrir: (id: string) => void;
+  onAlternarSelecao: (id: string) => void;
+  onAssumir: (c: Chamado) => void;
+  onPedirMudanca: (c: Chamado, para: Status) => void;
+}) {
+  // Uma ação por linha: sem responsável, Assumir; com responsável, o próximo passo
+  // do fluxo (Iniciar, Resolver, Fechar). Assumir de outra pessoa fica no detalhe.
+  const assume = podeGerenciar && !c.tecnico && podeAssumir(c, usuario);
+  const acao = podeGerenciar && !assume ? proximaAcao(c) : null;
+  const IcAcao = acao ? ICONE_STATUS[acao.para] : null;
+  return (
+    <tr
+      onClick={() => onAbrir(c.id)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onAbrir(c.id);
+        }
+      }}
+      tabIndex={0}
+      aria-label={`Abrir chamado ${c.codigo}: ${c.titulo}`}
+      className={`linha-clicavel entrada-escalonada ${destacado ? 'destaque' : ''}`}
+      style={{ '--i': Math.min(indice, 12) } as CSSProperties}
+    >
+      {loteAtivo && (
+        <td
+          className="celula-selecao"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <input
+            type="checkbox"
+            aria-label={`Selecionar chamado ${c.codigo}`}
+            checked={selecionado}
+            onChange={() => onAlternarSelecao(c.id)}
+          />
+        </td>
+      )}
+      <td className="celula-principal">
+        <span className="titulo-chamado">{c.titulo}</span>
+        <small className="fila-meta">
+          <span className="codigo">{c.codigo}</span>
+          {' · '}
+          {c.solicitante}
+          {' · '}
+          {c.categoria}
+          {' · '}
+          <time dateTime={c.criadoEm} title={`Aberto em ${formatarData(c.criadoEm)}`}>
+            {tempoRelativo(c.criadoEm, agora)}
+          </time>
+          {c.tags && c.tags.length > 0 && (
+            <span className="fila-tags"> · {c.tags.map((t) => `#${t}`).join(' ')}</span>
+          )}
+        </small>
+      </td>
+      <td data-label="Status">
+        <MarcadorStatus status={c.status} />
+      </td>
+      <td data-label="Prioridade">
+        <MarcadorPrioridade prioridade={c.prioridade} />
+      </td>
+      <td data-label="SLA">
+        <TextoSla chamado={c} agora={agora} />
+      </td>
+      <td data-label="Responsável" className="celula-responsavel">
+        {c.tecnico ? c.tecnico : <span className="texto-suave">Ninguém ainda</span>}
+      </td>
+      {podeGerenciar && (
+        <td
+          className="celula-acoes"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          {assume && (
+            <button
+              type="button"
+              className="botao-acao"
+              onClick={() => onAssumir(c)}
+              aria-label={`Assumir chamado ${c.codigo}`}
+              title="Atribuir a mim"
+            >
+              <UserPlus size={14} className="icone" />
+              Assumir
+            </button>
+          )}
+          {acao && IcAcao && (
+            <button
+              type="button"
+              className="botao-acao"
+              onClick={() => onPedirMudanca(c, acao.para)}
+              aria-label={`${acao.descricao}: ${c.codigo}`}
+              title={acao.descricao}
+            >
+              <IcAcao size={14} className="icone" />
+              {acao.rotulo}
+            </button>
+          )}
+        </td>
+      )}
+    </tr>
+  );
+});
 
 /** Quantos filtros da gaveta (status, prioridade, categoria e caixas) estão ligados — a busca fica de fora. */
 function contarFiltrosAtivos(f: Filtros): number {

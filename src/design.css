@@ -2556,7 +2556,9 @@ button.secao-gatilho:hover .secao-nome {
 .sol-linha-avaliar {
   font-size: var(--fs-apoio);
   font-weight: 650;
-  color: var(--primaria-texto);
+  /* 13px semibold = texto pequeno: ≥ 4,5:1 inclusive no hover bege
+     (--primaria-texto dava 4,42:1; --primaria-escura 5,73:1 claro / 6,71:1 escuro). */
+  color: var(--primaria-escura);
 }
 
 .sol-linha-seta {
@@ -3452,6 +3454,7 @@ ol.gov-lista > .gov-linha::before {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 44px; /* alvo de toque (S9.3: era 20px) */
   width: fit-content;
   margin: 0 auto;
   color: var(--primaria-texto);
@@ -3616,17 +3619,37 @@ button.catalogo-linha:hover {
   display: inline-flex;
 }
 
-button.selo-simulado {
-  min-height: 24px;
+/* Área de toque de 44px; margem negativa mantém a altura da linha do título. */
+.selo-demo-botao {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -10px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
   cursor: pointer;
   font-family: inherit;
+}
+
+.selo-demo-botao .selo-simulado {
+  min-height: 24px;
   transition: border-color 120ms ease-out, color 120ms ease-out;
 }
 
-button.selo-simulado:hover,
-button.selo-simulado[aria-expanded='true'] {
+.selo-demo-botao:hover .selo-simulado,
+.selo-demo-botao[aria-expanded='true'] .selo-simulado {
   border-color: var(--texto-suave);
   color: var(--texto);
+}
+
+.selo-demo-botao:focus-visible {
+  outline: none;
+}
+
+.selo-demo-botao:focus-visible .selo-simulado {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
 }
 
 .selo-demo-nota {
@@ -3652,17 +3675,6 @@ button.selo-simulado[aria-expanded='true'] {
   display: none;
 }
 
-@media (max-width: 720px) {
-  /* Alvo de toque de 44px sem aumentar o desenho do selo */
-  button.selo-simulado {
-    position: relative;
-  }
-  button.selo-simulado::after {
-    content: '';
-    position: absolute;
-    inset: -10px -6px;
-  }
-}
 
 /* ---------- Caixa de e-mail: lista + leitura ---------- */
 .email-importar {
@@ -3970,3 +3982,157 @@ button.selo-simulado[aria-expanded='true'] {
 .empresa-numeros div { background: none; padding: 0; text-align: left; display: flex; gap: 6px; align-items: baseline; }
 .empresa-numeros dt { font-size: 13px; color: var(--texto-suave); }
 .empresa-numeros dd { margin: 0; font-size: 15px; font-weight: 700; }
+
+/* ---------- Alvos de toque ≥ 44px (S9.3 da lente do solicitante) ----------
+   WCAG 2.5.8 exige 24px; a meta do projeto é 44px em tudo que se toca.
+   Estes eram as exceções medidas (20–41px). Sem mudar o desenho: só a área. */
+.aviso-incidente .botao-pequeno {
+  min-height: 44px;
+}
+
+/* Link dentro do parágrafo: padding vertical em elemento inline aumenta a
+   área de toque sem mexer na altura da linha. */
+.aviso-incidente p a {
+  display: inline-block;
+  padding-block: 12px;
+  margin-block: -12px;
+}
+
+.triagem-aviso summary {
+  /* list-item mantém o triângulo de abrir/fechar; o padding faz 20 + 24 = 44px
+     e a margem negativa devolve o respiro que o painel já tinha. */
+  padding-block: 12px;
+  margin-block: -12px;
+}
+
+.triagem-aviso[open] summary {
+  margin-bottom: 0;
+}
+
+.anexador-botao {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* No Novo chamado a triagem não tem painel (sem padding): a área de toque
+   cresce para dentro do espaçamento do formulário só até metade dele. */
+.novo-detalhes .triagem-aviso summary {
+  margin-block: -8px;
+}
+
+/* Foco programático no título da tela nova (troca de tela): o h1 não é
+   interativo nem entra no Tab, então não precisa de anel; o leitor de tela
+   anuncia o título. */
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* ---------- Resumo de erros (padrão único de formulário: GOV.UK) ----------
+   Uma borda de exceção, sem fundo gritante: a ação continua sendo corrigir. */
+.resumo-erros {
+  margin: 0 0 var(--esp-secao, 20px);
+  padding: 14px 16px;
+  border: 2px solid var(--perigo);
+  border-radius: var(--raio);
+  background: var(--painel);
+}
+
+.resumo-erros:focus {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.resumo-erros-titulo {
+  margin: 0 0 6px;
+  font-size: var(--fs-secao);
+}
+
+.resumo-erros ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.resumo-erros a {
+  display: inline-block;
+  min-height: 44px; /* alvo de toque; cada item numa linha própria */
+  padding-block: 11px;
+  line-height: 22px;
+  color: var(--perigo-texto);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* ---------- Selo de sincronização (conta real) ----------
+   Discreto como o selo Demo: texto de apoio com ícone, sem fundo; só a
+   recusa ganha a cor de exceção. Some quando está tudo enviado e online. */
+.selo-sync {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.selo-sync-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: var(--fs-apoio);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.selo-sync-botao:hover,
+.selo-sync-botao[aria-expanded='true'] {
+  color: var(--texto);
+  background: var(--hover);
+}
+
+.selo-sync-alerta {
+  color: var(--perigo-texto);
+}
+
+.selo-sync-nota {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 70;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--painel);
+  color: var(--texto);
+  font-size: var(--fs-apoio);
+  line-height: 1.5;
+  text-wrap: pretty;
+  box-shadow: 0 8px 24px var(--sombra);
+}
+
+.selo-sync-nota[hidden] {
+  display: none;
+}
+
+.selo-sync-paragrafo {
+  display: block;
+}
+
+.selo-sync-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.selo-sync-acoes:empty {
+  display: none;
+}

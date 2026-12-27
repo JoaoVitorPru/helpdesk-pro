@@ -889,6 +889,73 @@ await db.exec(`update public.perfis set ativo=true where id='${W.admin}'`);
     JSON.stringify(grants));
 }
 
+// --- Performance de RLS + índices de FK (v21, Onda 2) -----------------------
+// Reescreve policies para (select auth.uid())/(select helper()) e cria os
+// índices de FK que faltavam. Prova: idempotência, nenhuma chamada
+// não-envolvida sobrando, FK sem índice zerada, InitPlan no plano e matriz
+// negativa papel x operação DEPOIS da reescrita (nada enfraqueceu).
+const v21 = readFileSync(join(raiz, 'supabase', 'v21-performance-rls.sql'), 'utf8');
+for (const rodada of [1, 2]) {
+  const erroV21 = await tentar(v21);
+  ok(`v21: executa (rodada ${rodada})`, !erroV21, erroV21 ? String(erroV21.message).slice(0, 300) : '');
+  if (erroV21) { console.error(erroV21); process.exit(1); }
+}
+{
+  const [{ n }] = await q(`
+    select count(*)::int n from pg_policies
+     where schemaname in ('public','storage')
+       and (replace(replace(coalesce(qual,'') || coalesce(with_check,''),
+              '( SELECT auth.uid() AS uid)', ''),
+              '( SELECT eh_tecnico() AS eh_tecnico)', '') like '%auth.uid()%'
+         or replace(coalesce(qual,'') || coalesce(with_check,''),
+              '( SELECT eh_tecnico() AS eh_tecnico)', '') like '%eh_tecnico()%'
+         or replace(coalesce(qual,'') || coalesce(with_check,''),
+              '( SELECT meu_cargo() AS meu_cargo)', '') like '%meu_cargo()%'
+         or replace(coalesce(qual,'') || coalesce(with_check,''),
+              '( SELECT eh_auditor() AS eh_auditor)', '') like '%eh_auditor()%'
+         or replace(coalesce(qual,'') || coalesce(with_check,''),
+              '( SELECT minha_empresa() AS minha_empresa)', '') like '%minha_empresa()%'
+         or replace(coalesce(qual,'') || coalesce(with_check,''),
+              '( SELECT conta_ativa() AS conta_ativa)', '') like '%conta_ativa()%')`);
+  ok('v21: nenhuma policy com auth.uid()/helper não-envolvido', n === 0, `n=${n}`);
+  const [{ n: fkSem }] = await q(`
+    select count(*)::int n from pg_constraint c
+     where c.contype='f' and array_length(c.conkey,1)=1
+       and c.connamespace='public'::regnamespace
+       and not exists (select 1 from pg_index i
+                        where i.indrelid=c.conrelid and i.indkey[0]=c.conkey[1])`);
+  ok('v21: nenhuma FK sem índice líder', fkSem === 0, `n=${fkSem}`);
+  const idx = await q(`select indexname from pg_indexes
+    where indexname in ('idx_chamados_empresa_status_criado','idx_caixa_email_chamado',
+                        'idx_disparos_webhook_webhook','idx_execucoes_regra_executor')`);
+  ok('v21: índices citados existem', idx.length === 4, JSON.stringify(idx));
+  const [{ n: pol }] = await q(`select count(*)::int n from pg_policies where schemaname in ('public','storage')`);
+  console.log(`  v21: ${pol} policies no total (public+storage)`);
+}
+// Plano: policy vira InitPlan (uma avaliação por consulta, não por linha).
+r = await como(U.solA, `explain select id from public.chamados`);
+ok('v21: EXPLAIN mostra InitPlan na policy de chamados',
+  !r.erro && r.rows.some((x) => JSON.stringify(x).includes('InitPlan')),
+  r.erro?.message ?? JSON.stringify(r.rows).slice(0, 300));
+// Matriz negativa papel x operação depois da reescrita.
+r = await como(U.solB, `select id from public.chamados where id='${chamadoA}'`);
+ok('v21 matriz: outro solicitante não lê chamado alheio', !r.erro && r.rows.length === 0);
+r = await como(U.solB, `update public.chamados set titulo='invadido' where id='${chamadoA}' returning id`);
+ok('v21 matriz: outro solicitante não edita chamado alheio', r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(U.solB, `delete from public.chamados where id='${chamadoA}' returning id`);
+ok('v21 matriz: outro solicitante não apaga chamado alheio', r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(U.solA, `select id from public.comentarios where chamado_id='${chamadoA}' and interna`);
+ok('v21 matriz: solicitante não lê nota interna', !r.erro && r.rows.length === 0);
+r = await como(U.auditor, `insert into public.comentarios (chamado_id, autor_id, texto)
+  values ('${chamadoA}', '${U.auditor}', 'auditor pos-v21')`);
+ok('v21 matriz: auditor não comenta', !!r.erro);
+r = await comoAnon(`select id from public.chamados where id='${chamadoA}'`);
+ok('v21 matriz: anon não lê chamados', !!r.erro || r.rows.length === 0);
+r = await como(U.solA, `select id from public.chamados where id='${chamadoA}'`);
+ok('v21 matriz: dono continua lendo o próprio chamado', !r.erro && r.rows.length === 1);
+r = await como(U.tecnico, `select id from public.chamados where id='${chamadoA}'`);
+ok('v21 matriz: técnico continua lendo a fila', !r.erro && r.rows.length === 1);
+
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }
 await db.close();

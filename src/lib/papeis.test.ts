@@ -10,6 +10,7 @@ import {
   TELAS_ENTRADA,
   hubDaTela,
   ROTULO_STATUS_SIMPLES,
+  traduzirHistoricoSolicitante,
   chamadosVisiveisPara,
   ehSolicitanteDoChamado,
   ehTecnico,
@@ -209,5 +210,20 @@ describe('navegação v8 (hubs + conta)', () => {
     expect(hubDaTela('auditoria')).toBe('configuracao');
     expect(hubDaTela('caixa')).toBeNull();
     expect(hubDaTela('dashboard')).toBeNull();
+  });
+});
+
+describe('histórico em linguagem simples (Onda 2)', () => {
+  it('traduz status, atribuição e escalonamento; resto passa como está', () => {
+    expect(traduzirHistoricoSolicitante('Status alterado de Aberto para Em atendimento'))
+      .toBe('Seu pedido agora está: sendo atendido');
+    expect(traduzirHistoricoSolicitante('Status alterado de Resolvido para Fechado'))
+      .toBe('Seu pedido agora está: concluído');
+    expect(traduzirHistoricoSolicitante('Atribuído para Alex Ribeiro'))
+      .toBe('Alex Ribeiro passou a cuidar do seu pedido');
+    expect(traduzirHistoricoSolicitante('Escalonamento automático: prioridade alta. Motivo qualquer'))
+      .toBe('A equipe foi avisada para dar prioridade ao seu pedido');
+    expect(traduzirHistoricoSolicitante('Chamado criado pelo catálogo'))
+      .toBe('Chamado criado pelo catálogo');
   });
 });

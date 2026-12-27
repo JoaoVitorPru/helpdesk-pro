@@ -84,7 +84,7 @@ test('base: busca primeiro, títulos agrupados sem repetir e categorias como ân
 test('ajuda do solicitante: sem governança e com aba de chat com a TI', async ({ page }) => {
   await entrarComo(page, 'Fernanda Rocha');
   await nav(page).getByRole('button', { name: /^Ajuda/ }).click();
-  await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ajuda' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Governança da base' })).toHaveCount(0);
   const abas = page.getByRole('navigation', { name: 'Ajuda' });
   await expect(abas.getByRole('button', { name: 'Artigos' })).toHaveAttribute('aria-current', 'page');
@@ -119,7 +119,7 @@ test('catálogo: lista com prazo em texto; gerenciar é discreto e só para quem
   await expect(page.getByRole('button', { name: 'Gerenciar serviços' })).toHaveCount(0);
   // Prazo efetivo em texto claro ("Prazo de atendimento: até …"), não o
   // prazo cru do serviço: alta + 2h do serviço = até 2 horas.
-  await expect(page.getByRole('button', { name: /Redefinir senha ou MFA.*Prazo de atendimento: até 2 horas Pedir/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Redefinir senha ou segundo fator \(MFA\).*Prazo de atendimento: até 2 horas/ })).toBeVisible();
 
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());

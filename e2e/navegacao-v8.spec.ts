@@ -197,6 +197,6 @@ test.describe('celular', () => {
       await expect(nav(page).getByRole('button', { name: destino })).toBeVisible();
     }
     await nav(page).getByRole('button', { name: 'Ajuda' }).tap();
-    await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ajuda' })).toBeVisible();
   });
 });

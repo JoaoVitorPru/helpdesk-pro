@@ -4,13 +4,11 @@
 // deste navegador quando a pessoa usa a conta real (ver supabase/v4.sql para
 // levá-los ao banco).
 
-import { ARTIGOS } from './artigos';
 import { ativosExemplo, type Ativo } from './ativos';
 import { anexarAuditoria, type RegistroAuditoria } from './auditoria';
 import { SERVICOS_PADRAO, type Servico } from './catalogo';
 import { POLITICA_SLA_PADRAO, type PoliticaSla } from './domain';
 import { caixaExemplo, type ItemCaixa } from './email';
-import { estatisticasIniciais, type EstatisticasArtigos } from './helpcenter';
 import { MACROS_PADRAO, type Macro } from './macros';
 import { REGRAS_PADRAO, type ExecucaoRegra, type Regra } from './regras';
 import { WEBHOOKS_PADRAO, type DisparoWebhook, type Webhook } from './webhooks';
@@ -82,7 +80,7 @@ export interface DadosOperacao {
 export type ParteOperacao = keyof DadosOperacao;
 
 const PREFIXO = 'helpdesk-pro-v4';
-const CHAVE_ESTAT = `${PREFIXO}:ajuda:estatisticas`;
+export const CHAVE_ESTAT = `${PREFIXO}:ajuda:estatisticas`;
 export const LIMITE_LOG = 300;
 
 export const chaveOperacao = (escopo: Escopo, parte: ParteOperacao) => `${PREFIXO}:${escopo}:${parte}`;
@@ -396,44 +394,16 @@ export function auditarNoStorage(escopo: Escopo, registros: RegistroAuditoria[])
 
 // ---- Central de ajuda (pública, sem escopo de login) ----------------------
 
-export function carregarEstatisticas(agora: Date = new Date()): EstatisticasArtigos {
-  const salvo = ler<Record<string, unknown>>(CHAVE_ESTAT);
-  if (salvo && typeof salvo === 'object' && !Array.isArray(salvo)) {
-    const limpo: EstatisticasArtigos = {};
-    for (const [id, v] of Object.entries(salvo).slice(0, 500)) {
-      if (id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
-      if (!v || typeof v !== 'object') continue;
-      const e = v as Record<string, unknown>;
-      const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(1_000_000, Math.floor(x)) : 0);
-      limpo[id] = {
-        visualizacoes: num(e.visualizacoes),
-        util: num(e.util),
-        naoUtil: num(e.naoUtil),
-        ultimaVisualizacao: typeof e.ultimaVisualizacao === 'string' ? e.ultimaVisualizacao : null,
-        revisadoEm: typeof e.revisadoEm === 'string' ? e.revisadoEm : agora.toISOString().slice(0, 10),
-      };
-    }
-    if (Object.keys(limpo).length) return { ...estatisticasIniciais(ARTIGOS, agora), ...limpo };
-  }
-  return estatisticasIniciais(ARTIGOS, agora);
-}
-
-export function salvarEstatisticas(stats: EstatisticasArtigos): void {
-  try {
-    localStorage.setItem(CHAVE_ESTAT, JSON.stringify(stats));
-  } catch {
-    /* ignora */
-  }
-}
-
-export function restaurarEstatisticas(agora: Date = new Date()): EstatisticasArtigos {
+/** Apaga as estatísticas locais da central de ajuda (voltam ao padrão na próxima leitura). */
+export function apagarEstatisticasAjuda(): void {
   try {
     localStorage.removeItem(CHAVE_ESTAT);
   } catch {
     /* ignora */
   }
-  return carregarEstatisticas(agora);
 }
+// carregar/salvar/restaurar as estatísticas (dependem dos artigos
+// embutidos, ~17 kB) ficam em ./estatisticasAjuda.ts, fora do chunk principal.
 
 /** Todas as chaves que a demo usa, para "apagar meus dados" e para a exportação de preferências. */
 export function chavesDaDemo(): string[] {

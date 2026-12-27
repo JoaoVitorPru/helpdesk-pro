@@ -226,7 +226,7 @@ describe('notificações', () => {
     const movido = aplicarTransicao({ ...base, tecnico: 'Alex Ribeiro' }, 'em_atendimento', new Date(AGORA.getTime() - 60_000));
     const daFernanda = gerarNotificacoes([movido], solicitante, AGORA).filter((n) => n.tipo === 'status');
     expect(daFernanda).toHaveLength(1);
-    expect(daFernanda[0].texto).toBe('Status alterado para Em atendimento');
+    expect(daFernanda[0].texto).toBe('Seu pedido agora está: sendo atendido');
   });
 
   it('evento fora da janela de 72h só fica enquanto não lido; ordena do mais recente; painel com teto avisado', () => {

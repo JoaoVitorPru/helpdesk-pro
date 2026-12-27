@@ -407,17 +407,19 @@ export function SeloDemo({ explicacao, rotulo = 'Demo' }: { explicacao: string; 
 
   return (
     <span className="selo-demo" ref={raiz}>
+      {/* Alvo de 44px de altura (S9.3) com o desenho do selo do mesmo tamanho:
+          o botão é a área de toque; o selo visível é o span de dentro. */}
       <button
         ref={botao}
         type="button"
-        className="selo-simulado"
+        className="selo-demo-botao"
         title={explicacao}
         aria-expanded={aberto}
         aria-controls={id}
         aria-describedby={id}
         onClick={() => setAberto((a) => !a)}
       >
-        {rotulo}
+        <span className="selo-simulado">{rotulo}</span>
       </button>
       <span id={id} role="note" className="selo-demo-nota" hidden={!aberto}>
         {explicacao}

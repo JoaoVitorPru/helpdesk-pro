@@ -1,6 +1,6 @@
 <!-- Assunto: Confirme a troca de e-mail no HelpDesk Pro -->
 <!DOCTYPE html>
-<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,7 +17,7 @@
 </style>
 </head>
 <body style="margin:0;padding:0;background:#f6f4ee;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<div style="display:none;max-height:0;overflow:hidden;">Você pediu para trocar o e-mail da sua conta para {{ .NewEmail }}. Toque no botão abaixo para confirmar a troca.</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Foi pedida a troca do e-mail da sua conta para {{ .NewEmail }}. Toque no botão abaixo para confirmar a troca. Se você não pediu isso, não toque no botão: sua conta pode estar sendo acessada por outra pessoa — troque sua senha e avise a equipe de suporte.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="fundo" style="background:#f6f4ee;padding:32px 12px;">
 <tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" class="cartao" style="width:560px;max-width:100%;background:#fffdf8;border:1px solid #e2ddd0;border-radius:12px;overflow:hidden;">
@@ -30,11 +30,11 @@
   <tr><td class="pad" style="padding:30px 32px 6px;">
     <h1 class="titulo" style="margin:0 0 12px;font-size:24px;line-height:1.3;color:#1e2622;">Confirmar novo e-mail</h1>
     <p class="texto" style="margin:0;font-size:16px;line-height:1.6;color:#2c3630;">Olá,</p>
-    <p class="texto" style="margin:8px 0 0;font-size:16px;line-height:1.6;color:#2c3630;">Você pediu para trocar o e-mail da sua conta para {{ .NewEmail }}. Toque no botão abaixo para confirmar a troca.</p>
+    <p class="texto" style="margin:8px 0 0;font-size:16px;line-height:1.6;color:#2c3630;">Foi pedida a troca do e-mail da sua conta para {{ .NewEmail }}. Toque no botão abaixo para confirmar a troca. Se você não pediu isso, não toque no botão: sua conta pode estar sendo acessada por outra pessoa — troque sua senha e avise a equipe de suporte.</p>
   </td></tr>
 
   <tr><td align="center" style="padding:24px 32px 8px;">
-    <a href="{{ .SiteURL }}#/confirmar?token_hash={{ .TokenHash }}&type=email_change" style="display:inline-block;background:#2563eb;color:#fffdf8;text-decoration:none;font-size:16px;font-weight:700;padding:15px 34px;border-radius:8px;">Confirmar troca de e-mail</a>
+    <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="{{ .SiteURL }}#/confirmar?token_hash={{ .TokenHash }}&type=email_change" style="width:280px;height:50px;v-text-anchor:middle;" arcsize="16%" fillcolor="#2563eb" strokecolor="#2563eb"><v:textbox inset="0,0,0,0"><center style="font-family:'Segoe UI',Arial,sans-serif;font-size:16px;font-weight:700;color:#fffdf8;">Confirmar troca de e-mail</center></v:textbox></v:roundrect><![endif]--><!--[if !mso]><!--><a href="{{ .SiteURL }}#/confirmar?token_hash={{ .TokenHash }}&type=email_change" style="display:inline-block;background:#2563eb;color:#fffdf8;text-decoration:none;font-size:16px;font-weight:700;padding:15px 34px;border-radius:8px;">Confirmar troca de e-mail</a><!--<![endif]-->
   </td></tr>
   <tr><td class="pad" style="padding:10px 32px 0;">
     <p class="suave" style="margin:0;font-size:14px;line-height:1.6;color:#5c665f;">Este link vale por 24 horas, só pode ser usado uma vez e só o link mais novo vale. Enquanto não confirmar, o e-mail atual continua valendo para entrar.</p>
@@ -43,7 +43,7 @@
   <tr><td class="pad" style="padding:22px 32px 28px;">
     <div style="border-top:1px solid #e2ddd0;padding-top:16px;">
       <p class="rodape" style="margin:0;font-size:13px;line-height:1.6;color:#5c665f;"><strong>Não foi você?</strong> Ignore este e-mail — nenhuma alteração será feita na sua conta. Se isso se repetir, avise a equipe de suporte.</p>
-      <p class="rodape" style="margin:10px 0 0;font-size:12px;line-height:1.6;color:#7a837c;">HelpDesk Pro · Central de suporte de TI<br>Este é um e-mail automático, não responda a esta mensagem.</p>
+      <p class="rodape" style="margin:10px 0 0;font-size:12px;line-height:1.6;color:#5c665f;">HelpDesk Pro · Central de suporte de TI<br>Mensagem automática do sistema de acesso: responder a este e-mail não chega a ninguém. Se precisar de ajuda, abra um chamado na central de suporte ou fale com a equipe pelo canal que você já usa.</p>
     </div>
   </td></tr>
 </table>

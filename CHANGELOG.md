@@ -4,6 +4,78 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.17.0] — 2026-12-27
+
+Onda 2 da maratona de revisão: performance medida, acessibilidade, e-mail
+e banco. 814 testes unitários + 168 E2E (incl. axe) + 199 verificações de
+banco. SQL novo: `supabase/v21-performance-rls.sql` (pendente de aplicar
+no projeto real; sem ela nada quebra). Templates de e-mail atualizados
+(pendentes de reaplicar no painel — ver `supabase/email-templates/README.md`).
+
+### Performance
+- **Chunk principal 1.031.531 → 642.563 B crus (~308,6 → 203,9 kB gzip)**:
+  Supabase, seed, artigos, motor de sync, sino, painel da fila, e-mail e
+  ITIL fora do caminho do login/demo (import dinâmico no uso). Meta de
+  referência < 200 kB gzip não alcançada — o resto é App/domínio/validação
+  do estado; registrado no README.
+- **Orçamento de bundle** executável (`npm run orcamento:bundle`, teto =
+  alcançado + ~5%, falha com exit 1). CI segue fora do remoto (escopo
+  `workflow`).
+- **Render**: linhas da tabela e cartões do kanban com `React.memo`;
+  relógio de 60 s fora da raiz (só quem mostra SLA re-renderiza); busca
+  com debounce (250 ms na fila, 150 ms na busca global); contagens dos
+  filtros rápidos memoizadas (custavam ~2 s/tecla com 3.000 chamados).
+  Medido: "Mostrar mais" ~458 → ~90–175 ms; digitar na busca com 3.000
+  chamados ~33 ms/tecla (lente: 50–107 ms).
+- **Banco (v21)**: 36 índices de FK que faltavam + composto
+  `chamados(empresa_id, status, criado_em desc, id desc)`; as 212 policies
+  reescritas para `(select auth.uid())`/`(select helper())` via
+  `ALTER POLICY` programático idempotente, sem enfraquecer nada (matriz
+  negativa papel × operação no harness). Harness local: `count(*)` em
+  3.000 chamados 67,5 → 1,7 ms (solicitante), 31,4 → 1,6 ms (técnico).
+
+### Acessibilidade
+- Contraste medido e testado: estrela vazia 1,33:1 → ≥ 3:1; "Avalie o
+  atendimento" 4,42:1 → ≥ 4,5:1, nos dois temas.
+- Alvos de toque citados na lente levados a ≥ 44 px; foco da troca de tela
+  vai para o `h1`; nome acessível do sino contém o número visível (2.5.3).
+- Padrão único de erro de formulário (GOV.UK + Baymard): resumo focável
+  "Há um problema" linkando para o campo, mesma redação do erro inline,
+  `aria-invalid`/`aria-describedby`, erro some ao corrigir, digitado
+  nunca apagado — login, novo chamado e catálogo.
+- **axe-core no Playwright** nas rotas principais e em estado de erro,
+  falhando em `serious`/`critical`, com declaração de escopo honesta no
+  README (automatizado não é conformidade total).
+
+### E-mail
+- Rodapé com contraste 3,85:1 → 5,87:1; pré-header com enchimento;
+  botão com VML para Outlook clássico; nome/contexto onde o Supabase
+  entrega variável (`{{ .Data.nome }}`, `{{ .Email }}`); "não responda"
+  trocado por canal honesto; validade de 24 h do código de reautenticação
+  declarada como trade-off do ajuste único. Identidade que falta
+  (domínio próprio + SPF/DKIM/DMARC + SMTP) documentada como
+  decisão/custo — nada gasto, nenhum e-mail enviado, painel intocado.
+
+### Sincronização visível
+- Selo discreto na conta real: pendências de envio, offline e recusadas,
+  com "tentar agora"; some quando está tudo enviado e online. A demo
+  nunca mostra.
+- Outbox não desiste calada: depois das tentativas rápidas, retry
+  espaçado (até 1 h) mantendo a operação; cortar a fila no teto de 200
+  avisa (toast + selo) e registra as recusadas em vez de descartar.
+- Tetos de 500 (técnicos, pessoas por cargo, fotos) viraram paginação de
+  verdade — a pessoa 501 não some mais em silêncio.
+
+### Linguagem simples (solicitante)
+- Notificações sem jargão ("passou do prazo combinado", "a equipe foi
+  avisada para dar prioridade", status simples); histórico do detalhe
+  traduzido na exibição (dado gravado intacto); "Base de conhecimento"
+  vira "Ajuda" para quem pede, com categoria explicada; catálogo sem
+  "Facilities"/"homologado" soltos e prazo dizendo que são horas corridas;
+  equipamentos com "número do equipamento"; Meus dados e Aplicativo
+  reescritos, bastidor em detalhes recolhidos. Técnico continua vendo o
+  termo técnico nas telas dele.
+
 ## [8.16.0] — 2026-12-27
 
 Onda 1 da maratona de revisão (lentes solicitante, técnico, backend/e-mail e

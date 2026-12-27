@@ -26,8 +26,11 @@ import {
   decidirUpdateSemLinha,
   ehPkDuplicada,
   montarAviso,
+  avisarTeto,
+  paginarAteOFim,
   paginarComTeto,
   passoAuxiliar,
+  textoTetoPessoas,
   uuidDeterministico,
   type ListagemLimitada,
 } from './integridade';
@@ -364,15 +367,22 @@ export function criarRepositorioSupabase(): Repositorio {
   }
 
   async function carregarTecnicos(): Promise<Tecnico[]> {
-    const { data, error } = await comTimeout((signal) => cliente!
-      .from('perfis')
-      .select('id, nome')
-      .eq('papel', 'tecnico')
-      .order('nome')
-      .limit(500)
-      .abortSignal(signal), 15_000, 'Não foi possível carregar os técnicos');
-    falhou(error, 'Não foi possível carregar os técnicos');
-    tecnicos = (data ?? []) as Tecnico[];
+    // Paginado até o fim (antes: limit(500) — o técnico 501 sumia da
+    // atribuição e atualizarChamado recusava atribuir a ele).
+    const { linhas, cortado } = await paginarAteOFim(async (de, ate) => {
+      const { data, error } = await comTimeout((signal) => cliente!
+        .from('perfis')
+        .select('id, nome')
+        .eq('papel', 'tecnico')
+        .order('nome')
+        .order('id')
+        .range(de, ate)
+        .abortSignal(signal), 15_000, 'Não foi possível carregar os técnicos');
+      falhou(error, 'Não foi possível carregar os técnicos');
+      return (data ?? []) as Tecnico[];
+    });
+    if (cortado) avisarTeto(textoTetoPessoas('técnicos'));
+    tecnicos = linhas;
     return tecnicos;
   }
 

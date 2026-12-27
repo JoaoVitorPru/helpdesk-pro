@@ -94,7 +94,7 @@ test.describe('computador', () => {
     // (A automação pode gerar avisos logo após entrar: lê os dois juntos até estabilizar.)
     await expect(async () => {
       const nome = (await sino.getAttribute('aria-label')) ?? '';
-      const n = Number(/(\d+) não/.exec(nome)?.[1] ?? 0);
+      const n = Number(/\((\d+) ao todo\)/.exec(nome)?.[1] ?? /(\d+) não/.exec(nome)?.[1] ?? 0);
       expect(n).toBeGreaterThan(0);
       expect(await page.locator('.sino-contador').textContent()).toBe(n > 9 ? '9+' : String(n));
     }).toPass({ timeout: 5000 });

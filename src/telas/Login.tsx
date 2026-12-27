@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, MailCheck } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import {
@@ -7,8 +7,9 @@ import {
   entrar as entrarSupabase,
   entrarComProvedor,
   recuperarSenha,
+  preCarregarContaReal,
   reenviarConfirmacao,
-} from '../lib/auth';
+} from '../lib/contaReal';
 import {
   VALIDADE_LINK_EMAIL,
   avaliarSenha,
@@ -23,6 +24,8 @@ import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
 import { Avatar, MarcaIcone } from '../componentes';
+import { ErroCampo, ResumoErros } from '../formErros';
+import { itensDoResumo, propsDeErro, useErrosFormulario } from '../formErrosEstado';
 import { ROTA_AJUDA } from '../lib/helpcenter';
 
 /** Uma frase para cada perfil: o suficiente para escolher o lado que quer testar. */
@@ -102,12 +105,28 @@ function FormularioContaReal({
   const [carregando, setCarregando] = useState(false);
   const [erroLogin, setErroLogin] = useState(false);
   const campoEmail = useRef<HTMLInputElement>(null);
+  // Padrão único de erro (formErros.tsx): erro ligado ao campo + resumo focável.
+  // Senha e nome só valem no "criar conta"; no entrar, a senha só precisa existir.
+  const regras = useMemo(
+    () => ({
+      email: (v: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? null : 'Informe o e-mail no formato nome@empresa.com.br.'),
+      senha: (v: string) =>
+        modo === 'criar' ? (v.length < 8 ? 'A senha deve ter pelo menos 8 caracteres.' : null)
+        : modo === 'entrar' ? (v ? null : 'Informe a senha.')
+        : null,
+      nome: (v: string) => (modo === 'criar' && v.trim().length < 3 ? 'Informe seu nome completo.' : null),
+    }),
+    [modo],
+  );
+  const { erros, validarTodos, aoMudar, aoSair, limpar: limparErros } = useErrosFormulario(regras);
+  const [sinalResumo, setSinalResumo] = useState(0);
 
   function trocarModo(novo: ModoLogin) {
     setModo(novo);
     setErro('');
     setAviso('');
     setErroLogin(false);
+    limparErros();
   }
 
   async function enviar(e: React.FormEvent) {
@@ -115,9 +134,11 @@ function FormularioContaReal({
     setErro('');
     setAviso('');
     setErroLogin(false);
-    if (!email.includes('@')) return setErro('Informe um e-mail válido.');
-    if (modo === 'criar' && senha.length < 8) return setErro('A senha deve ter pelo menos 8 caracteres.');
-    if (modo === 'criar' && nome.trim().length < 3) return setErro('Informe seu nome completo.');
+    const problemas = validarTodos({ email, senha, nome });
+    if (problemas.email || problemas.senha || problemas.nome) {
+      setSinalResumo((n) => n + 1);
+      return;
+    }
     setCarregando(true);
     try {
       if (modo === 'recuperar') {
@@ -232,11 +253,32 @@ function FormularioContaReal({
           <p className="texto-suave">Já confirmou o e-mail? É só entrar com e-mail e senha abaixo.</p>
         </div>
       )}
-      <form onSubmit={enviar} className="login-form">
+      {/* Pré-carrega o cliente da conta real quando a pessoa começa a usar
+          este formulário (tocar/digitar) — não no autofoco: quem só abre
+          a página ou vai para a demo não baixa o Supabase. Quem clica em
+          Entrar antes do download terminar vê "Aguarde…" até concluir. */}
+      <form onSubmit={enviar} className="login-form" noValidate onPointerDownCapture={preCarregarContaReal} onInputCapture={preCarregarContaReal}>
+        <ResumoErros
+          itens={itensDoResumo(erros, [
+            { campo: 'nome', idCampo: 'login-nome' },
+            { campo: 'email', idCampo: 'login-email' },
+            { campo: 'senha', idCampo: 'login-senha' },
+          ])}
+          focarSinal={sinalResumo}
+        />
         {modo === 'criar' && (
           <label>
             Nome completo
-            <input maxLength={200} value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" autoFocus />
+            <input
+              maxLength={200}
+              value={nome}
+              {...propsDeErro('login-nome', erros.nome)}
+              onChange={(e) => { setNome(e.target.value); aoMudar('nome', e.target.value); }}
+              onBlur={(e) => aoSair('nome', e.target.value)}
+              autoComplete="name"
+              autoFocus
+            />
+            <ErroCampo idCampo="login-nome" erro={erros.nome} />
           </label>
         )}
         <label>
@@ -247,10 +289,13 @@ function FormularioContaReal({
             type="email"
             placeholder="voce@empresa.com.br"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            {...propsDeErro('login-email', erros.email)}
+            onChange={(e) => { setEmail(e.target.value); aoMudar('email', e.target.value); }}
+            onBlur={(e) => aoSair('email', e.target.value)}
             autoComplete="email"
             autoFocus={modo !== 'criar'}
           />
+          <ErroCampo idCampo="login-email" erro={erros.email} />
         </label>
         {modo !== 'recuperar' && (
           <label>
@@ -260,7 +305,9 @@ function FormularioContaReal({
                 maxLength={128}
                 type={mostrarSenha ? 'text' : 'password'}
                 value={senha}
-                onChange={(e) => setSenha(e.target.value)}
+                {...propsDeErro('login-senha', erros.senha)}
+                onChange={(e) => { setSenha(e.target.value); aoMudar('senha', e.target.value); }}
+                onBlur={(e) => aoSair('senha', e.target.value)}
                 autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
               />
               <button type="button" className="campo-senha-olho" aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setMostrarSenha((v) => !v)}>
@@ -275,6 +322,7 @@ function FormularioContaReal({
                 </small>
               </span>
             )}
+            <ErroCampo idCampo="login-senha" erro={erros.senha} />
           </label>
         )}
         {modo === 'recuperar' && (

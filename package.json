@@ -1,7 +1,7 @@
 {
   "name": "helpdesk-pro",
   "private": true,
-  "version": "8.16.0",
+  "version": "8.17.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc -b",
     "test:coverage": "vitest run --coverage",
-    "test:banco": "node tests/banco.mjs"
+    "test:banco": "node tests/banco.mjs",
+    "orcamento:bundle": "node tools/orcamento-bundle.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
@@ -23,6 +24,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",

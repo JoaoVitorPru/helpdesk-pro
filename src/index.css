@@ -1112,7 +1112,7 @@ label {
   --texto: #ece9e0;
   --texto-suave: #a8aea6;
   --borda: #2e3331;
-  --borda-campo: #6b726d;
+  --borda-campo: #767d78; /* ≥ 3:1 também no hover escuro (estrela vazia, contorno de campo) */
   --superficie-2: #232826;
   --hover: #262b29;
   --trilha: #2e3331;
@@ -1576,7 +1576,10 @@ kbd {
   padding: 0 1px;
   font-size: var(--fs-titulo);
   line-height: 1;
-  color: var(--borda);
+  /* Contorno da estrela vazia ≥ 3:1 (WCAG 1.4.11): --borda dava 1,33:1 e
+     sumia. --borda-campo: 3,82:1 no painel claro, 3,30:1 no escuro
+     (conferido em src/lib/contraste.test.ts). */
+  color: var(--borda-campo);
 }
 
 button.estrela:disabled {

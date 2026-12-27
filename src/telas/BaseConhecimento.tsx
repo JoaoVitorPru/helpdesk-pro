@@ -9,6 +9,13 @@ import type { Chamado } from '../lib/domain';
 import type { Empresa } from '../lib/empresas';
 import { EstadoVazio, TituloComSelo } from '../componentes';
 
+/** Categoria na língua de quem pede (o dado continua o mesmo). */
+const ROTULO_CATEGORIA_SIMPLES: Partial<Record<Categoria, string>> = {
+  'Active Directory': 'Senha e acesso à rede (Active Directory)',
+};
+const rotuloCategoria = (c: Categoria, simples: boolean) =>
+  simples ? (ROTULO_CATEGORIA_SIMPLES[c] ?? c) : c;
+
 /** id estável do grupo, para a âncora de categoria rolar até ele. */
 const idDoGrupo = (c: Categoria) =>
   `base-grupo-${c
@@ -20,11 +27,14 @@ const idDoGrupo = (c: Categoria) =>
 function ListaTitulos({
   artigos,
   comCategoria = false,
+  simples = false,
   onAbrir,
 }: {
   artigos: Artigo[];
   /** Só na busca (lista misturada); dentro do grupo a categoria já é o título. */
   comCategoria?: boolean;
+  /** Solicitante: categoria explicada, sem jargão solto. */
+  simples?: boolean;
   onAbrir: (id: string) => void;
 }) {
   return (
@@ -33,7 +43,7 @@ function ListaTitulos({
         <li key={a.id}>
           <button type="button" className="base-item" onClick={() => onAbrir(a.id)}>
             <span className="base-item-titulo">{a.titulo}</span>
-            {comCategoria && <span className="base-item-categoria">{a.categoria}</span>}
+            {comCategoria && <span className="base-item-categoria">{rotuloCategoria(a.categoria, simples)}</span>}
           </button>
         </li>
       ))}
@@ -146,7 +156,7 @@ export function BaseConhecimento({
   return (
     <div className="base">
       <header className="cabecalho base-cabecalho">
-        <h1>Base de conhecimento</h1>
+        <h1>{podeGerenciar || podeEditar ? 'Base de conhecimento' : 'Ajuda'}</h1>
         {podeGerenciar && (
           <button type="button" className="link-acao base-gov-link" onClick={() => setVista('governanca')}>
             Governança da base
@@ -183,7 +193,7 @@ export function BaseConhecimento({
           acao={{ rotulo: 'Abrir um chamado', onClick: onNovoChamado }}
         />
       ) : comTermo ? (
-        <ListaTitulos artigos={lista} comCategoria onAbrir={onAbrirArtigo} />
+        <ListaTitulos artigos={lista} comCategoria simples={!(podeGerenciar || podeEditar)} onAbrir={onAbrirArtigo} />
       ) : (
         <>
           <nav className="base-categorias" aria-label="Categorias">
@@ -191,7 +201,7 @@ export function BaseConhecimento({
               {usadas.map((c) => (
                 <li key={c}>
                   <button type="button" className="base-categoria-link" onClick={() => irParaCategoria(c)}>
-                    {c}
+                    {rotuloCategoria(c, !(podeGerenciar || podeEditar))}
                   </button>
                 </li>
               ))}
@@ -201,7 +211,7 @@ export function BaseConhecimento({
             {usadas.map((c) => (
               <section key={c} className="base-grupo" aria-labelledby={`${idDoGrupo(c)}-titulo`}>
                 <h2 id={`${idDoGrupo(c)}-titulo`} tabIndex={-1}>
-                  {c}
+                  {rotuloCategoria(c, !(podeGerenciar || podeEditar))}
                 </h2>
                 <ListaTitulos artigos={lista.filter((a) => a.categoria === c)} onAbrir={onAbrirArtigo} />
               </section>

@@ -12,6 +12,7 @@ import {
   type Usuario,
 } from './domain';
 import { estaEncerrado } from './fluxo';
+import { ROTULO_STATUS_SIMPLES } from './papeis';
 
 const PREFIXO_AVISO_AUTOMACAO = 'Aviso da automação “';
 
@@ -119,7 +120,9 @@ export function gerarNotificacoes(
             ...base,
             id: `esc:${c.id}:${ev.id}`,
             tipo: 'escalonamento',
-            texto: 'Escalonado automaticamente — gestão avisada',
+            texto: usuario.papel === 'tecnico'
+              ? 'Escalonado automaticamente — gestão avisada'
+              : 'A equipe foi avisada para dar prioridade ao seu pedido',
             criadoEm: ev.criadoEm,
             ...marca(ev.criadoEm),
           });
@@ -150,7 +153,11 @@ export function gerarNotificacoes(
           ...base,
           id: `st:${c.id}:${ev.id}`,
           tipo: 'status',
-          texto: para ? `Status alterado para ${ROTULO_STATUS[para]}` : ev.descricao,
+          texto: para
+            ? usuario.papel === 'tecnico'
+              ? `Status alterado para ${ROTULO_STATUS[para]}`
+              : `Seu pedido agora está: ${ROTULO_STATUS_SIMPLES[para].toLowerCase()}`
+            : ev.descricao,
           ...(ev.autor ? { autor: ev.autor } : {}),
           criadoEm: ev.criadoEm,
           ...marca(ev.criadoEm),
@@ -198,7 +205,9 @@ export function gerarNotificacoes(
           // O estado entra no id: passar de "em risco" para "vencido" gera um aviso novo.
           id: `sla:${estado}:${c.id}`,
           tipo: estado === 'vencido' ? 'sla_vencido' : 'sla_risco',
-          texto: `${estado === 'vencido' ? 'SLA vencido' : 'SLA em risco'} · ${tempoRestanteSla(c, agora)}`,
+          texto: usuario.papel === 'tecnico'
+            ? `${estado === 'vencido' ? 'SLA vencido' : 'SLA em risco'} · ${tempoRestanteSla(c, agora)}`
+            : `${estado === 'vencido' ? 'Passou do prazo combinado' : 'Perto de passar do prazo combinado'} · ${tempoRestanteSla(c, agora)}`,
           criadoEm: new Date(quando).toISOString(),
         });
       }

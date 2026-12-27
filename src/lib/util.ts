@@ -31,6 +31,43 @@ export function focarQuandoExistir(id: string, limiteMs = 2000): void {
 }
 
 /**
+ * Troca de tela (SPA): leva o foco ao h1 da tela nova — o leitor de tela
+ * anuncia o título; focar o <main> inteiro não era anunciado de forma
+ * confiável. A tela pode ser lazy: espera o h1 aparecer (até 3 s) e cai no
+ * <main> se não houver. Nunca rouba foco: se a pessoa já moveu o foco (clicou
+ * num campo, autofoco da tela) ou se um modal está aberto, não mexe.
+ * Devolve o cancelamento (troca rápida de tela).
+ */
+export function focarTituloDaTela(idConteudo = 'conteudo', limiteMs = 3000): () => void {
+  const focoAntes = document.activeElement;
+  const inicio = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelado = false;
+  const focoLivre = () => {
+    const atual = document.activeElement;
+    if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return false;
+    return !atual || atual === document.body || atual === focoAntes;
+  };
+  const tentar = () => {
+    if (cancelado || !focoLivre()) return;
+    const conteudo = document.getElementById(idConteudo);
+    const titulo = conteudo?.querySelector<HTMLElement>('h1');
+    if (titulo) {
+      if (!titulo.hasAttribute('tabindex')) titulo.setAttribute('tabindex', '-1');
+      titulo.focus({ preventScroll: true });
+      return;
+    }
+    if (Date.now() - inicio < limiteMs) timer = setTimeout(tentar, 40);
+    else conteudo?.focus({ preventScroll: true });
+  };
+  tentar();
+  return () => {
+    cancelado = true;
+    clearTimeout(timer);
+  };
+}
+
+/**
  * Baixa um arquivo. No iPhone/PWA, `<a download>` de blob é pouco confiável:
  * usa a folha de compartilhamento com arquivo ("Salvar em Arquivos") quando
  * disponível; senão, o download clássico com revoke tardio.

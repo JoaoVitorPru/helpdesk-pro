@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useValorAtrasado } from '../hooks';
 import { Boxes, ChevronRight, Laptop, Pencil, Plus, Search, Ticket } from 'lucide-react';
-import { ROTULO_STATUS, type Chamado, type Usuario } from '../lib/domain';
+import type { Chamado, Usuario } from '../lib/domain';
+import { ROTULO_STATUS_SIMPLES } from '../lib/papeis';
 import {
   ROTULO_GARANTIA,
   ROTULO_SITUACAO_ATIVO,
@@ -171,7 +173,9 @@ export function TelaAtivos({
   const [termo, setTermo] = useState('');
   const [aberto, setAberto] = useState<string | null>(null);
   const [editando, setEditando] = useState<Ativo | null>(null);
-  const lista = buscarAtivos(ativos, termo);
+  // Busca com debounce (~200 ms): ativos não têm teto de exibição.
+  const termoBusca = useValorAtrasado(termo, 200, (v) => v.trim() === '');
+  const lista = useMemo(() => buscarAtivos(ativos, termoBusca), [ativos, termoBusca]);
   const emUso = ativos.filter((a) => a.situacao === 'em_uso').length;
   const vencendo = ativos.filter((a) => a.situacao !== 'baixado' && estadoGarantia(a, agora) === 'vencendo').length;
   const vencidas = ativos.filter((a) => a.situacao !== 'baixado' && estadoGarantia(a, agora) === 'vencida').length;
@@ -370,7 +374,7 @@ export function MeusEquipamentos({
                     <strong>{a.modelo}</strong>
                     <span className="visualmente-oculto"> · </span>
                     <small className="texto-suave">
-                      {a.tipo} · patrimônio <span className="mono">{a.patrimonio}</span>
+                      {a.tipo} · número do equipamento: <span className="mono">{a.patrimonio}</span>
                     </small>
                   </div>
                   <SeloGarantia ativo={a} agora={agora} />
@@ -378,7 +382,7 @@ export function MeusEquipamentos({
                 <p className="texto-suave equipamento-linha">
                   {doAtivo.length === 0
                     ? 'Nenhum chamado sobre este equipamento.'
-                    : `${doAtivo.length} ${doAtivo.length === 1 ? 'chamado' : 'chamados'} · último: ${ROTULO_STATUS[doAtivo[0].status].toLowerCase()}`}
+                    : `${doAtivo.length} ${doAtivo.length === 1 ? 'chamado' : 'chamados'} · último: ${ROTULO_STATUS_SIMPLES[doAtivo[0].status].toLowerCase()}`}
                 </p>
                 {doAtivo.length > 0 && <HistoricoAtivo chamados={doAtivo} onAbrir={onAbrirChamado} />}
                 <button type="button" className="botao-secundario botao-pequeno" onClick={() => onNovoChamado(a.id)}>

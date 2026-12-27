@@ -19,7 +19,7 @@ import {
   type EstadoArtigo,
 } from '../lib/onda3';
 import type { Empresa } from '../lib/empresas';
-import { carregarEstatisticas, salvarEstatisticas } from '../lib/operacao';
+import { carregarEstatisticas, salvarEstatisticas } from '../lib/estatisticasAjuda';
 import { EstadoVazio, SecaoRecolhivel } from '../componentes';
 
 const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);

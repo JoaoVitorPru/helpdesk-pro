@@ -68,7 +68,7 @@ test('mobile: quadro com chips de status', async ({ page }) => {
 test('mobile: base de conhecimento com busca e lista de títulos', async ({ page }) => {
   await entrarDemo(page, 'Fernanda Rocha');
   await page.getByRole('button', { name: /^Ajuda/ }).tap();
-  await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ajuda' })).toBeVisible();
   await page.getByLabel('Buscar artigos').fill('impressora');
   await expect(page.getByText('Impressora aparece como offline')).toBeVisible();
 });

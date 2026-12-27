@@ -85,3 +85,61 @@ cada uma na hora do envio.
    botão dela conclui e entra.
 5. Peça "Esqueci minha senha" e confira o e-mail de recuperação do
    mesmo jeito (cai na tela de criar a nova senha).
+
+## Onda 2 (v8.17) — o que mudou e o que reaplicar no painel
+
+Mudanças nos 6 arquivos (reaplicar **os 6** no painel, um a um, conferindo a
+pré-visualização antes de salvar — em especial a saudação com nome):
+
+- **Rodapé com contraste**: `#7a837c` (3,85:1, abaixo do mínimo de 4,5:1 para
+  texto pequeno) → `#5c665f` (**5,87:1** no claro; no escuro o rodapé já era
+  `#a8aea6` sobre `#1d2120` = 7,18:1).
+- **Pré-header com enchimento**: sequência invisível `&zwnj;&nbsp;` após o
+  texto, para o cliente de e-mail não completar a prévia com o começo do
+  corpo ("HelpDesk Pro Central de suporte…").
+- **Botão no Outlook clássico**: os 5 templates com botão ganharam o
+  equivalente VML (`v:roundrect`, só o Outlook/Windows lê) ao redor do link
+  normal — sem VML o Outlook ignorava padding/borda e o botão encolhia.
+  Nos demais clientes nada muda.
+- **Nome e contexto** (só onde o Supabase entrega a variável):
+  `confirmar-conta.html` saúda com `{{ .Data.nome }}` quando existe (o
+  cadastro do app grava `nome` nos metadados); `convite.html` diz quem
+  convida em termos honestos ("a equipe de suporte") e usa `.Data.nome` se
+  o convite um dia for enviado com metadados — convite pelo painel não
+  carrega quem convidou, então nenhum nome de pessoa é inventado;
+  `recuperar-senha.html` nomeia a conta (`{{ .Email }}`) e diz que foi
+  pedido agora; `trocar-email.html` serve aos dois endereços (antigo e
+  novo) e avisa que, se não foi a pessoa, a conta pode estar comprometida.
+- **"Não responda" removido**: o rodapé agora diz a verdade — responder não
+  chega a ninguém — e aponta o canal real (abrir chamado na central / canal
+  que a pessoa já usa). Com domínio próprio (abaixo), trocar por um
+  `suporte@` real com Reply-To.
+- **Validade do código de reautenticação**: continua 24h porque é o mesmo
+  ajuste único (`Email OTP expiration = 86400`) de todos os links — encurtar
+  o código encurta confirmação/convite/recuperação junto. O texto agora
+  declara isso e pede uso imediato. Trade-off consciente: reconsiderar
+  (ex.: 1h para tudo, com reenvio fácil) quando existir tela de
+  reautenticação de verdade no app.
+- **Sem versão texto puro**: o painel do Supabase só aceita o HTML do
+  template (não há campo separado de texto). Mitigação atual: HTML leve,
+  nenhuma informação essencial só na imagem. Texto puro equivalente vira
+  requisito se um dia o envio sair por SMTP/provedor próprio.
+
+## Identidade que falta (decisão/custo — nada gasto)
+
+Hoje o remetente é o de teste do Resend (`onboarding@resend.dev`), que **só
+entrega para o e-mail do dono do projeto**: confirmação, convite e
+recuperação para terceiros não saem de verdade, e remetente × link
+(`github.io`) × imagem em domínios diferentes têm cara de golpe. Nenhum
+template conserta isso. Fechar exige decisão do dono:
+
+1. **Domínio próprio do HelpDesk** (não usar o do Encomendinha) —
+   custo típico de dezenas de R$/ano.
+2. **SPF + DKIM + DMARC alinhados** nesse domínio no provedor (Resend ou
+   outro), DKIM ≥1024 bits (2048 recomendado), DMARC com relatório `rua`.
+3. **SMTP customizado no Supabase Auth** com esse remetente, tracking de
+   links desligado, e alinhar imagem/link/remetente no mesmo domínio.
+4. `Reply-To`/caixa `suporte@` real no lugar do aviso atual do rodapé.
+
+Enquanto isso não existe, o honesto é o que está: limitação declarada aqui
+e no README do projeto, sem prometer envio que não acontece.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, ArrowRight, Ban, ChevronLeft, ChevronRight, Inbox, UserPlus } from 'lucide-react';
 import { ROTULO_STATUS, STATUS_LIST, type Chamado, type Status, type Usuario } from '../lib/domain';
 import { acoesDisponiveis, agruparPorStatus, podeAssumir, proximaAcao, validarDrop } from '../lib/fluxo';
@@ -39,6 +39,16 @@ export function QuadroKanban({
   const [limites, setLimites] = useState<Partial<Record<Status, number>>>({});
   const [recolhidas, setRecolhidas] = useState<Status[]>(lerRecolhidas);
   const quadro = useRef<HTMLDivElement>(null);
+  // Estáveis: o cartão é memoizado e não re-renderiza por "Mostrar mais" nem por arrastar outro.
+  const iniciarArraste = useCallback((e: React.DragEvent, c: Chamado) => {
+    e.dataTransfer.setData('text/plain', c.id);
+    e.dataTransfer.effectAllowed = 'move';
+    setArrastando(c);
+  }, []);
+  const fimArraste = useCallback(() => {
+    setArrastando(null);
+    setSobre(null);
+  }, []);
 
   function alternarColuna(status: Status) {
     const novas = recolhidas.includes(status) ? recolhidas.filter((s) => s !== status) : [...recolhidas, status];
@@ -216,15 +226,8 @@ export function QuadroKanban({
                       onAbrir={onAbrir}
                       onMover={onMover}
                       onAssumir={onAssumir}
-                      onIniciarArraste={(e) => {
-                        e.dataTransfer.setData('text/plain', c.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                        setArrastando(c);
-                      }}
-                      onFimArraste={() => {
-                        setArrastando(null);
-                        setSobre(null);
-                      }}
+                      onIniciarArraste={iniciarArraste}
+                      onFimArraste={fimArraste}
                     />
                   </li>
                 ))}
@@ -245,7 +248,8 @@ export function QuadroKanban({
   );
 }
 
-function CartaoKanban({
+/** Cartão memoizado: só re-renderiza quando o próprio chamado, o destaque/arraste dele ou o minuto do SLA mudam. */
+const CartaoKanban = memo(function CartaoKanban({
   chamado: c,
   agora,
   usuario,
@@ -267,7 +271,7 @@ function CartaoKanban({
   onAbrir: (id: string) => void;
   onMover: (c: Chamado, para: Status) => void;
   onAssumir: (c: Chamado) => void;
-  onIniciarArraste: (e: React.DragEvent) => void;
+  onIniciarArraste: (e: React.DragEvent, c: Chamado) => void;
   onFimArraste: () => void;
 }) {
   const ordem = STATUS_LIST.indexOf(c.status);
@@ -279,7 +283,7 @@ function CartaoKanban({
     <article
       className={`kanban-cartao ${destacado ? 'destaque' : ''} ${arrastando ? 'arrastando' : ''}`}
       draggable={podeGerenciar}
-      onDragStart={onIniciarArraste}
+      onDragStart={(e) => onIniciarArraste(e, c)}
       onDragEnd={onFimArraste}
       onClick={() => onAbrir(c.id)}
       aria-label={`${c.codigo}: ${c.titulo}`}
@@ -346,7 +350,7 @@ function CartaoKanban({
       )}
     </article>
   );
-}
+});
 
 const CHAVE_RECOLHIDAS = 'helpdesk-pro-quadro-recolhidas-v8';
 

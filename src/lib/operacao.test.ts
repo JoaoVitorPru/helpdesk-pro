@@ -4,16 +4,15 @@ import { ID_REGRA_ESCALONAMENTO } from './regras';
 import {
   LIMITE_LOG,
   auditarNoStorage,
-  carregarEstatisticas,
   carregarOperacao,
   carregarParte,
   chaveOperacao,
   lerParteDaChave,
   restaurarOperacao,
-  salvarEstatisticas,
   escopoDaConta,
   salvarParte,
 } from './operacao';
+import { carregarEstatisticas, salvarEstatisticas } from './estatisticasAjuda';
 
 function storageEmMemoria(): Storage {
   const m = new Map<string, string>();
@@ -97,7 +96,7 @@ describe('salvar e restaurar', () => {
 describe('Onda 2 (5.0) na persistência por escopo', () => {
   it('demo traz equipes com membros, contratos, horas e uma conversa simulada; conta começa limpa', () => {
     const demo = carregarOperacao('demo', agora);
-    expect(demo.equipes.map((e) => e.nome)).toEqual(['Suporte N1', 'Infraestrutura', 'Sistemas', 'Recursos Humanos', 'Facilities', 'Financeiro']);
+    expect(demo.equipes.map((e) => e.nome)).toEqual(['Suporte N1', 'Infraestrutura', 'Sistemas', 'Recursos Humanos', 'Estrutura e salas', 'Financeiro']);
     expect(demo.equipes[0]!.membros.length).toBeGreaterThan(0);
     expect(demo.contratos.length).toBeGreaterThan(0);
     expect(demo.apontamentos.length).toBeGreaterThan(0);

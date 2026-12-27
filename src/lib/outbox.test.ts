@@ -8,7 +8,15 @@ import {
   flushOutbox,
   idsApagandoPendentes,
   lerOutbox,
+  MAX_OPERACOES_OUTBOX,
   MAX_TENTATIVAS_OUTBOX,
+  RETRY_ESPACADO_MS,
+  assinarOutbox,
+  definirAvisoCorteOutbox,
+  emRetryEspacado,
+  lerRecusadas,
+  limparRecusadas,
+  reagendarAgora,
   temPartePendente,
   type OperacaoOutbox,
   type StorageOutbox,
@@ -126,23 +134,92 @@ describe('flush', () => {
     expect(r.falhas[0].desistiu).toBe(true);
     expect(r.enviadas).toHaveLength(1);
     expect(lerOutbox(ESCOPO, s)).toHaveLength(0);
+    // v8.17: a recusa não some calada — fica registrada para o selo até a pessoa ver.
+    expect(lerRecusadas(ESCOPO, s)).toEqual([expect.objectContaining({ alvo: 'cargos', motivo: 'recusada' })]);
+    limparRecusadas(ESCOPO, s);
+    expect(lerRecusadas(ESCOPO, s)).toEqual([]);
   });
 
-  it('desiste após o teto de tentativas', async () => {
+  // v8.17 (antes: "desiste após o teto de tentativas"). Desistir em silêncio
+  // depois de ~20 min de rede ruim perdia o envio de vez; agora, esgotadas as
+  // tentativas rápidas, a operação continua na fila de hora em hora.
+  it('passa das tentativas rápidas para retry espaçado de 1 h, sem desistir', async () => {
     const s = storageFalso();
     enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'ativos' }, s);
     let agora = 0;
+    let espacou = 0;
     let desistiu = false;
-    for (let i = 0; i < MAX_TENTATIVAS_OUTBOX + 2 && !desistiu; i++) {
+    for (let i = 0; i < MAX_TENTATIVAS_OUTBOX + 3; i++) {
       const r = await flushOutbox({
         escopo: ESCOPO, storage: s, agora: () => agora,
         executar: async () => ({ ok: false }),
       });
-      desistiu = r.falhas.some((f) => f.desistiu);
-      agora += 10 * 60_000;
+      desistiu ||= r.falhas.some((f) => f.desistiu);
+      espacou += r.falhas.filter((f) => f.espacada).length;
+      agora += 2 * RETRY_ESPACADO_MS;
     }
-    expect(desistiu).toBe(true);
+    expect(desistiu).toBe(false);
+    expect(espacou).toBe(1); // avisa uma vez, na passagem para o modo espaçado
+    const fila = lerOutbox(ESCOPO, s);
+    expect(fila).toHaveLength(1);
+    expect(fila[0].tentativas).toBe(MAX_TENTATIVAS_OUTBOX + 3);
+    expect(fila[0].proximaEm).toBe(agora - 2 * RETRY_ESPACADO_MS + RETRY_ESPACADO_MS);
+    expect(emRetryEspacado(fila)).toBe(1);
+  });
+
+  it('operação em retry espaçado vai para o fim e não trava as outras', async () => {
+    const s = storageFalso();
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'ativos' }, s);
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'macros' }, s);
+    // ativos já gastou as tentativas rápidas menos uma.
+    const bruto = JSON.parse(s.mapa.get(`helpdesk-pro-outbox:${ESCOPO}`)!) as OperacaoOutbox[];
+    bruto[0].tentativas = MAX_TENTATIVAS_OUTBOX - 1;
+    s.setItem(`helpdesk-pro-outbox:${ESCOPO}`, JSON.stringify(bruto));
+    const r = await flushOutbox({
+      escopo: ESCOPO, storage: s, agora: () => 1_000,
+      executar: async (op) => (op.tipo === 'parte' && op.parte === 'ativos' ? { ok: false } : { ok: true }),
+    });
+    expect(r.enviadas.map((o) => (o.tipo === 'parte' ? o.parte : ''))).toEqual(['macros']);
+    const fila = lerOutbox(ESCOPO, s);
+    expect(fila).toHaveLength(1);
+    expect(fila[0]).toMatchObject({ parte: 'ativos', proximaEm: 1_000 + RETRY_ESPACADO_MS });
+  });
+
+  it('"tentar agora" tira a espera e o flush seguinte envia', async () => {
+    const s = storageFalso();
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'ativos' }, s);
+    await flushOutbox({ escopo: ESCOPO, storage: s, agora: () => 0, executar: async () => ({ ok: false }) });
+    expect(lerOutbox(ESCOPO, s)[0].proximaEm).toBeGreaterThan(0);
+    reagendarAgora(ESCOPO, s);
+    expect(lerOutbox(ESCOPO, s)[0].proximaEm).toBe(0);
+    const r = await flushOutbox({ escopo: ESCOPO, storage: s, agora: () => 0, executar: async () => ({ ok: true }) });
+    expect(r.enviadas).toHaveLength(1);
     expect(lerOutbox(ESCOPO, s)).toHaveLength(0);
+  });
+
+  it('cortar no teto avisa e registra (nunca descarta em silêncio)', () => {
+    const s = storageFalso();
+    const avisos: number[] = [];
+    definirAvisoCorteOutbox((a) => avisos.push(a.descartadas.length));
+    try {
+      for (let i = 0; i < MAX_OPERACOES_OUTBOX + 2; i++)
+        enfileirarOutbox(ESCOPO, { tipo: 'voto', artigoId: `art-${i}`, util: true }, s);
+    } finally {
+      definirAvisoCorteOutbox(null);
+    }
+    expect(lerOutbox(ESCOPO, s)).toHaveLength(MAX_OPERACOES_OUTBOX);
+    expect(avisos).toEqual([1, 1]);
+    expect(lerRecusadas(ESCOPO, s).filter((r) => r.motivo === 'teto')).toHaveLength(2);
+  });
+
+  it('avisa os assinantes quando a fila muda (selo de sincronização)', () => {
+    const s = storageFalso();
+    const vistos: string[] = [];
+    const parar = assinarOutbox((e) => vistos.push(e));
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'ativos' }, s);
+    parar();
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'macros' }, s);
+    expect(vistos).toEqual([ESCOPO]);
   });
 
   it('edição nova durante o envio não é apagada pelo flush', async () => {

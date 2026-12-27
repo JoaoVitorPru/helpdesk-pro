@@ -60,11 +60,11 @@ test('fluxo completo: abrir chamado, comentar, atender e resolver', async ({ pag
 test('base de conhecimento é pesquisável e sugere artigo no novo chamado', async ({ page }) => {
   await entrarDemo(page, 'Fernanda Rocha');
   await nav(page).getByRole('button', { name: /^Ajuda/ }).click();
-  await expect(page.getByRole('heading', { name: 'Base de conhecimento' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ajuda' })).toBeVisible();
   await page.getByLabel('Buscar artigos').fill('impressora');
   await expect(page.getByText('Impressora aparece como offline')).toBeVisible();
 
-  await page.getByRole('heading', { name: 'Base de conhecimento' }).click();
+  await page.getByRole('heading', { name: 'Ajuda' }).click();
   await page.keyboard.press('n');
   await page.getByLabel(/Título do problema/).fill('Impressora offline não imprime nada');
   await expect(page.getByText('Estes artigos podem resolver agora')).toBeVisible();

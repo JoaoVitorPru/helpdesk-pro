@@ -44,10 +44,9 @@ export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => voi
         <div>
           <h1>Aplicativo instalável</h1>
           <p className="texto-suave">
-            O HelpDesk Pro é um <strong>PWA</strong>: instala na tela inicial, abre em tela cheia com
-            ícone e atalhos próprios e funciona sem internet para a central de ajuda e a
-            demonstração — sem loja, sem custo. Abaixo, o que está pronto hoje e o que só loja
-            resolve, sem promessa vazia.
+            Dá para instalar o HelpDesk Pro na tela inicial do aparelho, como um aplicativo: abre em
+            tela cheia, com ícone próprio, e a ajuda funciona até sem internet — sem loja e sem custo.
+            Abaixo, o que está pronto hoje e o que ainda não está, sem promessa vazia.
           </p>
         </div>
       </header>
@@ -92,7 +91,7 @@ export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => voi
                 <span>
                   <strong>{a.nome}</strong> — {a.descricao}
                 </span>
-                <code>{a.url}</code>
+                <details className="atalho-url"><summary>Endereço do atalho</summary><code>{a.url}</code></details>
               </li>
             ))}
           </ul>
@@ -103,10 +102,9 @@ export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => voi
             <Bell size={16} className="icone" aria-hidden="true" /> Notificação neste aparelho
           </h2>
           <p className="texto-suave">
-            Com a sua permissão, o app mostra <strong>notificação local</strong> (gerada no próprio
-            aparelho, sem servidor) quando algo importante acontece com a página em segundo plano.
-            Push de verdade — servidor acordando o aparelho com o app fechado — exige serviço de
-            push e chaves próprias, e não está ligado.
+            Com a sua permissão, o app avisa neste aparelho quando algo importante acontece, mesmo com a
+            página em segundo plano. Aviso com o app totalmente fechado ainda não existe: ele exige um
+            serviço externo de notificações, que não está ligado.
           </p>
           <p>
             Estado atual:{' '}

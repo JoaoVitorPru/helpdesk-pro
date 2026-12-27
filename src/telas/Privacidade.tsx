@@ -112,7 +112,11 @@ export function Privacidade({
           <h2>
             <FileJson2 size={16} className="icone" aria-hidden="true" /> Exportar meus dados
           </h2>
-          <p>Um arquivo JSON legível com tudo acima e os resíduos dos cadastros deste navegador (caixa de e-mail, aprovações, apontamentos, plantão, equipes e cargo) — portabilidade (art. 18, V). Backups que você já baixou continuam com você: apague-os se quiser eliminar também essas cópias.</p>
+          <p>Um arquivo com tudo o que aparece acima, para você guardar ou levar para outro lugar. Cópias que você já baixou continuam com você: apague-as se quiser eliminar também essas cópias.</p>
+          <details>
+            <summary>Detalhes técnicos do arquivo</summary>
+            <p className="texto-suave">Formato JSON legível, incluindo os cadastros guardados neste navegador (caixa de e-mail, aprovações, apontamentos, plantão, equipes e cargo) — portabilidade (LGPD, art. 18, V).</p>
+          </details>
           <button type="button" className="botao-primario" onClick={() => onExportar(pacote())}>
             <Download size={16} className="icone" /> Baixar JSON
           </button>
@@ -125,10 +129,10 @@ export function Privacidade({
           {modo === 'demo' ? (
             <>
               <p>
-                Remove os chamados que você abriu, anonimiza seus comentários e a sua autoria na auditoria, limpa caixa de
-                e-mail, aprovações, apontamentos, plantão, equipes e cargo deste navegador, devolve seus equipamentos ao
-                estoque e limpa suas preferências. Arquivos de backup já baixados não são alcançados. <strong>Não dá para
-                desfazer</strong> (só restaurando os dados de exemplo).
+                Apaga os chamados que você abriu, tira seu nome dos comentários e do histórico de alterações, devolve
+                seus equipamentos ao estoque e limpa suas preferências e os cadastros guardados neste navegador.
+                Arquivos que você já baixou não são alcançados. <strong>Não dá para desfazer</strong> (só
+                restaurando os dados de exemplo).
               </p>
               <button type="button" className="botao-perigo" onClick={() => setConfirmando(true)}>
                 Apagar meus dados da demonstração

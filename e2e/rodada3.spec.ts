@@ -63,7 +63,18 @@ test('novo chamado: erro junto ao campo, com foco e aria-invalid', async ({ page
   await page.getByRole('button', { name: /Abrir chamado|Criar chamado|Enviar/ }).first().click();
   const titulo = page.getByLabel(/Título|Resumo/).first();
   await expect(titulo).toHaveAttribute('aria-invalid', 'true');
+  // v8.17 (padrão GOV.UK): o foco vai ao resumo "Há um problema"; cada item
+  // leva ao campo com a mesma redação do erro inline. Antes o foco ia direto
+  // ao campo — agora o resumo anuncia TODOS os erros e o link prova o caminho.
+  const resumo = page.getByRole('alert').filter({ hasText: 'Há um problema' });
+  await expect(resumo).toBeFocused();
+  await resumo.getByRole('link', { name: /título claro/ }).click();
   await expect(titulo).toBeFocused();
+  // Corrigir o campo some o erro na hora (sem reenviar) e não apaga o digitado.
+  await titulo.fill('Impressora do 2º andar parou');
+  await expect(titulo).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(titulo).toHaveValue('Impressora do 2º andar parou');
+  await expect(resumo.getByRole('link')).toHaveCount(1);
 });
 
 test('impressão: Ctrl+P no dashboard não sai em branco', async ({ page }) => {

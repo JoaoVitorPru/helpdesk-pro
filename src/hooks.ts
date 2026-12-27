@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Anima um número de onde estava até `alvo` (ease-out). Com prefers-reduced-motion,
@@ -84,4 +84,33 @@ export function useInstalacaoPwa(): { estado: EstadoInstalacao; instalar: () => 
   }
 
   return { estado, instalar };
+}
+
+/**
+ * Callback com identidade estável que sempre chama a versão mais recente de
+ * `fn` (para props de linhas memoizadas: a linha não re-renderiza só porque
+ * o pai recriou a função). Só para handlers de evento — não chame no render.
+ */
+export function useEstavel<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn);
+  useLayoutEffect(() => {
+    ref.current = fn;
+  });
+  return useCallback((...args: A) => ref.current(...args), []);
+}
+
+/**
+ * Valor que acompanha `valor` com atraso (debounce) — para filtrar listas
+ * enquanto a pessoa digita sem refiltrar a cada tecla. Limpar o campo vale
+ * na hora (resultado nunca fica "preso" num termo apagado).
+ */
+export function useValorAtrasado<T>(valor: T, ms = 200, imediato?: (v: T) => boolean): T {
+  const [atrasado, setAtrasado] = useState(valor);
+  const agoraVale = imediato ? imediato(valor) : false;
+  useEffect(() => {
+    if (agoraVale) return;
+    const t = setTimeout(() => setAtrasado(valor), ms);
+    return () => clearTimeout(t);
+  }, [valor, ms, agoraVale]);
+  return agoraVale ? valor : atrasado;
 }

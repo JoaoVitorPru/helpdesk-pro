@@ -5,6 +5,7 @@ import { comTimeout, supabase } from './supabase';
 import type { RetornoImplicit, TipoLinkEmail } from './fluxo-auth';
 import { montarOpcoesOAuth, traduzirErroSso, type ProvedorSso } from './sso';
 import { BUCKET_AVATARES, caminhoAvatar } from './perfil';
+import { avisarTeto, emLotes, paginarAteOFim, textoTetoPessoas } from './integridade';
 
 function cliente() {
   if (!supabase) throw new Error('Supabase não configurado.');
@@ -362,27 +363,37 @@ export async function removerFotoPerfil(): Promise<void> {
  */
 export async function listarFotosPerfis(): Promise<Record<string, string>> {
   try {
-    const { data, error } = await comTimeout(
-      (signal) =>
-        cliente()
-          .from('perfis')
-          .select('nome, avatar_caminho')
-          .not('avatar_caminho', 'is', null)
-          .limit(500)
-          .abortSignal(signal),
-      15_000,
-      'Não foi possível carregar as fotos',
-    );
-    if (error || !data?.length) return {};
-    const linhas = data as Array<{ nome: string; avatar_caminho: string }>;
-    const { data: assinadas, error: erroAssinar } = await comTimeout(
-      cliente().storage.from(BUCKET_AVATARES).createSignedUrls(linhas.map((l) => l.avatar_caminho), 3600),
-      15_000,
-      'Não foi possível carregar as fotos',
-    );
-    if (erroAssinar || !assinadas) return {};
+    // Paginado (antes: limit(500) e quem passasse disso ficava sem foto calado).
+    const { linhas, cortado } = await paginarAteOFim(async (de, ate) => {
+      const { data, error } = await comTimeout(
+        (signal) =>
+          cliente()
+            .from('perfis')
+            .select('nome, avatar_caminho')
+            .not('avatar_caminho', 'is', null)
+            .order('nome')
+            .order('id')
+            .range(de, ate)
+            .abortSignal(signal),
+        15_000,
+        'Não foi possível carregar as fotos',
+      );
+      if (error) throw new Error('fotos');
+      return (data ?? []) as Array<{ nome: string; avatar_caminho: string }>;
+    });
+    if (cortado) avisarTeto(textoTetoPessoas('fotos de perfil'));
+    if (!linhas.length) return {};
+    // Assina em lotes de 100 (como os anexos): um lote que falha não apaga as fotos dos outros.
     const porCaminho = new Map<string, string>();
-    for (const a of assinadas) if (a.signedUrl && a.path) porCaminho.set(a.path, a.signedUrl);
+    for (const lote of emLotes(linhas.map((l) => l.avatar_caminho))) {
+      const { data: assinadas, error: erroAssinar } = await comTimeout(
+        cliente().storage.from(BUCKET_AVATARES).createSignedUrls(lote, 3600),
+        15_000,
+        'Não foi possível carregar as fotos',
+      );
+      if (erroAssinar || !assinadas) continue;
+      for (const a of assinadas) if (a.signedUrl && a.path) porCaminho.set(a.path, a.signedUrl);
+    }
     const fotos: Record<string, string> = {};
     for (const l of linhas) {
       const url = porCaminho.get(l.avatar_caminho);
@@ -429,19 +440,25 @@ const ERRO_V20_PENDENTE =
 
 /** Pessoas e cargos como o servidor conhece (técnico lê perfis pelo RLS). */
 export async function listarPessoasCargo(): Promise<PessoaCargo[]> {
-  const { data, error } = await comTimeout(
-    (signal) =>
-      cliente()
-        .from('perfis')
-        .select('id, nome, papel, cargo')
-        .order('nome')
-        .limit(500)
-        .abortSignal(signal),
-    15_000,
-    'Não foi possível carregar as pessoas',
-  );
-  if (error) throw new Error('Não foi possível carregar as pessoas e cargos do servidor agora.');
-  return (data ?? []).flatMap((linha) => {
+  // Paginado até o fim (antes: limit(500) — a pessoa 501 sumia da tela de cargos).
+  const { linhas: data, cortado } = await paginarAteOFim(async (de, ate) => {
+    const { data: pagina, error } = await comTimeout(
+      (signal) =>
+        cliente()
+          .from('perfis')
+          .select('id, nome, papel, cargo')
+          .order('nome')
+          .order('id')
+          .range(de, ate)
+          .abortSignal(signal),
+      15_000,
+      'Não foi possível carregar as pessoas',
+    );
+    if (error) throw new Error('Não foi possível carregar as pessoas e cargos do servidor agora.');
+    return (pagina ?? []) as unknown[];
+  });
+  if (cortado) avisarTeto(textoTetoPessoas('pessoas'));
+  return data.flatMap((linha) => {
     const l = linha as { id?: unknown; nome?: unknown; papel?: unknown; cargo?: unknown };
     if (typeof l.id !== 'string' || typeof l.nome !== 'string') return [];
     return [{

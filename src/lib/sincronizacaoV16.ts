@@ -57,35 +57,10 @@ import {
 import { comTimeout, supabase } from './supabase';
 import type { Webhook } from './webhooks';
 
-export type ParteV16 =
-  | 'equipes' | 'atribuicoes' | 'ativos' | 'servicos' | 'macros' | 'regras'
-  | 'execucoes' | 'aprovacoes' | 'contratos' | 'apontamentos' | 'caixa'
-  | 'politica' | 'onda2' | 'roteamento' | 'cargos' | 'visoesRelatorio'
-  | 'webhooks' | 'integracoesConectadas' | 'backups' | 'auditoria' | 'empresas';
-
-export const PARTES_V16: ParteV16[] = [
-  'empresas', 'equipes', 'atribuicoes', 'ativos', 'servicos', 'macros',
-  'regras', 'execucoes', 'aprovacoes', 'contratos', 'apontamentos', 'caixa',
-  'politica', 'onda2', 'roteamento', 'cargos', 'visoesRelatorio', 'webhooks',
-  'integracoesConectadas', 'backups', 'auditoria',
-];
-
-/** Partes que o solicitante lê no banco (o resto é interno da equipe). */
-export const PARTES_V16_SOLICITANTE: ParteV16[] = ['empresas', 'servicos', 'politica', 'cargos', 'aprovacoes'];
-
-/** Tabela de remoção explícita por parte (null = trilha/sem delete na RLS). */
-export const TABELA_APAGAR_V16: Partial<Record<ParteV16, { tabela: string; coluna?: string; rotulo: string }>> = {
-  equipes: { tabela: 'equipes', rotulo: 'equipes' },
-  atribuicoes: { tabela: 'chamado_equipe', coluna: 'chamado_id', rotulo: 'fila do chamado' },
-  ativos: { tabela: 'ativos', rotulo: 'ativos' },
-  servicos: { tabela: 'servicos_catalogo', rotulo: 'catálogo de serviços' },
-  macros: { tabela: 'macros', rotulo: 'macros' },
-  regras: { tabela: 'regras_automacao', rotulo: 'regras de automação' },
-  contratos: { tabela: 'contratos', rotulo: 'contratos' },
-  visoesRelatorio: { tabela: 'visoes_relatorio', rotulo: 'visões de relatório' },
-  webhooks: { tabela: 'webhooks_saida', rotulo: 'webhooks' },
-  integracoesConectadas: { tabela: 'integracoes_conectadas', coluna: 'integracao_id', rotulo: 'integrações' },
-};
+// ParteV16, PARTES_V16*, TABELA_APAGAR_V16 e chaveItemV16 moram em
+// ./syncLeve (chunk principal: o useOperacao precisa deles na edição).
+import { PARTES_V16, PARTES_V16_SOLICITANTE, TABELA_APAGAR_V16, chaveItemV16, instanteSync as instante, type ParteV16 } from './syncLeve';
+export { PARTES_V16, PARTES_V16_SOLICITANTE, TABELA_APAGAR_V16, chaveItemV16, type ParteV16 };
 
 export interface ContextoV16 {
   nomePorPerfil: Map<string, string>;
@@ -139,27 +114,6 @@ const empresaValida = (ctx: ContextoV16, id: string | null | undefined): string 
 // ---------------------------------------------------------------------------
 // Chave natural + hash do item (mescla de 3 vias no useOperacao)
 // ---------------------------------------------------------------------------
-
-const instante = (v: unknown): string => {
-  const t = typeof v === 'string' ? Date.parse(v) : NaN;
-  return Number.isFinite(t) ? String(t) : String(v ?? '');
-};
-
-export function chaveItemV16(parte: ParteV16, item: unknown): string {
-  const o = (item ?? {}) as Record<string, unknown>;
-  switch (parte) {
-    case 'execucoes': return `${o.regraNome}|${o.chamadoCodigo}|${instante(o.em)}`;
-    case 'apontamentos': return `${o.tecnico}|${instante(o.em)}|${o.minutos}|${o.descricao}`;
-    case 'caixa': return `${o.email}|${o.assunto}|${instante(o.recebidoEm)}`;
-    case 'backups': return `${instante(o.em)}|${o.arquivo}|${o.tipo}`;
-    case 'auditoria': return `${instante(o.em)}|${o.ator}|${o.acao}|${o.alvo}|${o.detalhe}`;
-    case 'aprovacoes': return `${o.chamadoCodigo}|${o.tipo}|${instante(o.criadaEm)}`;
-    case 'atribuicoes': return String(o.chamadoId ?? '');
-    case 'integracoesConectadas': return String(o.integracaoId ?? '');
-    case 'politica': case 'onda2': case 'roteamento': return 'config';
-    default: return String(o.id ?? '');
-  }
-}
 
 const jsonEstavel = (v: unknown): string => {
   if (Array.isArray(v)) return `[${v.map(jsonEstavel).join(',')}]`;

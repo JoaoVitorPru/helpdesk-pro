@@ -311,7 +311,7 @@ export const AREAS_ATENDIMENTO: AreaAtendimento[] = ['TI', 'RH', 'Facilities', '
 export const ROTULO_AREA: Record<AreaAtendimento, string> = {
   TI: 'Tecnologia da informação',
   RH: 'Recursos humanos',
-  Facilities: 'Facilities (estrutura e serviços)',
+  Facilities: 'Estrutura e salas (Facilities)',
   Financeiro: 'Financeiro',
 };
 
@@ -327,7 +327,7 @@ export const EQUIPES_ESM: Equipe[] = [
   },
   {
     id: 'eq-facilities',
-    nome: 'Facilities',
+    nome: 'Estrutura e salas',
     descricao: 'Estrutura do escritório: ar-condicionado, mobiliário, limpeza, copa e salas.',
     categorias: ['Outro'],
     membros: [],

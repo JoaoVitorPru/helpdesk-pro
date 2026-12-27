@@ -106,7 +106,7 @@ export const SERVICOS_PADRAO: Servico[] = [
   {
     id: 'sv-software',
     nome: 'Instalar programa',
-    descricao: 'Instalação de software licenciado ou gratuito homologado pela TI.',
+    descricao: 'Instalação de programa licenciado ou gratuito aprovado pela TI.',
     categoria: 'Windows',
     prioridade: 'baixa',
     slaHoras: 24,
@@ -135,7 +135,7 @@ export const SERVICOS_PADRAO: Servico[] = [
   },
   {
     id: 'sv-mfa',
-    nome: 'Redefinir senha ou MFA',
+    nome: 'Redefinir senha ou segundo fator (MFA)',
     descricao: 'Senha esquecida, conta bloqueada ou celular novo para o autenticador.',
     categoria: 'Segurança',
     prioridade: 'alta',
@@ -157,14 +157,20 @@ export function validarFormulario(servico: Servico, valores: ValoresFormulario):
   const erros: Record<string, string> = {};
   for (const campo of servico.campos) {
     const v = (typeof valores[campo.id] === 'string' ? valores[campo.id] : '').trim();
+    // Mensagem diz QUAL campo e como corrigir: ela aparece igual no resumo
+    // "Há um problema" e junto ao campo (padrão GOV.UK).
+    const nome = `“${campo.rotulo}”`;
     if (campo.obrigatorio && !v) {
-      erros[campo.id] = 'Campo obrigatório.';
+      erros[campo.id] =
+        campo.tipo === 'selecao' ? `Escolha uma opção em ${nome}.`
+        : campo.tipo === 'sim_nao' ? `Responda ${nome} com sim ou não.`
+        : `Preencha ${nome}.`;
       continue;
     }
     if (!v) continue;
-    if (campo.tipo === 'data' && !dataCalendarioValida(v)) erros[campo.id] = 'Data inválida.';
-    if (campo.tipo === 'selecao' && campo.opcoes && !campo.opcoes.includes(v)) erros[campo.id] = 'Escolha uma das opções.';
-    if (campo.tipo === 'sim_nao' && v !== 'Sim' && v !== 'Não') erros[campo.id] = 'Responda sim ou não.';
+    if (campo.tipo === 'data' && !dataCalendarioValida(v)) erros[campo.id] = `${nome}: informe uma data válida (dia, mês e ano).`;
+    if (campo.tipo === 'selecao' && campo.opcoes && !campo.opcoes.includes(v)) erros[campo.id] = `Escolha uma das opções de ${nome}.`;
+    if (campo.tipo === 'sim_nao' && v !== 'Sim' && v !== 'Não') erros[campo.id] = `Responda ${nome} com sim ou não.`;
   }
   return erros;
 }

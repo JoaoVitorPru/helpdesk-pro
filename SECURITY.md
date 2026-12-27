@@ -241,6 +241,22 @@ para acesso anônimo.
    forjam.
 4. Habilitar provedor SSO (Google/Microsoft) se for usar login corporativo.
 5. Validar Realtime no navegador e revisar backups do plano Supabase.
+6. **Executar `supabase/v21-performance-rls.sql`** (Onda 2, v8.17) no SQL
+   Editor: índices nas 36 FKs sem índice líder + composto quente de
+   `chamados` e reescrita programática das 212 policies para a forma
+   `(select auth.uid())`/`(select helper())` (InitPlan em vez de chamada
+   por linha). Idempotente e transacional; conferir o NOTICE com a
+   contagem de policies reescritas. Sem ela nada quebra — só fica mais
+   lento conforme a base cresce. Provado no harness local
+   (`npm run test:banco`, 199 verificações): cadeia inteira + v21 duas
+   vezes, nenhuma chamada não-envolvida sobrando, nenhuma FK sem índice,
+   InitPlan no EXPLAIN e matriz negativa papel × operação depois da
+   reescrita (outro solicitante não lê/edita/apaga chamado alheio nem
+   nota interna; auditor não comenta; anon não lê chamados; dono e
+   técnico continuam lendo). Helpers com argumento de coluna
+   (`pode_ver_chamado(id)`) e `auth.uid()` dentro de função/trigger ficam
+   como estão de propósito: dependem da linha ou são uma chamada por
+   operação. **Não executada no banco real nesta onda.**
 
 ## Resíduos conhecidos (aceitos e documentados)
 

@@ -17,9 +17,13 @@
 // - 'voto': voto útil/não útil num artigo do banco.
 //
 // Falha transitória (rede, timeout, FK que ainda vai resolver) reagenda com
-// backoff. Falha permanente (RLS/check) ou teto de tentativas: a operação
-// sai da fila COM aviso honesto — o dado continua neste navegador e uma nova
-// edição tenta de novo. Nada finge que gravou.
+// backoff. Esgotadas as tentativas rápidas (v8.17), a operação NÃO sai da
+// fila: passa a tentar de hora em hora, vai para o fim da fila (não trava as
+// outras) e o selo de sincronização mostra que há pendência. Falha
+// permanente (RLS/check — repetir igual não adianta) sai da fila, mas fica
+// registrada em "recusadas" (o selo mostra até a pessoa ver) além do aviso.
+// Cortar no teto de 200 avisa (toast + selo), nunca é silencioso.
+// Nada finge que gravou.
 
 export type OperacaoOutbox =
   | { id: string; tipo: 'parte'; parte: string; criadaEm: string; tentativas: number; proximaEm: number }
@@ -48,9 +52,35 @@ const storagePadrao = (): StorageOutbox | null => {
 };
 
 export const chaveOutbox = (escopo: string): string => `helpdesk-pro-outbox:${escopo}`;
+export const chaveRecusadas = (escopo: string): string => `helpdesk-pro-outbox-recusadas:${escopo}`;
 
-/** Teto de tentativas antes de desistir com aviso (dado segue local). */
+// ---- Observadores (selo de sincronização, avisos) -------------------------
+const ouvintes = new Set<(escopo: string) => void>();
+/** Avisa quando a fila (ou as recusadas) de um escopo mudam NESTA aba. Outras abas: evento 'storage'. */
+export function assinarOutbox(cb: (escopo: string) => void): () => void {
+  ouvintes.add(cb);
+  return () => {
+    ouvintes.delete(cb);
+  };
+}
+const avisarMudanca = (escopo: string) => {
+  for (const cb of [...ouvintes]) cb(escopo);
+};
+
+export interface AvisoCorteOutbox {
+  escopo: string;
+  descartadas: OperacaoOutbox[];
+}
+let avisoCorte: ((aviso: AvisoCorteOutbox) => void) | null = null;
+/** Quem mostra o toast quando a fila passa do teto (o App registra). */
+export function definirAvisoCorteOutbox(cb: ((aviso: AvisoCorteOutbox) => void) | null): void {
+  avisoCorte = cb;
+}
+
+/** Tentativas rápidas (backoff 5 s → 5 min); depois, retry espaçado. */
 export const MAX_TENTATIVAS_OUTBOX = 8;
+/** Retry espaçado depois das tentativas rápidas: de hora em hora, sem desistir. */
+export const RETRY_ESPACADO_MS = 60 * 60_000;
 /** Teto de operações guardadas (proteção de quota; coalescência mantém baixo). */
 export const MAX_OPERACOES_OUTBOX = 200;
 
@@ -115,11 +145,71 @@ function gravarOutbox(escopo: string, fila: OperacaoOutbox[], storage: StorageOu
   try {
     if (!fila.length) storage.removeItem(chaveOutbox(escopo));
     else storage.setItem(chaveOutbox(escopo), JSON.stringify(fila.slice(0, MAX_OPERACOES_OUTBOX)));
+    avisarMudanca(escopo);
     return true;
   } catch {
     return false;
   }
 }
+
+// ---- Recusadas (falha permanente / corte no teto): visível até a pessoa ver --
+export interface Recusada {
+  /** O que não subiu (parte, tabela, chave pessoal ou voto). */
+  alvo: string;
+  motivo: 'recusada' | 'teto';
+  em: string;
+}
+export const MAX_RECUSADAS = 20;
+
+const alvoDaOperacao = (op: OperacaoOutbox): string =>
+  op.tipo === 'parte' ? op.parte : op.tipo === 'apagar' ? op.rotulo : op.tipo === 'pessoal' ? op.chave : 'voto';
+
+export function lerRecusadas(escopo: string, storage: StorageOutbox | null = storagePadrao()): Recusada[] {
+  if (!storage) return [];
+  try {
+    const lista = JSON.parse(storage.getItem(chaveRecusadas(escopo)) ?? '[]') as unknown;
+    if (!Array.isArray(lista)) return [];
+    return lista
+      .filter((r): r is Recusada =>
+        !!r && typeof r === 'object' && typeof (r as Recusada).alvo === 'string' &&
+        ((r as Recusada).motivo === 'recusada' || (r as Recusada).motivo === 'teto') && typeof (r as Recusada).em === 'string')
+      .map((r) => ({ alvo: r.alvo.slice(0, 120), motivo: r.motivo, em: r.em }))
+      .slice(-MAX_RECUSADAS);
+  } catch {
+    return [];
+  }
+}
+
+function registrarRecusadas(escopo: string, ops: OperacaoOutbox[], motivo: Recusada['motivo'], storage: StorageOutbox | null, agora: Date): void {
+  if (!storage || !ops.length) return;
+  try {
+    const lista = [...lerRecusadas(escopo, storage), ...ops.map((op) => ({ alvo: alvoDaOperacao(op), motivo, em: agora.toISOString() }))];
+    storage.setItem(chaveRecusadas(escopo), JSON.stringify(lista.slice(-MAX_RECUSADAS)));
+    avisarMudanca(escopo);
+  } catch {
+    /* sem espaço: o toast já avisou */
+  }
+}
+
+/** A pessoa viu o aviso das recusadas: limpa o registro (o dado continua local). */
+export function limparRecusadas(escopo: string, storage: StorageOutbox | null = storagePadrao()): void {
+  try {
+    storage?.removeItem(chaveRecusadas(escopo));
+    avisarMudanca(escopo);
+  } catch {
+    /* ignora */
+  }
+}
+
+/** "Tentar agora": tira a espera de todas as operações (o flush seguinte tenta já). */
+export function reagendarAgora(escopo: string, storage: StorageOutbox | null = storagePadrao()): void {
+  const fila = lerOutbox(escopo, storage);
+  if (fila.some((o) => o.proximaEm > 0)) gravarOutbox(escopo, fila.map((o) => ({ ...o, proximaEm: 0 })), storage);
+}
+
+/** Operações em retry espaçado (passaram das tentativas rápidas). */
+export const emRetryEspacado = (fila: OperacaoOutbox[]): number =>
+  fila.filter((o) => o.tentativas >= MAX_TENTATIVAS_OUTBOX).length;
 
 /**
  * Enfileira coalescendo: parte/pessoal/voto substituem a operação pendente
@@ -153,8 +243,16 @@ export function enfileirarOutbox(
     op = { ...base, tipo: 'apagar', tabela: nova.tabela, ids, rotulo: nova.rotulo };
   }
   if (op.tipo === 'apagar' && !op.ids.length) return fila;
-  const novaFila = [...resto, op].slice(-MAX_OPERACOES_OUTBOX);
+  const completa = [...resto, op];
+  const novaFila = completa.slice(-MAX_OPERACOES_OUTBOX);
   gravarOutbox(escopo, novaFila, storage);
+  // Teto (proteção de quota; a coalescência deixa improvável): as mais
+  // antigas saem, mas COM aviso e registro — nunca em silêncio.
+  const descartadas = completa.slice(0, completa.length - novaFila.length);
+  if (descartadas.length) {
+    registrarRecusadas(escopo, descartadas, 'teto', storage, agora);
+    avisoCorte?.({ escopo, descartadas });
+  }
   return novaFila;
 }
 
@@ -181,8 +279,12 @@ export type ResultadoExecucao =
 
 export interface ResultadoFlush {
   enviadas: OperacaoOutbox[];
-  /** Operações que falharam nesta passada (continuam na fila, salvo desistência). */
-  falhas: { op: OperacaoOutbox; aviso?: string; desistiu: boolean }[];
+  /**
+   * Operações que falharam nesta passada. `desistiu`: recusa permanente (saiu
+   * da fila, registrada em recusadas). `espacada`: acabou de passar das
+   * tentativas rápidas — segue na fila, de hora em hora.
+   */
+  falhas: { op: OperacaoOutbox; aviso?: string; desistiu: boolean; espacada?: boolean }[];
   restantes: number;
 }
 
@@ -262,18 +364,34 @@ async function flushOutboxInterno(opcoes: {
       continue;
     }
     const tentativas = op.tentativas + 1;
-    const desistiu = resultado.permanente === true || tentativas >= MAX_TENTATIVAS_OUTBOX;
-    falhas.push({ op, aviso: resultado.aviso, desistiu });
+    const desistiu = resultado.permanente === true;
+    const espacada = !desistiu && tentativas >= MAX_TENTATIVAS_OUTBOX;
+    falhas.push({ op, aviso: resultado.aviso, desistiu, espacada: espacada && op.tentativas < MAX_TENTATIVAS_OUTBOX });
     if (aindaLa) {
-      gravarOutbox(
-        opcoes.escopo,
-        desistiu
-          ? atual.filter((o) => o.id !== op.id)
-          : atual.map((o) =>
-              o.id === op.id ? { ...o, tentativas, proximaEm: agora() + atrasoRetryMs(tentativas) } : o,
-            ),
-        storage,
-      );
+      if (desistiu) {
+        gravarOutbox(opcoes.escopo, atual.filter((o) => o.id !== op.id), storage);
+        registrarRecusadas(opcoes.escopo, [op], 'recusada', storage, new Date(agora()));
+      } else if (espacada) {
+        // Passou das tentativas rápidas: não desiste. Vai para o fim da fila
+        // com espera de 1 h (as outras andam) e o selo mostra a pendência.
+        gravarOutbox(
+          opcoes.escopo,
+          [...atual.filter((o) => o.id !== op.id), { ...aindaLa, tentativas, proximaEm: agora() + RETRY_ESPACADO_MS }],
+          storage,
+        );
+      } else {
+        gravarOutbox(
+          opcoes.escopo,
+          atual.map((o) => (o.id === op.id ? { ...o, tentativas, proximaEm: agora() + atrasoRetryMs(tentativas) } : o)),
+          storage,
+        );
+      }
+    }
+    if (espacada) {
+      const restantes = lerOutbox(opcoes.escopo, storage);
+      if (!restantes.length || restantes[0].proximaEm > agora())
+        return { enviadas, falhas, restantes: restantes.length };
+      continue;
     }
     if (!desistiu) {
       // Transitória: para aqui para preservar a ordem; o próximo flush

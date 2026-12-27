@@ -52,66 +52,10 @@ import { CHAVE_SEM_EMPRESA, type DadosOnda5 } from './onda5';
 import { comTimeout, supabase } from './supabase';
 import { textoDeCampo } from './texto';
 
-export interface UsuarioSync {
-  id: string;
-  nome: string;
-  papel: 'tecnico' | 'solicitante';
-  /** Cargo fino do perfil (v15: a RLS escreve por cargo; auditor nunca envia). */
-  cargo?: string;
-}
-
-/** Quem pode escrever cada parte no banco (espelho da RLS v15/v16). */
-export const podeEnviarParte = (usuario: UsuarioSync, parte: string): boolean => {
-  // Pessoal é do dono (filtro/lida/voto): vale para qualquer conta ativa,
-  // inclusive auditor e solicitante — a RLS dessas tabelas é por dono.
-  if (parte === 'filtros' || parte === 'lidas' || parte === 'voto') return true;
-  if (usuario.cargo === 'auditor') return false;
-  if (usuario.papel !== 'tecnico')
-    return parte === 'onda3' || parte === 'conversas' || parte === 'auditoria';
-  const gestao = usuario.cargo === 'admin' || usuario.cargo === 'tecnico_senior';
-  switch (parte) {
-    // Gestão (admin/sênior) conforme a matriz v15/v16.
-    case 'onda5':
-    case 'equipes':
-    case 'servicos':
-    case 'regras':
-    case 'contratos':
-    case 'politica':
-    case 'onda2':
-    case 'roteamento':
-    case 'webhooks':
-    case 'integracoesConectadas':
-    case 'backups':
-    case 'empresas':
-      return gestao;
-    case 'cargos':
-      return usuario.cargo === 'admin';
-    case 'ativos':
-      return gestao || usuario.cargo === 'tecnico';
-    case 'atribuicoes':
-      return gestao || usuario.cargo === 'tecnico' || usuario.cargo === 'atendente';
-    case 'caixa':
-      // Caixa de e-mail é email.gerenciar na matriz: atendente não lê nem
-      // escreve (banco idem na v18) — corpo de e-mail é dado pessoal.
-      return gestao || usuario.cargo === 'tecnico';
-    // macros/visões (dono ou gestão), execuções, aprovações (cria; decidir
-    // é gestão, tratado no envio), apontamentos (lança o próprio), caixa
-    // de auditoria do app (ator = eu): qualquer técnico não-auditor.
-    default:
-      return true;
-  }
-};
-
-export interface EstadoBackend {
-  v12: boolean;
-  v13: boolean;
-  v14: boolean;
-  /** Tabelas dos cadastros da operação (supabase/v16-completude.sql). */
-  v16: boolean;
-}
-
-export const ehUuid = (v: string): boolean =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+// UsuarioSync, podeEnviarParte, EstadoBackend e ehUuid moram em ./syncLeve
+// (chunk principal); reexportados aqui para quem já importava deste módulo.
+import { ehUuid, podeEnviarParte, type EstadoBackend, type UsuarioSync } from './syncLeve';
+export { ehUuid, podeEnviarParte, type EstadoBackend, type UsuarioSync };
 
 export const strBanco = (v: unknown, max = 500): string => (typeof v === 'string' ? textoDeCampo(v, max) : '');
 const str = (v: unknown, max = 500): string => (typeof v === 'string' ? textoDeCampo(v, max) : '');

@@ -29,47 +29,42 @@ import {
   type ParteOperacao,
 } from './lib/operacao';
 import {
+  definirAvisoCorteOutbox,
   enfileirarOutbox,
   flushOutbox,
   idsApagandoPendentes,
   lerOutbox,
+  reagendarAgora,
   temPartePendente,
   type OperacaoOutbox,
   type ResultadoExecucao,
 } from './lib/outbox';
 import {
-  apagarNoBanco,
-  carregarBackend,
-  enviarParteBackend,
-  mesclarConversas,
-  mesclarOnda3,
-  mesclarOnda4,
-  mesclarOnda5,
-  novoResultadoEnvio,
-  podeEnviarParte,
-  sondarBackend,
-  type EstadoBackend,
-  type ParteSincronizavel,
-  type UsuarioSync,
-} from './lib/sincronizacao';
-import {
-  baseDaParte,
-  carregarContextoV16,
-  carregarFiltrosBanco,
-  carregarLidasBanco,
-  carregarParteV16,
   chaveItemV16,
-  enviarFiltrosBanco,
-  enviarLidasBanco,
-  enviarParteV16,
-  enviarVotoBanco,
-  mesclarParteV16,
   PARTES_V16,
   PARTES_V16_SOLICITANTE,
+  podeEnviarParte,
   TABELA_APAGAR_V16,
-  type ContextoV16,
+  type EstadoBackend,
   type ParteV16,
-} from './lib/sincronizacaoV16';
+  type UsuarioSync,
+} from './lib/syncLeve';
+import type { ParteSincronizavel } from './lib/sincronizacao';
+import type { ContextoV16 } from './lib/sincronizacaoV16';
+
+// Motor de rede/mescla (e o cliente Supabase) em chunk lazy: só a conta real
+// baixa. Falha no download não perde nada — a operação continua no outbox e
+// o próximo flush tenta de novo; a carga inicial avisa e segue local.
+type Motor = typeof import('./lib/motorSync');
+let promessaMotor: Promise<Motor> | null = null;
+function carregarMotor(): Promise<Motor> {
+  if (!promessaMotor)
+    promessaMotor = import('./lib/motorSync').catch((erro: unknown) => {
+      promessaMotor = null;
+      throw erro;
+    });
+  return promessaMotor;
+}
 
 export type AtualizarOperacao = <K extends ParteOperacao>(
   parte: K,
@@ -83,7 +78,8 @@ const ehParteAntiga = (parte: string): parte is ParteSincronizavel =>
   (PARTES_ANTIGAS as string[]).includes(parte);
 const ehParteV16 = (parte: string): parte is ParteV16 => (PARTES_V16 as string[]).includes(parte);
 
-const ROTULO_PARTE: Record<string, string> = {
+/** Como cada parte aparece nos avisos e no selo de sincronização. */
+export const ROTULO_PARTE: Record<string, string> = {
   onda3: 'a base de conhecimento', onda4: 'status/CMDB/ordens', onda5: 'a governança',
   conversas: 'o chat', empresas: 'as empresas', equipes: 'as equipes',
   atribuicoes: 'a fila dos chamados', ativos: 'os ativos', servicos: 'o catálogo',
@@ -108,10 +104,10 @@ function lerBases(escopo: Escopo): BasesSync {
     return {};
   }
 }
-function gravarBase(escopo: Escopo, parte: ParteV16, valor: unknown): void {
+function gravarBase(motor: Motor, escopo: Escopo, parte: ParteV16, valor: unknown): void {
   try {
     const bases = lerBases(escopo);
-    bases[parte] = baseDaParte(parte, valor);
+    bases[parte] = motor.baseDaParte(parte, valor);
     localStorage.setItem(chaveBase(escopo), JSON.stringify(bases));
   } catch { /* sem espaço: próxima mescla cai na regra sem base */ }
 }
@@ -225,7 +221,7 @@ export function useOperacao(
 
   const obterContexto = useCallback((): Promise<ContextoV16> => {
     if (!contextoV16.current) {
-      contextoV16.current = carregarContextoV16().catch((erro) => {
+      contextoV16.current = carregarMotor().then((m) => m.carregarContextoV16()).catch((erro) => {
         contextoV16.current = null;
         throw erro;
       });
@@ -239,6 +235,13 @@ export function useOperacao(
       const quem = usuarioSyncRef.current;
       if (!quem) return { ok: false, adiar: true };
       if (cargaBackend.current) await cargaBackend.current.catch(() => undefined);
+      // Chunk do motor não baixou (offline): falha transitória, a operação
+      // fica na fila em ordem e o backoff tenta de novo.
+      const motor = await carregarMotor();
+      const {
+        apagarNoBanco, enviarParteBackend, enviarParteV16, enviarFiltrosBanco, enviarLidasBanco,
+        enviarVotoBanco, novoResultadoEnvio, sondarBackend,
+      } = motor;
       const estado = await sondarBackend();
       setEstadoBackend(estado);
 
@@ -286,7 +289,7 @@ export function useOperacao(
           const valor = opRef.current[parte];
           const r = await enviarParteV16(parte, valor, quem, ctx);
           if (r.falhas === 0) {
-            gravarBase(escopo, parte, valor);
+            gravarBase(motor, escopo, parte, valor);
             if (parte === 'empresas' || parte === 'equipes') contextoV16.current = null;
           }
           return concluir(parte, r.falhas, r.permanente, r.avisos);
@@ -320,12 +323,21 @@ export function useOperacao(
     flushEmAndamento.current = true;
     try {
       const r = await flushOutbox({ escopo, executar: executarOperacao });
-      for (const falha of r.falhas)
+      for (const falha of r.falhas) {
+        const alvo = falha.op.tipo === 'parte' ? (ROTULO_PARTE[falha.op.parte] ?? falha.op.parte)
+          : falha.op.tipo === 'apagar' ? `a remoção em ${falha.op.rotulo}`
+          : falha.op.tipo === 'pessoal' ? (ROTULO_PARTE[falha.op.chave] ?? falha.op.chave) : 'o voto no artigo';
         if (falha.desistiu)
           avisarSempre(
-            'Uma sincronização com o banco foi recusada e não será repetida. ' +
+            `O banco recusou ${alvo} e não adianta repetir igual. ` +
               'O dado continua neste navegador; edite o cadastro para tentar de novo.',
           );
+        else if (falha.espacada)
+          avisarSempre(
+            `Ainda não deu para sincronizar ${alvo}. A alteração continua guardada neste aparelho e ` +
+              'será tentada de hora em hora — ou use “Tentar agora” no aviso de sincronização.',
+          );
+      }
     } catch {
       /* flushOutbox já trata; aqui é só proteção */
     } finally {
@@ -354,6 +366,25 @@ export function useOperacao(
     [escopo, agendarFlush, avisarDescarte],
   );
 
+  /** "Tentar agora" do selo: tira a espera do backoff e envia já. */
+  const tentarAgora = useCallback(() => {
+    if (!usuarioSyncRef.current) return;
+    reagendarAgora(escopo);
+    void flush();
+  }, [escopo, flush]);
+
+  // Fila no teto (200): a mais antiga sai, mas com aviso — nunca calada.
+  useEffect(() => {
+    if (!contaReal) return;
+    definirAvisoCorteOutbox(({ descartadas }) =>
+      avisarSempre(
+        `A fila de sincronização chegou ao limite: ${descartadas.length === 1 ? 'a alteração mais antiga não será enviada' : `${descartadas.length} alterações antigas não serão enviadas`}. ` +
+          'O dado continua neste navegador; edite o cadastro de novo para reenviar.',
+      ),
+    );
+    return () => definirAvisoCorteOutbox(null);
+  }, [contaReal, avisarSempre]);
+
   // Retry periódico + ao voltar a conexão/aba (o backoff do outbox decide).
   useEffect(() => {
     if (!contaReal) return;
@@ -378,6 +409,11 @@ export function useOperacao(
     contextoV16.current = null;
     const carga = (async () => {
       try {
+        const motor = await carregarMotor();
+        const {
+          carregarBackend, mesclarOnda3, mesclarOnda4, mesclarConversas, mesclarOnda5,
+          carregarParteV16, mesclarParteV16, carregarFiltrosBanco, carregarLidasBanco,
+        } = motor;
         const remoto = await carregarBackend(quem);
         if (!ativo) return;
         setEstadoBackend(remoto.estado);
@@ -470,7 +506,7 @@ export function useOperacao(
                 `${ROTULO_PARTE[parte]} mudou neste navegador e no banco. Valeu a versão deste navegador e ela foi enviada; confira se está certa.`,
               );
             if (m.enviar && podeEnviarParte(quem, parte)) enviarDepois.push(parte);
-            else gravarBase(escopo, parte, m.valor);
+            else gravarBase(motor, escopo, parte, m.valor);
           }));
 
           // Pessoal: filtros salvos e notificações lidas unem local × banco.
@@ -596,5 +632,5 @@ export function useOperacao(
     return novo;
   }, [escopo]);
 
-  return { op, opRef, atualizar, auditar, restaurar, estadoBackend };
+  return { op, opRef, atualizar, auditar, restaurar, estadoBackend, tentarAgora };
 }

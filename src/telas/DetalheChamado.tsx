@@ -42,7 +42,7 @@ import {
 import { formatarData, pilhaEsc } from '../lib/util';
 import { chamadosParecidos, resumirChamado, sugerirResposta } from '../lib/assistente';
 import { mascararTexto } from '../lib/onda5';
-import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES } from '../lib/papeis';
+import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES, traduzirHistoricoSolicitante } from '../lib/papeis';
 import { descreverAcoes, substituirVariaveis, type Macro } from '../lib/macros';
 import { montarEmailSaida } from '../lib/email';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, triar } from '../lib/triagem';
@@ -733,7 +733,7 @@ export function DetalheChamado({
           <li key={ev.id}>
             <span className="ponto" />
             <div>
-              <p>{ev.descricao.replace(/\s*\[regra:[^\]]+\]/g, '')}</p>
+              <p>{visaoTecnica ? ev.descricao.replace(/\s*\[regra:[^\]]+\]/g, '') : traduzirHistoricoSolicitante(ev.descricao.replace(/\s*\[regra:[^\]]+\]/g, ''))}</p>
               <small className="texto-suave">{formatarData(ev.criadoEm)}</small>
             </div>
           </li>

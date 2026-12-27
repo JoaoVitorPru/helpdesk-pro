@@ -155,7 +155,15 @@ export function CentralNotificacoes({
         ref={botao}
         type="button"
         className={`botao-sino ${naoLidas > 0 ? 'tem-novas' : ''}`}
-        aria-label={naoLidas > 0 ? `Notificações: ${naoLidas} não ${naoLidas === 1 ? 'lida' : 'lidas'}` : 'Notificações'}
+        // O nome acessível contém o número visível do selo ("9+") — quem usa
+        // comando de voz fala o que vê (WCAG 2.5.3) — e ainda dá o total exato.
+        aria-label={
+          naoLidas === 0
+            ? 'Notificações'
+            : contador === String(naoLidas)
+              ? `Notificações: ${naoLidas} não ${naoLidas === 1 ? 'lida' : 'lidas'}`
+              : `Notificações: ${contador} não lidas (${naoLidas} ao todo)`
+        }
         aria-expanded={aberto}
         aria-controls={idPainel}
         title="Notificações"

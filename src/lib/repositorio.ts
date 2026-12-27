@@ -1,6 +1,10 @@
 // Camada de dados: uma interface única com duas implementações —
 // local (localStorage + seed, modo demonstração) e Supabase (ver repositorioSupabase.ts).
-import { ARTIGOS } from './artigos';
+//
+// Bundle (v8.17): seed, artigos embutidos e o repositório Supabase (com o
+// cliente) NÃO entram no chunk principal — vêm por import() dinâmico na
+// primeira vez que a demo/conta real precisa deles. A API percebida pelas
+// telas é a mesma: todos os métodos já eram assíncronos.
 import {
   avaliarChamado,
   normalizarChamado,
@@ -19,11 +23,34 @@ import { limparChamados } from './validacao';
 import { estimarBytes, MAX_BYTES_PARTE } from './operacao';
 import { textoDeCampo } from './texto';
 import { quarentenar } from './armazenamento';
-import { TECNICOS, chamadosSeed } from './seed';
-import { supabase } from './supabase';
 import { aplicarRetencaoEm } from './onda5';
-import { criarRepositorioSupabase } from './repositorioSupabase';
 import { avisoDaGravacao, type ListagemLimitada } from './integridade';
+import { supabaseConfigurado } from './supabaseConfig';
+import { ERRO_CARREGAR_CONTA_REAL } from './contaReal';
+
+/** Dados de exemplo da demo (chunk lazy). Falha de download vira erro honesto e a próxima chamada tenta de novo. */
+let promessaSeed: Promise<typeof import('./seed')> | null = null;
+function carregarSeed(): Promise<typeof import('./seed')> {
+  if (!promessaSeed)
+    promessaSeed = import('./seed').catch(() => {
+      promessaSeed = null;
+      throw new Error('Não foi possível carregar os dados de exemplo. Confira a conexão e tente de novo.');
+    });
+  return promessaSeed;
+}
+/** Artigos embutidos (chunk lazy), também usados pela conta real quando a tabela está vazia. */
+let promessaArtigos: Promise<Artigo[]> | null = null;
+export function carregarArtigosEmbutidos(): Promise<Artigo[]> {
+  if (!promessaArtigos)
+    promessaArtigos = import('./artigos').then(
+      (m) => m.ARTIGOS,
+      () => {
+        promessaArtigos = null;
+        throw new Error('Não foi possível carregar a base de ajuda. Confira a conexão e tente de novo.');
+      },
+    );
+  return promessaArtigos;
+}
 
 export interface NovoChamadoDados {
   titulo: string;
@@ -123,7 +150,8 @@ export function avisarGravacoesParciais(repo: Repositorio, aoAvisar: (aviso: str
 
 export const CHAVE_STORAGE = 'helpdesk-pro-chamados-v1';
 
-function lerLocal(): Chamado[] {
+/** Lista gravada neste navegador; `null` = nada válido gravado (quarentena se ilegível). */
+function lerSalvo(): Chamado[] | null {
   try {
     const salvo = localStorage.getItem(CHAVE_STORAGE);
     if (salvo) {
@@ -134,7 +162,16 @@ function lerLocal(): Chamado[] {
   } catch {
     try { const s = localStorage.getItem(CHAVE_STORAGE); if (s) quarentenar(CHAVE_STORAGE, s); } catch { /* ignora */ }
   }
+  return null;
+}
+
+/** Lista gravada, ou os dados de exemplo (primeira visita / quarentena). */
+async function lerSeed(): Promise<Chamado[]> {
+  const { chamadosSeed } = await carregarSeed();
   return chamadosSeed().map(normalizarChamado);
+}
+async function lerLocal(): Promise<Chamado[]> {
+  return lerSalvo() ?? lerSeed();
 }
 
 /**
@@ -209,8 +246,10 @@ function criarRepositorioLocal(): Repositorio {
   }
 
   /** Aplica uma alteração sobre a lista mais recente do storage (evita sobrescrever outra aba). */
-  function alterar(id: string, fn: (c: Chamado) => Chamado): Chamado {
-    const lista = lerLocal();
+  async function alterar(id: string, fn: (c: Chamado) => Chamado): Promise<Chamado> {
+    // Caminho comum (lista já gravada) sem await: ler-alterar-gravar segue
+    // atômico dentro da aba — duas alterações seguidas não se sobrescrevem.
+    const lista = lerSalvo() ?? (await lerSeed());
     const atual = lista.find((c) => c.id === id);
     if (!atual) throw new Error('Chamado não encontrado.');
     const novo = fn(atual);
@@ -218,22 +257,22 @@ function criarRepositorioLocal(): Repositorio {
     return novo;
   }
 
-  lembrar(lerLocal());
+  lembrar(lerSalvo() ?? []);
 
   return {
     modo: 'local',
     listarChamados: async () => {
-      const lista = lerLocal();
+      const lista = await lerLocal();
       // Primeira visita: persiste o seed para que as outras abas partam do mesmo estado.
       if (!localStorage.getItem(CHAVE_STORAGE)) gravar(lista);
       lembrar(lista);
       return lista;
     },
-    listarTecnicos: async () => TECNICOS.map((nome) => ({ id: nome, nome })),
-    listarArtigos: async () => ARTIGOS,
+    listarTecnicos: async () => (await carregarSeed()).TECNICOS.map((nome) => ({ id: nome, nome })),
+    listarArtigos: () => carregarArtigosEmbutidos(),
 
     criarChamado: async (dados, usuario) => {
-      const lista = lerLocal();
+      const lista = lerSalvo() ?? (await lerSeed());
       if (lista.length >= 5_000)
         throw new Error('Limite de 5.000 chamados neste navegador. Exporte um backup e apague os antigos antes de abrir outro.');
       // BigInt: código restaurado gigante não colide por precisão de float.
@@ -357,7 +396,7 @@ function criarRepositorioLocal(): Repositorio {
     },
 
     restaurarDemo: async () => {
-      const lista = chamadosSeed().map(normalizarChamado);
+      const lista = await lerSeed();
       gravar(lista);
       return lista;
     },
@@ -381,6 +420,57 @@ function criarRepositorioLocal(): Repositorio {
  * escolhe é a sessão/modo de acesso no App, não apenas a presença do .env.
  */
 export const repositorioLocal: Repositorio = criarRepositorioLocal();
-export const repositorioSupabase: Repositorio | null = supabase
-  ? criarRepositorioSupabase()
+
+/**
+ * Repositório da conta real como proxy: o módulo real (e o cliente Supabase)
+ * só é baixado na primeira chamada. `assinar` devolve o cancelamento na hora
+ * e assina o Realtime quando o chunk chega; `listagemLimitada` lê o estado do
+ * real (null antes da primeira listagem, como antes).
+ */
+function criarRepositorioSupabasePreguicoso(): Repositorio {
+  let real: Repositorio | null = null;
+  let promessa: Promise<Repositorio> | null = null;
+  const carregar = (): Promise<Repositorio> => {
+    if (real) return Promise.resolve(real);
+    if (!promessa)
+      promessa = import('./repositorioSupabase').then(
+        (m) => (real = m.criarRepositorioSupabase()),
+        () => {
+          promessa = null;
+          throw new Error(ERRO_CARREGAR_CONTA_REAL);
+        },
+      );
+    return promessa;
+  };
+  return {
+    modo: 'supabase',
+    listarChamados: () => carregar().then((r) => r.listarChamados()),
+    listagemLimitada: () => real?.listagemLimitada?.() ?? null,
+    listarTecnicos: () => carregar().then((r) => r.listarTecnicos()),
+    listarArtigos: () => carregar().then((r) => r.listarArtigos()),
+    criarChamado: (dados, usuario) => carregar().then((r) => r.criarChamado(dados, usuario)),
+    atualizarChamado: (novo, anterior) => carregar().then((r) => r.atualizarChamado(novo, anterior)),
+    comentar: (chamado, dados, usuario) => carregar().then((r) => r.comentar(chamado, dados, usuario)),
+    avaliar: (chamado, nota) => carregar().then((r) => r.avaliar(chamado, nota)),
+    anonimizarChamado: (chamado) => carregar().then((r) => r.anonimizarChamado(chamado)),
+    enviarAnexo: (arquivo, usuario) => carregar().then((r) => r.enviarAnexo(arquivo, usuario)),
+    recursosEstendidos: () => carregar().then((r) => (r.recursosEstendidos ? r.recursosEstendidos() : false)),
+    assinar: (aoMudar) => {
+      let cancelado = false;
+      let cancelar: (() => void) | null = null;
+      void carregar()
+        .then((r) => {
+          if (!cancelado) cancelar = r.assinar(aoMudar);
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelado = true;
+        cancelar?.();
+      };
+    },
+  };
+}
+
+export const repositorioSupabase: Repositorio | null = supabaseConfigurado
+  ? criarRepositorioSupabasePreguicoso()
   : null;

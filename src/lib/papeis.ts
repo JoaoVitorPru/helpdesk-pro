@@ -1,6 +1,6 @@
 // Regras puras de papel (técnico x solicitante) — sem dependência de UI.
 
-import type { Chamado, Status, Usuario } from './domain';
+import { ROTULO_STATUS, STATUS_LIST, type Chamado, type Status, type Usuario } from './domain';
 
 export type Papel = Usuario['papel'];
 export type TelaApp =
@@ -179,6 +179,24 @@ export const EXPLICACAO_STATUS_SIMPLES: Record<Status, string> = {
   resolvido: 'O técnico informou que resolveu. Confira se ficou tudo certo e avalie.',
   fechado: 'Este pedido foi encerrado. Se o problema voltar, abra um novo chamado.',
 };
+
+/**
+ * Histórico na língua de quem pede (exibição; o dado gravado não muda).
+ * "Status alterado de Aberto para Em atendimento" vira frase de pessoa;
+ * o que não casa com padrão conhecido passa como está.
+ */
+export function traduzirHistoricoSolicitante(descricao: string): string {
+  const mStatus = /^Status alterado de .+ para (.+)$/.exec(descricao);
+  if (mStatus) {
+    const para = STATUS_LIST.find((st) => ROTULO_STATUS[st] === mStatus[1]);
+    if (para) return `Seu pedido agora está: ${ROTULO_STATUS_SIMPLES[para].toLowerCase()}`;
+  }
+  const mAtrib = /^Atribuído para (.+)$/.exec(descricao);
+  if (mAtrib) return `${mAtrib[1]} passou a cuidar do seu pedido`;
+  if (descricao.startsWith('Escalonamento automático'))
+    return 'A equipe foi avisada para dar prioridade ao seu pedido';
+  return descricao;
+}
 
 const ATIVOS: Status[] = ['aberto', 'em_atendimento', 'aguardando_solicitante'];
 const FINALIZADOS: Status[] = ['resolvido', 'fechado'];

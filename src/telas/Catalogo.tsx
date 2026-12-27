@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowDown, ArrowUp, ChevronRight, LayoutGrid, Plus, Search, Trash } from 'lucide-react';
 import { CATEGORIAS, PRIORIDADES, ROTULO_PRIORIDADE, prazoEfetivoServico, type Anexo, type Categoria, type Prioridade, type Usuario } from '../lib/domain';
 import {
@@ -18,6 +18,8 @@ import { ETAPAS_POR_TIPO, ROTULO_TIPO_APROVACAO, tipoAprovacaoDoServico, type Ti
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
 import { ConfirmarModal, EstadoVazio, Modal, SeletorImagens } from '../componentes';
+import { ErroCampo, ResumoErros } from '../formErros';
+import { idErroDe, itensDoResumo, propsDeErro, useErrosFormulario } from '../formErrosEstado';
 import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
 
 /** O que fica guardado do pedido em andamento (imagens não: são grandes demais para a aba). */
@@ -45,11 +47,13 @@ function CampoFormulario({
   valor,
   erro,
   onChange,
+  onBlur,
 }: {
   campo: CampoServico;
   valor: string;
   erro?: string;
   onChange: (v: string) => void;
+  onBlur?: (v: string) => void;
 }) {
   const id = `campo-${campo.id}`;
   // Um só elemento: no <label> em coluna, o asterisco não cai numa linha própria.
@@ -59,16 +63,28 @@ function CampoFormulario({
       {campo.obrigatorio ? <span className="obrigatorio" aria-hidden="true"> *</span> : <span className="texto-suave"> (opcional)</span>}
     </span>
   );
-  const comum = { id, 'aria-invalid': Boolean(erro), 'aria-describedby': erro ? `${id}-erro` : campo.ajuda ? `${id}-ajuda` : undefined };
+  const comum = {
+    ...propsDeErro(id, erro, campo.ajuda && !erro ? `${id}-ajuda` : undefined),
+    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => onBlur?.(e.target.value),
+  };
   return (
     <div className="campo-servico">
       {campo.tipo === 'sim_nao' ? (
-        <fieldset>
+        <fieldset aria-describedby={erro ? idErroDe(id) : undefined}>
           <legend>{rotulo}</legend>
           <div className="opcoes-sim-nao">
-            {['Sim', 'Não'].map((o) => (
+            {['Sim', 'Não'].map((o, i) => (
               <label key={o} className="check">
-                <input type="radio" name={id} value={o} checked={valor === o} onChange={() => onChange(o)} />
+                {/* O primeiro rádio leva o id: o link do resumo de erros foca nele. */}
+                <input
+                  type="radio"
+                  name={id}
+                  id={i === 0 ? id : undefined}
+                  value={o}
+                  checked={valor === o}
+                  aria-invalid={erro ? true : undefined}
+                  onChange={() => onChange(o)}
+                />
                 {o}
               </label>
             ))}
@@ -96,11 +112,7 @@ function CampoFormulario({
           {campo.ajuda}
         </small>
       )}
-      {erro && (
-        <small id={`${id}-erro`} className="erro-campo">
-          {erro}
-        </small>
-      )}
+      <ErroCampo idCampo={id} erro={erro} />
     </div>
   );
 }
@@ -131,7 +143,16 @@ function PedidoServico({
   const [departamento, setDepartamento] = useState(inicial.departamento ?? usuario.departamento ?? 'Administrativo');
   const [ativoId, setAtivoId] = useState(inicial.ativoId ?? '');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
-  const [erros, setErros] = useState<Record<string, string>>({});
+  // Padrão único de erro (formErros.tsx): regra por campo = validarFormulario do serviço.
+  const regras = useMemo(
+    () =>
+      Object.fromEntries(
+        servico.campos.map((c) => [c.id, (v: string) => validarFormulario(servico, { [c.id]: v })[c.id] ?? null]),
+      ),
+    [servico],
+  );
+  const { erros, validarTodos, aoMudar, aoSair } = useErrosFormulario(regras);
+  const [sinalResumo, setSinalResumo] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState(false);
   const [confirmarSaida, setConfirmarSaida] = useState(false);
@@ -152,10 +173,10 @@ function PedidoServico({
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
-    const problemas = validarFormulario(servico, valores);
-    setErros(problemas);
+    // Conferência completa (inclui regras entre campos, se houver) + estado por campo.
+    const problemas = { ...validarFormulario(servico, valores), ...validarTodos(valores) };
     if (Object.keys(problemas).length) {
-      document.getElementById(`campo-${Object.keys(problemas)[0]}`)?.focus();
+      setSinalResumo((n) => n + 1);
       return;
     }
     const p = montarPedido(servico, valores, observacao);
@@ -196,7 +217,7 @@ function PedidoServico({
         <div>
           <h1>{servico.nome}</h1>
           <p className="texto-suave">
-            {servico.descricao} Prazo de atendimento: {prazoEmTexto(prazoEfetivoServico(servico.prioridade, servico.slaHoras, usuario.empresaId))}.
+            {servico.descricao} Prazo de atendimento: {prazoEmTexto(prazoEfetivoServico(servico.prioridade, servico.slaHoras, usuario.empresaId))} contadas da abertura do pedido (horas corridas, incluindo noite e fim de semana).
           </p>
         </div>
       </header>
@@ -207,13 +228,21 @@ function PedidoServico({
         </p>
       )}
       <form className="form-novo form-servico" onSubmit={enviar} noValidate>
+        <ResumoErros
+          itens={itensDoResumo(erros, servico.campos.map((c) => ({ campo: c.id, idCampo: `campo-${c.id}` })))}
+          focarSinal={sinalResumo}
+        />
         {servico.campos.map((c) => (
           <CampoFormulario
             key={c.id}
             campo={c}
             valor={valores[c.id] ?? ''}
             erro={erros[c.id]}
-            onChange={(v) => setValores((x) => ({ ...x, [c.id]: v }))}
+            onChange={(v) => {
+              setValores((x) => ({ ...x, [c.id]: v }));
+              aoMudar(c.id, v);
+            }}
+            onBlur={(v) => aoSair(c.id, v)}
           />
         ))}
         <div className="grade-form">
@@ -247,11 +276,6 @@ function PedidoServico({
           Observação (opcional)
           <textarea maxLength={2000} rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </label>
-        {Object.keys(erros).length > 0 && (
-          <p className="erro" role="alert">
-            Confira os campos marcados.
-          </p>
-        )}
         {erroEnvio && !enviando && (
           <p className="erro" role="alert" id="erro-envio-pedido">
             Não deu para enviar o pedido agora. O que você preencheu continua aqui: tente de novo em instantes.

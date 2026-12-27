@@ -168,14 +168,14 @@ test('(c) busca e chips filtram Meus chamados; com poucos chamados ficam escondi
 test('(d) catálogo guarda o pedido ao sair e voltar; descartar pede confirmação; falha não apaga', async ({ page }) => {
   await entrarDemo(page, 'Fernanda Rocha');
   await irPara(page, 'Serviços');
-  await page.getByRole('button', { name: /Redefinir senha ou MFA/ }).click();
+  await page.getByRole('button', { name: /Redefinir senha ou segundo fator/ }).click();
   await page.getByLabel(/Qual conta/).selectOption('VPN');
   await page.getByLabel(/Telefone para confirmar/).fill('(11) 4002-8922');
 
   // Sai pela navegação e volta: o preenchido está lá.
   await nav(page).getByRole('button', { name: nomeDoItem('Início') }).click();
   await irPara(page, 'Serviços');
-  await page.getByRole('button', { name: /Redefinir senha ou MFA/ }).click();
+  await page.getByRole('button', { name: /Redefinir senha ou segundo fator/ }).click();
   await expect(page.getByLabel(/Qual conta/)).toHaveValue('VPN');
   await expect(page.getByLabel(/Telefone para confirmar/)).toHaveValue('(11) 4002-8922');
 
@@ -197,7 +197,7 @@ test('(d) catálogo guarda o pedido ao sair e voltar; descartar pede confirmaç�
   // Descartar de verdade: ao reabrir, vazio.
   await page.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByRole('dialog', { name: 'Descartar o pedido?' }).getByRole('button', { name: 'Descartar' }).click();
-  await page.getByRole('button', { name: /Redefinir senha ou MFA/ }).click();
+  await page.getByRole('button', { name: /Redefinir senha ou segundo fator/ }).click();
   await expect(page.getByLabel(/Telefone para confirmar/)).toHaveValue('');
 });
 

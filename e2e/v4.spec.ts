@@ -141,10 +141,14 @@ test('triagem sugere categoria no novo chamado e a automação registra no log',
 test('solicitante pede pelo catálogo e o chamado nasce com o formulário do serviço', async ({ page }) => {
   await entrarComo(page, 'Fernanda Rocha');
   await irPara(page, 'Serviços');
-  await page.getByRole('button', { name: /Redefinir senha ou MFA/ }).click();
+  await page.getByRole('button', { name: /Redefinir senha ou segundo fator/ }).click();
 
   await page.getByRole('button', { name: 'Enviar pedido' }).click();
-  await expect(page.getByText('Confira os campos marcados.')).toBeVisible();
+  // v8.17: o aviso genérico virou o resumo "Há um problema" (padrão GOV.UK),
+  // focado, com um link por campo que diz qual campo corrigir.
+  const resumo = page.getByRole('alert').filter({ hasText: 'Há um problema' });
+  await expect(resumo).toBeFocused();
+  await expect(resumo.getByRole('link', { name: /Qual conta/ })).toBeVisible();
 
   await page.getByLabel(/Qual conta/).selectOption('VPN');
   await page.getByLabel(/O que aconteceu/).selectOption('Conta bloqueada');
@@ -152,7 +156,7 @@ test('solicitante pede pelo catálogo e o chamado nasce com o formulário do ser
   await page.getByRole('button', { name: 'Enviar pedido' }).click();
 
   await expect(page.getByText(/Chamado CH-\d+ criado com sucesso/)).toBeVisible();
-  await expect(page.getByText('Catálogo · Redefinir senha ou MFA')).toBeVisible();
+  await expect(page.getByText('Catálogo · Redefinir senha ou segundo fator (MFA)')).toBeVisible();
   await expect(page.getByText('Conta bloqueada')).toBeVisible();
 });
 

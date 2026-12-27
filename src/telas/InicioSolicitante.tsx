@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useValorAtrasado } from '../hooks';
 import { ArrowRight, ChevronRight, CircleCheck, Search, SquarePlus } from 'lucide-react';
 import type { Artigo, Chamado, Usuario } from '../lib/domain';
 import { ROTULO_STATUS_SIMPLES, aguardaAvaliacao, chamadoAtivo } from '../lib/papeis';
@@ -104,7 +105,9 @@ export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, 
   const [termo, setTermo] = useState('');
   const [filtroSituacao, setFiltroSituacao] = useState<SituacaoFiltro>('todas');
   const filtrando = comFiltro && (termo.trim() !== '' || filtroSituacao !== 'todas');
-  const filtrados = useMemo(() => filtrarMeusChamados(ordenados, termo, filtroSituacao), [ordenados, termo, filtroSituacao]);
+  // Busca com debounce (~200 ms): o campo responde na hora, a lista refiltra quando a digitação pausa.
+  const termoBusca = useValorAtrasado(termo, 200, (v) => v.trim() === '');
+  const filtrados = useMemo(() => filtrarMeusChamados(ordenados, termoBusca, filtroSituacao), [ordenados, termoBusca, filtroSituacao]);
   const porSituacao = useMemo(() => contarPorSituacao(chamados), [chamados]);
   const rotuloSituacao = CHIPS_SITUACAO.find((x) => x.id === filtroSituacao)?.rotulo ?? '';
   const sugestoes = artigos.slice(0, MAX_ARTIGOS);
