@@ -85,6 +85,43 @@ test('concluir para o cadastro, entrar na demo e sair volta para o login normal'
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
 });
 
+test('cena 3D: celular flutuando, selo do passo e inclinação com o mouse', async ({ page }) => {
+  const cena = page.locator('.apresentacao-arte');
+  await expect(page.locator('.cena3d-celular')).toBeVisible();
+  await expect(page.locator('.cena3d-site')).toBeVisible();
+  await expect(page.locator('.cena3d-selo')).toHaveText('✓ Recebido');
+  // A cena é decoração: nada dela entra na árvore de acessibilidade.
+  await expect(cena).toHaveAttribute('aria-hidden', 'true');
+
+  const caixa = (await cena.boundingBox())!;
+  await page.mouse.move(caixa.x + caixa.width - 4, caixa.y + 4);
+  await expect
+    .poll(() => cena.evaluate((el) => el.style.getPropertyValue('--cena-ry')))
+    .not.toBe('');
+  await page.mouse.move(0, 0);
+  await expect
+    .poll(() => cena.evaluate((el) => el.style.getPropertyValue('--cena-ry')))
+    .toBe('0deg');
+
+  // Cada passo troca a tela do celular e o selo.
+  await page.getByRole('button', { name: /^Passo 2:/ }).click();
+  await expect(page.locator('.cena3d-selo')).toHaveText('★★★★★');
+  await page.getByRole('button', { name: /^Passo 3:/ }).click();
+  await expect(page.locator('.cena3d-selo')).toHaveText('45 guias');
+});
+
+test('cena 3D com menos movimento: nada flutua', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.getByText('Passo 1 de 3')).toBeVisible();
+  const animacoes = await page.evaluate(() =>
+    ['.cena3d-site', '.cena3d-flutua', '.cena3d-selo', '.cena3d-sombra'].map(
+      (seletor) => getComputedStyle(document.querySelector(seletor)!).animationName,
+    ),
+  );
+  expect(animacoes).toEqual(['none', 'none', 'none', 'none']);
+});
+
 test('slides no celular: sem rolagem lateral e alvos tocáveis', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Continuar' })).toBeInViewport();

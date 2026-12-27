@@ -261,7 +261,7 @@ virou teste (`src/lib/seed.test.ts`, 6 testes).
 Nenhuma mudança de comportamento, banco ou segurança nesta versão. (A
 v17/v18, pendentes na época, foram executadas em 24/12/2026.)
 
-### Novidades das 8.12–8.20 — identidade, conta e maratona de revisão
+### Novidades das 8.12–8.21 — identidade, conta e maratona de revisão
 
 - **8.12 (25/12/2026) — identidade headset + azul**: sai o "H" e o
   verde-petróleo; entra em todo lugar o emblema headset do ícone do
@@ -338,6 +338,13 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   atendido → Resolvido com conversa e avaliação; central de ajuda
   com busca e selo "45 guias"). Sem imagem externa: tokens do tema,
   claro/escuro, movimento leve que para sozinho e respeita
+  `prefers-reduced-motion`.
+- **8.21 (27/12/2026) — apresentação em 3D**: a arte virou uma cena
+  em perspectiva desenhada no código (CSS 3D + SVG, sem biblioteca):
+  **celular flutuando inclinado ao lado da janela do site**, mostrando
+  a tela real de cada passo, selo em profundidade maior e sombra no
+  chão. Flutuar anima só o compositor (60 fps medidos com CPU 4× mais
+  lenta), inclinação leve com o mouse e tudo parado com
   `prefers-reduced-motion`.
 
 ### O que é real e o que é simulado

@@ -4,6 +4,42 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.21.0] — 2026-12-27
+
+Apresentação de boas-vindas em 3D, a pedido do Jota ("melhorou muito,
+mas dá pra fazer algo mais bonito ainda — criar alguma coisa 3D, um
+celular flutuando perto do site"): os três slides ganharam uma cena
+em perspectiva desenhada no código — janela do site atrás, celular
+flutuando inclinado na frente mostrando a tela real de cada passo e
+selo em profundidade maior. 847 testes unitários + 187 E2E + 202
+verificações de banco.
+
+### Cena 3D dos três slides
+- **Celular flutuando ao lado do site**: CSS 3D + SVG nos tokens do
+  tema, sem biblioteca nem imagem externa. A tela do celular é a
+  miniatura fiel do passo (novo chamado com foto anexada; andamento
+  com conversa e "Como foi o atendimento?"; central de ajuda com
+  busca e guias), com notch, reflexo de vidro e a barra inferior real
+  do solicitante (Início, Serviços, Novo, Ajuda, Mais). Atrás, a
+  janela do site com a fila que a equipe vê; na frente, o selo do
+  passo (Recebido, cinco estrelas, 45 guias) em profundidade maior.
+- **Movimento leve e barato**: flutuar anima só `translate`/`scale`/
+  `opacity` (compositor) — medido a 60 fps com CPU 4× mais lenta em
+  viewport de celular. Inclinação suave seguindo o mouse (só mouse,
+  sem brigar com o toque) e tudo parado com
+  `prefers-reduced-motion`. Arte decorativa (`aria-hidden`), fluxo da
+  8.19 intacto, axe nos slides.
+- **Orçamento**: JS 210,0/214,0 kB gzip; teto do CSS subiu 300 B
+  gzip com justificativa registrada em `tools/orcamento-bundle.mjs`
+  (a cena é CSS puro; antes do ajuste ela foi enxugada de +958 B
+  para +557 B sobre a 8.20).
+- Lente visual do Claude Code do Jota comparou antes/depois e os
+  achados foram corrigidos: selo cobrindo a barra de abas, estrelas
+  duplicadas no slide 2, halo azul forte demais no escuro e sombra
+  invadindo a borda do cartão. A mesma lente pegou um replace global
+  acidental que tinha tirado `white-space: nowrap` de outras telas —
+  revertido antes do commit, diff conferido só na região da cena.
+
 ## [8.20.0] — 2026-12-27
 
 Apresentação de boas-vindas mais bonita, a pedido do Jota ("faz uma

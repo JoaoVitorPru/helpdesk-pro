@@ -18,8 +18,11 @@ import { gzipSync } from 'node:zlib';
 const TETOS = {
   // bytes — alcançado na Onda 2: JS 642.563 cru / 203.859 gzip;
   // CSS 168.515 cru / 30.573 gzip. Teto = alcançado + ~5%.
+  // 8.21: teto do CSS +300 B gzip pela cena 3D dos slides de
+  // boas-vindas (celular flutuando pedido pelo dono), feita só com
+  // CSS/SVG no código, sem biblioteca; o JS segue 210,0/214,0 kB.
   js: { cru: 674_000, gzip: 214_000 },
-  css: { cru: 177_000, gzip: 32_100 },
+  css: { cru: 177_000, gzip: 32_400 },
 };
 
 const dist = join(process.cwd(), 'dist');

@@ -1,15 +1,20 @@
+import { useRef } from 'react';
+import type { PointerEvent } from 'react';
+
 /**
- * Arte dos slides de boas-vindas (8.20.0): cada passo é uma cena
- * desenhada em SVG no próprio código — uma miniatura fiel da tela
- * real daquele passo (formulário de novo chamado, andamento com
- * conversa e avaliação, central de ajuda), na identidade aprovada
- * (emblema headset + azul do microfone) e nos tokens do tema, então
- * claro e escuro acompanham sem imagem externa nem cara de banco de
- * imagem. É decoração: o texto do slide continua sendo a explicação,
- * por isso tudo aqui é aria-hidden.
+ * Arte dos slides de boas-vindas (8.20.0, cena 3D na 8.21.0): um
+ * celular flutuando em perspectiva ao lado da janela do site, como o
+ * dono pediu ("alguma coisa 3D, um celular flutuando perto do site").
+ * Tudo desenhado no código — CSS 3D + SVG nos tokens do tema, sem
+ * biblioteca nem imagem externa — e a tela do celular é a miniatura
+ * fiel daquele passo (formulário de novo chamado, andamento com
+ * conversa e avaliação, central de ajuda). É decoração: o texto do
+ * slide continua sendo a explicação, por isso tudo é aria-hidden.
+ * O movimento é só transform/opacity (compositor, sem travar no
+ * celular) e some com prefers-reduced-motion.
  */
 
-function Emblema({ x, y, escala = 0.46 }: { x: number; y: number; escala?: number }) {
+function Emblema({ x, y, escala = 0.42 }: { x: number; y: number; escala?: number }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${escala})`} aria-hidden="true">
       <rect width="48" height="48" rx="11" className="arte-emblema" />
@@ -28,22 +33,13 @@ function Emblema({ x, y, escala = 0.46 }: { x: number; y: number; escala?: numbe
   );
 }
 
-function Fundo() {
-  return (
-    <g>
-      <circle cx="160" cy="104" r="92" className="arte-fundo-azul" opacity="0.5" />
-      <circle cx="160" cy="104" r="70" className="arte-fundo-azul" opacity="0.45" />
-    </g>
-  );
-}
-
 function Linha({
   x,
   y,
   largura,
   classe = 'arte-suave',
   opacidade = 0.55,
-  altura = 6,
+  altura = 5.5,
 }: {
   x: number;
   y: number;
@@ -57,147 +53,145 @@ function Linha({
   );
 }
 
-/** Passo 1: o formulário de novo chamado, com foto anexada e o pedido na fila. */
-function ArteAbrirChamado() {
+/** Tela do celular no passo 1: novo chamado com foto do erro anexada. */
+function TelaAbrirChamado() {
   return (
-    <svg viewBox="0 0 320 212" focusable="false">
-      <Fundo />
-      <g className="arte-sombra">
-        <rect x="72" y="22" width="176" height="168" rx="14" className="arte-cartao" />
-      </g>
-      <Emblema x={88} y={36} />
-      <Linha x={120} y={40} largura={78} classe="arte-texto" opacidade={0.85} altura={8} />
-      <Linha x={120} y={53} largura={50} />
-      <Linha x={88} y={76} largura={62} opacidade={0.75} />
-      <rect x="88" y="86" width="144" height="34" rx="8" className="arte-campo" />
-      <Linha x={98} y={95} largura={112} opacidade={0.45} />
-      <Linha x={98} y={106} largura={82} opacidade={0.45} />
+    <svg viewBox="0 0 150 306" focusable="false">
+      <Emblema x={14} y={26} />
+      <text x={40} y={40} className="arte-titulo-tela">
+        Novo chamado
+      </text>
+      <Linha x={40} y={46} largura={44} opacidade={0.5} altura={5} />
+      <Linha x={14} y={74} largura={66} opacidade={0.8} />
+      <rect x="14" y="84" width="122" height="64" rx="10" className="arte-campo" />
+      <Linha x={24} y={96} largura={96} opacidade={0.45} />
+      <Linha x={24} y={108} largura={104} opacidade={0.45} />
+      <Linha x={24} y={120} largura={62} opacidade={0.45} />
       {/* foto do erro anexada */}
-      <rect x="88" y="128" width="98" height="24" rx="12" className="arte-fundo-azul" />
+      <rect x="14" y="158" width="96" height="26" rx="13" className="arte-fundo-azul" />
       <g className="arte-linha-azul" strokeWidth="1.8">
-        <rect x="98" y="134" width="14" height="12" rx="2.5" />
-        <circle cx="102.5" cy="138" r="1.6" className="arte-primaria" stroke="none" />
-        <path d="m99 145 4-4 3 3 2.5-2.5L112 145" />
+        <rect x="24" y="165" width="14" height="12" rx="2.5" />
+        <circle cx="28.5" cy="169" r="1.6" className="arte-primaria" stroke="none" />
+        <path d="m25 176 4-4 3 3 2.5-2.5L38 176" />
       </g>
-      <Linha x={118} y={137} largura={54} classe="arte-primaria" opacidade={0.65} />
-      {/* botão de enviar */}
-      <rect x="88" y="160" width="144" height="22" rx="7" className="arte-primaria" />
-      <text x="160" y="175" textAnchor="middle" className="arte-rotulo-botao">
+      <Linha x={44} y={168} largura={52} classe="arte-primaria" opacidade={0.65} />
+      <rect x="14" y="196" width="122" height="34" rx="10" className="arte-primaria" />
+      <text x="75" y="218" textAnchor="middle" className="arte-rotulo-botao">
         Abrir chamado
       </text>
-      {/* selo flutuante: entrou na fila */}
-      <g className="arte-flutua arte-sombra">
-        <rect x="214" y="48" width="82" height="28" rx="14" className="arte-primaria" />
-        <path d="m228 62 4.5 4.5L241 58" fill="none" stroke="var(--sobre-primaria)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-        <text x="246" y="66" className="arte-rotulo-selo">
-          Recebido
-        </text>
-      </g>
+      <Linha x={34} y={248} largura={82} opacidade={0.35} />
+      <BarraInferior ativo={2} />
     </svg>
   );
 }
 
-/** Passo 2: andamento em linguagem simples, conversa no chamado e avaliação. */
-function ArteAcompanhar() {
-  return (
-    <svg viewBox="0 0 320 212" focusable="false">
-      <Fundo />
-      <g className="arte-sombra">
-        <rect x="54" y="24" width="212" height="162" rx="14" className="arte-cartao" />
-      </g>
-      {/* linha de andamento */}
-      <path d="M84 58h152" stroke="var(--trilha)" strokeWidth="4" strokeLinecap="round" />
-      <path d="M84 58h76" className="arte-linha-progresso" strokeWidth="4" strokeLinecap="round" />
-      <circle cx="84" cy="58" r="11" className="arte-primaria" />
-      <path d="m79.5 58 3.2 3.2L89 55" fill="none" stroke="var(--sobre-primaria)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="160" cy="58" r="11" className="arte-primaria" />
-      <circle cx="160" cy="58" r="4" fill="var(--sobre-primaria)" />
-      <circle cx="236" cy="58" r="11" className="arte-campo" />
-      <text x="84" y="84" textAnchor="middle" className="arte-rotulo">
-        Aguardando
-      </text>
-      <text x="160" y="84" textAnchor="middle" className="arte-rotulo arte-rotulo-atual">
-        Sendo atendido
-      </text>
-      <text x="236" y="84" textAnchor="middle" className="arte-rotulo">
-        Resolvido
-      </text>
-      {/* conversa dentro do chamado */}
-      <circle cx="76" cy="112" r="10" className="arte-superficie" />
-      <circle cx="76" cy="108.5" r="3.4" className="arte-suave" opacity="0.8" />
-      <path d="M69.5 119a6.5 6.5 0 0 1 13 0" className="arte-suave" opacity="0.8" />
-      <rect x="92" y="98" width="104" height="30" rx="10" className="arte-superficie" />
-      <Linha x={103} y={106} largura={78} opacidade={0.5} />
-      <Linha x={103} y={116} largura={52} opacidade={0.5} />
-      <rect x="124" y="136" width="104" height="30" rx="10" className="arte-primaria" />
-      <Linha x={135} y={144} largura={78} classe="arte-sobre" opacidade={0.85} />
-      <Linha x={135} y={154} largura={46} classe="arte-sobre" opacidade={0.85} />
-      <circle cx="244" cy="151" r="11" className="arte-primaria" />
-      <circle cx="244" cy="147.5" r="3.6" fill="var(--sobre-primaria)" />
-      <path d="M237.5 158a6.5 6.5 0 0 1 13 0" fill="var(--sobre-primaria)" />
-      {/* avaliação no fim */}
-      <g className="arte-flutua arte-sombra">
-        <rect x="188" y="176" width="98" height="28" rx="14" className="arte-cartao" />
-        {[0, 1, 2, 3, 4].map((i) => (
-          <path
-            key={i}
-            transform={`translate(${204 + i * 16} 190) scale(0.62)`}
-            d="M0-9 2.6-3.4 8.6-2.8 4.1 1.3 5.3 7.3 0 4.2-5.3 7.3-4.1 1.3-8.6-2.8-2.6-3.4Z"
-            className="arte-ambar"
-          />
-        ))}
-      </g>
-    </svg>
-  );
-}
-
-/** Passo 3: central de ajuda com busca e guias passo a passo. */
-function ArteCentralAjuda() {
-  const guias = [
-    { y: 92, icone: 'chave', largura: 92 },
-    { y: 124, icone: 'impressora', largura: 76 },
-    { y: 156, icone: 'rede', largura: 84 },
+/** Tela do celular no passo 2: andamento, conversa e avaliação. */
+function TelaAcompanhar() {
+  const etapas = [
+    { y: 66, rotulo: 'Aguardando', estado: 'feita' },
+    { y: 104, rotulo: 'Sendo atendido', estado: 'atual' },
+    { y: 142, rotulo: 'Resolvido', estado: 'depois' },
   ] as const;
   return (
-    <svg viewBox="0 0 320 212" focusable="false">
-      <Fundo />
-      <g className="arte-sombra">
-        <rect x="54" y="26" width="212" height="164" rx="14" className="arte-cartao" />
-      </g>
-      {/* busca de guias */}
-      <rect x="72" y="42" width="176" height="32" rx="16" className="arte-campo" />
-      <circle cx="92" cy="56" r="6" fill="none" className="arte-linha-azul" strokeWidth="2.2" />
-      <path d="m96.5 60.5 5 5" className="arte-linha-azul" strokeWidth="2.2" />
-      <text x="108" y="62" className="arte-rotulo-busca">
-        Ex.: impressora offline
+    <svg viewBox="0 0 150 306" focusable="false">
+      <Emblema x={14} y={26} />
+      <text x={40} y={40} className="arte-titulo-tela">
+        Seu chamado
+      </text>
+      <Linha x={40} y={46} largura={52} opacidade={0.5} altura={5} />
+      {/* linha de andamento em linguagem simples */}
+      <path d="M26 66v76" stroke="var(--trilha)" strokeWidth="3.5" strokeLinecap="round" />
+      <path d="M26 66v38" className="arte-linha-progresso" strokeWidth="3.5" strokeLinecap="round" />
+      {etapas.map((etapa) => (
+        <g key={etapa.rotulo}>
+          <circle
+            cx="26"
+            cy={etapa.y}
+            r="9"
+            className={etapa.estado === 'depois' ? 'arte-campo' : 'arte-primaria'}
+          />
+          {etapa.estado === 'feita' && (
+            <path
+              d={`m22.4 ${etapa.y} 2.6 2.6 4.6-4.8`}
+              fill="none"
+              stroke="var(--sobre-primaria)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {etapa.estado === 'atual' && <circle cx="26" cy={etapa.y} r="3.4" fill="var(--sobre-primaria)" />}
+          <text
+            x={44}
+            y={etapa.y + 4}
+            className={`arte-rotulo${etapa.estado === 'atual' ? ' arte-rotulo-atual' : ''}`}
+          >
+            {etapa.rotulo}
+          </text>
+        </g>
+      ))}
+      {/* conversa dentro do chamado */}
+      <rect x="14" y="168" width="92" height="34" rx="12" className="arte-superficie" />
+      <Linha x={25} y={179} largura={66} opacidade={0.5} />
+      <Linha x={25} y={190} largura={44} opacidade={0.5} />
+      <rect x="44" y="210" width="92" height="34" rx="12" className="arte-primaria" />
+      <Linha x={55} y={221} largura={66} classe="arte-sobre" opacidade={0.85} />
+      <Linha x={55} y={232} largura={40} classe="arte-sobre" opacidade={0.85} />
+      <text x="75" y="262" textAnchor="middle" className="arte-rotulo">
+        Como foi o atendimento?
+      </text>
+      <BarraInferior ativo={0} />
+    </svg>
+  );
+}
+
+/** Tela do celular no passo 3: central de ajuda com busca e guias. */
+function TelaCentralAjuda() {
+  const guias = [
+    { y: 108, icone: 'chave', largura: 74 },
+    { y: 152, icone: 'impressora', largura: 60 },
+    { y: 196, icone: 'rede', largura: 68 },
+  ] as const;
+  return (
+    <svg viewBox="0 0 150 306" focusable="false">
+      <Emblema x={14} y={26} />
+      <text x={40} y={40} className="arte-titulo-tela">
+        Central de ajuda
+      </text>
+      <Linha x={40} y={46} largura={40} opacidade={0.5} altura={5} />
+      <rect x="14" y="64" width="122" height="30" rx="15" className="arte-campo" />
+      <circle cx="30" cy="77" r="5.5" fill="none" className="arte-linha-azul" strokeWidth="2.2" />
+      <path d="m34 81 4.5 4.5" className="arte-linha-azul" strokeWidth="2.2" />
+      <text x="44" y="83" className="arte-rotulo-busca">
+        impressora offline
       </text>
       {guias.map((guia) => (
         <g key={guia.icone}>
-          <rect x="72" y={guia.y} width="28" height="28" rx="8" className="arte-fundo-azul" />
+          <rect x="14" y={guia.y} width="30" height="30" rx="9" className="arte-fundo-azul" />
           {guia.icone === 'chave' && (
             <g fill="none" className="arte-linha-azul" strokeWidth="2">
-              <circle cx="82" cy="102" r="4.6" />
-              <path d="m85.4 105.4 6.6 6.6M89 109l3-3M92 112l2.6-2.6" />
+              <circle cx="25" cy="119" r="4.6" />
+              <path d="m28.4 122.4 6.6 6.6M32 126l3-3M35 129l2.6-2.6" />
             </g>
           )}
           {guia.icone === 'impressora' && (
             <g fill="none" className="arte-linha-azul" strokeWidth="2">
-              <path d="M79 132v-4h14v4" />
-              <rect x="76" y="132" width="20" height="9" rx="2.5" />
-              <path d="M80 141v5h12v-5" />
-              <circle cx="92.5" cy="136.5" r="1.3" className="arte-primaria" stroke="none" />
+              <path d="M22 161v-4h14v4" />
+              <rect x="19" y="161" width="20" height="9" rx="2.5" />
+              <path d="M23 170v5h12v-5" />
+              <circle cx="35.5" cy="165.5" r="1.3" className="arte-primaria" stroke="none" />
             </g>
           )}
           {guia.icone === 'rede' && (
             <g fill="none" className="arte-linha-azul" strokeWidth="2">
-              <path d="M77 166a13 13 0 0 1 18 0M80.5 170.5a8 8 0 0 1 11 0" />
-              <circle cx="86" cy="175" r="1.8" className="arte-primaria" stroke="none" />
+              <path d="M20 209a13 13 0 0 1 18 0M23.5 213.5a8 8 0 0 1 11 0" />
+              <circle cx="29" cy="218" r="1.8" className="arte-primaria" stroke="none" />
             </g>
           )}
-          <Linha x={110} y={guia.y + 4} largura={guia.largura} classe="arte-texto" opacidade={0.75} altura={7} />
-          <Linha x={110} y={guia.y + 16} largura={guia.largura - 26} opacidade={0.45} />
+          <Linha x={54} y={guia.y + 5} largura={guia.largura} classe="arte-texto" opacidade={0.75} altura={6.5} />
+          <Linha x={54} y={guia.y + 17} largura={guia.largura - 24} opacidade={0.45} />
           <path
-            d={`m231 ${guia.y + 8} 6 6-6 6`}
+            d={`m124 ${guia.y + 9} 6 6-6 6`}
             fill="none"
             stroke="var(--texto-suave)"
             strokeWidth="2.2"
@@ -206,24 +200,127 @@ function ArteCentralAjuda() {
           />
         </g>
       ))}
-      {/* selo: quantos guias são de verdade */}
-      <g className="arte-flutua arte-sombra">
-        <rect x="202" y="12" width="88" height="28" rx="14" className="arte-primaria" />
-        <text x="246" y="30" textAnchor="middle" className="arte-rotulo-selo">
-          45 guias
-        </text>
-      </g>
+      <Linha x={30} y={248} largura={90} opacidade={0.35} />
+      <BarraInferior ativo={3} />
     </svg>
   );
 }
 
-const ARTES = [ArteAbrirChamado, ArteAcompanhar, ArteCentralAjuda];
+/** Barra inferior do app no celular, como na tela real do solicitante. */
+function BarraInferior({ ativo }: { ativo: number }) {
+  const itens = ['Início', 'Serviços', 'Novo', 'Ajuda', 'Mais'];
+  return (
+    <g>
+      <path d="M0 274h150" stroke="var(--borda)" strokeWidth="1" />
+      {itens.map((item, i) => (
+        <g key={item}>
+          <circle cx={15 + i * 30} cy="286" r="4" className={i === ativo ? 'arte-primaria' : 'arte-suave'} opacity={i === ativo ? 1 : 0.5} />
+          <text x={15 + i * 30} y="300" textAnchor="middle" className="arte-rotulo-aba">
+            {item}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+const TELAS = [TelaAbrirChamado, TelaAcompanhar, TelaCentralAjuda];
+
+/** Selo que flutua na frente do celular, um por passo. */
+const SELOS = [
+  { texto: '✓ Recebido', classe: '' },
+  { texto: '★★★★★', classe: ' cena3d-selo-estrelas' },
+  { texto: '45 guias', classe: '' },
+];
+
+/** Janela do site atrás do celular: a fila que a equipe vê. */
+function JanelaSite() {
+  const fila = [
+    { y: 92, cor: 'var(--primaria)', largura: 104 },
+    { y: 116, cor: 'var(--destaque-borda)', largura: 84 },
+    { y: 140, cor: 'var(--b-verde-fg)', largura: 96 },
+    { y: 164, cor: 'var(--primaria)', largura: 70 },
+  ];
+  return (
+    <div className="cena3d-site" aria-hidden="true">
+      <svg viewBox="0 0 228 188" preserveAspectRatio="xMidYMid slice" focusable="false">
+        <circle cx="16" cy="17" r="4.5" style={{ fill: 'var(--perigo)' }} opacity="0.75" />
+        <circle cx="31" cy="17" r="4.5" className="arte-ambar" />
+        <circle cx="46" cy="17" r="4.5" style={{ fill: 'var(--b-verde-fg)' }} />
+        <rect x="60" y="8" width="156" height="18" rx="9" className="arte-campo" />
+        <text x="71" y="20.5" className="arte-rotulo-busca">
+          helpdesk-pro
+        </text>
+        <path d="M0 34h228M44 34v154" stroke="var(--borda)" strokeWidth="1" />
+        <rect x="10" y="48" width="24" height="8" rx="4" className="arte-fundo-azul" />
+        <rect x="10" y="48" width="3" height="8" rx="1.5" className="arte-primaria" />
+        {[66, 84, 102].map((y) => (
+          <rect key={y} x="10" y={y} width="24" height="8" rx="4" className="arte-superficie" />
+        ))}
+        <Linha x={58} y={50} largura={62} classe="arte-texto" opacidade={0.8} altura={9} />
+        {fila.map((linha) => (
+          <g key={linha.y}>
+            <circle cx="63" cy={linha.y} r="4.5" style={{ fill: linha.cor }} />
+            <Linha x={76} y={linha.y - 4} largura={linha.largura} opacidade={0.45} altura={8} />
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export function ArteApresentacao({ passo }: { passo: number }) {
-  const Arte = ARTES[passo] ?? ARTES[0];
+  const Tela = TELAS[passo] ?? TELAS[0];
+  const selo = SELOS[passo] ?? SELOS[0];
+  const cenaRef = useRef<HTMLDivElement>(null);
+  const semMovimento = useRef(false);
+
+  // Inclinação leve seguindo o mouse (só mouse: no toque, arrastar a
+  // página não pode brigar com a cena). Quem pede menos movimento no
+  // sistema não ganha inclinação nenhuma.
+  function inclinar(evento: PointerEvent<HTMLDivElement>) {
+    if (evento.pointerType !== 'mouse' || semMovimento.current) return;
+    const cena = cenaRef.current;
+    if (!cena) return;
+    const caixa = cena.getBoundingClientRect();
+    const x = (evento.clientX - caixa.left) / caixa.width - 0.5;
+    const y = (evento.clientY - caixa.top) / caixa.height - 0.5;
+    cena.style.setProperty('--cena-ry', `${(x * 10).toFixed(2)}deg`);
+    cena.style.setProperty('--cena-rx', `${(-y * 7).toFixed(2)}deg`);
+  }
+
+  function endireitar() {
+    const cena = cenaRef.current;
+    if (!cena) return;
+    cena.style.setProperty('--cena-ry', '0deg');
+    cena.style.setProperty('--cena-rx', '0deg');
+  }
+
   return (
-    <div className="apresentacao-arte" aria-hidden="true">
-      <Arte />
+    <div
+      className="apresentacao-arte"
+      aria-hidden="true"
+      ref={cenaRef}
+      onPointerEnter={() => {
+        semMovimento.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      }}
+      onPointerMove={inclinar}
+      onPointerLeave={endireitar}
+    >
+      <div className="cena3d-palco">
+        <JanelaSite />
+        <div className="cena3d-flutua">
+          <div className="cena3d-celular">
+            <div className="cena3d-tela">
+              <Tela />
+              <span className="cena3d-notch" />
+              <span className="cena3d-vidro" />
+            </div>
+          </div>
+        </div>
+        <span className={`cena3d-selo${selo.classe}`}>{selo.texto}</span>
+      </div>
+      <div className="cena3d-sombra" />
     </div>
   );
 }
