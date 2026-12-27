@@ -15,13 +15,26 @@ test.beforeEach(async ({ page }) => {
 const entrarComo = (page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') => entrarDemo(page, nome);
 
 test('login: conta real sozinha no topo, demo recolhida, sem vitrine nem SSO simulado', async ({ page }) => {
+  // Provedores SSO desligados (mock: não depende do projeto real).
+  await page.route('**/auth/v1/settings', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ external: { google: false, azure: false, email: true } }),
+    });
+  });
+  const configRespondida = page.waitForResponse('**/auth/v1/settings');
+  await page.reload();
+  await configRespondida;
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeInViewport();
   await expect(page.getByLabel('E-mail', { exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Esqueci minha senha' })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Criar conta' })).toBeInViewport();
-  // SSO só na conta real, discreto; nada de simulação.
-  await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toBeInViewport();
+  // SSO só com provedor habilitado no Supabase (8.18.1): desligado, nenhum
+  // botão corporativo — nada de simulação nem de erro cru. Ver sso-login.spec.ts.
+  await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Entrar com Microsoft 365$/ })).toHaveCount(0);
   await expect(page.getByText(/simulado/)).toHaveCount(0);
   // Uma ação principal e nada de números de marketing antes de entrar.
   await expect(page.locator('.botao-primario')).toHaveCount(1);

@@ -1,9 +1,18 @@
-// Login corporativo (SSO) — onda 3.
+// Login corporativo (SSO) — onda 3, corrigido na 8.18.1.
 //
-// Na demonstração, os botões Google/Microsoft são SIMULADOS e rotulados:
-// nenhum provedor é chamado. Na conta real, o caminho é o Supabase Auth
-// (signInWithOAuth) com o provedor habilitado no painel do Supabase —
-// passo a passo no README, sem credencial nova guardada no app.
+// O botão de cada provedor SÓ aparece na tela de login se o provedor
+// estiver habilitado de verdade no Supabase Auth. Antes os botões
+// apareciam sempre e, com o provedor desligado no painel, o clique
+// jogava a pessoa numa página crua do Supabase com o JSON
+// {"code":400,...,"msg":"Unsupported provider: provider is not enabled"}
+// (defeito achado testando no iPhone em 27/12/2026) — o redirect do
+// OAuth acontece no navegador, então nenhum erro voltava para o app
+// traduzir. Agora o app pergunta ao próprio Supabase, sem custo, quais
+// provedores estão ligados (GET /auth/v1/settings, campo `external`) e
+// falha fechado: sem resposta confiável, nenhum botão aparece.
+// Habilitar de verdade continua sendo no painel (credenciais OAuth do
+// Google/Microsoft — passo a passo no README); quando ligar lá, o botão
+// aparece sozinho, sem novo deploy. Na demonstração não há SSO.
 
 export type ProvedorSso = 'google' | 'microsoft';
 
@@ -80,6 +89,92 @@ export function montarOpcoesOAuth(
       ...(provedor === 'microsoft' ? { scopes: 'openid profile email' } : {}),
     },
   };
+}
+
+/**
+ * Quais provedores SSO estão habilitados, a partir da resposta pública de
+ * GET /auth/v1/settings do Supabase Auth (`{ external: { google: true,
+ * azure: false, ... } }`). Puro e falha fechado: qualquer formato
+ * inesperado devolve lista vazia — botão sem provedor ligado não aparece.
+ */
+export function provedoresHabilitadosNaConfig(config: unknown): ProvedorSso[] {
+  if (!config || typeof config !== 'object') return [];
+  const external = (config as { external?: unknown }).external;
+  if (!external || typeof external !== 'object') return [];
+  const flags = external as Record<string, unknown>;
+  return PROVEDORES_SSO.filter((p) => flags[p.provedorSupabase] === true).map((p) => p.id);
+}
+
+type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Resultado da consulta ao Auth, separando "confirmado" de "não deu para
+ * confirmar": offline/timeout/HTTP de erro NÃO é provedor desligado, e a
+ * mensagem para a pessoa precisa dizer a verdade em cada caso.
+ */
+export type ConsultaSso =
+  | { estado: 'confirmado'; habilitados: ProvedorSso[] }
+  | { estado: 'indisponivel' };
+
+// Uma pergunta por projeto por carga de página: a tela de login monta,
+// desmonta e remonta (trocar de modo, voltar) sem repetir a requisição.
+// Só resposta confirmada entra no cache — falha passageira não esconde
+// os botões até recarregar a página.
+const cacheDeteccao = new Map<string, Promise<ConsultaSso>>();
+
+export interface OpcoesConsultaSso {
+  urlSupabase: string | undefined;
+  chaveSupabase: string | undefined;
+  fetchFn?: FetchFn;
+  timeoutMs?: number;
+  /** Ignora o cache da carga de página (revalidação no clique do botão). */
+  forcar?: boolean;
+}
+
+/**
+ * Pergunta ao Supabase Auth quais provedores SSO estão habilitados neste
+ * projeto. Nunca rejeita: offline, timeout ou HTTP de erro devolvem
+ * { estado: 'indisponivel' } — quem chama falha fechado (nenhum botão,
+ * nenhum redirect) sem afirmar que o provedor está desligado.
+ */
+export function consultarProvedoresSso(opcoes: OpcoesConsultaSso): Promise<ConsultaSso> {
+  const { urlSupabase, chaveSupabase } = opcoes;
+  if (!urlSupabase || !chaveSupabase) return Promise.resolve({ estado: 'indisponivel' });
+  const chaveCache = `${urlSupabase}|${chaveSupabase}`;
+  const emCache = opcoes.forcar ? undefined : cacheDeteccao.get(chaveCache);
+  if (emCache) return emCache;
+  const fetchFn = opcoes.fetchFn ?? ((url, init) => fetch(url, init));
+  const promessa = (async (): Promise<ConsultaSso> => {
+    const controlador = new AbortController();
+    const timer = setTimeout(() => controlador.abort(), opcoes.timeoutMs ?? 4_000);
+    try {
+      const resposta = await fetchFn(`${urlSupabase.replace(/\/$/, '')}/auth/v1/settings`, {
+        headers: { apikey: chaveSupabase },
+        signal: controlador.signal,
+      });
+      if (!resposta.ok) return { estado: 'indisponivel' };
+      return { estado: 'confirmado', habilitados: provedoresHabilitadosNaConfig(await resposta.json()) };
+    } catch {
+      return { estado: 'indisponivel' };
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  cacheDeteccao.set(chaveCache, promessa);
+  void promessa.then((r) => {
+    if (r.estado === 'indisponivel' && cacheDeteccao.get(chaveCache) === promessa)
+      cacheDeteccao.delete(chaveCache);
+  });
+  return promessa;
+}
+
+/**
+ * Só os habilitados confirmados ([] quando indisponível) — é o que a tela
+ * de login usa para decidir quais botões mostrar.
+ */
+export async function detectarProvedoresSso(opcoes: OpcoesConsultaSso): Promise<ProvedorSso[]> {
+  const consulta = await consultarProvedoresSso(opcoes);
+  return consulta.estado === 'confirmado' ? consulta.habilitados : [];
 }
 
 /** Traduz o erro mais comum ao ligar o SSO (provedor não habilitado no painel). */

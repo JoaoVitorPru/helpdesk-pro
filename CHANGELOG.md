@@ -4,6 +4,35 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.18.1] — 2026-12-27
+
+Correção de defeito achado pelo Jota testando no iPhone: na tela de
+login, tocar em entrar com conta corporativa (Google/Microsoft) jogava
+a pessoa numa página crua do Supabase com o JSON
+`{"code":400,...,"msg":"Unsupported provider: provider is not enabled"}`,
+porque os provedores SSO não estão habilitados no projeto — e o
+redirect do OAuth acontece no navegador, então nenhum erro voltava
+para o app traduzir. 841 testes unitários + 179 E2E + 202
+verificações de banco.
+
+### Login corporativo (SSO) honesto
+- **Botão só com provedor habilitado de verdade**: a tela de login
+  pergunta ao Supabase Auth (`GET /auth/v1/settings`, campo
+  `external`, sem custo) quais provedores estão ligados e só mostra o
+  botão desses. Falha fechado: offline, timeout ou resposta estranha
+  = nenhum botão corporativo, login por e-mail e senha intacto.
+- **Revalidação no clique**: antes de redirecionar, o app confere de
+  novo; provedor desligado entre abrir a tela e clicar vira
+  explicação dentro do app (e o botão sai da tela), nunca o JSON cru.
+  Rede instável não é tratada como "provedor desligado" — a mensagem
+  diz que não deu para confirmar.
+- **Habilitar continua no painel** (credenciais OAuth do Google
+  Cloud Console / Microsoft Entra ID em *Authentication → Providers*,
+  passo a passo no README). Ao habilitar, o botão aparece sozinho,
+  sem novo deploy. Nada de login corporativo simulado.
+- Marketplace atualizado: os cartões de SSO dizem que o botão só
+  aparece com o provedor ligado — hoje não aparece.
+
 ## [8.18.0] — 2026-12-27
 
 Onda 3 (final) da maratona de revisão: detalhes que faltavam, testes duros

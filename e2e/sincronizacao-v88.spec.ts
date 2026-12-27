@@ -4,7 +4,19 @@ import { entrarDemo, irPara  } from './apoio-nav';
 // Onda 1 (v8.8): a demonstração continua 100% local — navegar/editar nos
 // cadastros v16 na demo não cria outbox, não grava base de sincronização
 // e não chama o Supabase. A sincronização só existe na conta real.
+// Única leitura permitida: na tela de login (antes da demo), o app lê a
+// config pública do Auth (/auth/v1/settings) para saber se algum provedor
+// SSO está habilitado (8.18.1) — nenhum dado da demo sai do navegador.
 test.beforeEach(async ({ page }) => {
+  // Config pública do Auth mockada (provedores SSO desligados): sem isso o
+  // teste dependeria da rede real para a leitura do /auth/v1/settings.
+  await page.route('**/auth/v1/settings', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ external: { google: false, azure: false, email: true } }),
+    });
+  });
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -30,7 +42,7 @@ test('demo: cadastros v16 não enfileiram sincronização nem chamam o banco', a
     ),
   );
   expect(chavesSync).toEqual([]);
-  expect(chamadasBanco).toEqual([]);
+  expect(chamadasBanco.filter((u) => !u.includes('/auth/v1/settings'))).toEqual([]);
 });
 
 test('demo: telas dos cadastros v16 abrem sem erro de console', async ({ page }) => {

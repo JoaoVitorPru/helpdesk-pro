@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, MailCheck } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import {
@@ -20,7 +20,8 @@ import {
   type RotaConfirmar,
   type TipoLinkEmail,
 } from '../lib/fluxo-auth';
-import { PROVEDORES_SSO, type ProvedorSso } from '../lib/sso';
+import { PROVEDORES_SSO, detectarProvedoresSso, type ProvedorSso } from '../lib/sso';
+import { chaveSupabase, urlSupabase } from '../lib/supabaseConfig';
 import type { Usuario } from '../lib/domain';
 import { PERFIS_DEMO, DEPARTAMENTOS } from '../lib/constantes';
 import { Avatar, MarcaIcone } from '../componentes';
@@ -120,6 +121,21 @@ function FormularioContaReal({
   );
   const { erros, validarTodos, aoMudar, aoSair, limpar: limparErros } = useErrosFormulario(regras);
   const [sinalResumo, setSinalResumo] = useState(0);
+  // SSO só com provedor habilitado de verdade no Supabase (8.18.1): o app
+  // pergunta ao Auth quais estão ligados e falha fechado — sem resposta,
+  // nenhum botão corporativo aparece (antes o clique caía no JSON cru
+  // "provider is not enabled" do Supabase). Não bloqueia a tela: o bloco
+  // surge abaixo dos links quando a resposta confirma um provedor.
+  const [provedoresSso, setProvedoresSso] = useState<ProvedorSso[]>([]);
+  useEffect(() => {
+    let ativo = true;
+    void detectarProvedoresSso({ urlSupabase, chaveSupabase }).then((habilitados) => {
+      if (ativo) setProvedoresSso(habilitados);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   function trocarModo(novo: ModoLogin) {
     setModo(novo);
@@ -196,12 +212,22 @@ function FormularioContaReal({
     }
   }
 
+  const [ssoCarregando, setSsoCarregando] = useState<ProvedorSso | null>(null);
+
   async function entrarSso(provedor: ProvedorSso) {
+    if (ssoCarregando) return;
     setErro('');
+    setSsoCarregando(provedor);
     try {
       await entrarComProvedor(provedor);
+      // Deu certo: o navegador está redirecionando para o provedor.
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível iniciar o login corporativo.');
+      setSsoCarregando(null);
+      // Se o provedor desligou entre abrir a tela e o clique, o botão sai
+      // da tela em vez de continuar convidando para o mesmo erro.
+      const habilitados = await detectarProvedoresSso({ urlSupabase, chaveSupabase, forcar: true });
+      setProvedoresSso(habilitados);
     }
   }
 
@@ -387,22 +413,26 @@ function FormularioContaReal({
               Criar conta
             </button>
           </p>
-          <div className="acesso-sso">
-            <p className="acesso-apoio">Ou entre com a conta corporativa:</p>
-            <div className="login-sso-botoes">
-              {PROVEDORES_SSO.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="botao-secundario botao-sso"
-                  onClick={() => void entrarSso(p.id)}
-                  aria-label={`Entrar com ${p.nome}`}
-                >
-                  {p.nome}
-                </button>
-              ))}
+          {provedoresSso.length > 0 && (
+            <div className="acesso-sso">
+              <p className="acesso-apoio">Ou entre com a conta corporativa:</p>
+              <div className="login-sso-botoes">
+                {PROVEDORES_SSO.filter((p) => provedoresSso.includes(p.id)).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="botao-secundario botao-sso"
+                    onClick={() => void entrarSso(p.id)}
+                    disabled={ssoCarregando !== null}
+                    aria-busy={ssoCarregando === p.id}
+                    aria-label={`Entrar com ${p.nome}`}
+                  >
+                    {ssoCarregando === p.id ? 'Aguarde…' : p.nome}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </>
       ) : (
         <p className="acesso-links">

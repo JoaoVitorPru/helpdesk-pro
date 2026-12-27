@@ -61,7 +61,7 @@ export const CATALOGO_INTEGRACOES: IntegracaoCatalogo[] = [
     categoria: 'Identidade',
     descricao: 'A equipe entra com a conta Google da empresa, sem senha nova.',
     natureza: 'simulada',
-    comoFunciona: 'Botão pronto na tela de login. Para valer: habilitar o provedor Google no Supabase Auth (README).',
+    comoFunciona: 'O botão só aparece na tela de login quando o provedor está habilitado no Supabase Auth — hoje não está, então não aparece. Para valer: habilitar o provedor Google no painel (README); o botão surge sozinho, sem novo deploy.',
   },
   {
     id: 'sso-microsoft',
@@ -69,7 +69,7 @@ export const CATALOGO_INTEGRACOES: IntegracaoCatalogo[] = [
     categoria: 'Identidade',
     descricao: 'A equipe entra com a conta Microsoft da empresa (Entra ID).',
     natureza: 'simulada',
-    comoFunciona: 'Botão pronto na tela de login. Para valer: registrar o app no Entra ID e habilitar o provedor Azure no Supabase Auth (README).',
+    comoFunciona: 'O botão só aparece na tela de login quando o provedor está habilitado no Supabase Auth — hoje não está, então não aparece. Para valer: registrar o app no Entra ID e habilitar o provedor Azure no painel (README); o botão surge sozinho, sem novo deploy.',
   },
   {
     id: 'slack',

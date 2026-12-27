@@ -3,7 +3,8 @@ import type { CargoId, Usuario } from './domain';
 import { dominioPermitido } from './sso';
 import { comTimeout, supabase } from './supabase';
 import type { RetornoImplicit, TipoLinkEmail } from './fluxo-auth';
-import { montarOpcoesOAuth, traduzirErroSso, type ProvedorSso } from './sso';
+import { consultarProvedoresSso, montarOpcoesOAuth, traduzirErroSso, type ProvedorSso } from './sso';
+import { chaveSupabase, urlSupabase } from './supabaseConfig';
 import { BUCKET_AVATARES, caminhoAvatar } from './perfil';
 import { avisarTeto, emLotes, paginarAteOFim, textoTetoPessoas } from './integridade';
 
@@ -176,10 +177,20 @@ export async function sair(): Promise<void> {
 
 /**
  * Login corporativo (SSO) na conta real: redireciona para Google/Microsoft
- * via Supabase Auth. Exige o provedor habilitado no painel do Supabase
- * (passo a passo no README); se não estiver, o erro explica o que falta.
+ * via Supabase Auth. A tela só mostra o botão de provedor habilitado
+ * (consultarProvedoresSso), e aqui a conferência se repete antes de
+ * redirecionar: provedor desligado no painel entre a abertura da tela e
+ * o clique vira explicação dentro do app — nunca a página crua de JSON
+ * do Supabase ("provider is not enabled", defeito de 27/12/2026).
  */
 export async function entrarComProvedor(provedor: ProvedorSso): Promise<void> {
+  const consulta = await consultarProvedoresSso({ urlSupabase, chaveSupabase, forcar: true });
+  if (consulta.estado === 'indisponivel')
+    // Rede instável não é provedor desligado: não afirma o que não sabe,
+    // e também não redireciona para o erro cru.
+    throw new Error('Não foi possível confirmar o login corporativo agora. Confira a conexão e tente de novo, ou entre com e-mail e senha.');
+  if (!consulta.habilitados.includes(provedor))
+    throw new Error(traduzirErroSso('Unsupported provider: provider is not enabled', provedor));
   const redirectTo = destinoAuth();
   const { error } = await comTimeout(cliente().auth.signInWithOAuth(montarOpcoesOAuth(provedor, redirectTo)), 20_000, 'O login corporativo demorou demais');
   if (error) throw new Error(traduzirErroSso(error.message, provedor));

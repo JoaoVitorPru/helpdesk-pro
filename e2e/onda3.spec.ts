@@ -12,9 +12,22 @@ async function entrarComo(page: Page, nome: 'Alex Ribeiro' | 'Fernanda Rocha') {
   await entrarDemo(page, nome);
 }
 
-test('login sem SSO simulado: corporativo só na conta real, demo recolhida', async ({ page }) => {
-  await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Entrar com Microsoft 365$/ })).toBeVisible();
+test('login sem SSO simulado: corporativo só com provedor habilitado, demo recolhida', async ({ page }) => {
+  // 8.18.1: provedor desligado no Supabase não mostra botão (antes o clique
+  // caía no JSON cru "provider is not enabled"). Cobertura completa, com a
+  // config do Auth mockada nos dois sentidos, em e2e/sso-login.spec.ts.
+  await page.route('**/auth/v1/settings', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ external: { google: false, azure: false, email: true } }),
+    });
+  });
+  const configRespondida = page.waitForResponse('**/auth/v1/settings');
+  await page.reload();
+  await configRespondida;
+  await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Entrar com Microsoft 365$/ })).toHaveCount(0);
   await expect(page.getByText(/simulado/)).toHaveCount(0);
   await page.getByRole('button', { name: /Só quero conhecer/ }).click();
   await expect(page.getByText(/demonstração: os dados ficam só neste navegador/)).toBeVisible();
