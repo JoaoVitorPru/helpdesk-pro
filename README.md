@@ -353,7 +353,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
   rotulado na interface. O **chat logado é real** (banco, entre aparelhos);
   sem login, fica neste navegador. Chamados/comentários/anexos e cadastros
   da conta real são reais (Supabase); a cadeia SQL foi executada no projeto
-  publicado até `supabase/v20-cargo-admin.sql` (26/12/2026; v21 e v22 pendentes de execução, sem elas nada quebra).
+  publicado até `supabase/v22-anexos-pdf-log.sql` (v21 e v22 executadas em 27/12/2026).
 - **Widget × Docker**: o widget embutível abre em iframe na publicação do
   GitHub Pages, mas **não** na imagem Docker (nginx bloqueia iframe em tudo,
   e a rota `#/widget` no hash não chega ao servidor). Liberar só o widget no
@@ -425,7 +425,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v22-anexos-pdf-log.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v20 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026 — ver `SECURITY.md`); v21 (performance de RLS) e v22 (anexos PDF/log) estão pendentes de execução e nada quebra sem elas.
+2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v22-anexos-pdf-log.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v20 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em 27/12/2026 — ver `SECURITY.md`).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -590,8 +590,8 @@ supabase/
   v18-auditoria-onda3.sql varredura v8.1–v8.9: aprovações, chat, cargos, LGPD (executado 24/12/2026)
   v19-perfil.sql       perfil: foto (bucket privado avatares) e nome editável (executado 26/12/2026)
   v20-cargo-admin.sql  RPC de admin para trocar cargo de pessoa (executado 26/12/2026)
-  v21-performance-rls.sql índices de FK + policies (select auth.uid()) (pendente de execução)
-  v22-anexos-pdf-log.sql bucket anexos aceita PDF/texto além de imagem (pendente; cliente liga depois)
+  v21-performance-rls.sql índices de FK + policies (select auth.uid()) (executado 27/12/2026)
+  v22-anexos-pdf-log.sql bucket anexos aceita PDF/texto além de imagem (executado 27/12/2026; cliente liga depois)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 1–4, completude)
@@ -602,13 +602,9 @@ docs/screenshots/      capturas das telas para este README
 
 Auditoria registrada em [`SECURITY.md`](SECURITY.md), com achados por
 severidade. No projeto publicado, a cadeia SQL já foi executada até
-`supabase/v20-cargo-admin.sql` (schema–v9 em 23/12/2026; v10–v14, v15+v16 e
-v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026) — pendentes a
-`supabase/v21-performance-rls.sql` (índices de FK + policies na forma
-`(select auth.uid())`; sem ela tudo funciona, só mais lento conforme a
-base cresce) e a `supabase/v22-anexos-pdf-log.sql` (bucket de anexos
-aceitando PDF/log; sem ela o app recusa PDF/log com mensagem honesta em
-vez de fingir o anexo). Para recriar o backend do zero, a ordem única e obrigatória está
+`supabase/v22-anexos-pdf-log.sql` (schema–v9 em 23/12/2026; v10–v14, v15+v16 e
+v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em
+27/12/2026). Para recriar o backend do zero, a ordem única e obrigatória está
 em [`docs/backend.md`](docs/backend.md); reexecutar arquivo antigo depois
 dos novos reabre furos. Histórico de versões em
 [`CHANGELOG.md`](CHANGELOG.md); cada versão tem tag e release no GitHub.
@@ -662,7 +658,7 @@ diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 - Motor de regras rodando no servidor (Edge Function + Database Webhook/pg_cron) em vez do navegador do técnico — desenho em [`docs/adr/0004-sem-backend-proprio.md`](docs/adr/0004-sem-backend-proprio.md), sem simular que já roda lá
 - Backup real do banco: o plano gratuito do Supabase não tem backup automático; o app exporta/restaura JSON dos cadastros locais e não finge substituir o backup do banco (plano pago ou dump agendado são decisão/custo)
 - CAPTCHA no login/cadastro: exige chave própria (hCaptcha/Turnstile) configurada no painel do Supabase Auth; hoje o limite é o rate limit do Auth, com erro traduzido
-- Anexos PDF/log: executar `supabase/v22-anexos-pdf-log.sql` e só então ligar a parte do cliente (validação + download na galeria); até lá, só imagem, dito na tela
+- Anexos PDF/log: a v22 já foi executada (27/12/2026); falta ligar a parte do cliente (validação + download na galeria); até lá, só imagem, dito na tela
 - Habilitar o SSO Google/Microsoft no painel do Supabase, se quiser usar: o código já é real via Supabase Auth e o botão só aparece com o provedor ligado (8.18.1); falta criar as credenciais OAuth (Google Cloud Console / Microsoft Entra ID) e colar Client ID/Secret em *Authentication → Providers* — passo a passo acima
 - Widget no Docker: criar rota própria fora do hash para liberar o iframe só do widget, sem enfraquecer o bloqueio do resto do app (hoje o iframe só abre na publicação do GitHub Pages)
 - Itens de custo real (WhatsApp oficial, telefonia, IA paga) seguem documentados para decisão — nenhum é ligado ou simulado por conta própria
