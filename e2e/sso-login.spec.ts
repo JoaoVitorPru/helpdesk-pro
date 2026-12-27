@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { pularApresentacao } from './apoio-nav';
 
 // Login corporativo (SSO) — defeito achado no iPhone em 27/12/2026: com o
 // provedor desligado no Supabase, o botão Google/Microsoft jogava a pessoa
@@ -26,7 +27,8 @@ test('provedores desligados no Supabase: nenhum botão corporativo, login normal
   // Espera a resposta da config ANTES de afirmar a ausência: sem isso o
   // toHaveCount(0) passaria antes mesmo de o app perguntar ao Auth.
   const configRespondida = page.waitForResponse('**/auth/v1/settings');
-  await page.reload();
+  // 8.19: pula os slides; o login monta e pergunta ao Auth.
+  await pularApresentacao(page);
   await configRespondida;
 
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
@@ -43,7 +45,7 @@ test('config do Auth inacessível: falha fechado, nenhum botão corporativo', as
     await route.abort('internetdisconnected');
   });
   const configTentada = page.waitForRequest('**/auth/v1/settings');
-  await page.reload();
+  await pularApresentacao(page);
   await configTentada;
   // Dá tempo de a falha ser processada (botão apareceria aqui se vazasse).
   await page.waitForTimeout(300);
@@ -55,7 +57,7 @@ test('config do Auth inacessível: falha fechado, nenhum botão corporativo', as
 
 test('só o Google habilitado: aparece só o botão do Google', async ({ page }) => {
   await mockConfigAuth(page, { google: true, azure: false, email: true });
-  await page.reload();
+  await pularApresentacao(page);
 
   await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Entrar com Microsoft 365$/ })).toHaveCount(0);
@@ -75,7 +77,7 @@ test('provedor desliga entre abrir a tela e o clique: barra com explicação, se
   page.on('request', (req) => {
     if (req.url().includes('/auth/v1/authorize')) foiParaAuthorize = true;
   });
-  await page.reload();
+  await pularApresentacao(page);
   const botao = page.getByRole('button', { name: /Entrar com Google Workspace$/ });
   await expect(botao).toBeVisible();
 

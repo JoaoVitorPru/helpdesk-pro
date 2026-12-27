@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { pularApresentacao } from './apoio-nav';
 
 // Fluxo de conta/e-mail (v8.13): retorno implícito do painel (convite e
 // confirmação voltam com #access_token=...&type=... e o cliente PKCE
@@ -237,6 +238,7 @@ test('link de outra conta não troca a sessão em silêncio', async ({ page }) =
 
 test('erro de login mostra a saída de reenviar confirmação', async ({ page }) => {
   await page.goto('/');
+  await pularApresentacao(page);
   await page.getByLabel('E-mail', { exact: true }).fill(EMAIL);
   await page.getByLabel('Senha', { exact: true }).fill('senha-errada');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -248,6 +250,7 @@ test('erro de login mostra a saída de reenviar confirmação', async ({ page })
 
 test('criar conta cai na tela de aguardando confirmação com reenvio', async ({ page }) => {
   await page.goto('/');
+  await pularApresentacao(page);
   await page.getByRole('button', { name: 'Criar conta' }).click();
   await page.getByLabel('Nome completo').fill('Pessoa Teste');
   await page.getByLabel('E-mail', { exact: true }).fill(EMAIL);
@@ -261,6 +264,7 @@ test('criar conta cai na tela de aguardando confirmação com reenvio', async ({
 
 test('esqueci minha senha abre o pedido de link de recuperação', async ({ page }) => {
   await page.goto('/');
+  await pularApresentacao(page);
   await page.getByRole('button', { name: 'Esqueci minha senha' }).click();
   await expect(page.getByRole('button', { name: 'Enviar link de recuperação' })).toBeVisible();
   await expect(page.getByText(/enviamos um link para criar uma nova senha/)).toBeVisible();
@@ -271,6 +275,7 @@ test('esqueci minha senha abre o pedido de link de recuperação', async ({ page
 
 test('senha pode ser mostrada e ocultada no login', async ({ page }) => {
   await page.goto('/');
+  await pularApresentacao(page);
   await page.getByRole('button', { name: 'Mostrar senha' }).click();
   await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
 });

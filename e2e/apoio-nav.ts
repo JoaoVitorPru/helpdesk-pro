@@ -83,10 +83,31 @@ export async function sair(page: Page) {
 }
 
 /**
+ * Pula a apresentação de boas-vindas (8.19: três slides antes do
+ * cadastro, só na primeira visita) se ela estiver na tela, caindo no
+ * login. Quem já viu ou já tem conta nem passa por aqui.
+ */
+export async function pularApresentacao(page: Page) {
+  const pular = page.getByRole('button', { name: 'Pular apresentação' });
+  // Espera um dos dois estados desenhar antes de decidir: count() na hora
+  // devolvia 0 com o React ainda montando e o passo era pulado em
+  // silêncio, com o teste seguinte passando sobre a tela de slides.
+  await expect(
+    pular
+      .or(page.getByRole('heading', { name: 'Entrar', level: 1 }))
+      .or(page.getByRole('heading', { name: 'Criar conta', level: 1 }))
+      .or(page.getByRole('button', { name: /Só quero conhecer/ }))
+      .first(),
+  ).toBeVisible();
+  if (await pular.count()) await pular.click();
+}
+
+/**
  * Entra na demonstração (v8.13: recolhida atrás do botão "Só quero
  * conhecer", abaixo da conta real). Expande se preciso e clica no perfil.
  */
 export async function entrarDemo(page: Page, nome: string) {
+  await pularApresentacao(page);
   const conhecer = page.getByRole('button', { name: /Só quero conhecer/ });
   if ((await conhecer.count()) && (await conhecer.getAttribute('aria-expanded')) !== 'true') {
     await conhecer.click();

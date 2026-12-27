@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarDemo, abrirConta, nav  } from './apoio-nav';
+import { entrarDemo, abrirConta, nav, pularApresentacao  } from './apoio-nav';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -23,6 +23,8 @@ test('login demo abre o dashboard com métricas e satisfação', async ({ page }
 });
 
 test('login: conta real primeiro e sozinha, demonstração recolhida abaixo', async ({ page }) => {
+  // 8.19: primeira visita vê os slides; pulando, cai neste login.
+  await pularApresentacao(page);
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
   // Demo recolhida: perfis só aparecem depois do botão de conhecer.

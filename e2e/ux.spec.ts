@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarDemo } from './apoio-nav';
+import { entrarDemo, pularApresentacao } from './apoio-nav';
 
 // Pacote de UX: quadro (via alternativa acessível, sem drag HTML5), ações rápidas,
 // notificações e confirmação ao fechar. Usa os dados de exemplo (seed).
@@ -21,6 +21,7 @@ async function irParaChamados(page: Page) {
 }
 
 test('login v8: marca e uma frase, sem vitrine de números antes de entrar', async ({ page }) => {
+  await pularApresentacao(page);
   // A proposta de valor virou uma frase ao lado da marca; números de marketing saíram do login.
   await expect(page.getByText('HelpDesk Pro', { exact: true })).toBeVisible();
   await expect(page.getByText('Chamados de TI com prazo e histórico num lugar só.')).toBeVisible();

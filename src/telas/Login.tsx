@@ -456,14 +456,17 @@ export function TelaLogin({
   retornoErro = null,
   emailInicial = '',
   modoInicial = 'entrar',
+  demoAbertaInicial = false,
 }: {
   onEntrarDemo: (u: Usuario) => void;
   supabaseDisponivel: boolean;
   retornoErro?: RetornoAuth;
   emailInicial?: string;
   modoInicial?: ModoLogin;
+  /** Vindo da apresentação pelo "só quero conhecer": demo já expandida. */
+  demoAbertaInicial?: boolean;
 }) {
-  const [demoAberta, setDemoAberta] = useState(!supabaseDisponivel);
+  const [demoAberta, setDemoAberta] = useState(!supabaseDisponivel || demoAbertaInicial);
 
   return (
     <LayoutLogin>

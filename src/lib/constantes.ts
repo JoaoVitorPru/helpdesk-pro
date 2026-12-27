@@ -7,7 +7,7 @@ export const PERFIS_DEMO: Usuario[] = [
   { nome: 'Clara Auditora', papel: 'tecnico', cargo: 'auditor', departamento: 'Auditoria', empresaId: null },
 ];
 
-export const VERSAO_APP = '8.18.1';
+export const VERSAO_APP = '8.19.0';
 
 export const DEPARTAMENTOS = [
   'Administrativo',

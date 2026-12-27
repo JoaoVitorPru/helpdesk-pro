@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { entrarDemo, nav } from './apoio-nav';
+import { entrarDemo, nav, pularApresentacao } from './apoio-nav';
 
 // Varredura automática com axe-core nas rotas principais da demonstração
 // (WCAG 2.0/2.1/2.2 níveis A e AA). O axe acha só o que é verificável por
@@ -43,12 +43,22 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
+test('apresentação de boas-vindas', async ({ page }) => {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await varrer(page, 'apresentacao');
+  await page.getByRole('button', { name: /^Passo 3:/ }).click();
+  await expect(page.getByRole('button', { name: 'Criar minha conta' })).toBeVisible();
+  await varrer(page, 'apresentacao-ultimo-slide');
+});
+
 test('login', async ({ page }) => {
+  await pularApresentacao(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await varrer(page, 'login');
 });
 
 test('login com erro de formulário', async ({ page }) => {
+  await pularApresentacao(page);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Há um problema' })).toBeFocused();
   await varrer(page, 'login-erro');

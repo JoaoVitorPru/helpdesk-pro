@@ -261,7 +261,7 @@ virou teste (`src/lib/seed.test.ts`, 6 testes).
 Nenhuma mudança de comportamento, banco ou segurança nesta versão. (A
 v17/v18, pendentes na época, foram executadas em 24/12/2026.)
 
-### Novidades das 8.12–8.18.1 — identidade, conta e maratona de revisão
+### Novidades das 8.12–8.19 — identidade, conta e maratona de revisão
 
 - **8.12 (25/12/2026) — identidade headset + azul**: sai o "H" e o
   verde-petróleo; entra em todo lugar o emblema headset do ícone do
@@ -318,6 +318,19 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   provedor habilitado de verdade** (o app lê `GET /auth/v1/settings` do
   Auth e falha fechado) e revalida no clique. Habilitar no painel faz o
   botão aparecer sozinho, sem novo deploy (passo a passo abaixo).
+- **8.19 (27/12/2026) — apresentação de boas-vindas**: quem chega novo
+  vê **três slides passo a passo antes do cadastro** (abrir chamado em
+  segundos → acompanhar até resolver → resolver sozinho na central de
+  ajuda), uma ideia por slide em linguagem de quem pede ajuda, só
+  descrevendo o que o sistema faz de verdade. Concluir leva ao
+  cadastro; **Pular apresentação** e **Já tenho conta** levam ao login;
+  a demonstração sem cadastro continua a um toque, já expandida. Quem
+  já viu, quem já tem conta/sessão guardada, quem volta depois de usar
+  e quem chega por link de e-mail ou rota profunda (`#/ajuda`,
+  `#/status`, `#/widget`) **não vê os slides** — ninguém fica preso
+  neles. A marca de "já viu" fica neste navegador
+  (`src/lib/apresentacao.ts`, decisão pura testada) e sobrevive até à
+  limpeza de dados da demonstração.
 
 ### O que é real e o que é simulado
 

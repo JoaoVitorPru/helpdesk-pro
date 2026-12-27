@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarDemo, irPara, nav, sair  } from './apoio-nav';
+import { entrarDemo, irPara, nav, pularApresentacao, sair  } from './apoio-nav';
 
 // Fluxos principais da versão 4 (tudo na demonstração local, sem rede).
 test.beforeEach(async ({ page }) => {
@@ -225,11 +225,15 @@ test('central de ajuda pública: busca, leitura, voto e visualizações sem logi
   await expect(page.getByRole('button', { name: 'Sim, resolveu' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Entrar' }).click();
+  // 8.19: quem ainda não viu a apresentação passa pelos slides antes do
+  // cadastro/login; pulando, cai no login normal.
+  await pularApresentacao(page);
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: /Só quero conhecer/ })).toBeVisible();
 });
 
 test('login leva à central de ajuda sem precisar entrar', async ({ page }) => {
+  await pularApresentacao(page);
   await page.getByRole('link', { name: /central de ajuda/ }).click();
   await expect(page).toHaveURL(/#\/ajuda$/);
   await expect(page.getByRole('heading', { name: 'Como podemos ajudar?' })).toBeVisible();

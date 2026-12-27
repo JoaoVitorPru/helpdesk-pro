@@ -185,6 +185,8 @@ import { ProvedorToast, useToast } from './toast';
 import { definirAvisoTeto, ehConflitoEdicao, textoListagemLimitada, type ListagemLimitada } from './lib/integridade';
 import { ErroTela } from './ErroFatal';
 import { TelaConfirmarEmail, TelaLogin, TelaTrocaConta, type ModoLogin } from './telas/Login';
+import { TelaApresentacao, type DestinoApresentacao } from './telas/Apresentacao';
+import { deveMostrarApresentacao, jaViuApresentacao, marcarApresentacaoVista } from './lib/apresentacao';
 import { useOperacao } from './useOperacao';
 import { ErroCampo, ResumoErros } from './formErros';
 import { itensDoResumo, propsDeErro, useErrosFormulario } from './formErrosEstado';
@@ -700,6 +702,30 @@ function Aplicacao() {
       : null,
   );
   /**
+   * Apresentação de boas-vindas (8.19): três slides antes do cadastro,
+   * só na primeira visita à raiz e sem fluxo de e-mail no meio. Quem já
+   * viu, quem tem sessão guardada (verificandoSessao segura a tela) e
+   * quem chega por link direto nunca fica preso nela.
+   */
+  const [apresentacaoPendente, setApresentacaoPendente] = useState(() =>
+    deveMostrarApresentacao({
+      // Sessão real guardada também conta como "já tem conta": mesmo se
+      // ela tiver expirado, quem volta vai direto ao login, sem slides.
+      logado: Boolean(usuarioDemoInicial) || haSessaoRealGuardada(),
+      jaViu: jaViuApresentacao(localStorage),
+      hash: window.location.hash,
+      fluxoEmail: Boolean(retornoEmailErro || retornoEmailImplicit || retornoPkceNaUrl()),
+    }),
+  );
+  /** Para onde a apresentação leva ao concluir/pular (cadastro, login ou demo aberta). */
+  const [destinoApresentacao, setDestinoApresentacao] = useState<DestinoApresentacao | null>(null);
+  // Entrou (demo ou conta real) sem passar pelos slides — ex.: link de
+  // e-mail: a apresentação não aparece depois, ao sair (a marca é relida
+  // na renderização da tela de entrada, abaixo).
+  useEffect(() => {
+    if (usuario) marcarApresentacaoVista(localStorage);
+  }, [usuario]);
+  /**
    * Enquanto um link de e-mail não conclui (implícito capturado ou rota
    * #/confirmar), a sessão NÃO entra sozinha: convite/recuperação precisam
    * criar a senha antes, e outra conta aberta exige escolha explícita.
@@ -894,6 +920,7 @@ function Aplicacao() {
         usuarioAplicado = null;
         if (ativo && modoAcessoRef.current === 'supabase') {
           limparDados();
+          setDestinoApresentacao(null);
           setModoAcesso(null);
           setUsuario(null);
         }
@@ -1830,6 +1857,9 @@ function Aplicacao() {
     localStorage.removeItem(CHAVE_USUARIO);
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     setCodigoRota(null);
+    // Destino da apresentação vale só para aquela chegada: quem sai
+    // volta para o login normal ("Entrar"), não para o cadastro.
+    setDestinoApresentacao(null);
     setModoAcesso(null);
     setUsuario(null);
     setChamados([]);
@@ -2921,15 +2951,27 @@ function Aplicacao() {
       </main>
     );
   }
+  if (!usuario && apresentacaoPendente && !entradaLogin && !jaViuApresentacao(localStorage))
+    return (
+      <TelaApresentacao
+        contaRealDisponivel={supabaseConfigurado}
+        onConcluir={(destino) => {
+          marcarApresentacaoVista(localStorage);
+          setDestinoApresentacao(destino);
+          setApresentacaoPendente(false);
+        }}
+      />
+    );
   if (!usuario)
     return (
       <TelaLogin
-        key={`${entradaLogin?.modo ?? 'entrar'}:${entradaLogin?.email ?? ''}:${entradaLogin?.erro?.codigo ?? ''}`}
+        key={`${entradaLogin?.modo ?? destinoApresentacao ?? 'entrar'}:${entradaLogin?.email ?? ''}:${entradaLogin?.erro?.codigo ?? ''}`}
         onEntrarDemo={entrarDemo}
         supabaseDisponivel={supabaseConfigurado}
         retornoErro={entradaLogin?.erro ?? null}
         emailInicial={entradaLogin?.email ?? ''}
-        modoInicial={entradaLogin?.modo ?? 'entrar'}
+        modoInicial={entradaLogin?.modo ?? (destinoApresentacao === 'criar' ? 'criar' : 'entrar')}
+        demoAbertaInicial={destinoApresentacao === 'demo'}
       />
     );
 

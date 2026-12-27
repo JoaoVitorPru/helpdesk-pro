@@ -4,6 +4,39 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.19.0] — 2026-12-27
+
+Apresentação de boas-vindas pedida pelo Jota: três slides passo a passo
+antes da tela de cadastro, só para quem chega novo. 847 testes
+unitários + 185 E2E + 202 verificações de banco.
+
+### Três slides antes do cadastro
+- **Uma ideia por slide, em linguagem de quem pede ajuda**: 1) "Deu
+  problema? Abra um chamado em segundos" (contar o que aconteceu,
+  colar foto do erro, pedido na fila sem ligar); 2) "Acompanhe até
+  resolver" (andamento em linguagem simples, conversa dentro do
+  chamado, avaliação no fim); 3) "Muita coisa você resolve sozinho"
+  (central de ajuda com 45 guias, sem login). Só descreve o que o
+  sistema faz de verdade; identidade headset + azul, mesmo cartão do
+  login, claro/escuro, celular e computador.
+- **Ninguém fica preso**: concluir leva ao cadastro; **Pular
+  apresentação** e **Já tenho conta — entrar** levam ao login; **Só
+  quero conhecer a demonstração** cai no login com a demo já expandida;
+  link da central de ajuda continua visível. Pontos tocáveis (44×44),
+  Voltar, foco acompanha o título do slide novo.
+- **Só na primeira visita**: quem já viu, quem já tem conta ou sessão
+  guardada, quem volta depois de usar (a marca é gravada ao entrar,
+  mesmo vindo de link de e-mail) e quem chega por rota profunda
+  (`#/ajuda`, `#/status`, `#/widget`) ou retorno de e-mail não vê os
+  slides. A decisão é pura e testada (`src/lib/apresentacao.ts`); a
+  marca "já viu" fica neste navegador e sobrevive à limpeza de dados
+  da demonstração. Build sem Supabase não promete cadastro: o último
+  slide oferece a demonstração.
+- Revisão independente do Claude Code Pro achou e corrigiu: sair
+  depois de concluir os slides voltava para "Criar conta" (agora volta
+  para o login normal, com E2E provando) e helper de E2E que podia
+  passar sem provar.
+
 ## [8.18.1] — 2026-12-27
 
 Correção de defeito achado pelo Jota testando no iPhone: na tela de

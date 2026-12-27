@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarDemo, irPara, nav  } from './apoio-nav';
+import { entrarDemo, irPara, nav, pularApresentacao  } from './apoio-nav';
 
 // v8, sessão 5: base de conhecimento, central pública, login e catálogo.
 // Buscar é a ação principal; artigos e serviços em lista; administração atrás de link discreto.
@@ -24,7 +24,8 @@ test('login: conta real sozinha no topo, demo recolhida, sem vitrine nem SSO sim
     });
   });
   const configRespondida = page.waitForResponse('**/auth/v1/settings');
-  await page.reload();
+  // 8.19: pula os slides de boas-vindas; o login monta e pergunta ao Auth.
+  await pularApresentacao(page);
   await configRespondida;
   await expect(page.getByRole('heading', { name: 'Entrar', level: 1 })).toBeInViewport();
   await expect(page.getByLabel('E-mail', { exact: true })).toBeInViewport();
@@ -51,6 +52,7 @@ test.describe('login no celular', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('conta real primeiro, demo recolhida abaixo (mesma ordem do computador)', async ({ page }) => {
+    await pularApresentacao(page);
     await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
     const real = await page.getByRole('heading', { name: 'Entrar', level: 1 }).boundingBox();
     const demo = await page.getByRole('button', { name: /Só quero conhecer/ }).boundingBox();

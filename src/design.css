@@ -3467,6 +3467,119 @@ ol.gov-lista > .gov-linha::before {
   text-decoration: underline;
 }
 
+/* ---------- Apresentação de boas-vindas (8.19) ---------- */
+/* Três slides antes do cadastro, só para quem chega novo: mesmo cartão
+   e mesma coluna do login, uma ideia por slide. */
+.apresentacao-cartao {
+  align-items: center;
+  text-align: center;
+  padding: 32px 24px 24px;
+}
+
+.apresentacao-passo {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: var(--fs-apoio);
+  font-weight: 600;
+}
+
+.apresentacao-icone {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--primaria-texto);
+}
+
+.apresentacao-titulo {
+  margin: 0;
+  font-size: var(--fs-titulo);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.apresentacao-titulo:focus {
+  outline: none;
+}
+
+.apresentacao-texto {
+  margin: 0;
+  max-width: 38ch;
+  color: var(--texto-suave);
+  font-size: var(--fs-corpo);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.apresentacao-pontos {
+  display: flex;
+  gap: 4px;
+}
+
+.apresentacao-ponto {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  position: relative;
+}
+
+.apresentacao-ponto::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--borda-campo);
+  transform: translate(-50%, -50%);
+  transition: width 160ms ease-out, background-color 160ms ease-out;
+}
+
+.apresentacao-ponto.atual::before {
+  width: 26px;
+  border-radius: 999px;
+  background: var(--primaria);
+}
+
+.apresentacao-acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.apresentacao-acoes .botao-primario,
+.apresentacao-acoes .botao-secundario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  font-size: var(--fs-corpo);
+  font-weight: 600;
+}
+
+.apresentacao-links {
+  flex-wrap: wrap;
+}
+
+.apresentacao-links .link-discreto {
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apresentacao-ponto::before {
+    transition: none;
+  }
+}
+
 /* ---------- Catálogo ---------- */
 .catalogo-pagina {
   max-width: var(--largura-leitura);

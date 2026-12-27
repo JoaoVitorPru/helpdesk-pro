@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { entrarDemo, irPara  } from './apoio-nav';
+import { entrarDemo, irPara, pularApresentacao  } from './apoio-nav';
 
 // Onda 3: assistente (resumo/sugestão/previsões), multi-empresa, SSO e marketplace.
 test.beforeEach(async ({ page }) => {
@@ -24,7 +24,7 @@ test('login sem SSO simulado: corporativo só com provedor habilitado, demo reco
     });
   });
   const configRespondida = page.waitForResponse('**/auth/v1/settings');
-  await page.reload();
+  await pularApresentacao(page);
   await configRespondida;
   await expect(page.getByRole('button', { name: /Entrar com Google Workspace$/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Entrar com Microsoft 365$/ })).toHaveCount(0);

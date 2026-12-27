@@ -15,6 +15,7 @@
 // Apaga: dados da demonstração e chaves de tela (tema, visões, recolhidos).
 
 import { chaveOutbox } from './outbox';
+import { CHAVE_APRESENTACAO } from './apresentacao';
 
 export const PREFIXO_APP = 'helpdesk-pro';
 const PREFIXO_OUTBOX = chaveOutbox('');
@@ -28,6 +29,9 @@ export type DestinoChave = 'preservar' | 'apagar' | 'fora';
 export function destinoDaChave(chave: string): DestinoChave {
   if (!chave.startsWith(PREFIXO_APP)) return 'fora';
   if (chave.startsWith(PREFIXO_OUTBOX) || chave.startsWith(PREFIXO_BASE_SYNC)) return 'preservar';
+  // "Já viu a apresentação" não é dado da demonstração: limpar a demo
+  // não faz os slides de boas-vindas voltarem para quem já usa.
+  if (chave === CHAVE_APRESENTACAO) return 'preservar';
   // `conta:` como segmento (prefixo:conta:<id>…), não como pedaço de palavra.
   if (/(^|:)conta:/.test(chave)) return 'preservar';
   return 'apagar';
