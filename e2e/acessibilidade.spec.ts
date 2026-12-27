@@ -34,6 +34,10 @@ async function varrer(page: Page, rotulo: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  // Mede o estado final da tela: com movimento reduzido as animações de
+  // entrada desligam (CSS próprio) e o axe não pega contraste falso no
+  // meio da transição escalonada (falha intermitente no detalhe).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();

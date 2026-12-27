@@ -613,19 +613,25 @@ export function criarRepositorioSupabase(): Repositorio {
       // falha auxiliar vira AVISO junto do chamado salvo — erro convidaria a
       // repetir (e a repetição bateria na trava como conflito).
       const falhas: string[] = [];
-      if (v10 && comentariosNovos.length > 0) {
-        // Notas do merge: autor original pode ser outra pessoa; na conta real
-        // quem grava é o técnico logado (RLS), com a origem no texto ([de CH-x]).
-        // Id determinístico (chamado + nota): regravar bate na PK, não duplica.
+      if (comentariosNovos.length > 0) {
+        // Comentários novos trazidos na atualização: notas do merge (internas,
+        // origem no texto [de CH-x]) e o aviso público do reflexo de problema
+        // ITIL. Respeita `interna` de cada um — forçar interna escondia do
+        // solicitante a explicação da resolução. Nota interna sem v10 não
+        // vira pública: fica de fora com aviso (merge já é recusado sem v10).
         let uid: string | undefined;
         try { uid = (await cliente.auth.getUser()).data.user?.id; } catch { uid = undefined; }
-        const descricaoFalha = 'as notas do chamado mesclado não foram gravadas';
-        if (!uid) falhas.push(descricaoFalha);
-        else {
-          const notas = await Promise.all(comentariosNovos.slice(0, 100).map(async (cm) => ({
+        const descricaoFalha = 'os comentários novos desta alteração não foram gravados';
+        const gravaveis = comentariosNovos.filter((cm) => v10 || !cm.interna);
+        if (gravaveis.length < comentariosNovos.length)
+          falhas.push('nota interna não gravada (pede supabase/v10.sql); ela não foi publicada');
+        if (!uid) { if (gravaveis.length) falhas.push(descricaoFalha); }
+        else if (gravaveis.length) {
+          const notas = await Promise.all(gravaveis.slice(0, 100).map(async (cm) => ({
             id: await uuidDeterministico(`nota:${novo.id}:${cm.id}`),
             chamado_id: novo.id, autor_id: uid, texto: textoDeCampo(cm.texto, 20_000),
-            interna: true, mencoes: cm.mencoes ?? [],
+            ...(v4 ? { canal: cm.canal ?? 'portal', automatico: Boolean(cm.automatico) } : {}),
+            ...(v10 ? { interna: Boolean(cm.interna), mencoes: cm.mencoes ?? [] } : {}),
           })));
           await passoAuxiliar(falhas, descricaoFalha, 'comentarios', () =>
             comTimeout((signal) => cliente.from('comentarios').insert(notas).abortSignal(signal), 15_000));

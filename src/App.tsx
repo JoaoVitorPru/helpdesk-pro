@@ -47,6 +47,7 @@ import {
 import {
   ROTULO_PRIORIDADE,
   aplicarTransicao,
+  ordenarChamados,
   type Anexo,
   type Artigo,
   type Categoria,
@@ -120,7 +121,7 @@ import {
   supabaseConfigurado,
 } from './lib/supabaseConfig';
 import { descreverMudancas } from './lib/auditoria';
-import { executarMacro, type Macro } from './lib/macros';
+import { executarMacro, macrosVisiveisPara, type Macro } from './lib/macros';
 import {
   ID_REGRA_ESCALONAMENTO,
   avaliarRegras,
@@ -235,7 +236,7 @@ import {
   rascunhoDeChamado,
   registrarBuscaSemResultado,
   sentimentoDoTexto,
-  tarefaLoopSeNotaBaixa,
+  registrarTarefaLoop,
   type DadosOnda3,
 } from './lib/onda3';
 // backup/LGPD só rodam por ação explícita: entram por import() no clique
@@ -1666,13 +1667,20 @@ function Aplicacao() {
   useEffect(() => () => clearTimeout(timerDestaque.current), []);
 
   // Título da aba e foco acompanham a troca de tela (leitor de tela/teclado).
+  const codigoSelecionado = selecionado?.codigo ?? null;
+  const tituloSelecionado = selecionado?.titulo ?? '';
   const primeiraTela = useRef(true);
   useEffect(() => {
-    const rotulo = selecionadoId ? 'Detalhe do chamado' : (META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro');
+    // Várias abas abertas: código + título identificam o chamado sem clicar.
+    const rotulo = codigoSelecionado
+      ? `${codigoSelecionado} · ${tituloSelecionado}`
+      : selecionadoId
+        ? 'Detalhe do chamado'
+        : (META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro');
     document.title = `${rotulo} · HelpDesk Pro`;
     if (primeiraTela.current) { primeiraTela.current = false; return; }
     return focarTituloDaTela();
-  }, [telaEfetiva, selecionadoId]);
+  }, [telaEfetiva, selecionadoId, codigoSelecionado, tituloSelecionado]);
 
   // Rota por hash: voltar/avançar e link direto mantêm tela e chamado.
   useEffect(() => {
@@ -1703,7 +1711,6 @@ function Aplicacao() {
   }, [usuario]);
 
   const primeiraSyncRota = useRef(true);
-  const codigoSelecionado = selecionado?.codigo ?? null;
   useEffect(() => {
     if (!usuario || codigoRota) return;
     const alvo = hashDaRota(telaEfetiva, codigoSelecionado);
@@ -2108,10 +2115,21 @@ function Aplicacao() {
     const exec = await executarMacro(chamado, macro, usuario, enviarTexto, {
       comentar: (c, texto) => comentarSalvando(c, texto, []),
       salvar: (novo, base, r) => atualizarChamado(novo, `Macro “${macro.nome}” aplicada: ${r.aplicadas.join(', ')}.`, base),
+      equipes: opRef.current.equipes,
+      equipeAtualId: equipeDoChamado(chamado, opRef.current.equipes, opRef.current.atribuicoes)?.id ?? null,
+      transferirEquipe: async (c, equipeId) => {
+        const erro = transferirEquipe(c, equipeId, `macro “${macro.nome}”`);
+        if (!erro) return 'ok';
+        return erro.includes('já está na fila') ? 'ja' : 'falhou';
+      },
     });
     const r = exec.resultado;
     if (exec.etapa === 'comentario_falhou') {
       notificar(`Macro “${macro.nome}” não aplicada: o texto não foi enviado, então status e demais ações ficaram como estavam.`, 'erro');
+      return exec.textoParaRevisar;
+    }
+    if (exec.etapa === 'equipe_falhou') {
+      notificar(`Macro “${macro.nome}”: o texto e as ações foram aplicados, mas a transferência de equipe não. Transfira pelo painel Equipe do chamado.`, 'erro');
       return exec.textoParaRevisar;
     }
     if (exec.etapa === 'acoes_falharam') {
@@ -2136,10 +2154,10 @@ function Aplicacao() {
       setChamados((l) => inserirOuSubstituir(l, salvo));
       auditar('chamado.avaliar', salvo.codigo, `${nota} de 5`);
       // Nota baixa no CSAT também fecha o loop (tarefa com prazo).
-      atualizarOp('onda3', (atual) => {
-        const tarefa = tarefaLoopSeNotaBaixa(salvo, { nps: null, ces: null }, atual.tarefasLoop);
-        return tarefa ? { ...atual, tarefasLoop: [...atual.tarefasLoop, tarefa] } : atual;
-      });
+      atualizarOp('onda3', (atual) => ({
+        ...atual,
+        tarefasLoop: registrarTarefaLoop(atual.tarefasLoop, salvo, { nps: null, ces: null }),
+      }));
       notificar('Obrigado pela avaliação!');
       return true;
     } catch (e) {
@@ -2542,7 +2560,7 @@ function Aplicacao() {
   async function refletirProblema(problema: Problema) {
     if (!pode('itil.gerenciar')) { notificar('Seu cargo não gerencia problemas.', 'erro'); return; }
     const { refletirFechamentoNosChamados } = await import('./lib/itil');
-    const alterados = refletirFechamentoNosChamados(problema, chamadosRef.current, new Date(), opRef.current.aprovacoes);
+    const alterados = refletirFechamentoNosChamados(problema, chamadosRef.current, new Date(), opRef.current.aprovacoes, usuario?.nome ?? 'Equipe de suporte');
     for (const alterado of alterados) {
       const anterior = chamadosRef.current.find((c) => c.id === alterado.id);
       if (!anterior) continue;
@@ -2560,6 +2578,39 @@ function Aplicacao() {
       notificar(
         `${problema.codigo} refletiu em ${alterados.length} ${alterados.length === 1 ? 'chamado ligado resolvido' : 'chamados ligados resolvidos'}.`,
       );
+  }
+
+  async function vincularProblemaDoDetalhe(chamado: Chamado, problemaId: string) {
+    if (!pode('itil.gerenciar')) { notificar('Seu cargo não gerencia problemas.', 'erro'); return; }
+    const { vincularChamadoAoProblema } = await import('./lib/itil');
+    const problema = opRef.current.problemas.find((pr) => pr.id === problemaId);
+    if (!problema) return;
+    try {
+      const atualizado = vincularChamadoAoProblema(problema, chamado.codigo);
+      atualizarOp('problemas', (l) => l.map((pr) => (pr.id === problemaId ? atualizado : pr)));
+      auditar('itil.alterar', chamado.codigo, `vinculado ao problema ${problema.codigo}`);
+      notificar(`${chamado.codigo} agora faz parte do problema ${problema.codigo}.`);
+    } catch (e) {
+      notificar(e instanceof Error ? e.message : 'Não foi possível vincular.', 'erro');
+    }
+  }
+
+  async function criarProblemaDoDetalhe(chamado: Chamado) {
+    if (!pode('itil.gerenciar')) { notificar('Seu cargo não gerencia problemas.', 'erro'); return; }
+    const { novoProblema } = await import('./lib/itil');
+    const problema = novoProblema(
+      {
+        titulo: chamado.titulo,
+        descricao: `Criado a partir do chamado ${chamado.codigo}.`,
+        prioridade: chamado.prioridade,
+        responsavel: usuario?.nome ?? 'Equipe de suporte',
+        chamados: [chamado.codigo],
+      },
+      opRef.current.problemas,
+    );
+    atualizarOp('problemas', (l) => [problema, ...l]);
+    auditar('itil.alterar', chamado.codigo, `criou o problema ${problema.codigo} a partir do chamado`);
+    notificar(`Problema ${problema.codigo} criado com o ${chamado.codigo} ligado. Complete causa e contorno na tela ITIL.`);
   }
 
   async function exportarBackup() {
@@ -3144,11 +3195,11 @@ function Aplicacao() {
     };
     atualizarOp('onda3', (atual) => {
       if (atual.avaliacoes.some((a) => a.codigo === chamado.codigo)) return atual;
-      const tarefa = tarefaLoopSeNotaBaixa(chamado, avaliacao, atual.tarefasLoop);
       return {
         ...atual,
         avaliacoes: [...atual.avaliacoes, avaliacao],
-        tarefasLoop: tarefa ? [...atual.tarefasLoop, tarefa] : atual.tarefasLoop,
+        // CSAT baixo pode já ter criado a tarefa: soma os motivos do NPS/CES.
+        tarefasLoop: registrarTarefaLoop(atual.tarefasLoop, chamado, avaliacao),
       };
     });
     auditar('chamado.avaliar', chamado.codigo, `NPS ${nps ?? '—'} · esforço ${ces ?? '—'}`);
@@ -3322,6 +3373,7 @@ function Aplicacao() {
             onComentar={(c, texto) => comentar(c, texto, [])}
             tecnicos={tecnicos.map((t) => t.nome)}
             equipes={op.equipes}
+            atribuicoes={op.atribuicoes}
             onLote={(selecionados, acao) => void aplicarAcaoLote(selecionados, acao)}
             filtroInicial={filtroFilaInicial}
             onFiltroInicialAplicado={() => setFiltroFilaInicial(null)}
@@ -3360,9 +3412,16 @@ function Aplicacao() {
       case 'macros':
         return (
           <TelaMacros
-            macros={op.macros}
+            macros={macrosVisiveisPara(op.macros, u)}
             usuario={u}
-            onSalvar={(lista, detalhe) => salvarGuardado('config.gerenciar', 'macros', lista, 'config.alterar', 'Macros', detalhe)}
+            equipes={op.equipes}
+            onSalvar={(lista, detalhe) => {
+              // A tela só vê as macros da pessoa + equipe: salvar não apaga
+              // a macro pessoal de outro técnico que ela nem enxerga.
+              const visiveis = new Set(macrosVisiveisPara(opRef.current.macros, u).map((m) => m.id));
+              const mescladas = [...opRef.current.macros.filter((m) => !visiveis.has(m.id)), ...lista];
+              salvarGuardado('config.gerenciar', 'macros', mescladas, 'config.alterar', 'Macros', detalhe);
+            }}
           />
         );
       case 'catalogo':
@@ -3743,6 +3802,11 @@ function Aplicacao() {
             onEnviarAnexo={enviarAnexo}
             onVoltarInicio={() => setTela(telaInicial(u.papel))}
             onCatalogo={() => irPara('catalogo')}
+            meusAbertos={chamadosVisiveis.filter(
+              (c) => c.status !== 'resolvido' && c.status !== 'fechado' &&
+                (u.id ? c.solicitanteId === u.id : c.solicitante === u.nome),
+            )}
+            onAcompanharExistente={abrirDetalhe}
           />
         );
     }
@@ -3968,7 +4032,20 @@ function Aplicacao() {
               donoRascunho={donoRascunho}
               tecnicos={tecnicos}
               artigos={artigosValidos}
-              macros={op.macros}
+              macros={macrosVisiveisPara(op.macros, usuario)}
+              proximoChamado={(() => {
+                if (!tecnico || selecionado.status === 'resolvido' || selecionado.status === 'fechado') return null;
+                const ativos = ordenarChamados(
+                  chamadosVisiveis.filter((c) => c.status !== 'resolvido' && c.status !== 'fechado'),
+                  'sla',
+                );
+                const i = ativos.findIndex((c) => c.id === selecionado.id);
+                const prox = i >= 0 ? ativos[i + 1] : ativos.find((c) => c.id !== selecionado.id);
+                return prox ? { id: prox.id, codigo: prox.codigo, titulo: prox.titulo } : null;
+              })()}
+              problemas={op.problemas}
+              onVincularProblema={(problemaId) => void vincularProblemaDoDetalhe(selecionado, problemaId)}
+              onCriarProblema={() => void criarProblemaDoDetalhe(selecionado)}
               ativos={op.ativos}
               chamadosTodos={tecnico ? chamados : chamadosVisiveis}
               empresaNome={nomeEmpresa(op.empresas, empresaDeChamado(selecionado))}
@@ -4232,6 +4309,18 @@ function Aplicacao() {
           artigos={artigosValidos}
           onFechar={() => setBuscaAberta(false)}
           onEscolher={escolherResultado}
+          incluirNotasInternas={tecnico}
+          chaveRecentes={`helpdesk-pro-busca-recentes:${donoRascunho}`}
+          onVerTodos={
+            tecnico
+              ? (termo) => {
+                  setBuscaAberta(false);
+                  setFiltroFilaInicial({ busca: termo } as Filtros);
+                  setSelecionadoId(null);
+                  setTela('chamados');
+                }
+              : undefined
+          }
         />
         </Suspense>
       )}

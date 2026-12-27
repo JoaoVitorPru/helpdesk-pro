@@ -91,10 +91,21 @@ describe('aplicarMacro', () => {
     expect(r.comentario).toMatch(/print/);
   });
 
-  it('não reatribui quem já é o responsável', () => {
+  it('escalar transfere de equipe de verdade (não só sobe prioridade)', () => {
     const c = chamadoTeste({ tecnico: 'Marina Costa', status: 'em_atendimento', prioridade: 'alta' });
-    const r = aplicarMacro(c, macro('mc-escalar-n2'), eu, agora);
-    expect(r.aplicadas).toEqual([]);
+    const r = aplicarMacro(c, macro('mc-escalar-n2'), eu, agora, {
+      equipes: [{ id: 'eq-infra', nome: 'Infraestrutura' }],
+      equipeAtualId: 'eq-n1',
+    });
+    expect(r.equipeDestinoId).toBe('eq-infra');
+    expect(r.aplicadas).toEqual(['transferido para Infraestrutura']);
+    // Já na fila de destino: ignora com aviso, não transfere para si mesma.
+    const ja = aplicarMacro(c, macro('mc-escalar-n2'), eu, agora, {
+      equipes: [{ id: 'eq-infra', nome: 'Infraestrutura' }],
+      equipeAtualId: 'eq-infra',
+    });
+    expect(ja.equipeDestinoId).toBeNull();
+    expect(ja.ignoradas.join(' ')).toContain('já está nessa fila');
   });
 });
 

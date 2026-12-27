@@ -751,6 +751,43 @@ export function rankingTecnicos(
     .sort((a, b) => b.resolvidos - a.resolvidos || a.tempoMedioHoras - b.tempoMedioHoras);
 }
 
+
+/** Cache do texto de busca por chamado (identidade do objeto; chamado novo = texto novo). */
+const alvoBuscaChamado = new WeakMap<Chamado, { publico: string; completo: string }>();
+
+/**
+ * Texto pesquisável de um chamado: código (com e sem hífen), título,
+ * descrição, pessoas, departamento, categoria, tags e comentários.
+ * `completo` inclui notas internas — só para quem pode lê-las (técnico);
+ * `publico` nunca inclui nota interna, para a busca do solicitante não
+ * revelar nem a existência do texto interno.
+ */
+export function alvoBuscaDoChamado(c: Chamado, completo: boolean): string {
+  let cache = alvoBuscaChamado.get(c);
+  if (!cache) {
+    const base = `${c.codigo} ${c.codigo.replace(/[^a-z0-9]/gi, '')} ${c.titulo} ${c.descricao} ${c.solicitante} ${c.tecnico ?? ''} ${c.departamento} ${c.categoria} ${(c.tags ?? []).join(' ')}`;
+    const publicos = c.comentarios.filter((cm) => !cm.interna).map((cm) => cm.texto).join(' ');
+    const internos = c.comentarios.filter((cm) => cm.interna).map((cm) => cm.texto).join(' ');
+    cache = {
+      publico: normalizarTexto(`${base} ${publicos}`),
+      completo: normalizarTexto(`${base} ${publicos} ${internos}`),
+    };
+    alvoBuscaChamado.set(c, cache);
+  }
+  return completo ? cache.completo : cache.publico;
+}
+
+/**
+ * Casa o termo com o chamado: cada palavra precisa aparecer (ordem livre,
+ * sem acento/caixa) e o código casa sem hífen ("ch1048" acha CH-1048).
+ */
+export function chamadoCasaBusca(c: Chamado, termo: string, completo = false): boolean {
+  const t = normalizarTexto(termo.trim());
+  if (!t) return true;
+  const alvo = alvoBuscaDoChamado(c, completo);
+  return t.split(/\s+/).filter(Boolean).every((parte) => alvo.includes(parte.replace(/-/g, '')) || alvo.includes(parte));
+}
+
 export interface Filtros {
   busca: string;
   status: Status | 'todos';
@@ -772,6 +809,8 @@ export interface Filtros {
    * Aplicado pela tela da fila (filtrarFila), porque depende de agora e de quem está logado.
    */
   precisaDeVoce?: boolean;
+  /** Só chamados desta equipe (resolvido na tela da fila, que conhece equipes/atribuições). */
+  equipeId?: string;
 }
 
 export const FILTROS_VAZIOS: Filtros = {
@@ -786,6 +825,7 @@ export const FILTROS_VAZIOS: Filtros = {
   empresaId: '',
   tag: '',
   precisaDeVoce: false,
+  equipeId: '',
 };
 
 /** Filtra e ordena (padrão: SLA mais perto primeiro — ver `ordenarChamados`). */
@@ -795,7 +835,7 @@ export function filtrarChamados(
   ordem: OrdemFila = 'sla',
   agora: Date = new Date(),
 ): Chamado[] {
-  const termo = filtros.busca.trim().toLowerCase();
+  const termo = filtros.busca.trim();
   const filtrados = chamados
     .filter((c) => {
       if (filtros.apenasAtivos && (c.status === 'resolvido' || c.status === 'fechado'))
@@ -809,11 +849,8 @@ export function filtrarChamados(
       if (filtros.categoria !== 'todas' && c.categoria !== filtros.categoria) return false;
       if (filtros.empresaId && empresaIdDoChamado(c) !== filtros.empresaId) return false;
       if (filtros.tag && !(c.tags ?? []).some((t) => t.toLowerCase() === filtros.tag!.toLowerCase())) return false;
-      if (termo) {
-        const alvo =
-          `${c.codigo} ${c.titulo} ${c.descricao} ${c.solicitante} ${c.tecnico ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase();
-        if (!alvo.includes(termo)) return false;
-      }
+      // Fila é tela da equipe: nota interna entra na busca (quem lê a fila pode lê-la).
+      if (termo && !chamadoCasaBusca(c, termo, true)) return false;
       return true;
     });
   return ordenarChamados(filtrados, ordem, agora);
@@ -1300,26 +1337,45 @@ export type ResultadoBusca =
   | { tipo: 'chamado'; id: string; titulo: string; detalhe: string }
   | { tipo: 'artigo'; id: string; titulo: string; detalhe: string };
 
-/** Busca global (Ctrl+K): chamados por código/título e artigos por título/palavras-chave. */
+/**
+ * Todos os chamados que casam com o termo (mesmos campos da fila:
+ * descrição, comentários, pessoas, tags; código sem hífen; palavras em
+ * qualquer ordem). Notas internas só entram com `incluirNotasInternas`
+ * (técnico) — para o solicitante, nem a existência delas vaza pela busca.
+ */
+export function buscarChamadosGlobal(
+  chamados: Chamado[],
+  termo: string,
+  opcoes: { incluirNotasInternas?: boolean } = {},
+): Chamado[] {
+  if (!termo.trim()) return [];
+  return chamados
+    .filter((c) => chamadoCasaBusca(c, termo, Boolean(opcoes.incluirNotasInternas)))
+    .sort((a, b) => new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime());
+}
+
+/** Busca global (Ctrl+K): chamados (todos os campos) e artigos, com teto de exibição. */
 export function buscaGlobal(
   chamados: Chamado[],
   artigos: Artigo[],
   termo: string,
   max = 8,
+  opcoes: { incluirNotasInternas?: boolean } = {},
 ): ResultadoBusca[] {
   const t = normalizarTexto(termo.trim());
   if (!t) return [];
-  const doChamado = chamados
-    .filter((c) => normalizarTexto(`${c.codigo} ${c.titulo}`).includes(t))
-    .sort((a, b) => new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime())
-    .map<ResultadoBusca>((c) => ({
-      tipo: 'chamado',
-      id: c.id,
-      titulo: `${c.codigo} · ${c.titulo}`,
-      detalhe: `${ROTULO_STATUS[c.status]} · ${c.solicitante}`,
-    }));
+  const doChamado = buscarChamadosGlobal(chamados, termo, opcoes).map<ResultadoBusca>((c) => ({
+    tipo: 'chamado',
+    id: c.id,
+    titulo: `${c.codigo} · ${c.titulo}`,
+    detalhe: `${ROTULO_STATUS[c.status]} · ${c.solicitante}`,
+  }));
+  const partes = t.split(/\s+/).filter(Boolean);
   const doArtigo = artigos
-    .filter((a) => normalizarTexto(`${a.titulo} ${a.palavrasChave.join(' ')}`).includes(t))
+    .filter((a) => {
+      const alvo = normalizarTexto(`${a.titulo} ${a.palavrasChave.join(' ')} ${a.conteudo ?? ''}`);
+      return partes.every((parte) => alvo.includes(parte));
+    })
     .map<ResultadoBusca>((a) => ({
       tipo: 'artigo',
       id: a.id,

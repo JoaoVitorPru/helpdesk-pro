@@ -1,3 +1,4 @@
+import { anexarImagens } from './lib/anexos';
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
@@ -9,7 +10,6 @@ import {
   parsearConteudo,
   tempoRestanteSla,
   urlImagemSegura,
-  validarImagem,
   type Anexo,
   type Artigo,
   type Categoria,
@@ -804,6 +804,7 @@ export function Estrelas({
 // Anexos de imagem
 // ---------------------------------------------------------------------------
 
+
 export function SeletorImagens({
   anexos,
   onChange,
@@ -830,22 +831,9 @@ export function SeletorImagens({
     e.target.value = '';
     if (arquivos.length === 0) return;
     setErro('');
-    if (anexos.length + arquivos.length > max) {
-      setErro(`Você pode anexar até ${max} imagens.`);
-      return;
-    }
-    for (const a of arquivos) {
-      const problema = validarImagem(a);
-      if (problema) {
-        setErro(problema);
-        return;
-      }
-    }
     setEnviando(true);
     try {
-      const novos: Anexo[] = [];
-      for (const a of arquivos) novos.push(await enviar(a));
-      onChange([...anexos, ...novos]);
+      onChange(await anexarImagens(arquivos, anexos, enviar, max));
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível anexar a imagem.');
     } finally {
@@ -872,7 +860,7 @@ export function SeletorImagens({
         >
           {enviando ? 'Enviando…' : rotulo}
         </label>
-        <small className={compacto ? 'visualmente-oculto' : 'texto-suave'}>Só imagens, até 5 MB cada (máx. {max}).</small>
+        <small className={compacto ? 'visualmente-oculto' : 'texto-suave'}>Só imagens, até 5 MB cada (máx. {max}). Dá para colar um print com Ctrl+V no texto.</small>
       </div>
       {erro && (
         <p className="erro" role="alert">

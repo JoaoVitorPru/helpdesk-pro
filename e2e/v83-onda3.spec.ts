@@ -78,6 +78,11 @@ test('NPS/CES do solicitante e nota baixa vira tarefa de loop', async ({ page })
   await entrarComo(page, 'Fernanda Rocha');
   // Chamado resolvido dela aguardando avaliação (dados de exemplo).
   await page.getByRole('button', { name: /Ramal telefônico sem tom/ }).click();
+  // O caminho curto vem primeiro (resolveu/não resolveu + nota); NPS/CES só
+  // depois da nota principal — nunca três perguntas antes do "não resolveu".
+  await expect(page.getByRole('heading', { name: 'O problema foi resolvido?' })).toBeVisible();
+  await page.getByRole('radio', { name: /2 estrelas/ }).click();
+  await page.getByRole('button', { name: 'Enviar avaliação' }).click();
   await expect(page.getByRole('heading', { name: 'Mais duas perguntas rápidas' })).toBeVisible();
   await page.getByRole('button', { name: '3', exact: true }).click();
   await page.getByRole('button', { name: 'Muito difícil' }).click();

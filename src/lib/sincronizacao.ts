@@ -54,8 +54,8 @@ import { textoDeCampo } from './texto';
 
 // UsuarioSync, podeEnviarParte, EstadoBackend e ehUuid moram em ./syncLeve
 // (chunk principal); reexportados aqui para quem já importava deste módulo.
-import { ehUuid, podeEnviarParte, type EstadoBackend, type UsuarioSync } from './syncLeve';
-export { ehUuid, podeEnviarParte, type EstadoBackend, type UsuarioSync };
+import { classificarErroSonda, ehUuid, podeEnviarParte, type EstadoBackend, type UsuarioSync } from './syncLeve';
+export { classificarErroSonda, ehUuid, podeEnviarParte, type EstadoBackend, type UsuarioSync };
 
 export const strBanco = (v: unknown, max = 500): string => (typeof v === 'string' ? textoDeCampo(v, max) : '');
 const str = (v: unknown, max = 500): string => (typeof v === 'string' ? textoDeCampo(v, max) : '');
@@ -82,22 +82,36 @@ export function sondarBackend(): Promise<EstadoBackend> {
   if (!supabase) return Promise.resolve({ v12: false, v13: false, v14: false, v16: false });
   if (!sonda || Date.now() - sonda.em > SONDA_VALIDADE_MS) {
     const cliente = supabase;
-    const probe = (tabela: string, colunas: string) =>
+    // Cada sonda distingue "servidor respondeu que não existe" (migração
+    // pendente) de "não alcançou o servidor" (offline): abrir a conta real
+    // sem rede não pode dizer que o SQL não foi executado.
+    const probe = (tabela: string, colunas: string): Promise<{ existe: boolean; rede: boolean }> =>
       comTimeout(
         (signal) => cliente.from(tabela).select(colunas).limit(1).abortSignal(signal),
         10_000,
       )
-        .then((r) => !r.error)
-        .catch(() => false);
+        .then((r) => {
+          if (!r.error) return { existe: true, rede: false };
+          const classe = classificarErroSonda(r.error);
+          return { existe: classe === 'outro', rede: classe === 'rede' };
+        })
+        .catch((erro) => ({ existe: false, rede: classificarErroSonda(erro) === 'rede' }));
     const valor = Promise.all([
       // v12: colunas de governança em artigos + tabela de buscas.
-      Promise.all([probe('artigos', 'dono, estado'), probe('buscas_sem_resultado', 'id')]).then(
-        ([a, b]) => a && b,
-      ),
+      Promise.all([probe('artigos', 'dono, estado'), probe('buscas_sem_resultado', 'id')]),
       probe('status_servicos', 'id'),
       probe('governanca_assistente', 'empresa_id'),
       probe('equipes', 'id'),
-    ]).then(([v12, v13, v14, v16]) => ({ v12, v13, v14, v16 }));
+    ]).then(([v12partes, v13, v14, v16]) => {
+      const todas = [...v12partes, v13, v14, v16];
+      return {
+        v12: v12partes.every((x) => x.existe),
+        v13: v13.existe,
+        v14: v14.existe,
+        v16: v16.existe,
+        semConexao: todas.every((x) => x.rede),
+      };
+    });
     sonda = { em: Date.now(), valor };
   }
   return sonda.valor;

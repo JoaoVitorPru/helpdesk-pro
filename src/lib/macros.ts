@@ -19,6 +19,9 @@ export interface AcoesMacro {
   status?: Status | null;
   prioridade?: Prioridade | null;
   atribuirAMim?: boolean;
+  /** Transfere o chamado para esta equipe (id). A transferência em si é
+   *  executada por quem chama (atribuições vivem fora do chamado). */
+  equipeId?: string | null;
 }
 
 export interface Macro {
@@ -26,6 +29,10 @@ export interface Macro {
   nome: string;
   texto: string;
   acoes: AcoesMacro;
+  /** Pessoal: só aparece para quem criou (conta real: macros.compartilhada=false + dono). */
+  pessoal?: boolean;
+  /** Id de quem criou (conta real); na demo, o nome do perfil. */
+  donoId?: string | null;
 }
 
 /** Variáveis aceitas no texto da macro. */
@@ -63,8 +70,9 @@ export const MACROS_PADRAO: Macro[] = [
     id: 'mc-escalar-n2',
     nome: 'Escalar para nível 2',
     texto:
-      'Olá, {nome}. O {codigo} precisa de uma análise mais aprofundada, então estou subindo a prioridade e envolvendo o nível 2. Sigo acompanhando e te atualizo hoje.\n\n{tecnico}',
-    acoes: { prioridade: 'alta', atribuirAMim: true },
+      'Olá, {nome}. O {codigo} precisa de uma análise mais aprofundada, então estou subindo a prioridade e transferindo para a equipe de Infraestrutura (nível 2). Sigo acompanhando e te atualizo hoje.\n\n{tecnico}',
+    // Escalar transfere de verdade (antes só subia a prioridade e atribuía a mim).
+    acoes: { prioridade: 'alta', equipeId: 'eq-infra' },
   },
 ];
 
@@ -142,7 +150,7 @@ export function validarMacro(m: Pick<Macro, 'nome' | 'texto' | 'acoes'>, existen
   if (m.nome.trim().length < 3) return 'Dê um nome à macro (mínimo de 3 caracteres).';
   if (existentes.some((x) => x.id !== idAtual && x.nome.trim().toLowerCase() === m.nome.trim().toLowerCase()))
     return 'Já existe uma macro com esse nome.';
-  const temAcao = Boolean(m.acoes.status || m.acoes.prioridade || m.acoes.atribuirAMim);
+  const temAcao = Boolean(m.acoes.status || m.acoes.prioridade || m.acoes.atribuirAMim || m.acoes.equipeId);
   if (!m.texto.trim() && !temAcao) return 'A macro precisa de um texto ou de pelo menos uma ação.';
   const desconhecidas = variaveisDesconhecidas(m.texto);
   if (desconhecidas.length) return `Variável desconhecida: ${desconhecidas.join(', ')}.`;
@@ -152,12 +160,21 @@ export function validarMacro(m: Pick<Macro, 'nome' | 'texto' | 'acoes'>, existen
 }
 
 /** Resumo legível das ações ("Em atendimento · Prioridade Alta · Atribuir a mim"). */
-export function descreverAcoes(acoes: AcoesMacro): string[] {
+export function descreverAcoes(acoes: AcoesMacro, equipes: { id: string; nome: string }[] = []): string[] {
   const partes: string[] = [];
   if (acoes.status) partes.push(`Status → ${ROTULO_STATUS[acoes.status]}`);
   if (acoes.prioridade) partes.push(`Prioridade → ${ROTULO_PRIORIDADE[acoes.prioridade]}`);
   if (acoes.atribuirAMim) partes.push('Atribuir a mim');
+  if (acoes.equipeId) {
+    const nome = equipes.find((e) => e.id === acoes.equipeId)?.nome;
+    partes.push(nome ? `Transferir para ${nome}` : 'Transferir de equipe');
+  }
   return partes;
+}
+
+/** Macros que esta pessoa vê: as da equipe + as pessoais dela (nunca a pessoal de outro). */
+export function macrosVisiveisPara(macros: Macro[], pessoa: { id?: string; nome: string }): Macro[] {
+  return macros.filter((m) => !m.pessoal || m.donoId === (pessoa.id ?? pessoa.nome) || m.donoId === pessoa.nome);
 }
 
 export interface ResultadoMacro {
@@ -168,6 +185,8 @@ export interface ResultadoMacro {
   aplicadas: string[];
   /** Ações puladas e por quê (ex.: transição inválida a partir do status atual). */
   ignoradas: string[];
+  /** Equipe de destino pedida pela macro (quem chama transfere e registra). */
+  equipeDestinoId: string | null;
 }
 
 /**
@@ -186,6 +205,10 @@ export function aplicarMacro(
      * texto para revisar). Resolver sem explicação não sai pela macro.
      */
     adiarEncerramento?: boolean;
+    /** Equipes existentes, para validar/nomear o destino da transferência. */
+    equipes?: { id: string; nome: string }[];
+    /** Equipe atual do chamado: transferir para a mesma é ignorado com aviso. */
+    equipeAtualId?: string | null;
   } = {},
 ): ResultadoMacro {
   let c = chamado;
@@ -243,7 +266,19 @@ export function aplicarMacro(
       ],
     };
   }
-  return { chamado: c, comentario: substituirVariaveis(macro.texto, chamado, usuario.nome).trim(), aplicadas, ignoradas };
+  let equipeDestinoId: string | null = null;
+  if (acoes.equipeId) {
+    const destino = opcoes.equipes?.find((e) => e.id === acoes.equipeId);
+    if (opcoes.equipes && !destino) {
+      ignoradas.push('transferência de equipe (a equipe de destino não existe mais)');
+    } else if (opcoes.equipeAtualId && opcoes.equipeAtualId === acoes.equipeId) {
+      ignoradas.push(`transferência para ${destino?.nome ?? 'a mesma equipe'} (o chamado já está nessa fila)`);
+    } else {
+      equipeDestinoId = acoes.equipeId;
+      aplicadas.push(`transferido para ${destino?.nome ?? 'outra equipe'}`);
+    }
+  }
+  return { chamado: c, comentario: substituirVariaveis(macro.texto, chamado, usuario.nome).trim(), aplicadas, ignoradas, equipeDestinoId };
 }
 
 export function novaMacroVazia(): Macro {
@@ -255,9 +290,13 @@ export interface DependenciasMacro {
   comentar: (chamado: Chamado, texto: string) => Promise<Chamado | null>;
   /** Grava as ações; null = não gravou (bloqueio/erro já avisado). */
   salvar: (novo: Chamado, anterior: Chamado, resultado: ResultadoMacro) => Promise<Chamado | null>;
+  /** Transfere de equipe; 'ja' = já estava lá (não é erro). Ausente = ação ignorada com aviso. */
+  transferirEquipe?: (chamado: Chamado, equipeId: string) => Promise<'ok' | 'ja' | 'falhou'>;
+  equipes?: { id: string; nome: string }[];
+  equipeAtualId?: string | null;
 }
 
-export type EtapaMacro = 'ok' | 'comentario_falhou' | 'acoes_falharam';
+export type EtapaMacro = 'ok' | 'comentario_falhou' | 'acoes_falharam' | 'equipe_falhou';
 
 export interface ExecucaoMacro {
   etapa: EtapaMacro;
@@ -283,21 +322,37 @@ export async function executarMacro(
   deps: DependenciasMacro,
   agora: Date = new Date(),
 ): Promise<ExecucaoMacro> {
+  const opcoes = { equipes: deps.equipes, equipeAtualId: deps.equipeAtualId };
+  // Transferência é a última ação: comentário e gravação vêm antes, para
+  // não mover de fila um chamado cuja explicação não saiu.
+  async function transferir(r: ResultadoMacro, base: Chamado): Promise<EtapaMacro> {
+    if (!r.equipeDestinoId) return 'ok';
+    if (!deps.transferirEquipe) {
+      r.ignoradas.push('transferência de equipe (indisponível nesta tela)');
+      return 'ok';
+    }
+    const res = await deps.transferirEquipe(base, r.equipeDestinoId).catch(() => 'falhou' as const);
+    return res === 'falhou' ? 'equipe_falhou' : 'ok';
+  }
   const texto = substituirVariaveis(macro.texto, chamado, usuario.nome).trim();
   if (enviarTexto && texto) {
     const comentado = await deps.comentar(chamado, texto);
-    if (!comentado) return { etapa: 'comentario_falhou', resultado: aplicarMacro(chamado, macro, usuario, agora, { adiarEncerramento: true }), textoParaRevisar: texto };
-    const r = aplicarMacro(comentado, macro, usuario, agora);
-    if (r.aplicadas.length) {
+    if (!comentado) return { etapa: 'comentario_falhou', resultado: aplicarMacro(chamado, macro, usuario, agora, { adiarEncerramento: true, ...opcoes }), textoParaRevisar: texto };
+    const r = aplicarMacro(comentado, macro, usuario, agora, opcoes);
+    const soEquipe = r.aplicadas.length === 1 && Boolean(r.equipeDestinoId);
+    if (r.aplicadas.length && !soEquipe) {
       const salvo = await deps.salvar(r.chamado, comentado, r);
       if (!salvo) return { etapa: 'acoes_falharam', resultado: r, textoParaRevisar: '' };
     }
-    return { etapa: 'ok', resultado: r, textoParaRevisar: '' };
+    const etapa = await transferir(r, comentado);
+    return { etapa, resultado: r, textoParaRevisar: '' };
   }
-  const r = aplicarMacro(chamado, macro, usuario, agora, { adiarEncerramento: true });
-  if (r.aplicadas.length) {
+  const r = aplicarMacro(chamado, macro, usuario, agora, { adiarEncerramento: true, ...opcoes });
+  const soEquipe = r.aplicadas.length === 1 && Boolean(r.equipeDestinoId);
+  if (r.aplicadas.length && !soEquipe) {
     const salvo = await deps.salvar(r.chamado, chamado, r);
     if (!salvo) return { etapa: 'acoes_falharam', resultado: r, textoParaRevisar: r.comentario };
   }
-  return { etapa: 'ok', resultado: r, textoParaRevisar: r.comentario };
+  const etapa = await transferir(r, chamado);
+  return { etapa, resultado: r, textoParaRevisar: r.comentario };
 }

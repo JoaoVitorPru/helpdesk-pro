@@ -283,7 +283,9 @@ export async function carregarParteV16(
       return linhas.flatMap((l): Macro[] =>
         typeof l.id === 'string' && typeof l.nome === 'string'
           ? [{ id: l.id, nome: strBanco(l.nome, 120), texto: strBanco(l.texto, 20_000),
-              acoes: (l.acoes && typeof l.acoes === 'object' && !Array.isArray(l.acoes) ? l.acoes : {}) as Macro['acoes'] }]
+              acoes: (l.acoes && typeof l.acoes === 'object' && !Array.isArray(l.acoes) ? l.acoes : {}) as Macro['acoes'],
+              pessoal: l.compartilhada === false,
+              donoId: typeof l.dono_id === 'string' ? l.dono_id : null }]
           : [],
       );
     }
@@ -705,7 +707,10 @@ export async function enviarParteV16(
       );
       const linha = (item: Macro | VisaoRelatorio): Linha =>
         parte === 'macros'
-          ? { id: item.id, nome: item.nome, texto: (item as Macro).texto, acoes: (item as Macro).acoes, atualizado_em: agora }
+          ? { id: item.id, nome: item.nome, texto: (item as Macro).texto, acoes: (item as Macro).acoes,
+              // Pessoal de verdade: compartilhada=false + dono (a RLS de
+              // leitura já esconde macro não compartilhada de outro).
+              compartilhada: !(item as Macro).pessoal, atualizado_em: agora }
           : { id: item.id, nome: item.nome, blocos: (item as VisaoRelatorio).blocos,
               periodo: (item as VisaoRelatorio).periodo,
               de: (item as VisaoRelatorio).de || null, ate: (item as VisaoRelatorio).ate || null,
@@ -714,7 +719,7 @@ export async function enviarParteV16(
       await upsertLote(tabela, itens.filter((i) => existentes.has(i.id)).map(linha),
         'id', resultado, parte === 'macros' ? 'macros' : 'visões de relatório');
       await upsertLote(tabela, itens.filter((i) => !existentes.has(i.id))
-        .map((i) => ({ ...linha(i), dono_id: usuario.id, compartilhada: true })),
+        .map((i) => ({ ...linha(i), dono_id: usuario.id })),
         'id', resultado, parte === 'macros' ? 'macros' : 'visões de relatório');
       return resultado;
     }

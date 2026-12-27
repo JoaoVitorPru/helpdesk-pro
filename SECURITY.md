@@ -37,7 +37,7 @@ preparou `supabase/v17-validar-constraints.sql`: valida as 42
 constraints NOT VALID da cadeia (v9 §7, v15 §9, v16) inventariando
 `pg_constraint` sem lista fixa, com falha isolada por constraint e
 relatório de violadores — sem alterar dado. Provado localmente
-(`npm run test:banco`, hoje 147 verificações com a onda 3: inventário exato, dados nos
+(`npm run test:banco`, hoje 202 verificações com a cadeia até a v22: inventário exato, dados nos
 limites, 42 violadores rejeitados, violador antigo isolado); executada
 no projeto publicado em 24/12/2026 (42 constraints validadas, depois as
 3 novas da v18; 0 NOT VALID restantes). Antes: 23/12/2026, em

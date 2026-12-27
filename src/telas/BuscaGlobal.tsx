@@ -1,39 +1,103 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { BookOpen, SearchX, Ticket } from 'lucide-react';
-import { buscaGlobal, type Artigo, type Chamado, type ResultadoBusca } from '../lib/domain';
+import { BookOpen, Clock, SearchX, Ticket } from 'lucide-react';
+import {
+  buscaGlobal,
+  buscarChamadosGlobal,
+  type Artigo,
+  type Chamado,
+  type ResultadoBusca,
+} from '../lib/domain';
 import { EstadoVazio, Modal } from '../componentes';
+
+const MAX_RECENTES = 5;
+
+function lerRecentes(chave: string | undefined): ResultadoBusca[] {
+  if (!chave) return [];
+  try {
+    const bruto = JSON.parse(localStorage.getItem(chave) ?? '[]') as unknown;
+    if (!Array.isArray(bruto)) return [];
+    return bruto
+      .filter(
+        (r): r is ResultadoBusca =>
+          Boolean(r) && typeof r === 'object' &&
+          ((r as ResultadoBusca).tipo === 'chamado' || (r as ResultadoBusca).tipo === 'artigo') &&
+          typeof (r as ResultadoBusca).id === 'string' &&
+          typeof (r as ResultadoBusca).titulo === 'string',
+      )
+      .slice(0, MAX_RECENTES)
+      .map((r) => ({ ...r, detalhe: typeof r.detalhe === 'string' ? r.detalhe : '' }));
+  } catch {
+    return [];
+  }
+}
 
 export function BuscaGlobal({
   chamados,
   artigos,
   onFechar,
   onEscolher,
+  incluirNotasInternas = false,
+  chaveRecentes,
+  onVerTodos,
 }: {
   chamados: Chamado[];
   artigos: Artigo[];
   onFechar: () => void;
   onEscolher: (r: ResultadoBusca) => void;
+  /** Técnico busca também nas notas internas; solicitante, nunca. */
+  incluirNotasInternas?: boolean;
+  /** Recentes separados por escopo + pessoa (não vazam entre contas na mesma aba). */
+  chaveRecentes?: string;
+  /** "Ver todos na fila": aplica o termo como busca da fila. Só onde há fila. */
+  onVerTodos?: (termo: string) => void;
 }) {
   const [termo, setTermo] = useState('');
   const [indice, setIndice] = useState(0);
   const idLista = useId();
   const [termoDebounced, setTermoDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setTermoDebounced(termo), 150); return () => clearTimeout(t); }, [termo]);
-  const resultados = useMemo(() => buscaGlobal(chamados, artigos, termoDebounced), [chamados, artigos, termoDebounced]);
+  const opcoes = useMemo(() => ({ incluirNotasInternas }), [incluirNotasInternas]);
+  const resultados = useMemo(
+    () => buscaGlobal(chamados, artigos, termoDebounced, 8, opcoes),
+    [chamados, artigos, termoDebounced, opcoes],
+  );
+  const totalChamados = useMemo(
+    () => (termoDebounced.trim() ? buscarChamadosGlobal(chamados, termoDebounced, opcoes).length : 0),
+    [chamados, termoDebounced, opcoes],
+  );
+  const exibidosChamados = resultados.filter((r) => r.tipo === 'chamado').length;
+  const [recentes] = useState(() => lerRecentes(chaveRecentes));
+  // Recente de chamado que não existe mais (ou saiu do alcance) não aparece.
+  const recentesValidos = recentes.filter(
+    (r) => r.tipo === 'artigo' ? artigos.some((a) => a.id === r.id) : chamados.some((c) => c.id === r.id),
+  );
+  const mostrandoRecentes = !termo.trim() && recentesValidos.length > 0;
+  const lista = mostrandoRecentes ? recentesValidos : resultados;
   const campo = useRef<HTMLInputElement>(null);
   useEffect(() => { campo.current?.focus(); }, []);
-  const ativo = Math.min(indice, Math.max(0, resultados.length - 1));
+  const ativo = Math.min(indice, Math.max(0, lista.length - 1));
+
+  function escolher(r: ResultadoBusca) {
+    if (chaveRecentes) {
+      try {
+        const novos = [r, ...lerRecentes(chaveRecentes).filter((x) => !(x.tipo === r.tipo && x.id === r.id))]
+          .slice(0, MAX_RECENTES);
+        localStorage.setItem(chaveRecentes, JSON.stringify(novos));
+      } catch { /* recente é conveniência; falhar não bloqueia abrir */ }
+    }
+    onEscolher(r);
+  }
 
   function aoTeclar(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setIndice((ativo + 1) % Math.max(1, resultados.length));
+      setIndice((ativo + 1) % Math.max(1, lista.length));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setIndice((ativo - 1 + resultados.length) % Math.max(1, resultados.length));
-    } else if (e.key === 'Enter' && resultados[ativo]) {
+      setIndice((ativo - 1 + lista.length) % Math.max(1, lista.length));
+    } else if (e.key === 'Enter' && lista[ativo]) {
       e.preventDefault();
-      onEscolher(resultados[ativo]);
+      escolher(lista[ativo]);
     }
   }
 
@@ -46,11 +110,11 @@ export function BuscaGlobal({
         maxLength={120}
         type="search"
         role="combobox"
-        aria-expanded={resultados.length > 0}
+        aria-expanded={lista.length > 0}
         aria-controls={idLista}
-        aria-activedescendant={resultados[ativo] ? `${idLista}-${ativo}` : undefined}
+        aria-activedescendant={lista[ativo] ? `${idLista}-${ativo}` : undefined}
         aria-label="Buscar chamados e artigos"
-        placeholder="Código, título do chamado ou artigo…"
+        placeholder="Código, título, pessoa ou palavra da conversa…"
         value={termo}
         onChange={(e) => {
           setTermo(e.target.value);
@@ -58,8 +122,9 @@ export function BuscaGlobal({
         }}
         onKeyDown={aoTeclar}
       />
-      <ul id={idLista} role="listbox" className="resultados-busca" aria-label="Resultados">
-        {resultados.map((r, i) => (
+      {mostrandoRecentes && <p className="texto-suave dica-busca">Abertos há pouco por você</p>}
+      <ul id={idLista} role="listbox" className="resultados-busca" aria-label={mostrandoRecentes ? 'Recentes' : 'Resultados'}>
+        {lista.map((r, i) => (
           <li
             key={`${r.tipo}-${r.id}`}
             id={`${idLista}-${i}`}
@@ -67,10 +132,12 @@ export function BuscaGlobal({
             aria-selected={i === ativo}
             className={i === ativo ? 'ativo' : ''}
             onMouseEnter={() => setIndice(i)}
-            onClick={() => onEscolher(r)}
+            onClick={() => escolher(r)}
           >
             <span className={`badge ${r.tipo === 'chamado' ? 'status-aberto' : 'status-resolvido'}`}>
-              {r.tipo === 'chamado' ? <Ticket size={12} className="icone" /> : <BookOpen size={12} className="icone" />}
+              {mostrandoRecentes
+                ? <Clock size={12} className="icone" />
+                : r.tipo === 'chamado' ? <Ticket size={12} className="icone" /> : <BookOpen size={12} className="icone" />}
               {r.tipo === 'chamado' ? 'Chamado' : 'Artigo'}
             </span>
             <span>
@@ -85,10 +152,15 @@ export function BuscaGlobal({
           compacto
           icone={SearchX}
           titulo={`Nada encontrado para “${termo.trim()}”`}
-          texto="Busque pelo código (CH-1048), parte do título ou o nome de um artigo."
+          texto="Busque pelo código (CH-1048 ou ch1048), parte do título, nome da pessoa ou uma palavra da descrição e da conversa."
         />
       )}
-      {!termo.trim() && (
+      {onVerTodos && termo.trim() && totalChamados > exibidosChamados && (
+        <button type="button" className="link-acao busca-ver-todos" onClick={() => onVerTodos(termo.trim())}>
+          Ver os {totalChamados} chamados na fila
+        </button>
+      )}
+      {!termo.trim() && !mostrandoRecentes && (
         <p className="texto-suave dica-busca">Digite para buscar. Use ↑ ↓ para navegar e Enter para abrir.</p>
       )}
     </Modal>

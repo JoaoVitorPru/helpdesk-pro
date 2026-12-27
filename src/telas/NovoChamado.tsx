@@ -14,6 +14,9 @@ import {
 } from '../lib/domain';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { SecaoRecolhivel, SeletorImagens } from '../componentes';
+import { anexarImagens, imagensDoColar } from '../lib/anexos';
+import { ROTULO_IMPACTO, linhaImpacto, possivelDuplicado, type Impacto } from '../lib/abertura';
+import type { Chamado } from '../lib/domain';
 import { ErroCampo, ResumoErros } from '../formErros';
 import { itensDoResumo, propsDeErro, useErrosFormulario } from '../formErrosEstado';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, registrarTriagem, triar } from '../lib/triagem';
@@ -48,6 +51,8 @@ export function NovoChamado({
   onVoltarInicio,
   onCatalogo,
   donoRascunho,
+  meusAbertos = [],
+  onAcompanharExistente,
 }: {
   artigos: Artigo[];
   ativos?: Ativo[];
@@ -64,6 +69,9 @@ export function NovoChamado({
   onCatalogo?: () => void;
   /** Escopo + pessoa (lib/rascunho): o rascunho de uma pessoa não aparece para outra. */
   donoRascunho: string;
+  /** Chamados ativos da própria pessoa, para o aviso de possível duplicado. */
+  meusAbertos?: Pick<Chamado, 'id' | 'codigo' | 'titulo' | 'descricao' | 'status'>[];
+  onAcompanharExistente?: (id: string) => void;
 }) {
   const notificar = useToast();
   // Rascunho preservado na aba (por escopo + pessoa): recarregar/trocar de
@@ -89,6 +97,8 @@ export function NovoChamado({
   const [ativoId, setAtivoId] = useState(ativoInicialId ?? '');
   const [departamento, setDepartamento] = useState(departamentoInicial ?? 'Administrativo');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
+  const [impacto, setImpacto] = useState<Impacto | null>(null);
+  const [duplicadoIgnorado, setDuplicadoIgnorado] = useState<string | null>(null);
   const [resolvidoPeloArtigo, setResolvidoPeloArtigo] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -125,6 +135,11 @@ export function NovoChamado({
     [artigos, titulo, descricao, categoria],
   );
   const marcaResolvido = resolvidoPeloArtigo && sugestoes.length > 0;
+  const duplicado = useMemo(
+    () => possivelDuplicado(titulo, descricao, meusAbertos),
+    [titulo, descricao, meusAbertos],
+  );
+  const mostrarDuplicado = duplicado && duplicado.chamado.id !== duplicadoIgnorado;
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -145,7 +160,7 @@ export function NovoChamado({
     try {
       const criado = await onCriar({
         titulo: titulo.trim(),
-        descricao: descricao.trim(),
+        descricao: impacto ? `${descricao.trim()}\n\n${linhaImpacto(impacto)}` : descricao.trim(),
         categoria,
         prioridade,
         departamento,
@@ -240,7 +255,25 @@ export function NovoChamado({
           Sobre: <strong>{ativoSelecionado.tipo} · {ativoSelecionado.modelo}</strong> (patrimônio {ativoSelecionado.patrimonio})
         </p>
       )}
-      <form className="form-novo" onSubmit={enviar} noValidate>
+      <form
+        className="form-novo"
+        onSubmit={enviar}
+        noValidate
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.requestSubmit();
+          }
+        }}
+        onPaste={(e) => {
+          const imagens = imagensDoColar(e);
+          if (!imagens.length) return;
+          e.preventDefault();
+          void anexarImagens(imagens, anexos, onEnviarAnexo)
+            .then(setAnexos)
+            .catch((err: unknown) => notificar(err instanceof Error ? err.message : 'Não foi possível anexar o print.', 'erro'));
+        }}
+      >
         <ResumoErros
           itens={itensDoResumo(erros, [
             { campo: 'titulo', idCampo: 'novo-titulo' },
@@ -273,6 +306,45 @@ export function NovoChamado({
           />
           <ErroCampo idCampo="novo-descricao" erro={erros.descricao} />
         </label>
+
+        {mostrarDuplicado && (
+          <aside className="aviso-duplicado" role="note" aria-label="Possível chamado duplicado">
+            <p>
+              Você já tem um chamado aberto parecido com esse:{' '}
+              <strong>{duplicado.chamado.codigo} · {duplicado.chamado.titulo}</strong>. Quer acompanhar ele em
+              vez de abrir outro? Se for outro problema, pode continuar normalmente.
+            </p>
+            <div className="acoes-form">
+              {onAcompanharExistente && (
+                <button type="button" className="botao-secundario" onClick={() => onAcompanharExistente(duplicado.chamado.id)}>
+                  Acompanhar o {duplicado.chamado.codigo}
+                </button>
+              )}
+              <button type="button" className="link-acao" onClick={() => setDuplicadoIgnorado(duplicado.chamado.id)}>
+                É outro problema, continuar
+              </button>
+            </div>
+          </aside>
+        )}
+
+        <fieldset className="impacto-novo">
+          <legend>Isso está parando quem?</legend>
+          <div className="impacto-opcoes" role="radiogroup" aria-label="Impacto do problema">
+            {(Object.keys(ROTULO_IMPACTO) as Impacto[]).map((i) => (
+              <button
+                key={i}
+                type="button"
+                role="radio"
+                aria-checked={impacto === i}
+                className={impacto === i ? 'impacto-opcao ativa' : 'impacto-opcao'}
+                onClick={() => setImpacto(impacto === i ? null : i)}
+              >
+                {ROTULO_IMPACTO[i]}
+              </button>
+            ))}
+          </div>
+          <small className="texto-suave">Opcional — ajuda a equipe a dar a prioridade certa.</small>
+        </fieldset>
 
         {sugestoes.length > 0 && (
           <aside className="sugestoes" aria-label="Artigos sugeridos">
@@ -429,6 +501,7 @@ export function NovoChamado({
             {marcaResolvido ? 'Confirmar: problema resolvido' : enviando ? 'Abrindo…' : 'Abrir chamado'}
           </button>
         </div>
+        <small className="texto-suave dica-envio">Ctrl+Enter abre o chamado · cole um print com Ctrl+V</small>
       </form>
     </>
   );

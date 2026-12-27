@@ -271,7 +271,7 @@ const MENSAGEM_CHAT = obj(
 
 /** Schema de cada parte da operação (lista de itens, exceto política). */
 export const SPEC_OPERACAO: Record<string, Spec> = {
-  macros: arr(obj({ id: 's', nome: 's', texto: 's', acoes: obj({ status: enN(STATUS_LIST), prioridade: enN(PRIORIDADES), atribuirAMim: 'b' }, []) })),
+  macros: arr(obj({ id: 's', nome: 's', texto: 's', pessoal: 'b', donoId: 'sn', acoes: obj({ status: enN(STATUS_LIST), prioridade: enN(PRIORIDADES), atribuirAMim: 'b', equipeId: 'sn' }, []) }, ['id', 'nome', 'texto', 'acoes'])),
   servicos: arr(obj(
     {
       id: 's', nome: 's', descricao: 's', categoria: en(CATEGORIAS), prioridade: en(PRIORIDADES),

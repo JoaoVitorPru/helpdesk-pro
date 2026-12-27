@@ -4,6 +4,83 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.18.0] — 2026-12-27
+
+Onda 3 (final) da maratona de revisão: detalhes que faltavam, testes duros
+e documentação defensável. 835 testes unitários + 175 E2E + 202
+verificações de banco. SQL novo: `supabase/v22-anexos-pdf-log.sql`
+(pendente de aplicar no projeto real; sem ela PDF/log seguem recusados
+com mensagem honesta). Correção de registro: a v20 **foi** executada no
+banco real em 26/12/2026 (23h28, com templates de convite/reautenticação
+reaplicados) — README/backend diziam pendente; v21 segue pendente.
+
+### Busca e fila
+- **Busca global completa**: descrição, comentários, pessoas, tags e
+  código sem hífen (`ch1048`), palavras em qualquer ordem; nota interna
+  só entra para o técnico (para o solicitante nem a existência vaza).
+  "Ver os N chamados na fila" aplica o termo na fila; recentes por
+  pessoa (escopo+pessoa) quando a busca abre vazia.
+- **Filtro por equipe** na lista principal (gaveta de filtros); carga por
+  equipe rotulada "Ativos" com "Aguardando solicitante" separado; aba
+  Fila das equipes ordenada por SLA com "Mostrar mais".
+- Trocar a categoria movendo o chamado de fila agora fica no histórico
+  e no aviso (antes mudava em silêncio).
+
+### Detalhe do técnico e ITIL
+- **Resolver direto de "Aberto"** (passa por Em atendimento por dentro) e
+  **"Resolver e abrir o próximo"** seguindo a ordem da fila.
+- **Ctrl/⌘+Enter** envia comentário, nota interna, solução e novo
+  chamado; **colar print com Ctrl+V** no comentário e no novo chamado.
+- Título da aba com `CH-1048 · título`; responsável fora da lista aparece
+  como "nome (fora da lista atual)", não como "Não atribuído".
+- **Problema visível e vinculável pelo detalhe** (vincular existente ou
+  criar a partir do chamado); fechar o problema avisa os solicitantes
+  em comentário público com a solução e reflete também em chamado
+  aguardando solicitante.
+
+### Macros
+- Ação **transferir para equipe** de verdade: a macro padrão "Escalar
+  para nível 2" agora transfere para Infraestrutura (antes só subia a
+  prioridade); transferência é a última etapa, depois do comentário e
+  da gravação, com falha própria avisada.
+- **Busca no menu de macros** e **macro pessoal** ("só para mim"), com
+  `compartilhada=false` + dono no banco (a RLS já escondia; o sync agora
+  honra) e sem apagar a pessoal de outro ao salvar.
+
+### Solicitante
+- **"O problema foi resolvido?"** logo abaixo da situação: "Resolveu,
+  obrigado" confirma e fecha em 1 toque (com registro); **"Não
+  resolveu" visível sem atravessar questionários** — NPS/CES só depois
+  da nota principal. Reabrir pede o motivo e confirma (um toque
+  acidental não aciona mais a equipe).
+- **Aviso de duplicado parecido** ao abrir (sugestão com link para
+  acompanhar o existente, nunca bloqueio) e **impacto em linguagem
+  simples** (só você / sua equipe / empresa toda), registrado na
+  descrição.
+
+### Anexos, sonda e testes
+- PDF/log: o bucket da conta real só aceita imagem, então o app **não
+  finge aceitar** — a ampliação de mime está na v22 idempotente para
+  aplicar no painel; a parte do cliente liga depois dela.
+- Sonda do backend separa **sem conexão** de **tabela não existe**:
+  abrir a conta real offline não diz mais que o SQL não foi executado.
+- Testes onde faltava: `auth.ts` (degraus do perfil, conta inativa,
+  erros sem oráculo), executor do outbox ponta a ponta (offline →
+  online uma vez só, flush duplicado), escritas do repositório com
+  Supabase falso (avaliar via RPC, comentário público do ITIL não
+  virando nota interna) e classificação da sonda. Nota baixa em duas
+  etapas (CSAT e depois NPS/CES) soma os motivos na mesma tarefa de
+  fechamento de loop. Varredura axe mede com movimento reduzido (estado
+  final, sem contraste falso no meio da animação de entrada).
+
+### Documentação
+- **ADRs** em `docs/adr/` (demo × real, RLS, outbox/mescla, sem backend
+  próprio com desenho Edge Function/pg_cron, e-mail transacional).
+- README em camadas conferido: números atuais, estado real da cadeia
+  SQL (v20 executada; v21/v22 pendentes) e o que exige custo/decisão
+  (domínio de e-mail, backup real, CAPTCHA, CI, SSO, automação no
+  servidor) declarado sem simulação.
+
 ## [8.17.0] — 2026-12-27
 
 Onda 2 da maratona de revisão: performance medida, acessibilidade, e-mail

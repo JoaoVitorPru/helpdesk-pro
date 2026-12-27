@@ -408,6 +408,31 @@ export function tarefaLoopSeNotaBaixa(
   };
 }
 
+/**
+ * Registra a nota baixa na lista de tarefas de loop: cria a tarefa se não
+ * existe e, se já existe uma aberta do chamado (ex.: CSAT baixo veio antes
+ * do NPS), soma os motivos novos em vez de descartá-los — o responsável
+ * precisa ver o quadro inteiro, não só a primeira nota.
+ */
+export function registrarTarefaLoop(
+  tarefas: TarefaLoop[],
+  chamado: Pick<Chamado, 'id' | 'codigo' | 'tecnico' | 'satisfacao'>,
+  avaliacao: Pick<AvaliacaoExtra, 'nps' | 'ces'>,
+  agora: Date = new Date(),
+): TarefaLoop[] {
+  const motivos = motivosNotaBaixa({ csat: chamado.satisfacao, nps: avaliacao.nps, ces: avaliacao.ces });
+  if (!motivos.length) return tarefas;
+  const aberta = tarefas.find((t) => t.codigo === chamado.codigo && t.estado === 'aberta');
+  if (!aberta) {
+    const nova = tarefaLoopSeNotaBaixa(chamado, avaliacao, tarefas, agora);
+    return nova ? [...tarefas, nova] : tarefas;
+  }
+  const partes = aberta.motivo.split(' · ').filter(Boolean);
+  const novas = motivos.filter((m) => !partes.includes(m));
+  if (!novas.length) return tarefas;
+  return tarefas.map((t) => (t.id === aberta.id ? { ...t, motivo: [...partes, ...novas].join(' · ') } : t));
+}
+
 export function tarefaLoopVencida(t: TarefaLoop, agora: Date = new Date()): boolean {
   return t.estado === 'aberta' && new Date(t.prazoEm).getTime() < agora.getTime();
 }

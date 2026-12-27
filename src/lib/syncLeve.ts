@@ -61,6 +61,32 @@ export interface EstadoBackend {
   v14: boolean;
   /** Tabelas dos cadastros da operação (supabase/v16-completude.sql). */
   v16: boolean;
+  /**
+   * A sonda não alcançou o servidor (rede/timeout), em vez de o servidor
+   * responder "tabela/coluna não existe". Sem rede NÃO é "SQL não
+   * executado": a tela diz que está sem conexão e o outbox só adia.
+   */
+  semConexao?: boolean;
+}
+
+/**
+ * Classifica o erro de uma sonda: 'ausente' = o servidor respondeu que a
+ * tabela/coluna não existe (migração pendente); 'rede' = não deu para
+ * falar com o servidor (offline, DNS, timeout do comTimeout); 'outro' =
+ * respondeu outra coisa (ex.: RLS) — a tabela existe.
+ */
+export function classificarErroSonda(erro: unknown): 'ausente' | 'rede' | 'outro' {
+  if (!erro) return 'outro';
+  const e = erro as { code?: unknown; message?: unknown; name?: unknown };
+  const codigo = typeof e.code === 'string' ? e.code : '';
+  const mensagem = typeof e.message === 'string' ? e.message.toLowerCase() : '';
+  if (['PGRST205', 'PGRST204', '42P01', '42703'].includes(codigo)) return 'ausente';
+  if (/schema cache|does not exist|não existe|relation .* does not/.test(mensagem)) return 'ausente';
+  if (
+    e.name === 'TypeError' || e.name === 'AbortError' ||
+    /failed to fetch|network|fetch failed|load failed|demorou demais|confira a conexão|timeout|aborted/.test(mensagem)
+  ) return 'rede';
+  return 'outro';
 }
 
 export const ehUuid = (v: string): boolean =>

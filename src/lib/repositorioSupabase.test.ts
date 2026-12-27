@@ -53,6 +53,14 @@ vi.mock('./supabase', () => {
   return {
     supabase: {
       from: construtor,
+      rpc: (nome: string, args: unknown) => ({
+        abortSignal: async () => {
+          const op = { tabela: `rpc:${nome}`, acao: 'insert', payload: args, filtros: [], ordem: [] } as unknown as Op;
+          estado.ops.push(op);
+          const r = await (estado.responder as (op: Op) => Resposta)(op);
+          return { data: null, error: null, ...r };
+        },
+      }),
       auth: { getUser: async () => ({ data: { user: { id: 'u-tecnico' } } }) },
       storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
     },
@@ -287,5 +295,52 @@ describe('depois do ponto de não-retorno (nº 8)', () => {
       titulo: 'Rede caiu no setor', descricao: 'Ninguém do setor financeiro tem rede desde cedo.',
       categoria: 'Rede', prioridade: 'alta', departamento: 'Financeiro', anexos: [],
     }, usuario)).rejects.toThrow('já existe um registro igual');
+  });
+});
+
+
+describe('avaliar e comentário público via atualização (onda 3)', () => {
+  it('avaliar passa pela RPC avaliar_chamado (não por UPDATE direto)', async () => {
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.tabela === 'rpc:avaliar_chamado') return {};
+      if (op.tabela === 'chamados' && op.acao === 'select') return { data: linha('c1', { satisfacao: 5, status: 'resolvido' }) };
+      return {};
+    });
+    const repo = criarRepositorioSupabase();
+    const salvo = await repo.avaliar(chamadoTeste({ id: 'c1' }), 5);
+    expect(salvo.satisfacao).toBe(5);
+    const rpc = ops().find((o) => o.tabela === 'rpc:avaliar_chamado');
+    expect(rpc?.payload).toEqual({ p_chamado: 'c1', p_nota: 5 });
+    expect(ops().some((o) => o.tabela === 'chamados' && o.acao === 'update')).toBe(false);
+  });
+
+  it('reflexo de problema ITIL: comentário público novo NÃO vira nota interna', async () => {
+    responder((op) => {
+      // Sondas v4/v10/v11 respondem que existem (sem erro).
+      if (ehSonda(op)) return {};
+      if (op.tabela === 'perfis') return { data: [{ id: 'u-tecnico', nome: 'Alex Ribeiro' }] };
+      if (op.tabela === 'chamados' && op.acao === 'update') return { data: [{ id: 'c1', atualizado_em: V2 }] };
+      if (op.tabela === 'chamados' && op.acao === 'select') return { data: linha('c1', { status: 'resolvido' }) };
+      return {};
+    });
+    const anterior = chamadoTeste({ id: 'c1', status: 'aguardando_solicitante', atualizadoEm: V1 });
+    const novo = {
+      ...anterior,
+      status: 'resolvido' as const,
+      atualizadoEm: V2,
+      comentarios: [{
+        id: 'cm-pb-101-ch-1', autor: 'Alex Ribeiro', papel: 'tecnico' as const,
+        texto: 'Resolvemos a causa deste problema (PB-101). Trocamos os roletes.',
+        criadoEm: V2, automatico: true,
+      }],
+    };
+    await criarRepositorioSupabase().atualizarChamado(novo, anterior);
+    const insert = ops().find((o) => o.tabela === 'comentarios' && o.acao === 'insert');
+    expect(insert).toBeTruthy();
+    const linhas = insert!.payload as { interna: boolean; automatico: boolean; texto: string }[];
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]!.interna).toBe(false);
+    expect(linhas[0]!.automatico).toBe(true);
   });
 });

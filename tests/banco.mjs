@@ -956,6 +956,26 @@ ok('v21 matriz: dono continua lendo o próprio chamado', !r.erro && r.rows.lengt
 r = await como(U.tecnico, `select id from public.chamados where id='${chamadoA}'`);
 ok('v21 matriz: técnico continua lendo a fila', !r.erro && r.rows.length === 1);
 
+// --- Anexos PDF/log (v22, Onda 3) -------------------------------------------
+// Só amplia o mime do bucket privado; idempotente e sem tocar policies.
+// (Não executada no banco real: aqui é o Postgres local do harness.)
+const v22 = readFileSync(join(raiz, 'supabase', 'v22-anexos-pdf-log.sql'), 'utf8');
+for (const rodada of [1, 2]) {
+  const erroV22 = await tentar(v22);
+  ok(`v22: executa (rodada ${rodada})`, !erroV22, erroV22 ? String(erroV22.message).slice(0, 300) : '');
+  if (erroV22) { console.error(erroV22); process.exit(1); }
+}
+{
+  const [bucket] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id='anexos'`);
+  ok('v22: bucket anexos continua privado, 5 MB, com PDF e texto e sem SVG',
+    bucket && bucket.public === false && Number(bucket.file_size_limit) === 5242880 &&
+    bucket.allowed_mime_types.includes('application/pdf') &&
+    bucket.allowed_mime_types.includes('text/plain') &&
+    bucket.allowed_mime_types.includes('image/png') &&
+    !bucket.allowed_mime_types.some((m) => m.includes('svg')),
+    JSON.stringify(bucket));
+}
+
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }
 await db.close();

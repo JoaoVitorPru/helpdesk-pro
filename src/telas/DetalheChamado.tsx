@@ -40,6 +40,8 @@ import {
   TextoSla,
 } from '../componentes';
 import { formatarData, pilhaEsc } from '../lib/util';
+import { useToast } from '../toast';
+import { anexarImagens, imagensDoColar } from '../lib/anexos';
 import { chamadosParecidos, resumirChamado, sugerirResposta } from '../lib/assistente';
 import { mascararTexto } from '../lib/onda5';
 import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES, traduzirHistoricoSolicitante } from '../lib/papeis';
@@ -50,7 +52,9 @@ import { ROTULO_GARANTIA, estadoGarantia, type Ativo } from '../lib/ativos';
 import { rotuloRetomada } from '../lib/expediente';
 import { comentariosVisiveis } from '../lib/fila';
 import type { Contrato } from '../lib/contratos';
-import type { AtribuicaoEquipe, Equipe } from '../lib/equipes';
+import { equipeDoChamado, equipePorCategoria, type AtribuicaoEquipe, type Equipe } from '../lib/equipes';
+import { ROTULO_STATUS_PROBLEMA, problemasDoChamado, type Problema } from '../lib/itil';
+import { normalizarTexto } from '../lib/domain';
 import { situacaoOla, type ConfigOnda2 } from '../lib/onda2';
 import { LinhaOla, PainelTagsCampos, PainelTimelineSolicitante } from './Onda2';
 import {
@@ -92,23 +96,29 @@ const prazoTexto = (d: Date) =>
  */
 function MenuMacros({
   macros,
+  equipes = [],
   aplicando,
   onAplicar,
   onRevisar,
 }: {
   macros: Macro[];
+  equipes?: Equipe[];
   aplicando: string | null;
   onAplicar: (m: Macro) => void;
   onRevisar: (m: Macro) => void;
 }) {
   const [aberto, setAberto] = useState(false);
+  const [buscaMacro, setBuscaMacro] = useState('');
+  const macrosFiltradas = buscaMacro.trim()
+    ? macros.filter((m) => normalizarTexto(m.nome).includes(normalizarTexto(buscaMacro.trim())))
+    : macros;
   const raiz = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const id = useId();
 
   useEffect(() => {
     if (!aberto) return;
-    raiz.current?.querySelector<HTMLElement>('.macro-aplicar:not(:disabled)')?.focus();
+    raiz.current?.querySelector<HTMLElement>('.menu-macros-busca, .macro-aplicar:not(:disabled)')?.focus();
     const fechar = () => {
       setAberto(false);
       botao.current?.focus();
@@ -149,9 +159,21 @@ function MenuMacros({
       {/* Só montada aberta: texto escondido não concorre com o resto da tela (busca, leitor de tela). */}
       {aberto && (
       <div id={`${id}-lista`} className="menu-macros-popover" role="group" aria-label="Macros">
+        {macros.length > 4 && (
+          <input
+            type="search"
+            className="menu-macros-busca"
+            aria-label="Buscar macro pelo nome"
+            placeholder="Buscar macro…"
+            maxLength={60}
+            value={buscaMacro}
+            onChange={(e) => setBuscaMacro(e.target.value)}
+          />
+        )}
+        {macrosFiltradas.length === 0 && <p className="texto-suave">Nenhuma macro com esse nome.</p>}
         <ul>
-          {macros.map((m, i) => {
-            const acoes = descreverAcoes(m.acoes);
+          {macrosFiltradas.map((m, i) => {
+            const acoes = descreverAcoes(m.acoes, equipes);
             const idDescricao = `${id}-macro-${i}`;
             return (
               <li key={m.id}>
@@ -162,7 +184,7 @@ function MenuMacros({
                   aria-describedby={idDescricao}
                   onClick={() => escolher(() => onAplicar(m))}
                 >
-                  {m.nome}
+                  {m.nome}{m.pessoal ? ' (só sua)' : ''}
                 </button>
                 {m.texto && (
                   <button
@@ -232,6 +254,10 @@ export function DetalheChamado({
   onAvaliarExtra,
   podeCriarRascunho = false,
   onCriarRascunhoArtigo,
+  proximoChamado = null,
+  problemas = [],
+  onVincularProblema,
+  onCriarProblema,
   assistenteLigado = true,
   empresasSemAssistente = [],
   onUsarAssistente,
@@ -288,7 +314,14 @@ export function DetalheChamado({
   /** 8.3: permissão conhecimento.gerenciar para gerar rascunho de artigo. */
   podeCriarRascunho?: boolean;
   onCriarRascunhoArtigo?: () => void;
+  /** Próximo ativo da fila (ordem da fila), para "resolver e abrir o próximo". */
+  proximoChamado?: { id: string; codigo: string; titulo: string } | null;
+  /** Problemas ITIL: os deste chamado aparecem; dá para vincular/criar daqui. */
+  problemas?: Problema[];
+  onVincularProblema?: (problemaId: string) => void;
+  onCriarProblema?: () => void;
 }) {
+  const notificar = useToast();
   // Rascunho do comentário por pessoa e por chamado (trocar de tela não apaga;
   // outra pessoa na mesma aba não vê).
   const chaveComentario = chaveRascunho(donoRascunho, 'comentario', chamado.id);
@@ -312,6 +345,10 @@ export function DetalheChamado({
   const [comoEmail, setComoEmail] = useState(chamado.origem === 'email');
   const [aplicandoMacro, setAplicandoMacro] = useState<string | null>(null);
   const [notaInterna, setNotaInterna] = useState(false);
+  const [reabrirAberto, setReabrirAberto] = useState(false);
+  const [motivoReabrir, setMotivoReabrir] = useState('');
+  const [confirmandoResolucao, setConfirmandoResolucao] = useState(false);
+  const [problemaEscolhido, setProblemaEscolhido] = useState('');
   const [npsPendente, setNpsPendente] = useState<number | null>(null);
   const [cesPendente, setCesPendente] = useState<number | null>(null);
   const [comentarioAvaliacao, setComentarioAvaliacao] = useState('');
@@ -344,9 +381,15 @@ export function DetalheChamado({
 
   function aplicarStatus(para: Status) {
     // Iniciar atendimento atribui a quem iniciou (sem técnico, assume junto).
-    const base = para === 'em_atendimento' && chamado.status === 'aberto' && !chamado.tecnico
+    let base = para === 'em_atendimento' && chamado.status === 'aberto' && !chamado.tecnico
       ? assumirChamado(chamado, usuario)
       : chamado;
+    // Resolver direto de "Aberto" (resolvido no primeiro contato): passa por
+    // "Em atendimento" por dentro, como a macro já fazia — sem beco de 2 passos.
+    if (para === 'resolvido' && base.status === 'aberto') {
+      if (!base.tecnico) base = assumirChamado(base, usuario);
+      base = aplicarTransicao(base, 'em_atendimento');
+    }
     onAtualizar(aplicarTransicao(base, para), `${chamado.codigo}: status alterado para ${ROTULO_STATUS[para]}.`);
   }
 
@@ -358,7 +401,7 @@ export function DetalheChamado({
     else aplicarStatus(para);
   }
 
-  async function confirmarResolver() {
+  async function confirmarResolver(abrirProximo = false) {
     const texto = solucao.trim();
     if (texto.length < 5 || enviando) return;
     setEnviando(true);
@@ -370,6 +413,7 @@ export function DetalheChamado({
     setResolverAberto(false);
     if (comentario.trim() === texto) setComentario('');
     aplicarStatus('resolvido');
+    if (abrirProximo && proximoChamado && onAbrirChamado) onAbrirChamado(proximoChamado.id);
   }
 
   function assumir() {
@@ -394,9 +438,19 @@ export function DetalheChamado({
 
   function mudarCategoria(c: Categoria) {
     if (c === chamado.categoria) return;
+    // Sem atribuição explícita, a equipe vem da categoria: trocar a
+    // categoria move de fila — isso fica no histórico e no aviso, não some.
+    const explicita = atribuicoes.some((a) => a.chamadoId === chamado.id);
+    const antes = equipeDoChamado(chamado, equipes, atribuicoes);
+    const depois = explicita ? antes : equipePorCategoria(equipes, c);
+    const moveu = antes && depois && antes.id !== depois.id;
     onAtualizar(
-      comEvento({ ...chamado, categoria: c }, `Categoria alterada de ${chamado.categoria} para ${c}`, 'cat'),
-      `Categoria alterada para ${c}.`,
+      comEvento(
+        { ...chamado, categoria: c },
+        `Categoria alterada de ${chamado.categoria} para ${c}${moveu ? `; a fila passou de ${antes.nome} para ${depois.nome}` : ''}`,
+        'cat',
+      ),
+      moveu ? `Categoria ${c}: o chamado passou para a fila de ${depois.nome}.` : `Categoria alterada para ${c}.`,
     );
   }
 
@@ -550,7 +604,10 @@ export function DetalheChamado({
             <button
               type="button"
               className="link-inline"
-              onClick={() => aplicarStatus(chamado.status === 'fechado' ? 'aberto' : 'em_atendimento')}
+              onClick={() => {
+                setReabrirAberto(true);
+                document.getElementById('titulo-resolveu')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
             >
               O problema continua? Reabrir o chamado em vez de avaliar agora
             </button>
@@ -560,8 +617,11 @@ export function DetalheChamado({
     </section>
   );
 
+  // NPS/CES só DEPOIS da nota principal: quem não resolveu não atravessa
+  // três questionários para achar o "não resolveu".
   const mostrarNpsCes =
-    encerrado && !visaoTecnica && !somenteLeitura && !avaliacaoExtra && podeAvaliar(chamado, usuario.nome) && onAvaliarExtra;
+    encerrado && !visaoTecnica && !somenteLeitura && !avaliacaoExtra && Boolean(chamado.satisfacao) &&
+    podeAvaliar(chamado, usuario.nome) && onAvaliarExtra;
   const blocoNpsCes = mostrarNpsCes && (
     <section className="detalhe-avaliar" aria-labelledby="titulo-nps-ces">
       <h2 id="titulo-nps-ces">Mais duas perguntas rápidas</h2>
@@ -623,6 +683,88 @@ export function DetalheChamado({
     </span>
   ) : null;
 
+  async function confirmarReabrir() {
+    const motivo = motivoReabrir.trim();
+    if (enviando) return;
+    setEnviando(true);
+    let ok = true;
+    try {
+      if (motivo) ok = await onComentar(`Reabrindo: ${motivo}`, [], 'portal');
+    } catch { ok = false; } finally { setEnviando(false); }
+    if (!ok) return; // motivo não gravou: não reabre sem explicação
+    setReabrirAberto(false);
+    setMotivoReabrir('');
+    aplicarStatus(chamado.status === 'fechado' ? 'aberto' : 'em_atendimento');
+  }
+
+  function confirmarResolucao() {
+    // 1 toque: fecha com o registro de que quem pediu confirmou. A nota
+    // (estrelas) continua opcional, logo abaixo.
+    setConfirmandoResolucao(false);
+    onAtualizar(
+      comEvento(aplicarTransicao(chamado, 'fechado'), `${usuario.nome} confirmou que o problema foi resolvido`, 'conf'),
+      'Obrigado por confirmar! Chamado fechado.',
+    );
+  }
+
+  const blocoResolveu = encerrado && !visaoTecnica && !somenteLeitura && podeAvaliar(chamado, usuario.nome) && (
+    <section className="detalhe-resolveu" aria-labelledby="titulo-resolveu">
+      <h2 id="titulo-resolveu">O problema foi resolvido?</h2>
+      {!reabrirAberto ? (
+        <div className="acoes-form">
+          {chamado.status === 'resolvido' && !confirmandoResolucao && (
+            <button type="button" className="botao-primario" onClick={() => setConfirmandoResolucao(true)}>
+              Resolveu, obrigado
+            </button>
+          )}
+          {confirmandoResolucao && (
+            <>
+              <span>Fechar o chamado como resolvido?</span>
+              <button type="button" className="botao-primario" onClick={confirmarResolucao}>
+                Sim, fechar
+              </button>
+              <button type="button" className="botao-secundario" onClick={() => setConfirmandoResolucao(false)}>
+                Ainda não
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="botao-secundario"
+            onClick={() => { setConfirmandoResolucao(false); setReabrirAberto(true); }}
+          >
+            Não resolveu
+          </button>
+        </div>
+      ) : (
+        <div className="reabrir-motivo">
+          <label>
+            O que continua acontecendo? (vai para a equipe junto com a reabertura)
+            <textarea
+              maxLength={2000}
+              rows={3}
+              autoFocus
+              value={motivoReabrir}
+              onChange={(e) => setMotivoReabrir(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void confirmarReabrir(); }
+              }}
+              placeholder="Ex.: voltou a pedir senha hoje de manhã."
+            />
+          </label>
+          <div className="acoes-form">
+            <button type="button" className="botao-secundario" onClick={() => setReabrirAberto(false)}>
+              Voltar
+            </button>
+            <button type="button" className="botao-primario" disabled={enviando} onClick={() => void confirmarReabrir()}>
+              {enviando ? 'Reabrindo…' : 'Reabrir o chamado'}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+
   const campoResposta = somenteLeitura ? null : encerrado && !podeGerenciar ? (
     <div className="reabrir-chamado">
       <p className="texto-suave">
@@ -632,7 +774,10 @@ export function DetalheChamado({
       <button
         type="button"
         className="botao-secundario"
-        onClick={() => aplicarStatus(chamado.status === 'fechado' ? 'aberto' : 'em_atendimento')}
+        onClick={() => {
+          setReabrirAberto(true);
+          document.getElementById('titulo-resolveu')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }}
       >
         O problema voltou? Reabrir este chamado
       </button>
@@ -657,7 +802,22 @@ export function DetalheChamado({
         placeholder={notaInterna && podeGerenciar ? 'Nota para a equipe… (@Nome menciona um colega)' : `Responder como ${usuario.nome}…`}
         value={comentario}
         onChange={(e) => setComentario(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.form?.requestSubmit();
+          }
+        }}
+        onPaste={(e) => {
+          const imagens = imagensDoColar(e);
+          if (!imagens.length) return;
+          e.preventDefault();
+          void anexarImagens(imagens, anexos, onEnviarAnexo)
+            .then(setAnexos)
+            .catch((err: unknown) => notificar(err instanceof Error ? err.message : 'Não foi possível anexar o print.', 'erro'));
+        }}
       />
+      <small className="texto-suave dica-envio">Ctrl+Enter envia · cole um print com Ctrl+V</small>
       {notaInterna && podeGerenciar && tecnicos.length > 0 && (
         <p className="mencoes-rapidas">
           {tecnicos.filter((t) => t.nome !== usuario.nome).map((t) => (
@@ -711,6 +871,7 @@ export function DetalheChamado({
           {podeGerenciar && !notaInterna && macros.length > 0 && (
             <MenuMacros
               macros={macros}
+              equipes={equipes}
               aplicando={aplicandoMacro}
               onAplicar={(m) => void macroEmUmClique(m)}
               onRevisar={(m) => void macroParaEditar(m)}
@@ -789,6 +950,11 @@ export function DetalheChamado({
                 Assumir
               </button>
             )}
+            {chamado.status === 'aberto' && !statusBloqueados.includes('resolvido') && (
+              <button className="botao-secundario" onClick={() => mudarStatus('resolvido')}>
+                Resolver
+              </button>
+            )}
             {TRANSICOES[chamado.status].filter((para) => !statusBloqueados.includes(para)).map((para) => (
               <button key={para} className="botao-secundario" onClick={() => mudarStatus(para)}>
                 {rotuloTransicao(chamado.status, para)}
@@ -820,6 +986,7 @@ export function DetalheChamado({
         </p>
       )}
       {faixaExtra}
+      {blocoResolveu}
 
       <div className="detalhe-grade">
         <div className="detalhe-principal">
@@ -945,6 +1112,9 @@ export function DetalheChamado({
                     onChange={(e) => atribuir(e.target.value)}
                   >
                     <option value="">Não atribuído</option>
+                    {chamado.tecnico && !tecnicos.some((t) => t.nome === chamado.tecnico) && (
+                      <option value={chamado.tecnico}>{chamado.tecnico} (fora da lista atual)</option>
+                    )}
                     {tecnicos.map((t) => (
                       <option key={t.id} value={t.nome}>
                         {t.nome}
@@ -1026,6 +1196,60 @@ export function DetalheChamado({
                 />
               )}
               {paineisExtras}
+
+              {visaoTecnica && (problemasDoChamado(problemas, chamado.codigo).length > 0 || podeGerenciar) && (
+                <SecaoRecolhivel
+                  id="detalhe-problema"
+                  titulo="Problema (causa raiz)"
+                  resumo={problemasDoChamado(problemas, chamado.codigo).map((pr) => pr.codigo).join(', ') || undefined}
+                >
+                  {problemasDoChamado(problemas, chamado.codigo).map((pr) => (
+                    <p key={pr.id} className="problema-vinculado">
+                      <strong>{pr.codigo} · {pr.titulo}</strong>
+                      <small className="texto-suave bloco">
+                        {ROTULO_STATUS_PROBLEMA[pr.status]}
+                        {pr.causaRaiz ? ` · causa: ${pr.causaRaiz}` : ''}
+                        {pr.solucaoContorno ? ` · contorno: ${pr.solucaoContorno}` : ''}
+                      </small>
+                    </p>
+                  ))}
+                  {problemasDoChamado(problemas, chamado.codigo).length === 0 && (
+                    <p className="texto-suave">Este chamado ainda não faz parte de um problema.</p>
+                  )}
+                  {podeGerenciar && onVincularProblema && problemas.some((pr) => pr.status !== 'fechado' && pr.status !== 'resolvido' && !pr.chamados.includes(chamado.codigo)) && (
+                    <div className="problema-vincular">
+                      <label>
+                        Vincular a um problema aberto
+                        <select
+                          aria-label="Problema para vincular"
+                          value={problemaEscolhido}
+                          onChange={(e) => setProblemaEscolhido(e.target.value)}
+                        >
+                          <option value="">Escolha…</option>
+                          {problemas
+                            .filter((pr) => pr.status !== 'fechado' && pr.status !== 'resolvido' && !pr.chamados.includes(chamado.codigo))
+                            .map((pr) => (
+                              <option key={pr.id} value={pr.id}>{pr.codigo} · {pr.titulo}</option>
+                            ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="botao-secundario botao-pequeno"
+                        disabled={!problemaEscolhido}
+                        onClick={() => { onVincularProblema(problemaEscolhido); setProblemaEscolhido(''); }}
+                      >
+                        Vincular
+                      </button>
+                    </div>
+                  )}
+                  {podeGerenciar && onCriarProblema && (
+                    <button type="button" className="link-acao" onClick={onCriarProblema}>
+                      Criar problema a partir deste chamado
+                    </button>
+                  )}
+                </SecaoRecolhivel>
+              )}
 
               {resumo && (
                 <SecaoRecolhivel id="detalhe-resumo" titulo="Resumo automático" className="painel-assistente">
@@ -1258,9 +1482,22 @@ export function DetalheChamado({
                   autoFocus
                   value={solucao}
                   onChange={(e) => setSolucao(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void confirmarResolver(); }
+                  }}
                   placeholder="Ex.: reinstalei o driver da impressora e testei com o usuário."
                 />
               </label>
+              {proximoChamado && onAbrirChamado && (
+                <button
+                  type="button"
+                  className="botao-secundario"
+                  disabled={solucao.trim().length < 5 || enviando}
+                  onClick={() => void confirmarResolver(true)}
+                >
+                  Resolver e abrir o próximo ({proximoChamado.codigo})
+                </button>
+              )}
               {solucao.trim().length > 0 && solucao.trim().length < 5 && (
                 <p className="erro-campo" role="alert">Descreva a solução com pelo menos 5 caracteres.</p>
               )}

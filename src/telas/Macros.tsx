@@ -11,6 +11,7 @@ import {
   type Macro,
 } from '../lib/macros';
 import { ConfirmarModal, EstadoVazio, Modal } from '../componentes';
+import type { Equipe } from '../lib/equipes';
 
 const EXEMPLO = { solicitante: 'Fernanda Rocha', codigo: 'CH-1048', titulo: 'Outlook não sincroniza e pede senha toda hora' };
 
@@ -18,12 +19,14 @@ function EditorMacro({
   inicial,
   existentes,
   usuario,
+  equipes = [],
   onSalvar,
   onFechar,
 }: {
   inicial: Macro;
   existentes: Macro[];
   usuario: Usuario;
+  equipes?: Equipe[];
   onSalvar: (m: Macro) => void;
   onFechar: () => void;
 }) {
@@ -102,6 +105,28 @@ function EditorMacro({
             />
             Atribuir a mim
           </label>
+          {equipes.length > 0 && (
+            <label>
+              Transferir para a equipe
+              <select
+                value={m.acoes.equipeId ?? ''}
+                onChange={(e) => setM({ ...m, acoes: { ...m.acoes, equipeId: e.target.value || null } })}
+              >
+                <option value="">Não transferir</option>
+                {equipes.map((eq) => (
+                  <option key={eq.id} value={eq.id}>{eq.nome}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={Boolean(m.pessoal)}
+              onChange={(e) => setM({ ...m, pessoal: e.target.checked, donoId: e.target.checked ? (usuario.id ?? usuario.nome) : m.donoId })}
+            />
+            Só para mim (macro pessoal — a equipe não vê)
+          </label>
         </fieldset>
         {m.texto.trim() && (
           <figure className="previa-macro">
@@ -131,10 +156,12 @@ function EditorMacro({
 export function TelaMacros({
   macros,
   usuario,
+  equipes = [],
   onSalvar,
 }: {
   macros: Macro[];
   usuario: Usuario;
+  equipes?: Equipe[];
   onSalvar: (lista: Macro[], detalhe: string) => void;
 }) {
   const [editando, setEditando] = useState<Macro | null>(null);
@@ -201,12 +228,13 @@ export function TelaMacros({
                 </p>
               )}
               <p className="cartao-config-tags">
-                {descreverAcoes(m.acoes).map((a) => (
+                {m.pessoal && <span className="badge">Só sua</span>}
+                {descreverAcoes(m.acoes, equipes).map((a) => (
                   <span key={a} className="badge status-em_atendimento">
                     {a}
                   </span>
                 ))}
-                {descreverAcoes(m.acoes).length === 0 && <span className="texto-suave">Só texto</span>}
+                {descreverAcoes(m.acoes, equipes).length === 0 && <span className="texto-suave">Só texto</span>}
               </p>
             </li>
           ))}
@@ -218,6 +246,7 @@ export function TelaMacros({
           inicial={editando}
           existentes={macros}
           usuario={usuario}
+          equipes={equipes}
           onFechar={() => setEditando(null)}
           onSalvar={(m) => {
             const existe = macros.some((x) => x.id === m.id);

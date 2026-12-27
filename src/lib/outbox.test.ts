@@ -243,3 +243,55 @@ describe('flush', () => {
     expect(fila).toHaveLength(1); // a edição nova continua pendente
   });
 });
+
+describe('executor ponta a ponta (offline → online)', () => {
+  it('edição offline fica na fila, sobe uma vez só quando volta, e reabrir a aba não reenvia', async () => {
+    const s = storageFalso();
+    let agoraMs = 1_000_000;
+    const enviados: string[] = [];
+    let online = false;
+    const executar = async (op: OperacaoOutbox) => {
+      if (!online) return { ok: false as const }; // transitória: sem rede
+      enviados.push(op.tipo === 'parte' ? op.parte : op.tipo);
+      return { ok: true as const };
+    };
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'macros' }, s);
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'equipes' }, s);
+
+    // Offline: para na cabeça, nada enviado, nada perdido.
+    const r1 = await flushOutbox({ escopo: ESCOPO, executar, storage: s, agora: () => agoraMs });
+    expect(enviados).toEqual([]);
+    expect(r1.restantes).toBe(2);
+
+    // "Reabrir a aba": fila relida do storage continua lá.
+    expect(lerOutbox(ESCOPO, s)).toHaveLength(2);
+
+    // Voltou a rede depois do backoff: envia em ordem, uma vez cada.
+    online = true;
+    agoraMs += 10 * 60_000;
+    const r2 = await flushOutbox({ escopo: ESCOPO, executar, storage: s, agora: () => agoraMs });
+    expect(enviados).toEqual(['macros', 'equipes']);
+    expect(r2.restantes).toBe(0);
+
+    // Flush de novo (timer/online duplicado) não reenvia nada.
+    await flushOutbox({ escopo: ESCOPO, executar, storage: s, agora: () => agoraMs });
+    expect(enviados).toEqual(['macros', 'equipes']);
+  });
+
+  it('dois flushes ao mesmo tempo executam cada operação uma vez só', async () => {
+    const s = storageFalso();
+    let execucoes = 0;
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'ativos' }, s);
+    const executar = async () => {
+      execucoes++;
+      await new Promise((r) => setTimeout(r, 10));
+      return { ok: true as const };
+    };
+    await Promise.all([
+      flushOutbox({ escopo: ESCOPO, executar, storage: s }),
+      flushOutbox({ escopo: ESCOPO, executar, storage: s }),
+    ]);
+    expect(execucoes).toBe(1);
+    expect(lerOutbox(ESCOPO, s)).toHaveLength(0);
+  });
+});

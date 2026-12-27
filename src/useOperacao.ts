@@ -423,7 +423,11 @@ export function useOperacao(
           !remoto.estado.v14 && 'v14',
           !remoto.estado.v16 && 'v16-completude',
         ].filter(Boolean);
-        if (faltam.length)
+        if (remoto.estado.semConexao)
+          avisar(
+            'Sem conexão com o servidor agora. Seus dados seguem neste navegador e sobem sozinhos quando a conexão voltar.',
+          );
+        else if (faltam.length)
           avisar(
             `Parte do backend ainda não foi executada neste projeto (supabase/${faltam.join(', ')}.sql). ` +
               'Os cadastros correspondentes ficam neste navegador por enquanto e sobem quando as tabelas existirem.',

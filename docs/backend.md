@@ -65,19 +65,31 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     com grant por coluna (só `nome`/`avatar_caminho`) + policy da própria
     linha. Sem ela, "Meu perfil" abre e e-mail/senha/tema funcionam;
     salvar nome/foto avisa que falta executar a v19.
-15. `supabase/v20-cargo-admin.sql` **por último** — cargo de pessoa (8.15):
+15. `supabase/v20-cargo-admin.sql` — cargo de pessoa (8.15):
     RPC `definir_cargo_pessoa` restrita a admin ativo para trocar papel+cargo
     de outra pessoa por id (bloqueia o próprio cargo e rebaixar o último
     admin). Sem ela, a tela de Cargos mostra o cargo real do servidor e a
     troca avisa que falta ativar no servidor, sem fingir que trocou.
+16. `supabase/v21-performance-rls.sql` — performance (8.17): índices nas
+    FKs sem índice líder + policies reescritas para
+    `(select auth.uid())`/`(select helper())` via `ALTER POLICY`
+    programático e idempotente, sem mudar semântica. Sem ela tudo
+    funciona, só mais lento conforme a base cresce.
+17. `supabase/v22-anexos-pdf-log.sql` **por último** — anexos (8.18): o
+    bucket privado `anexos` passa a aceitar `application/pdf` e
+    `text/plain` além de imagem (mesmo teto de 5 MB, mesmas policies).
+    Executar é seguro antes do cliente: o app continua recusando PDF/log
+    até a parte dele ser ligada, sem fingir anexo que o servidor recusa.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR) — a única exceção é a
 segunda passada da v17 depois da v18 (passo 13), que só valida constraints
 e não toca em policy. Fora isso, o último arquivo executado deve ser
-sempre o mais novo; a cadeia termina na v20. No projeto publicado ela já
-foi executada inteira: schema–v9 em 23/12/2026; v10–v14, v15+v16 e
-v17→v18→v17 em 24/12/2026; v19 em 26/12/2026; v20 pendente de execução. v8 em diante são transacionais;
+sempre o mais novo; a cadeia termina na v22. No projeto publicado ela já
+foi executada até a v20: schema–v9 em 23/12/2026; v10–v14, v15+v16 e
+v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026 (v20 executada às
+23h28, com templates de convite/reautenticação reaplicados no painel);
+v21 e v22 pendentes de execução. v8 em diante são transacionais;
 schema/v4/v6/v7 não têm begin/commit. Validação reproduzível da cadeia
 inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRightLeft, ChevronRight, Pencil, Plus, Users } from 'lucide-react';
-import { CATEGORIAS, estadoSla, type Categoria, type Chamado } from '../lib/domain';
+import { CATEGORIAS, estadoSla, ordenarChamados, type Categoria, type Chamado } from '../lib/domain';
 import {
   cargaPorEquipe,
   equipeDoChamado,
@@ -203,7 +203,11 @@ export function TelaEquipes({
   const [editando, setEditando] = useState<Equipe | null>(null);
   const carga = useMemo(() => cargaPorEquipe(chamados, equipes, atribuicoes, agora), [chamados, equipes, atribuicoes, agora]);
   const ativos = chamados.filter((c) => c.status === 'aberto' || c.status === 'em_atendimento' || c.status === 'aguardando_solicitante');
-  const fila = filaDaEquipe(ativos, filtro, equipes, atribuicoes);
+  // Mesma ordem da fila principal (SLA mais perto primeiro) e teto de
+  // exibição: 500 ativos não viram 500 cartões.
+  const filaOrdenada = ordenarChamados(filaDaEquipe(ativos, filtro, equipes, atribuicoes), 'sla', agora);
+  const [limiteFila, setLimiteFila] = useState(50);
+  const fila = filaOrdenada.slice(0, limiteFila);
 
   return (
     <>
@@ -234,8 +238,12 @@ export function TelaEquipes({
               <h2>{c.equipe.nome}</h2>
               <dl className="carga-numeros">
                 <div>
-                  <dt>Abertos</dt>
+                  <dt>Ativos</dt>
                   <dd>{c.abertos}</dd>
+                </div>
+                <div>
+                  <dt>Aguardando solicitante</dt>
+                  <dd>{c.aguardando}</dd>
                 </div>
                 <div>
                   <dt>Vencidos</dt>
@@ -251,7 +259,7 @@ export function TelaEquipes({
                 <thead>
                   <tr>
                     <th scope="col">Técnico</th>
-                    <th scope="col">Abertos</th>
+                    <th scope="col">Ativos</th>
                     <th scope="col">Vencidos</th>
                   </tr>
                 </thead>
@@ -331,6 +339,11 @@ export function TelaEquipes({
                 </li>
               ))}
             </ul>
+          )}
+          {filaOrdenada.length > fila.length && (
+            <button type="button" className="botao-secundario" onClick={() => setLimiteFila((n) => n + 50)}>
+              Mostrar mais ({filaOrdenada.length - fila.length} restantes)
+            </button>
           )}
         </>
       )}

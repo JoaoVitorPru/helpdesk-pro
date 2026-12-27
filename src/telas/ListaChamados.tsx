@@ -39,7 +39,7 @@ import { useToast } from '../toast';
 import { useEstavel } from '../hooks';
 import { QuadroKanban } from './QuadroKanban';
 import { MIN_SOLUCAO, loteExigeSolucao, previaLote, tagsEmUso, type AcaoLote } from '../lib/onda2';
-import type { Equipe } from '../lib/equipes';
+import { filaDaEquipe, type AtribuicaoEquipe, type Equipe } from '../lib/equipes';
 
 export function ListaChamados({
   chamados,
@@ -58,6 +58,7 @@ export function ListaChamados({
   onComentar,
   tecnicos = [],
   equipes = [],
+  atribuicoes = [],
   onLote,
   filtroInicial = null,
   onFiltroInicialAplicado,
@@ -81,6 +82,7 @@ export function ListaChamados({
   /** Nomes para atribuir em lote. */
   tecnicos?: string[];
   equipes?: Equipe[];
+  atribuicoes?: AtribuicaoEquipe[];
   /** Aplica a ação em lote nos selecionados (permissão conferida no App). */
   onLote?: (selecionados: Chamado[], acao: AcaoLote) => void;
   /** Recorte pedido por outra tela (ex.: Hoje → "Ver os outros N"). */
@@ -119,15 +121,19 @@ export function ListaChamados({
     setSalvos(carregarFiltrosSalvos(escopoFiltros));
   }
   const [nomeNovo, setNomeNovo] = useState<string | null>(null);
-  const [buscaDigitada, setBuscaDigitada] = useState('');
+  const [buscaDigitada, setBuscaDigitada] = useState(filtroInicial?.busca ?? '');
   useEffect(() => {
     const t = setTimeout(() => setFiltros((f) => (f.busca === buscaDigitada ? f : { ...f, busca: buscaDigitada })), 250);
     return () => clearTimeout(t);
   }, [buscaDigitada]);
   // Memo: "Mostrar mais", seleção e digitação (antes do debounce) não refiltram a lista toda.
   const lista = useMemo(
-    () => filtrarFila(chamados, filtros, ordem, agora, nomeUsuario),
-    [chamados, filtros, ordem, agora, nomeUsuario],
+    () =>
+      filtrarFila(
+        filtros.equipeId ? filaDaEquipe(chamados, filtros.equipeId, equipes, atribuicoes) : chamados,
+        filtros, ordem, agora, nomeUsuario,
+      ),
+    [chamados, filtros, ordem, agora, nomeUsuario, equipes, atribuicoes],
   );
   const [limiteGuardado, setLimiteGuardado] = useState<{ filtros: Filtros; limite: number }>({ filtros, limite: 100 });
   const limiteExibicao = limiteGuardado.filtros === filtros ? limiteGuardado.limite : 100;
@@ -544,6 +550,20 @@ export function ListaChamados({
               </option>
             ))}
           </select>
+          {equipes.length > 0 && (
+            <select
+              aria-label="Filtrar por equipe"
+              value={filtros.equipeId ?? ''}
+              onChange={(e) => setFiltros({ ...filtros, equipeId: e.target.value })}
+            >
+              <option value="">Todas as equipes</option>
+              {equipes.map((eq) => (
+                <option key={eq.id} value={eq.id}>
+                  {eq.nome}
+                </option>
+              ))}
+            </select>
+          )}
           {tags.length > 0 && (
             <select
               aria-label="Filtrar por tag"
@@ -1025,5 +1045,6 @@ function contarFiltrosAtivos(f: Filtros): number {
     Boolean(f.responsavel),
     Boolean(f.tag),
     Boolean(f.precisaDeVoce),
+    Boolean(f.equipeId),
   ].filter(Boolean).length;
 }

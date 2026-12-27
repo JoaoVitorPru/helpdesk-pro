@@ -39,7 +39,10 @@ test('equipes: carga por equipe visível', async ({ page }) => {
   await irPara(page, 'Equipes e filas');
   await expect(page.getByRole('heading', { name: 'Equipes e filas' })).toBeVisible();
   await expect(page.getByText('Suporte N1').first()).toBeVisible();
-  await expect(page.getByText(/Abertos/).first()).toBeVisible();
+  // "Ativos" (aberto+atendimento+aguardando) separado de "Aguardando
+  // solicitante" — o contador não mistura quem espera o cliente.
+  await expect(page.locator('dt', { hasText: 'Ativos' }).first()).toBeVisible();
+  await expect(page.locator('dt', { hasText: 'Aguardando solicitante' }).first()).toBeVisible();
 });
 
 test('contratos: saldo e alerta de consumo', async ({ page }) => {

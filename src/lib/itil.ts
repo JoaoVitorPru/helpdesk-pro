@@ -122,6 +122,7 @@ export function refletirFechamentoNosChamados(
   chamados: Chamado[],
   agora: Date = new Date(),
   aprovacoes: Aprovacao[] = [],
+  autor = 'Equipe de suporte',
 ): Chamado[] {
   // Fechar sem solução registrada não resolve chamado nenhum.
   const solucao = problema.solucaoDefinitiva.trim() || problema.solucaoContorno.trim();
@@ -130,7 +131,9 @@ export function refletirFechamentoNosChamados(
   const alterados: Chamado[] = [];
   for (const c of chamados) {
     if (!problema.chamados.includes(c.codigo)) continue;
-    if (c.status !== 'aberto' && c.status !== 'em_atendimento') continue;
+    // Aguardando o solicitante também reflete: a causa foi resolvida, ele
+    // recebe a explicação e pode reabrir se o sintoma continuar.
+    if (c.status !== 'aberto' && c.status !== 'em_atendimento' && c.status !== 'aguardando_solicitante') continue;
     // Aprovação pendente/recusada bloqueia também o reflexo do problema.
     const aprov = aprovacoes.find((a) => a.chamadoCodigo === c.codigo) ?? null;
     if (bloqueioPorAprovacao(aprov, c.status, 'resolvido')) continue;
@@ -140,6 +143,19 @@ export function refletirFechamentoNosChamados(
     atual = aplicarTransicao(atual, 'resolvido', agora);
     alterados.push({
       ...atual,
+      // A solução vai como comentário público: o solicitante vê POR QUE
+      // resolveu, não só o status mudando (antes ia só para o histórico).
+      comentarios: [
+        ...atual.comentarios,
+        {
+          id: `cm-${problema.codigo.toLowerCase()}-${atual.codigo.toLowerCase()}`,
+          autor,
+          papel: 'tecnico' as const,
+          texto: `Resolvemos a causa deste problema (${problema.codigo} — ${problema.titulo}). ${solucao} Se o sintoma voltar, reabra este chamado e conte o que aconteceu.`,
+          criadoEm: agora.toISOString(),
+          automatico: true,
+        },
+      ].filter((cm, i, lista) => lista.findIndex((x) => x.id === cm.id) === i),
       historico: [
         ...atual.historico,
         {
@@ -157,7 +173,9 @@ export function refletirFechamentoNosChamados(
 export function candidatosAProblema(chamados: Chamado[], minimo = 2): { categoria: string; chamados: Chamado[] }[] {
   const porCategoria = new Map<string, Chamado[]>();
   for (const c of chamados) {
-    if (c.status !== 'aberto' && c.status !== 'em_atendimento') continue;
+    // Aguardando o solicitante também reflete: a causa foi resolvida, ele
+    // recebe a explicação e pode reabrir se o sintoma continuar.
+    if (c.status !== 'aberto' && c.status !== 'em_atendimento' && c.status !== 'aguardando_solicitante') continue;
     const lista = porCategoria.get(c.categoria) ?? [];
     lista.push(c);
     porCategoria.set(c.categoria, lista);

@@ -17,7 +17,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ## Funcionalidades
 
 - **Login simples, uma ação principal**: conta real primeiro e sozinha (e-mail, senha, **Entrar**; *Esqueci minha senha* e *Criar conta* como links discretos, SSO corporativo discreto) e demonstração local sem cadastro recolhida abaixo, atrás do botão **Só quero conhecer** — mesma ordem no computador e no celular, sem abas, sem formulário de e-mail da demo e sem SSO simulado
-- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (tela **Hoje**, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação com avatar e frase de situação, convite com botão grande de abrir chamado, **Meus chamados** em painel (estado vazio acolhedor quando não há nenhum) e ajuda em cartões tocáveis com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem a tela **Hoje**, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco (cadeia SQL executada no projeto publicado até `supabase/v19-perfil.sql`; para um projeto novo, a ordem completa e obrigatória está em [`docs/backend.md`](docs/backend.md) — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
+- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (tela **Hoje**, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação com avatar e frase de situação, convite com botão grande de abrir chamado, **Meus chamados** em painel (estado vazio acolhedor quando não há nenhum) e ajuda em cartões tocáveis com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem a tela **Hoje**, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco (cadeia SQL executada no projeto publicado até `supabase/v20-cargo-admin.sql`; para um projeto novo, a ordem completa e obrigatória está em [`docs/backend.md`](docs/backend.md) — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -332,8 +332,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 803 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 149 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 835 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 175 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -353,7 +353,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
   rotulado na interface. O **chat logado é real** (banco, entre aparelhos);
   sem login, fica neste navegador. Chamados/comentários/anexos e cadastros
   da conta real são reais (Supabase); a cadeia SQL foi executada no projeto
-  publicado até `supabase/v19-perfil.sql` (26/12/2026).
+  publicado até `supabase/v20-cargo-admin.sql` (26/12/2026; v21 e v22 pendentes de execução, sem elas nada quebra).
 - **Widget × Docker**: o widget embutível abre em iframe na publicação do
   GitHub Pages, mas **não** na imagem Docker (nginx bloqueia iframe em tudo,
   e a rota `#/widget` no hash não chega ao servidor). Liberar só o widget no
@@ -366,7 +366,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
 npm test         # testes das regras de negócio (675)
-npm run test:e2e # testes E2E no navegador (Playwright, 149)
+npm run test:e2e # testes E2E no navegador (Playwright, 175)
 npm run build    # build de produção
 ```
 
@@ -425,7 +425,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v19-perfil.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v19 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 em 26/12/2026 — ver `SECURITY.md`).
+2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v22-anexos-pdf-log.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v20 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026 — ver `SECURITY.md`); v21 (performance de RLS) e v22 (anexos PDF/log) estão pendentes de execução e nada quebra sem elas.
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -434,6 +434,8 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 ![Base de conhecimento](docs/screenshots/base-conhecimento.png)
 
 ## Decisões técnicas
+
+As decisões grandes estão registradas como ADRs curtos em [`docs/adr/`](docs/adr/README.md) (demo × conta real, RLS como fronteira, outbox/mescla, sem backend próprio, e-mail transacional) — contexto, custo aceito e o que faria mudar de ideia.
 
 - **Regras de negócio isoladas e puras** (`src/lib/domain.ts`): cálculo de SLA, transições de status, métricas e filtros não dependem de React nem de banco. Isso permite testar tudo com Vitest e trocar a camada de dados sem tocar nas regras.
 - **Transições de status como máquina de estados**: o mapa `TRANSICOES` define o que é permitido a partir de cada status; transição inválida lança erro em vez de corromper o chamado. Resolver registra `resolvidoEm`; reabrir limpa — o tempo médio e o SLA são calculados a partir disso.
@@ -454,7 +456,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Testes
 
-814 testes unitários + 199 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+835 testes unitários + 202 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -462,11 +464,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 814 testes unitários
+# ✓ 835 testes unitários
 npm run test:banco
-# ✓ 199 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21, Postgres local)
+# ✓ 202 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22, Postgres local)
 npm run test:e2e
-# ✓ 168 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 175 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)
@@ -587,7 +589,9 @@ supabase/
   v17-validar-constraints.sql valida as constraints NOT VALID da cadeia, sem forçar dado (executado 24/12/2026; reexecutado após a v18)
   v18-auditoria-onda3.sql varredura v8.1–v8.9: aprovações, chat, cargos, LGPD (executado 24/12/2026)
   v19-perfil.sql       perfil: foto (bucket privado avatares) e nome editável (executado 26/12/2026)
-  v20-cargo-admin.sql  RPC de admin para trocar cargo de pessoa (pendente de execução)
+  v20-cargo-admin.sql  RPC de admin para trocar cargo de pessoa (executado 26/12/2026)
+  v21-performance-rls.sql índices de FK + policies (select auth.uid()) (pendente de execução)
+  v22-anexos-pdf-log.sql bucket anexos aceita PDF/texto além de imagem (pendente; cliente liga depois)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 1–4, completude)
@@ -598,12 +602,13 @@ docs/screenshots/      capturas das telas para este README
 
 Auditoria registrada em [`SECURITY.md`](SECURITY.md), com achados por
 severidade. No projeto publicado, a cadeia SQL já foi executada até
-`supabase/v19-perfil.sql` (schema–v9 em 23/12/2026; v10–v14, v15+v16 e
-v17→v18→v17 em 24/12/2026; v19 em 26/12/2026) — pendentes a
-`supabase/v20-cargo-admin.sql` (troca de cargo por admin; sem ela a tela
-avisa e não finge que trocou) e a `supabase/v21-performance-rls.sql`
-(índices de FK + policies na forma `(select auth.uid())`; sem ela tudo
-funciona, só mais lento conforme a base cresce). Para recriar o backend do zero, a ordem única e obrigatória está
+`supabase/v20-cargo-admin.sql` (schema–v9 em 23/12/2026; v10–v14, v15+v16 e
+v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026) — pendentes a
+`supabase/v21-performance-rls.sql` (índices de FK + policies na forma
+`(select auth.uid())`; sem ela tudo funciona, só mais lento conforme a
+base cresce) e a `supabase/v22-anexos-pdf-log.sql` (bucket de anexos
+aceitando PDF/log; sem ela o app recusa PDF/log com mensagem honesta em
+vez de fingir o anexo). Para recriar o backend do zero, a ordem única e obrigatória está
 em [`docs/backend.md`](docs/backend.md); reexecutar arquivo antigo depois
 dos novos reabre furos. Histórico de versões em
 [`CHANGELOG.md`](CHANGELOG.md); cada versão tem tag e release no GitHub.
@@ -611,8 +616,8 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 814 testes unitários,
-`npm audit --audit-level=high`, build e 168 E2E no Playwright, com timeout e
+(`ci.yml`: lint, typecheck do app + E2E + configs, 835 testes unitários,
+`npm audit --audit-level=high`, build e 175 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
 tem. Até lá, a suíte roda localmente antes de cada release — os números deste
@@ -654,7 +659,10 @@ diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 - CI no GitHub Actions: o workflow está pronto localmente (lint, typecheck incluindo E2E, unitários, `npm audit`, build e Playwright), mas **não está rodando no repositório** — falta liberar o escopo `workflow` do token para subir `.github/workflows/ci.yml`. Hoje a verificação é local, antes de cada release
 - Domínio próprio para o e-mail transacional: hoje o remetente de teste só entrega para o e-mail do dono do projeto; sem domínio verificado, confirmação/convite/recuperação para terceiros não sai de verdade
 - Provedor de e-mail real (entrada e saída) via Edge Function — o núcleo puro já está em `src/lib/email.ts`; envolve custo/decisão, documentado antes de ligar
-- Motor de regras rodando no servidor (Edge Function + Database Webhook/cron) em vez do navegador do técnico
+- Motor de regras rodando no servidor (Edge Function + Database Webhook/pg_cron) em vez do navegador do técnico — desenho em [`docs/adr/0004-sem-backend-proprio.md`](docs/adr/0004-sem-backend-proprio.md), sem simular que já roda lá
+- Backup real do banco: o plano gratuito do Supabase não tem backup automático; o app exporta/restaura JSON dos cadastros locais e não finge substituir o backup do banco (plano pago ou dump agendado são decisão/custo)
+- CAPTCHA no login/cadastro: exige chave própria (hCaptcha/Turnstile) configurada no painel do Supabase Auth; hoje o limite é o rate limit do Auth, com erro traduzido
+- Anexos PDF/log: executar `supabase/v22-anexos-pdf-log.sql` e só então ligar a parte do cliente (validação + download na galeria); até lá, só imagem, dito na tela
 - Habilitar o SSO Google/Microsoft no painel do Supabase, se quiser usar: o código já é real via Supabase Auth, o provedor é que não está habilitado
 - Widget no Docker: criar rota própria fora do hash para liberar o iframe só do widget, sem enfraquecer o bloqueio do resto do app (hoje o iframe só abre na publicação do GitHub Pages)
 - Itens de custo real (WhatsApp oficial, telefonia, IA paga) seguem documentados para decisão — nenhum é ligado ou simulado por conta própria

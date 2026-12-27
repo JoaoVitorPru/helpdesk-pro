@@ -127,8 +127,11 @@ export interface CargaTecnico {
 
 export interface CargaEquipe {
   equipe: Equipe;
-  /** Ativos (aberto + em atendimento). */
+  /** Ativos (aberto + em atendimento + aguardando solicitante). O nome
+   *  histórico é `abertos`, mas o rótulo na tela é "Ativos". */
   abertos: number;
+  /** Dos ativos, quantos aguardam o solicitante (relógio pausado). */
+  aguardando: number;
   /** Ativos ainda sem técnico. */
   semTecnico: number;
   /** Ativos com SLA vencido. */
@@ -159,7 +162,8 @@ export function cargaPorEquipe(chamados: Chamado[], equipes: Equipe[], atribuico
       mapa.set(c.tecnico, t);
     }
     const porTecnico = [...mapa.values()].sort((a, b) => b.abertos - a.abertos || a.tecnico.localeCompare(b.tecnico));
-    return { equipe, abertos: ativos.length, semTecnico, vencidos, porTecnico };
+    const aguardando = ativos.filter((c) => c.status === 'aguardando_solicitante').length;
+    return { equipe, abertos: ativos.length, aguardando, semTecnico, vencidos, porTecnico };
   });
 }
 
