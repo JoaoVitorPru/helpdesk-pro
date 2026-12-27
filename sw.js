@@ -1,11 +1,27 @@
-/* HelpDesk Pro — service worker do PWA (v7).
+/* HelpDesk Pro — service worker do PWA.
  * Estratégia: app shell em cache (abre offline), todos os chunks do build
  * pré-cacheados na instalação (central de ajuda e telas funcionam sem rede
  * depois da primeira visita) e assets do próprio domínio com
  * stale-while-revalidate. Chamadas ao Supabase (outro domínio) nunca são
  * cacheadas: dado de chamado não pode ficar velho nem vazar para o cache. */
-const VERSAO = 'helpdesk-pro-v7.3.0';
+// Versão por build: o vite.config.ts (plugin pwa-build) troca o marcador
+// abaixo em dist/sw.js por `helpdesk-pro-v<package.json>-<hash do build>`.
+// Deploy novo = bytes novos = o navegador instala o SW novo, o activate
+// apaga o cache antigo e o app avisa "Nova versão". NÃO fixe uma versão aqui.
+const VERSAO = 'helpdesk-pro-v8.16.0-e5ebcb078c526cb5';
 const PREFIXO_CACHE = 'helpdesk-pro-';
+/* Teto de entradas do cache desta versão (pré-cache + runtime): asset novo
+ * pedido no runtime não faz o cache crescer sem limite dentro da versão. */
+const MAX_ENTRADAS_CACHE = 300;
+
+/** Apaga as entradas mais antigas além do teto, nunca o shell. */
+async function aparar(cache) {
+  const chaves = await cache.keys();
+  const excesso = chaves.length - MAX_ENTRADAS_CACHE;
+  if (excesso <= 0) return;
+  const removiveis = chaves.filter((r) => r.url.includes('/assets/'));
+  await Promise.all(removiveis.slice(0, excesso).map((r) => cache.delete(r)));
+}
 const SHELL = [
   './',
   './index.html',
@@ -134,7 +150,7 @@ self.addEventListener('fetch', (evento) => {
           // asset envenenava o runtime cache (rodada 3 nº 8).
           if (resposta.ok && tipoCompativel(caminho, resposta.headers.get('content-type') || '')) {
             const copia = resposta.clone();
-            caches.open(VERSAO).then((cache) => cache.put(chaveCache, copia)).catch(() => undefined);
+            caches.open(VERSAO).then((cache) => cache.put(chaveCache, copia).then(() => aparar(cache))).catch(() => undefined);
           }
           return resposta;
         })
