@@ -28,6 +28,7 @@ import {
   MessageSquareText,
   Moon,
   Activity,
+  CircleUserRound,
   ClipboardList,
   FileUp,
   Network,
@@ -54,7 +55,20 @@ import {
   type ResultadoBusca,
   type Usuario,
 } from './lib/domain';
-import { aoMudarSessao, aplicarRetornoImplicit, definirNovaSenha, obterSessao, sair as sairSupabase, usuarioDaSessao } from './lib/auth';
+import {
+  aoMudarSessao,
+  aplicarRetornoImplicit,
+  definirNovaSenha,
+  enviarFotoPerfil,
+  listarFotosPerfis,
+  obterSessao,
+  removerFotoPerfil,
+  sair as sairSupabase,
+  salvarNomePerfil,
+  trocarSenha,
+  usuarioDaSessao,
+} from './lib/auth';
+import { dataUrlParaBlob } from './lib/perfil';
 import {
   atalhosTeclaAtivos,
   avisosQuarentena,
@@ -146,7 +160,7 @@ import {
 import { alertaAoApontar, contratoDoCliente, formatarMinutos, novoApontamento } from './lib/contratos';
 import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa } from './lib/chat';
 import { pendentesDeAprovacao } from './lib/aprovacoes';
-import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, MarcaIcone, Modal, SecaoRecolhivel } from './componentes';
+import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, FotosPerfilProvider, MarcaIcone, Modal, SecaoRecolhivel } from './componentes';
 import { baixarArquivo, focarQuandoExistir, pilhaEsc, prefereMenosMovimento } from './lib/util';
 import { useEsqueletoBreve, useInstalacaoPwa, useRolouAlem } from './hooks';
 import { CentralNotificacoes } from './telas/Notificacoes';
@@ -210,7 +224,7 @@ import {
 } from './lib/backup';
 import { deveNotificarLocal, notificarLocal, permissaoNotificacaoAtual, telaDoAtalho } from './lib/aplicativo';
 import { ehHorarioUtil } from './lib/expediente';
-import { VERSAO_APP } from './lib/constantes';
+import { PERFIS_DEMO, VERSAO_APP } from './lib/constantes';
 
 // Telas fora do bundle inicial (code-splitting): a primeira pintura é o login.
 const BaseConhecimento = lazy(() =>
@@ -272,12 +286,42 @@ const AvisoIncidente = lazy(() => import('./telas/Onda4').then((m) => ({ default
 // 8.5 — Onda 5 (segurança/MFA, primeiros passos)
 const TelaSeguranca = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.TelaSeguranca })));
 const PrimeirosPassos = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.PrimeirosPassos })));
+// 8.14 — perfil e configurações da conta
+const TelaPerfil = lazy(() => import('./telas/Perfil').then((m) => ({ default: m.Perfil })));
 
 const CHAVE_USUARIO = 'helpdesk-pro-usuario';
 const CHAVE_DEMO_NESTA_ABA = 'helpdesk-pro-demo-nesta-aba';
 /** v8: acordeões por hub. Chave nova: quem tinha o grupo antigo aberto começa fechado. */
 const CHAVE_HUBS_NAV = 'helpdesk-pro-nav-hubs-v8';
 const CHAVE_EMPRESA_FILTRO = 'helpdesk-pro-empresa-filtro';
+/** Perfil editado na demonstração (nome/foto por perfil de exemplo), só neste navegador. */
+const CHAVE_PERFIL_DEMO = 'helpdesk-pro-perfil-demo';
+
+interface PerfilDemoSalvo {
+  nome?: string;
+  fotoUrl?: string;
+}
+
+function lerPerfisDemo(): Record<string, PerfilDemoSalvo> {
+  try {
+    const bruto = localStorage.getItem(CHAVE_PERFIL_DEMO);
+    const parsed = bruto ? (JSON.parse(bruto) as unknown) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, PerfilDemoSalvo>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarPerfilDemo(nomeOriginal: string, perfil: PerfilDemoSalvo) {
+  try {
+    const todos = lerPerfisDemo();
+    if (!perfil.nome && !perfil.fotoUrl) delete todos[nomeOriginal];
+    else todos[nomeOriginal] = perfil;
+    localStorage.setItem(CHAVE_PERFIL_DEMO, JSON.stringify(todos));
+  } catch {
+    /* armazenamento cheio/bloqueado: o perfil demo vale só nesta sessão */
+  }
+}
 const DESTAQUE_MS = 3000;
 
 /** Autor dos comentários de automação na demonstração (no Supabase, o técnico logado assina). */
@@ -353,6 +397,7 @@ const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
   cmdb: { rotulo: 'CMDB e impacto', curto: 'CMDB', icone: Network, descricao: 'O que depende do quê; se cair X, afeta Y' },
   importar: { rotulo: 'Importar por CSV', curto: 'Importar', icone: FileUp, descricao: 'Chamados, ativos e solicitantes com prévia' },
   seguranca: { rotulo: 'Segurança da conta', curto: 'Segurança', icone: ShieldCheck, descricao: 'Verificação em duas etapas (autenticador)' },
+  perfil: { rotulo: 'Meu perfil', curto: 'Perfil', icone: CircleUserRound, descricao: 'Foto, nome, senha e aparência' },
 };
 
 const ATALHOS_TECNICO: [string, string][] = [
@@ -537,6 +582,8 @@ function Aplicacao() {
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [tentativaCarga, setTentativaCarga] = useState(0);
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
+  /** Fotos de perfil por nome vindas do servidor (conta real), com o dono da busca. */
+  const [fotosServidor, setFotosServidor] = useState<{ uid: string; fotos: Record<string, string> } | null>(null);
   const [artigos, setArtigos] = useState<Artigo[]>([]);
   const [tela, setTela] = useState<Tela>(() => {
     const destino = telaDoAtalho(window.location.hash);
@@ -820,6 +867,108 @@ function Aplicacao() {
       ativo = false;
     };
   }, [idUsuario, modoAcesso, notificar, repositorio, tentativaCarga]);
+
+  // Fotos de perfil (v8.14): conta real busca as URLs assinadas de quem o
+  // RLS deixa ver; demo usa só a foto local do perfil de exemplo. O mapa
+  // exibido é derivado — troca de usuário nunca mostra foto do anterior.
+  const uidReal = modoAcesso === 'supabase' ? (usuario?.id ?? null) : null;
+  useEffect(() => {
+    if (!uidReal) return;
+    let ativo = true;
+    listarFotosPerfis()
+      .then((fotos) => {
+        if (ativo) setFotosServidor({ uid: uidReal, fotos });
+      })
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, [uidReal]);
+  const fotosPerfis: Record<string, string> =
+    modoAcesso === 'supabase'
+      ? {
+          ...(fotosServidor && fotosServidor.uid === uidReal ? fotosServidor.fotos : {}),
+          ...(usuario?.fotoUrl ? { [usuario.nome]: usuario.fotoUrl } : {}),
+        }
+      : usuario?.fotoUrl
+        ? { [usuario.nome]: usuario.fotoUrl }
+        : {};
+
+  // ---- Perfil da conta (v8.14) ----
+  // Nome original do perfil de exemplo (chave do perfil salvo na demo).
+  function nomeOriginalDemo(u: Usuario): string {
+    return PERFIS_DEMO.find((x) => x.cargo === u.cargo && x.papel === u.papel)?.nome ?? u.nome;
+  }
+
+  async function salvarNomeDoPerfil(nome: string) {
+    if (!usuario) throw new Error('Sessão inválida.');
+    if (modoAcesso === 'supabase') {
+      await salvarNomePerfil(nome);
+      setUsuario({ ...usuario, nome });
+      auditar('config.alterar', 'perfil', 'alterou o nome de exibição');
+      return;
+    }
+    // Demo: renomeia também nos chamados locais, senão a solicitante
+    // perderia os próprios chamados (o recorte da demo é pelo nome).
+    const antigo = usuario.nome;
+    if (antigo !== nome && repositorio.substituirTodos) {
+      const renomeados = chamadosRef.current.map((c) => ({
+        ...c,
+        solicitante: c.solicitante === antigo ? nome : c.solicitante,
+        tecnico: c.tecnico === antigo ? nome : c.tecnico,
+        comentarios: c.comentarios.map((cm) => (cm.autor === antigo ? { ...cm, autor: nome } : cm)),
+      }));
+      setChamados(await repositorio.substituirTodos(renomeados));
+    }
+    const atualizado = { ...usuario, nome };
+    setUsuario(atualizado);
+    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(atualizado));
+    salvarPerfilDemo(nomeOriginalDemo(usuario), {
+      nome: nome === nomeOriginalDemo(usuario) ? undefined : nome,
+      fotoUrl: usuario.fotoUrl,
+    });
+  }
+
+  async function salvarFotoDoPerfil(dataUrl: string) {
+    if (!usuario) throw new Error('Sessão inválida.');
+    if (modoAcesso === 'supabase') {
+      const url = await enviarFotoPerfil(dataUrlParaBlob(dataUrl));
+      setUsuario({ ...usuario, fotoUrl: url });
+      auditar('config.alterar', 'perfil', 'alterou a foto de perfil');
+      return;
+    }
+    const atualizado = { ...usuario, fotoUrl: dataUrl };
+    setUsuario(atualizado);
+    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(atualizado));
+    salvarPerfilDemo(nomeOriginalDemo(usuario), {
+      nome: usuario.nome === nomeOriginalDemo(usuario) ? undefined : usuario.nome,
+      fotoUrl: dataUrl,
+    });
+  }
+
+  async function removerFotoDoPerfil() {
+    if (!usuario) throw new Error('Sessão inválida.');
+    if (modoAcesso === 'supabase') {
+      await removerFotoPerfil();
+      auditar('config.alterar', 'perfil', 'removeu a foto de perfil');
+    } else {
+      salvarPerfilDemo(nomeOriginalDemo(usuario), {
+        nome: usuario.nome === nomeOriginalDemo(usuario) ? undefined : usuario.nome,
+      });
+    }
+    const atualizado = { ...usuario, fotoUrl: undefined };
+    setUsuario(atualizado);
+    if (modoAcesso !== 'supabase') localStorage.setItem(CHAVE_USUARIO, JSON.stringify(atualizado));
+    // A foto do servidor some do mapa derivado ao limpar usuario.fotoUrl;
+    // a lista completa recarrega no próximo login.
+    if (modoAcesso === 'supabase')
+      setFotosServidor((atual) => {
+        if (!atual) return atual;
+        const copia = { ...atual.fotos };
+        delete copia[usuario.nome];
+        return { ...atual, fotos: copia };
+      });
+  }
 
   // Tempo real: Supabase Realtime ou evento 'storage' entre abas (demo)
   useEffect(() => {
@@ -1384,9 +1533,11 @@ function Aplicacao() {
           : destino
         : (rota?.tela ?? telaInicial(u.papel)),
     );
+    const salvo = lerPerfisDemo()[u.nome];
+    const comPerfil: Usuario = salvo ? { ...u, nome: salvo.nome ?? u.nome, fotoUrl: salvo.fotoUrl } : u;
     setModoAcesso('demo');
-    setUsuario(u);
-    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(u));
+    setUsuario(comPerfil);
+    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(comPerfil));
   }
 
   async function sair() {
@@ -1703,6 +1854,13 @@ function Aplicacao() {
   async function restaurarDemo() {
     if (!repositorio.restaurarDemo) return;
     setChamados(await repositorio.restaurarDemo());
+    localStorage.removeItem(CHAVE_PERFIL_DEMO);
+    if (usuario) {
+      const deExemplo = PERFIS_DEMO.find((x) => x.cargo === usuario.cargo && x.papel === usuario.papel);
+      const original = { ...usuario, nome: deExemplo?.nome ?? usuario.nome, fotoUrl: undefined };
+      setUsuario(original);
+      localStorage.setItem(CHAVE_USUARIO, JSON.stringify(original));
+    }
     restaurarOp();
     restaurarEstatisticas();
     tentativasTempo.current.clear();
@@ -2757,6 +2915,7 @@ function Aplicacao() {
             artigos={artigosValidos}
             agora={agora}
             onAbrir={abrirDetalhe}
+            onNovo={() => irPara('novo')}
             onConhecimento={() => irPara('conhecimento')}
             onAbrirArtigo={setArtigoAbertoId}
           />
@@ -3181,6 +3340,20 @@ function Aplicacao() {
             onSalvar={(dados, detalhe) => salvarOnda4('importacao.gerenciar', dados, detalhe)}
           />
         );
+      case 'perfil':
+        return (
+          <TelaPerfil
+            usuario={u}
+            contaReal={modoAcesso === 'supabase'}
+            tema={tema}
+            onTema={setTema}
+            onSalvarNome={salvarNomeDoPerfil}
+            onSalvarFoto={salvarFotoDoPerfil}
+            onRemoverFoto={removerFotoDoPerfil}
+            onTrocarSenha={trocarSenha}
+            onAviso={(m, tipo) => notificar(m, tipo === 'erro' ? 'erro' : 'info')}
+          />
+        );
       default:
         return (
           <NovoChamado
@@ -3200,6 +3373,7 @@ function Aplicacao() {
   }
 
   return (
+    <FotosPerfilProvider fotos={fotosPerfis}>
     <div className={`layout layout-${usuario.papel}`}>
       <a className="pular-conteudo" href="#conteudo">
         Pular para o conteúdo
@@ -3701,5 +3875,6 @@ function Aplicacao() {
         </Modal>
       )}
     </div>
+    </FotosPerfilProvider>
   );
 }

@@ -96,13 +96,13 @@ describe('ITIL — mudança', () => {
       AGORA,
     );
     expect(m.codigo).toBe('GM-201');
-    expect(bloqueioMudanca(m, 'aguardando_aprovacao')).toMatch(/plano de retorno/);
+    expect(bloqueioMudanca(m, 'aguardando_aprovacao', AGORA)).toMatch(/plano de retorno/);
     const pronta = { ...m, planoRetorno: 'Religar o antigo' };
     const aguardando = avancarMudanca(pronta, 'aguardando_aprovacao', 'Rafael', '', AGORA);
     const aprovada = avancarMudanca(aguardando, 'aprovada', 'Marina Costa', 'Ok', AGORA);
     expect(aprovada.aprovadaPor).toBe('Marina Costa');
     const executando = avancarMudanca(aprovada, 'em_execucao', 'Rafael', '', AGORA);
-    expect(bloqueioMudanca(executando, 'concluida')).toMatch(/resultado/);
+    expect(bloqueioMudanca(executando, 'concluida', AGORA)).toMatch(/resultado/);
     const concluida = avancarMudanca({ ...executando, resultado: 'Rede normalizada' }, 'concluida', 'Rafael', '', AGORA);
     expect(concluida.status).toBe('concluida');
     expect(() => avancarMudanca(m, 'em_execucao', 'Rafael', '', AGORA)).toThrow();

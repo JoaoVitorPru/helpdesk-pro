@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleCheck, Send } from 'lucide-react';
+import { ChevronRight, CircleCheck, Send } from 'lucide-react';
+import { ICONE_CATEGORIA } from '../icones';
 import {
   CATEGORIAS,
   PRIORIDADES,
@@ -229,14 +230,24 @@ export function NovoChamado({
         {sugestoes.length > 0 && (
           <aside className="sugestoes" aria-label="Artigos sugeridos">
             <h2>Estes artigos podem resolver agora</h2>
-            <ul>
-              {sugestoes.map((a) => (
-                <li key={a.id}>
-                  <button type="button" className="link-acao" onClick={() => onAbrirArtigo(a.id)}>
-                    {a.titulo}
-                  </button>
-                </li>
-              ))}
+            <ul className="cartoes-artigo">
+              {sugestoes.map((a) => {
+                const Ic = ICONE_CATEGORIA[a.categoria];
+                return (
+                  <li key={a.id}>
+                    <button type="button" className="cartao-artigo" onClick={() => onAbrirArtigo(a.id)}>
+                      <span className="cartao-artigo-icone" aria-hidden="true">
+                        <Ic size={20} />
+                      </span>
+                      <span className="cartao-artigo-texto">
+                        <span className="cartao-artigo-titulo">{a.titulo}</span>
+                        <span className="cartao-artigo-categoria">{a.categoria}</span>
+                      </span>
+                      <ChevronRight size={18} className="sol-linha-seta" aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             <label className="check check-sugestao">
               <input

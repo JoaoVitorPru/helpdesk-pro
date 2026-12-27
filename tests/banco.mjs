@@ -766,6 +766,66 @@ ok('onda3: mascarar_pii cobre CPF espaçado, CNPJ e fixo colados',
   !r.erro && !/\d{4}/.test(r.rows[0].t), JSON.stringify(r.rows));
 
 
+
+// --- Perfil v8.14: nome e foto (v19) ---------------------------------------
+// Bucket privado 'avatares', escrita só na pasta do dono com nome fixo,
+// edição de perfis só na própria linha e só nome/avatar_caminho.
+const v19 = readFileSync(join(raiz, 'supabase', 'v19-perfil.sql'), 'utf8');
+for (const rodada of [1, 2]) {
+  const erroV19 = await tentar(v19);
+  ok(`perfil: v19 executa (rodada ${rodada})`, !erroV19, erroV19 ? String(erroV19.message).slice(0, 300) : '');
+  if (erroV19) { console.error(erroV19); process.exit(1); }
+}
+{
+  const [bucket] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id='avatares'`);
+  ok('perfil: bucket avatares privado, 1 MB, só JPEG',
+    bucket && bucket.public === false && Number(bucket.file_size_limit) === 1048576
+    && JSON.stringify(bucket.allowed_mime_types) === JSON.stringify(['image/jpeg']),
+    JSON.stringify(bucket));
+}
+// Dono envia a própria foto e grava o caminho; outro logado lê (exibição).
+r = await como(W.tec, `insert into storage.objects (bucket_id, name) values ('avatares', '${W.tec}/avatar.jpg') returning id`);
+ok('perfil: dono envia a própria foto', !r.erro && r.rows.length === 1, r.erro?.message);
+r = await como(W.tec, `update public.perfis set avatar_caminho='${W.tec}/avatar.jpg', nome='Tec W Novo' where id='${W.tec}' returning nome, avatar_caminho`);
+ok('perfil: dono salva nome e caminho da foto', !r.erro && r.rows[0]?.nome === 'Tec W Novo', r.erro?.message);
+r = await como(W.at, `select name from storage.objects where bucket_id='avatares' and name='${W.tec}/avatar.jpg'`);
+ok('perfil: outro usuário logado lê a foto (URL assinada)', !r.erro && r.rows.length === 1, r.erro?.message);
+r = await comoAnon(`select name from storage.objects where bucket_id='avatares'`);
+ok('perfil: anônimo não lê foto nenhuma', !!r.erro || r.rows.length === 0, JSON.stringify(r.rows));
+// Outro usuário NÃO escreve/apaga na pasta alheia nem usa nome livre.
+r = await como(W.at, `insert into storage.objects (bucket_id, name) values ('avatares', '${W.tec}/avatar.jpg') returning id`);
+ok('perfil: outro não envia foto na pasta alheia', !!r.erro, JSON.stringify(r.rows));
+r = await como(W.at, `update storage.objects set name='${W.at}/avatar.jpg' where bucket_id='avatares' and name='${W.tec}/avatar.jpg' returning id`);
+ok('perfil: outro não troca a foto alheia', !!r.erro || r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(W.at, `delete from storage.objects where bucket_id='avatares' and name='${W.tec}/avatar.jpg' returning id`);
+ok('perfil: outro não apaga a foto alheia', !!r.erro || r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(W.tec, `insert into storage.objects (bucket_id, name) values ('avatares', '${W.tec}/outro-arquivo.jpg') returning id`);
+ok('perfil: nem o dono usa nome livre no bucket', !!r.erro, JSON.stringify(r.rows));
+// Dono troca (upsert = update) e remove a própria foto.
+r = await como(W.tec, `update storage.objects set created_at=now() where bucket_id='avatares' and name='${W.tec}/avatar.jpg' returning id`);
+ok('perfil: dono troca a própria foto', !r.erro && r.rows.length === 1, r.erro?.message);
+// Edição de perfis: só a própria linha, só nome/foto.
+r = await como(W.at, `update public.perfis set nome='Invadido' where id='${W.tec}' returning id`);
+ok('perfil: outro não edita o nome alheio', !!r.erro || r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(W.tec, `update public.perfis set papel='solicitante' where id='${W.tec}' returning id`);
+ok('perfil: dono não muda o próprio papel (sem grant)', !!r.erro, JSON.stringify(r.rows));
+r = await como(W.tec, `update public.perfis set cargo='admin' where id='${W.tec}' returning id`);
+ok('perfil: dono não se promove a admin (sem grant)', !!r.erro, JSON.stringify(r.rows));
+r = await como(W.tec, `update public.perfis set avatar_caminho='${W.at}/avatar.jpg' where id='${W.tec}' returning id`);
+ok('perfil: caminho da foto não aponta para pasta alheia', !!r.erro, JSON.stringify(r.rows));
+r = await como(W.tec, `update public.perfis set nome='x' where id='${W.tec}' returning id`);
+ok('perfil: nome de 1 letra é recusado no banco', !!r.erro, JSON.stringify(r.rows));
+// Conta desativada não edita perfil nem envia foto.
+r = await como(W.solDe, `update public.perfis set nome='Desativado Novo' where id='${W.solDe}' returning id`);
+ok('perfil: conta desativada não edita o perfil', !!r.erro || r.rows.length === 0, JSON.stringify(r.rows));
+r = await como(W.solDe, `insert into storage.objects (bucket_id, name) values ('avatares', '${W.solDe}/avatar.jpg') returning id`);
+ok('perfil: conta desativada não envia foto', !!r.erro, JSON.stringify(r.rows));
+// Remoção pelo dono fecha o ciclo.
+r = await como(W.tec, `update public.perfis set avatar_caminho=null where id='${W.tec}' returning id`);
+ok('perfil: dono limpa o caminho da foto', !r.erro && r.rows.length === 1, r.erro?.message);
+r = await como(W.tec, `delete from storage.objects where bucket_id='avatares' and name='${W.tec}/avatar.jpg' returning id`);
+ok('perfil: dono apaga a própria foto', !r.erro && r.rows.length === 1, r.erro?.message);
+
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }
 await db.close();

@@ -14,9 +14,11 @@ test('solicitante entra na tela dela, sem gestão e só com os próprios chamado
 
   await expect(page.getByRole('heading', { name: /Fernanda/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
-  // v8: o único "Novo chamado" é o primário da navegação; a tela não repete o botão.
+  // v8.14: a Início convida para a ação principal (pedido do dono no
+  // celular) — um "Novo chamado" primário na tela, além do da navegação.
   await expect(nav(page).getByRole('button', { name: 'Novo chamado' })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('button', { name: /novo chamado/i })).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('button', { name: 'Novo chamado', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Precisa de ajuda?' })).toBeVisible();
   // Sem números de resumo nem catálogo repetido na tela inicial.
   await expect(page.getByLabel('Resumo dos seus chamados')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Pedir algo para a TI' })).toHaveCount(0);

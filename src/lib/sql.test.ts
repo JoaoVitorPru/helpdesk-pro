@@ -24,6 +24,7 @@ import v15Sql from '../../supabase/v15-revisao-banco.sql?raw';
 import v16Sql from '../../supabase/v16-completude.sql?raw';
 import v17Sql from '../../supabase/v17-validar-constraints.sql?raw';
 import v18Sql from '../../supabase/v18-auditoria-onda3.sql?raw';
+import v19Sql from '../../supabase/v19-perfil.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -42,6 +43,7 @@ const arquivos: Array<[string, string]> = [
   ['v16-completude.sql', v16Sql],
   ['v17-validar-constraints.sql', v17Sql],
   ['v18-auditoria-onda3.sql', v18Sql],
+  ['v19-perfil.sql', v19Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {
@@ -230,5 +232,20 @@ describe('SQL v18 (auditoria onda 3) — aprovações, chat, cargos, LGPD', () =
     expect(v18Sql).toContain('create or replace function public.anonimizar_chamado');
     expect(v18Sql).toContain('delete from public.auditoria');
     expect(v18Sql).toContain('revoke all on function public.anonimizar_chamado(uuid) from public, anon');
+  });
+});
+
+
+describe('SQL v19 (perfil) — foto e nome só do dono', () => {
+  it('bucket privado, escrita só em <uid>/avatar.jpg, leitura autenticada', () => {
+    expect(v19Sql).toContain("values ('avatares', 'avatares', false, 1048576, array['image/jpeg'])");
+    expect(v19Sql).toContain("name = auth.uid()::text || '/avatar.jpg'");
+    expect(v19Sql).toContain('for select to authenticated');
+    expect(v19Sql).not.toMatch(/avatares[^;]*to anon/);
+  });
+  it('perfis: grant por coluna e policy da própria linha', () => {
+    expect(v19Sql).toContain('grant update (nome, avatar_caminho) on public.perfis to authenticated');
+    expect(v19Sql).toContain('using (id = auth.uid() and public.conta_ativa())');
+    expect(v19Sql).toContain('avatar_caminho = id::text');
   });
 });

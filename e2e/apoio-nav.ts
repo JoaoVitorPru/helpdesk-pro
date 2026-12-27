@@ -30,7 +30,7 @@ const HUB_DO_ITEM: Record<string, 'Operação' | 'Gestão' | 'Configuração'> =
 };
 
 /** Telas que moram no menu da conta (rodapé). */
-const DA_CONTA = new Set(['Aplicativo instalável', 'Meus dados (LGPD)', 'Meus equipamentos', 'Chat com a TI', 'Segurança da conta']);
+const DA_CONTA = new Set(['Meu perfil', 'Aplicativo instalável', 'Meus dados (LGPD)', 'Meus equipamentos', 'Chat com a TI', 'Segurança da conta']);
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

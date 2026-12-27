@@ -2351,31 +2351,8 @@ button.secao-gatilho:hover .secao-nome {
   font-weight: 650;
 }
 
-.form-novo .sugestoes ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.form-novo .sugestoes .cartoes-artigo {
   margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.form-novo .sugestoes li .link-acao {
-  width: auto;
-  justify-content: flex-start;
-  padding: 2px 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  color: var(--primaria-texto);
-  font-size: var(--fs-corpo);
-  text-align: left;
-}
-
-.form-novo .sugestoes li .link-acao:hover {
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .novo-detalhes.secao-recolhivel:last-child {
@@ -2402,31 +2379,83 @@ button.secao-gatilho:hover .secao-nome {
   padding-top: 4px;
 }
 
-/* ---------- Início do solicitante ---------- */
+/* ---------- Início do solicitante (v8.14) ----------
+   Saudação com avatar, convite da ação principal, chamados em painel,
+   estado vazio acolhedor e ajuda em cartões tocáveis. Uma ação primária
+   (Novo chamado); o resto é painel, borda e respiro. */
 .sol-inicio {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 28px;
   max-width: var(--largura-leitura);
 }
 
-.sol-inicio .cabecalho {
-  margin-bottom: 0;
+.sol-saudacao {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sol-saudacao h1 {
+  margin: 0;
+}
+
+.sol-situacao {
+  margin: 2px 0 0;
+  color: var(--texto-suave);
+}
+
+.sol-convite {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.sol-convite-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.sol-convite-texto h2 {
+  margin: 0 0 4px;
+}
+
+.sol-convite-texto p {
+  margin: 0;
+  color: var(--texto-suave);
+}
+
+.sol-convite-botao {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-inline: 22px;
 }
 
 .sol-secao h2 {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
+}
+
+.sol-painel {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
 }
 
 .sol-lista {
   list-style: none;
   margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--borda);
+  padding: 4px 12px;
 }
 
-.sol-lista li {
-  border-bottom: 1px solid var(--borda);
+.sol-lista li + li {
+  border-top: 1px solid var(--borda);
 }
 
 .sol-linha {
@@ -2492,24 +2521,253 @@ button.secao-gatilho:hover .secao-nome {
   color: var(--texto-suave);
 }
 
-.sol-vazio {
+/* Cartões de artigo (Início do solicitante e sugestões do Novo chamado):
+   ícone da categoria, título e categoria — alvo de toque inteiro. */
+.cartoes-artigo {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
   margin: 0;
-  color: var(--texto-suave);
-}
-
-.sol-artigos {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 12px;
   padding: 0;
   list-style: none;
 }
 
-.sol-artigos .link-acao,
-.sol-ver-base.link-acao {
-  font-size: var(--fs-corpo);
+@media (min-width: 640px) {
+  .sol-inicio .cartoes-artigo {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.cartao-artigo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 16px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  color: var(--texto);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+}
+
+.cartao-artigo:hover {
+  border-color: var(--borda-campo);
+  background: var(--hover);
+}
+
+.cartao-artigo-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+  color: var(--primaria-texto);
+}
+
+.cartao-artigo-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cartao-artigo-titulo {
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.cartao-artigo-categoria {
+  font-size: var(--fs-apoio);
+  color: var(--texto-suave);
+}
+
+.sol-ver-base {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  min-height: 44px;
+}
+
+@media (max-width: 560px) {
+  .sol-convite {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sol-convite-botao {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .sol-ver-base {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ---------- Perfil e configurações da conta (v8.14) ---------- */
+.avatar-xg {
+  width: 88px;
+  height: 88px;
+  font-size: var(--fs-destaque);
+}
+
+.avatar-foto {
+  overflow: hidden;
+  background: var(--superficie-2);
+}
+
+.avatar-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.perfil {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: var(--largura-leitura);
+}
+
+.perfil .cabecalho {
+  margin-bottom: 0;
+}
+
+.perfil .painel h2 {
+  margin: 0 0 14px;
+}
+
+.perfil-foto {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.perfil-foto-acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.perfil-foto-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.perfil-foto-botoes .botao-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.perfil-foto-ajuda,
+.perfil-ajuda {
+  margin: 0;
+  font-size: var(--fs-apoio);
+}
+
+.perfil-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.perfil-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.perfil-form .acoes-form {
+  margin-top: 2px;
+}
+
+.perfil-email {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+
+.perfil-rotulo {
+  font-weight: 600;
+}
+
+.perfil-email-valor {
+  overflow-wrap: anywhere;
+}
+
+.perfil-tema {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--superficie-2);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.perfil-tema button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto-suave);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.perfil-tema button.ativo {
+  background: var(--painel);
+  border-color: var(--borda);
+  color: var(--texto);
+}
+
+.perfil .painel .perfil-tema + .perfil-ajuda {
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .perfil-foto {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .perfil-foto-botoes .botao-secundario {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .perfil-tema {
+    display: flex;
+  }
+
+  .perfil-tema button {
+    flex: 1;
+    justify-content: center;
+  }
 }
 
 /* ---------- Detalhe no celular e em telas médias ---------- */

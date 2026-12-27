@@ -40,6 +40,10 @@ export interface Usuario {
   empresaId?: string | null;
   /** Conta real desativada pelo administrador (perfis.ativo=false). */
   ativo?: boolean;
+  /** E-mail da conta real (sessão do Supabase Auth). Ausente na demo. */
+  email?: string;
+  /** Foto de perfil pronta para exibir: URL assinada (conta real) ou dataURL (demo). */
+  fotoUrl?: string;
 }
 
 /** Imagem anexada. `url` é um dataURL (modo demo) ou a URL pública do Storage (Supabase). */

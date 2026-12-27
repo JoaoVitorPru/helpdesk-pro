@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
   ROTULO_NOTA,
@@ -282,19 +282,50 @@ export function ItemRecolhivel({
 }
 
 // ---------------------------------------------------------------------------
-// Avatar com iniciais e cor determinística
+// Avatar: foto de perfil quando há; senão, iniciais com cor determinística.
+// As fotos chegam por contexto (nome → URL pronta), então todo Avatar do
+// app mostra a foto sem cada tela precisar repassar a URL.
 // ---------------------------------------------------------------------------
+
+const FotosPerfilContext = createContext<Record<string, string>>({});
+
+export function FotosPerfilProvider({
+  fotos,
+  children,
+}: {
+  fotos: Record<string, string>;
+  children: ReactNode;
+}) {
+  return <FotosPerfilContext.Provider value={fotos}>{children}</FotosPerfilContext.Provider>;
+}
 
 export function Avatar({
   nome,
   tamanho = 'm',
   rotulo = false,
+  fotoUrl,
 }: {
   nome: string;
-  tamanho?: 'p' | 'm' | 'g';
+  tamanho?: 'p' | 'm' | 'g' | 'xg';
   /** true quando o avatar é a única indicação do nome (aí ele ganha role=img + aria-label). */
   rotulo?: boolean;
+  /** Foto explícita; sem ela, vale a do contexto (pelo nome). */
+  fotoUrl?: string;
 }) {
+  const fotos = useContext(FotosPerfilContext);
+  const foto = fotoUrl ?? fotos[nome];
+  const [falhou, setFalhou] = useState<string | null>(null);
+  if (foto && falhou !== foto) {
+    return (
+      <span
+        className={`avatar avatar-${tamanho} avatar-foto`}
+        title={nome}
+        {...(rotulo ? { role: 'img', 'aria-label': nome } : { 'aria-hidden': true })}
+      >
+        <img src={foto} alt="" onError={() => setFalhou(foto)} />
+      </span>
+    );
+  }
   return (
     <span
       className={`avatar avatar-${tamanho} avatar-cor-${indiceCorAvatar(nome)}`}

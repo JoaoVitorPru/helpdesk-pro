@@ -54,6 +54,14 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     para o app apagar do Storage). Depois dela, reexecutar a v17 valida
     as 3 constraints novas. Roteiro:
     `workspace/proactivity/helpdesk-pro-auditoria-2026-12-24/roteiro-v18-auditoria-onda3.md`.
+13. `supabase/v19-perfil.sql` **por último** — perfil da conta (8.14):
+    coluna `perfis.avatar_caminho` (constraint impede apontar para a pasta
+    de outra pessoa), bucket **privado** `avatares` (1 MB, só JPEG — o app
+    recorta/reduz antes), leitura só autenticada via URL assinada, escrita
+    só em `<uid>/avatar.jpg` com a conta ativa, e edição do próprio perfil
+    com grant por coluna (só `nome`/`avatar_caminho`) + policy da própria
+    linha. Sem ela, "Meu perfil" abre e e-mail/senha/tema funcionam;
+    salvar nome/foto avisa que falta executar a v19.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR): o último arquivo

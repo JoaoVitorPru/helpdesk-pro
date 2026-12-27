@@ -161,8 +161,9 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
 - **Navegação (v8):** técnico tem 5 destinos sempre visíveis (Hoje, Chamados, Entrada, Base,
   Busca rápida) e 3 hubs em acordeão (Operação, Gestão, Configuração), fechados por padrão;
   o hub da tela ativa abre sozinho e o estado fica em `helpdesk-pro-nav-hubs-v8`. Solicitante:
-  Início, Serviços, Novo chamado (botão primário no topo da nav) e Ajuda. Telas pessoais,
-  tema, atalhos e sair ficam no menu da conta do rodapé (sempre visível em 1440×900).
+  Início, Serviços, Novo chamado (botão primário no topo da nav) e Ajuda. Telas pessoais
+  (Meu perfil primeiro), tema, atalhos e sair ficam no menu da conta do rodapé (sempre
+  visível em 1440×900) e na folha "Mais" do celular.
   Contador na nav só para exceção acionável (e-mail novo + chat aguardando na Entrada;
   aprovações pendentes, que sobem para o título do hub quando ele está fechado).
   Seletor de empresa só no topo das telas que ele filtra. Estrutura em `src/lib/papeis.ts`
@@ -186,6 +187,20 @@ Evite: `--texto-suave` sobre `--sidebar-ativo` dá 4,36:1. Texto de item ativo �
   aparece como texto de apoio quando a lista mistura categorias (resultado de busca). Buscar é a
   ação principal (campo de 52px); categorias são âncoras de texto. Administração (governança da
   base, gerenciar serviços) fica atrás de um `.link-acao` discreto, só para quem tem permissão.
+- **Início do solicitante (v8.14, pedido do dono no celular):** saudação com avatar e uma frase
+  de situação (só quando diz algo útil), convite da ação principal em painel ("Precisa de
+  ajuda?" + primário **Novo chamado**, largura total no celular), **Meus chamados** em painel
+  com linhas tocáveis e divisória, estado vazio acolhedor (`EstadoVazio` compacto, sem texto
+  longo) e ajuda como **cartões tocáveis** (`.cartao-artigo`: ícone da categoria em quadrado
+  suave, título, categoria, seta; 1 coluna no celular, 2 no computador) — o mesmo cartão nas
+  sugestões do Novo chamado. Link azul cru não é lista de ação. Um primário por tela continua.
+- **Perfil (v8.14):** "Meu perfil" no menu da conta/folha Mais, para os dois papéis. Foto grande
+  (88px) com Trocar/Remover secundários, nome com o único primário (Salvar nome, desabilitado
+  sem mudança), e-mail somente leitura, senha com confirmação (secundário) e tema em controle
+  segmentado Claro/Escuro. Painéis empilhados na largura de leitura, sem card dentro de card.
+  Avatar mostra a foto quando há (contexto nome→URL em `componentes.tsx`, cobre sidebar, folha
+  Mais, comentários, listas e saudação); sem foto ou com erro de carga, iniciais com a cor
+  determinística de sempre.
 - **Login** (`.acesso-*`): marca + uma frase, h1 "Entrar" e dois caminhos lado a lado em 1440×900
   sem rolar (demonstração com os 4 perfis em lista + SSO simulado | conta real). No celular a
   ordem é a mesma, empilhada. O único primário é "Entrar com conta real".

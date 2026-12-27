@@ -245,7 +245,7 @@ export function pontuacaoRisco(m: Pick<Mudanca, 'risco' | 'impacto'>): { pontos:
 }
 
 /** O que falta para avançar a mudança (null = pode). */
-export function bloqueioMudanca(m: Mudanca, para: StatusMudanca): string | null {
+export function bloqueioMudanca(m: Mudanca, para: StatusMudanca, agora: Date = new Date()): string | null {
   if (!transicoesMudanca(m.status).includes(para))
     return `De “${ROTULO_STATUS_MUDANCA[m.status]}” não dá para ir direto para “${ROTULO_STATUS_MUDANCA[para]}”.`;
   if (para === 'aguardando_aprovacao' || para === 'aprovada' || para === 'em_execucao') {
@@ -255,7 +255,7 @@ export function bloqueioMudanca(m: Mudanca, para: StatusMudanca): string | null 
   }
   if (para === 'aguardando_aprovacao') {
     if (!m.planoRetorno.trim()) return 'Descreva o plano de retorno (como desfazer) antes de pedir aprovação.';
-    if (new Date(m.janelaFim).getTime() < Date.now()) return 'A janela planejada já passou; escolha uma janela futura.';
+    if (new Date(m.janelaFim).getTime() < agora.getTime()) return 'A janela planejada já passou; escolha uma janela futura.';
   }
   if ((para === 'concluida' || para === 'falhou') && !m.resultado.trim())
     return 'Registre o resultado (o que aconteceu) antes de encerrar a mudança.';
@@ -269,7 +269,7 @@ export function avancarMudanca(
   comentario = '',
   agora: Date = new Date(),
 ): Mudanca {
-  const bloqueio = bloqueioMudanca(m, para);
+  const bloqueio = bloqueioMudanca(m, para, agora);
   if (bloqueio) throw new Error(bloqueio);
   const iso = agora.toISOString();
   return {

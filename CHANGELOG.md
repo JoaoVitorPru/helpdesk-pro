@@ -4,6 +4,51 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.14.0] — 2026-12-26
+
+Início do solicitante refeita a pedido do dono (print do celular: espaço
+morto, links azuis crus, estado vazio só texto, ação principal escondida
+na barra inferior) e tela **Meu perfil** com foto, nome, e-mail, senha e
+tema. 675 testes unitários + 149 E2E + 168 verificações de banco
+(`npm run test:banco`, cadeia SQL inteira em Postgres local).
+
+### Adicionado
+- **Meu perfil** (menu da conta e folha "Mais", os dois papéis, rota
+  `#/perfil`): foto de perfil com troca e remoção (PNG/JPG/WebP/GIF até
+  8 MB, recorte quadrado 512×512 e conversão para JPEG no navegador, sem
+  EXIF), nome de exibição, e-mail somente leitura, troca de senha com a
+  sessão logada e confirmação, e tema claro/escuro. A foto aparece na
+  saudação, no menu da conta, na folha "Mais", nos comentários e nas
+  listas de pessoas; sem foto (ou com erro de carga), iniciais como antes.
+- **`supabase/v19-perfil.sql`** (idempotente, por último na cadeia):
+  coluna `perfis.avatar_caminho` com constraint de dono, bucket privado
+  `avatares` (1 MB, só JPEG), leitura só autenticada via URL assinada,
+  escrita só em `<uid>/avatar.jpg` com a conta ativa e edição do próprio
+  perfil com grant por coluna (só `nome`/`avatar_caminho`) + policy da
+  própria linha — ninguém altera/apaga a foto de outro nem muda o próprio
+  papel/cargo. **Pendente de execução no projeto publicado** (roteiro em
+  `docs/backend.md`): sem a v19, a tela abre e e-mail/senha/tema
+  funcionam; salvar nome/foto avisa o que falta, sem fingir que salvou.
+  Na demonstração, foto e nome ficam só neste navegador, rotulados, e
+  nenhum teste de perfil chama o Supabase (E2E prova).
+
+### Alterado
+- **Início do solicitante**: saudação com avatar e frase de situação,
+  convite da ação principal em painel ("Precisa de ajuda?" + **Novo
+  chamado** primário, largura total no celular — reverte a decisão da v8
+  de não repetir o botão na tela, a pedido do dono), **Meus chamados** em
+  painel com linhas tocáveis, estado vazio acolhedor e ajuda como cartões
+  tocáveis (ícone da categoria, título, categoria). O mesmo cartão
+  substitui os links crus das sugestões do Novo chamado. Serviços, Ajuda,
+  Mais e detalhe já tinham busca/linhas com divisória/estado vazio
+  próprio e não foram mexidos.
+
+### Corrigido
+- **Teste ITIL com relógio de parede**: `bloqueioMudanca` comparava a
+  janela com `Date.now()` ignorando o `agora` injetado; a fixture de
+  26/12/2026 venceu e o teste quebrou sozinho. Agora usa o relógio
+  injetado (a tela continua usando o relógio real).
+
 ## [8.13.0] — 2026-12-25
 
 Conta e e-mail sem fricção. Causa do "link expirado toda hora"

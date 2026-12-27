@@ -1,11 +1,16 @@
 import { useMemo } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronRight, CircleCheck, SquarePlus } from 'lucide-react';
 import type { Artigo, Chamado, Usuario } from '../lib/domain';
 import { ROTULO_STATUS_SIMPLES, aguardaAvaliacao, chamadoAtivo } from '../lib/papeis';
 import { tempoRelativo } from '../lib/util';
+import { Avatar, EstadoVazio } from '../componentes';
+import { ICONE_CATEGORIA } from '../icones';
 
-// v8: saudação sem cartão, sem números de resumo (a lista já mostra), catálogo
-// só na navegação e nenhum botão primário aqui — "Novo chamado" é o da navegação.
+// v8.14 (pedido do dono no celular): a Início convida para a ação principal
+// em vez de escondê-la na barra inferior. Saudação com avatar, convite de
+// novo chamado logo abaixo, chamados em lista clara dentro de painel,
+// estado vazio acolhedor e ajuda como cartões tocáveis (ícone da categoria
+// + título + categoria) — nada de link azul cru nem texto solto no papel.
 
 export interface InicioSolicitanteProps {
   usuario: Usuario;
@@ -13,6 +18,7 @@ export interface InicioSolicitanteProps {
   artigos: Artigo[];
   agora: Date;
   onAbrir: (id: string) => void;
+  onNovo: () => void;
   onConhecimento: () => void;
   onAbrirArtigo: (id: string) => void;
 }
@@ -40,6 +46,24 @@ function ordenar(chamados: Chamado[]): Chamado[] {
   });
 }
 
+/** Uma frase de situação sob a saudação — só quando diz algo útil. */
+function situacao(chamados: Chamado[]): string | null {
+  const aguardandoVoce = chamados.filter((c) => c.status === 'aguardando_solicitante').length;
+  if (aguardandoVoce > 0)
+    return aguardandoVoce === 1
+      ? 'Um chamado está aguardando a sua resposta.'
+      : `${aguardandoVoce} chamados estão aguardando a sua resposta.`;
+  const ativos = chamados.filter(chamadoAtivo).length;
+  if (ativos > 0)
+    return ativos === 1 ? 'Você tem 1 chamado em andamento.' : `Você tem ${ativos} chamados em andamento.`;
+  const avaliar = chamados.filter(aguardaAvaliacao).length;
+  if (avaliar > 0)
+    return avaliar === 1
+      ? 'Um atendimento concluído espera a sua avaliação.'
+      : `${avaliar} atendimentos concluídos esperam a sua avaliação.`;
+  return null;
+}
+
 function LinhaChamado({ chamado, agora, onAbrir }: { chamado: Chamado; agora: Date; onAbrir: (id: string) => void }) {
   const avaliar = aguardaAvaliacao(chamado);
   return (
@@ -61,27 +85,47 @@ function LinhaChamado({ chamado, agora, onAbrir }: { chamado: Chamado; agora: Da
   );
 }
 
-export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, onConhecimento, onAbrirArtigo }: InicioSolicitanteProps) {
+export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, onNovo, onConhecimento, onAbrirArtigo }: InicioSolicitanteProps) {
   const ordenados = useMemo(() => ordenar(chamados), [chamados]);
   const sugestoes = artigos.slice(0, MAX_ARTIGOS);
+  const frase = situacao(chamados);
 
   return (
     <div className="sol-inicio">
-      <header className="cabecalho">
-        <h1>
-          {saudacao(agora)}, {primeiroNome(usuario.nome)}
-        </h1>
+      <header className="sol-saudacao">
+        <Avatar nome={usuario.nome} tamanho="g" fotoUrl={usuario.fotoUrl} />
+        <div>
+          <h1>
+            {saudacao(agora)}, {primeiroNome(usuario.nome)}
+          </h1>
+          {frase && <p className="sol-situacao">{frase}</p>}
+        </div>
       </header>
+
+      <section className="sol-convite" aria-labelledby="sol-convite-titulo">
+        <div className="sol-convite-texto">
+          <h2 id="sol-convite-titulo">Precisa de ajuda?</h2>
+          <p>Conte o que está acontecendo e acompanhe a resposta por aqui.</p>
+        </div>
+        <button type="button" className="botao-primario sol-convite-botao" onClick={onNovo}>
+          <SquarePlus size={18} className="icone" aria-hidden="true" />
+          Novo chamado
+        </button>
+      </section>
 
       <section className="sol-secao" aria-labelledby="sol-meus-titulo">
         <h2 id="sol-meus-titulo">Meus chamados</h2>
         {ordenados.length === 0 ? (
-          <p className="sol-vazio">
-            Você ainda não abriu nenhum chamado. Quando precisar de ajuda, use <strong>Novo chamado</strong> e conte o
-            que está acontecendo; você acompanha tudo por aqui.
-          </p>
+          <div className="sol-painel">
+            <EstadoVazio
+              compacto
+              icone={CircleCheck}
+              titulo="Nenhum chamado por aqui"
+              texto="Quando você abrir um, ele aparece nesta lista para acompanhar até resolver."
+            />
+          </div>
         ) : (
-          <ul className="sol-lista">
+          <ul className="sol-lista sol-painel">
             {ordenados.map((c) => (
               <LinhaChamado key={c.id} chamado={c} agora={agora} onAbrir={onAbrir} />
             ))}
@@ -92,17 +136,28 @@ export function InicioSolicitante({ usuario, chamados, artigos, agora, onAbrir, 
       {sugestoes.length > 0 && (
         <section className="sol-secao" aria-labelledby="sol-artigos-titulo">
           <h2 id="sol-artigos-titulo">Resolva sozinho em poucos minutos</h2>
-          <ul className="sol-artigos">
-            {sugestoes.map((a) => (
-              <li key={a.id}>
-                <button type="button" className="link-acao" onClick={() => onAbrirArtigo(a.id)}>
-                  {a.titulo}
-                </button>
-              </li>
-            ))}
+          <ul className="cartoes-artigo">
+            {sugestoes.map((a) => {
+              const Ic = ICONE_CATEGORIA[a.categoria];
+              return (
+                <li key={a.id}>
+                  <button type="button" className="cartao-artigo" onClick={() => onAbrirArtigo(a.id)}>
+                    <span className="cartao-artigo-icone" aria-hidden="true">
+                      <Ic size={20} />
+                    </span>
+                    <span className="cartao-artigo-texto">
+                      <span className="cartao-artigo-titulo">{a.titulo}</span>
+                      <span className="cartao-artigo-categoria">{a.categoria}</span>
+                    </span>
+                    <ChevronRight size={18} className="sol-linha-seta" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
-          <button type="button" className="link-acao sol-ver-base" onClick={onConhecimento}>
+          <button type="button" className="botao-secundario sol-ver-base" onClick={onConhecimento}>
             Ver toda a ajuda
+            <ArrowRight size={16} className="icone" aria-hidden="true" />
           </button>
         </section>
       )}
