@@ -164,7 +164,7 @@ Na conta real, dono/validade/estado do artigo, buscas sem resultado, NPS/CES e t
 ### Novidades da 8.4 — onda 4 (status, widget, CMDB, campo, fluxo visual, CSV)
 
 1. **Página de status pública** (`#/status`, sem login) — serviços com estado *operando / degradado / fora do ar*, incidentes em andamento (com vínculo a problema/chamado/mudança e marca de **incidente maior**), histórico recente e resumo no topo. Quem atualiza é quem tem a permissão nova *Atualizar página de status e incidentes* (administrador e sênior), em *Operação → Página de status*, com motivo registrado no histórico. Incidente ativo vira **aviso dentro do app** para os solicitantes (dispensável, volta se o incidente for atualizado).
-2. **Widget de chat embutível próprio** — uma linha de `<script>` (documentada e copiável na tela de status) coloca o botão *Falar com a TI* em qualquer site e abre o chat da central (`#/widget`) num iframe, com **pré-chat de nome e e-mail**; a conversa entra na fila do chat e pode virar chamado. Sem serviço de terceiro. Honestidade: sem login a conversa fica neste navegador; na conta real, o chat logado sincroniza entre aparelhos pelas tabelas do `supabase/v13.sql` (executado em 24/12/2026). A página do widget é a **única** pensada para embutir, e isso depende de onde o app está hospedado: na publicação do **GitHub Pages** (sem `X-Frame-Options`) o iframe abre; na **imagem Docker**, o nginx manda `X-Frame-Options: DENY` e `frame-ancestors 'none'` em tudo — a rota `#/widget` vive no hash e não chega ao servidor, então o iframe é **bloqueado** nessa imagem. Liberar só o widget no Docker pede uma rota própria fora do hash, sem enfraquecer o resto do app: decisão/pendência registrada em *Próximos passos*.
+2. **Widget de chat embutível próprio** — uma linha de `<script>` (documentada e copiável na tela de status) coloca o botão *Falar com a TI* em qualquer site e abre o chat da central (`#/widget`) num iframe, com **pré-chat de nome e e-mail**; a conversa entra na fila do chat e pode virar chamado. Sem serviço de terceiro. Honestidade: sem login a conversa fica neste navegador; na conta real, o chat logado sincroniza entre aparelhos pelas tabelas do `supabase/v13.sql` (executado em 24/12/2026). A página do widget é a **única** pensada para embutir: desde a 8.27 ela mora em `widget.html` (rota própria fora do hash, entrada separada sem login) e abre em iframe tanto no **GitHub Pages** quanto na **imagem Docker**, onde o nginx libera `frame-ancestors` só nela e mantém `DENY`/`'none'` em todo o resto.
 3. **CMDB simples com impacto** (*Gestão → CMDB e impacto*) — itens de configuração (serviço/sistema/ativo, com vínculo ao inventário) ligados por *depende de / roda em / conectado a*; **“se cair X, afeta Y”** é calculado pelo grafo de dependências (direto e por tabela, testado), com ciclo de dependência recusado e vínculo a chamado/problema/mudança. **Discovery automático não existe** — é agente/operação à parte, documentado na tela.
 4. **Serviço em campo** (*Operação → Serviço em campo*) — **ordem de serviço a partir do chamado**, **agenda do dia** do técnico, **checklist**, **foto de evidência** (mesma compressão sem EXIF dos anexos) e **assinatura na tela** (canvas, com nome de quem recebeu); concluir exige checklist completo + assinatura. Funciona **offline no PWA**: mexer sem rede marca *aguardando sincronizar* e sincroniza (local) quando a rede volta. **Sem GPS/roteirização paga.**
 5. **Workflow visual das regras** — em *Automação e triagem → Fluxo visual*, cada regra do motor existente vira blocos **Quando → Se → Então** com **edição guiada bloco a bloco** (gatilho, condições, ações), sem biblioteca de canvas nova e sem mudar o motor: as regras continuam puras e testadas em `src/lib/regras.ts`.
@@ -408,6 +408,27 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   (senão `null`), e erro de FK/check do servidor nomeia a causa em
   português. Causa provada na cadeia SQL local com o payload exato.
   897 unitários + 223 verificações de banco; sem SQL novo.
+- **8.27 (28/12/2026) — Onda 4 do sprint: widget com rota própria +
+  furo de incorporação fechado**: o widget embutível ganhou página
+  própria fora do hash (`widget.html`, entrada separada sem roteador,
+  sem login e sem cliente Supabase) e o `widget.js` passou a embutir
+  ela — no Docker, o nginx libera iframe **só** nela
+  (`frame-ancestors *`, sem `X-Frame-Options`, `connect-src 'self'`,
+  `try_files =404`); todo o resto continua `DENY`/`'none'`. A lente de
+  segurança do Claude Code achou o furo que isso também fecha: embutir
+  `/#/widget` passava na trava de clickjacking (exceção de hash) e
+  trocar o hash para `#/` abria o app inteiro dentro do iframe, sem
+  recarregar — no GitHub Pages, que não manda cabeçalhos, ficava
+  aberto. Agora app embutido bloqueia sempre; `#/widget` é só acesso
+  direto. Texto do widget embutido corrigido: com armazenamento
+  separado do iframe, a conversa não aparece para o técnico "no mesmo
+  navegador", e a tela diz isso. Service worker offline devolve cada
+  página a si mesma, nunca o app no lugar do widget. Recheck da matriz
+  de 165 capacidades: os diferenciais sem custo já entraram nas ondas
+  anteriores (nota interna/@menção, merge/split, rodízio, NPS/CES, SLA
+  por empresa/OLA, MFA…); o que resta é custo ou passo do dono (regras
+  no servidor, CI, SSO, domínio de e-mail), listado em *Próximos
+  passos*. 903 unitários + 206 E2E; sem SQL novo.
 
 ### O que é real e o que é simulado
 
@@ -443,7 +464,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Presença (colisão) | entre abas/perfis do mesmo navegador, rotulado na tela | idem por enquanto; entre aparelhos pede Supabase Realtime Presence (passo em `supabase/v10.sql`, não ligado) |
 | Aguardando solicitante (pausa SLA), tags, campos personalizados | `localStorage`, regras puras em `src/lib/onda2.ts` | colunas de `supabase/v11.sql` (executado em 24/12/2026); lembrete/auto-fechamento rodam no navegador de quem está logado |
 | SLA por empresa, OLA entre equipes, definição dos campos | `localStorage` | **sincronizam com o banco** (v16, desde a 8.8), com outbox e retry |
-| Página de status, chat logado, CMDB, ordens de campo, solicitantes importados | `localStorage`, regras puras em `src/lib/onda4.ts`; página pública e widget refletem este navegador | sincronizam com tabelas + RLS de `supabase/v13.sql` (executado em 24/12/2026). Widget sem login continua local; na imagem Docker o iframe do widget é bloqueado (ver widget na 8.4). Sem discovery automático nem GPS/roteirização fingidos |
+| Página de status, chat logado, CMDB, ordens de campo, solicitantes importados | `localStorage`, regras puras em `src/lib/onda4.ts`; página pública e widget refletem este navegador | sincronizam com tabelas + RLS de `supabase/v13.sql` (executado em 24/12/2026). Widget sem login continua local; desde a 8.27 ele abre em iframe também no Docker, pela rota própria `widget.html` (ver 8.27). Sem discovery automático nem GPS/roteirização fingidos |
 | Base governada (dono/validade/editor), busca sem resultado, NPS/CES, tarefas de loop | `localStorage`, regras puras em `src/lib/onda3.ts` | sincronizam com colunas/tabelas de `supabase/v12.sql` (executado em 24/12/2026). AutoQA/voz do cliente: cálculo local explicável, sem IA externa |
 | Governança do assistente + política de retenção | `localStorage`, regras puras em `src/lib/onda5.ts` | sincronizam com `supabase/v14.sql` (executado em 24/12/2026). Onboarding e correlações recusadas ficam locais |
 
@@ -502,11 +523,6 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
   sem login, fica neste navegador. Chamados/comentários/anexos e cadastros
   da conta real são reais (Supabase); a cadeia SQL foi executada no projeto
   publicado até `supabase/v22-anexos-pdf-log.sql` (v21 e v22 executadas em 27/12/2026; v23 versionada, aguardando execução).
-- **Widget × Docker**: o widget embutível abre em iframe na publicação do
-  GitHub Pages, mas **não** na imagem Docker (nginx bloqueia iframe em tudo,
-  e a rota `#/widget` no hash não chega ao servidor). Liberar só o widget no
-  Docker pede rota própria fora do hash — pendência/decisão, sem enfraquecer
-  a proteção do resto do app.
 
 ## Como rodar
 
@@ -524,7 +540,7 @@ npm run build    # build de produção
 docker compose up --build   # demonstração em http://localhost:8080
 ```
 
-O `Dockerfile` faz o build com Node 24 e serve o resultado num nginx enxuto (cache longo só para `assets/` com hash; `index.html`, `sw.js` e manifest sempre revalidados; cabeçalhos de segurança básicos; container `read_only`). O `.dockerignore` deixa de fora `.env*`, então **a imagem padrão é só a demonstração local** — nenhum segredo entra nela. Nessa imagem o iframe é bloqueado em tudo (`X-Frame-Options: DENY` + `frame-ancestors 'none'`), inclusive o do widget `#/widget` — o hash não chega ao servidor para abrir exceção só para ele (ver *Limitações*). Para apontar para um projeto Supabase, passe as variáveis públicas no build:
+O `Dockerfile` faz o build com Node 24 e serve o resultado num nginx enxuto (cache longo só para `assets/` com hash; `index.html`, `sw.js` e manifest sempre revalidados; cabeçalhos de segurança básicos; container `read_only`). O `.dockerignore` deixa de fora `.env*`, então **a imagem padrão é só a demonstração local** — nenhum segredo entra nela. Nessa imagem o iframe é bloqueado em tudo (`X-Frame-Options: DENY` + `frame-ancestors 'none'`), com uma exceção exata desde a 8.27: `/widget.html`, a página própria do widget embutível, sem login e com `connect-src 'self'` — é ela que o `widget.js` embute em outros sites. Para apontar para um projeto Supabase, passe as variáveis públicas no build:
 
 ```bash
 VITE_SUPABASE_URL=https://seu-projeto.supabase.co VITE_SUPABASE_ANON_KEY=<anon key> docker compose up --build
@@ -823,7 +839,6 @@ projeto.
 - Backup real do banco: o plano gratuito do Supabase não tem backup automático; o app exporta/restaura JSON dos cadastros locais e não finge substituir o backup do banco (plano pago ou dump agendado são decisão/custo)
 - CAPTCHA no login/cadastro: exige chave própria (hCaptcha/Turnstile) configurada no painel do Supabase Auth; hoje o limite é o rate limit do Auth, com erro traduzido
 - Habilitar o SSO Google/Microsoft no painel do Supabase, se quiser usar: o código já é real via Supabase Auth e o botão só aparece com o provedor ligado (8.18.1); falta criar as credenciais OAuth (Google Cloud Console / Microsoft Entra ID) e colar Client ID/Secret em *Authentication → Providers* — passo a passo acima
-- Widget no Docker: criar rota própria fora do hash para liberar o iframe só do widget, sem enfraquecer o bloqueio do resto do app (hoje o iframe só abre na publicação do GitHub Pages)
 - Itens de custo real (WhatsApp oficial, telefonia, IA paga) seguem documentados para decisão — nenhum é ligado ou simulado por conta própria
 
 ---

@@ -48,5 +48,16 @@ function pwaBuild(): Plugin {
 export default defineConfig({
   plugins: [react(), pwaBuild()],
   base: './',
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    // Duas entradas: o app (index.html) e o widget embutível
+    // (widget.html, v8.27) — página própria fora do hash para o nginx
+    // liberar iframe só nela, sem enfraquecer o resto.
+    rollupOptions: {
+      input: {
+        main: resolve('index.html'),
+        widget: resolve('widget.html'),
+      },
+    },
+  },
 })

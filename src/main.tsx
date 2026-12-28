@@ -44,11 +44,12 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // Clickjacking (demo no GitHub Pages não manda X-Frame-Options): se o app
 // abrir embutido em outro site, avisa e bloqueia a interação. Paliativo —
 // a defesa completa é host com headers (o nginx do Docker já manda DENY).
-// Exceção única: a página do widget (#/widget) é feita para embutir em outro
-// site — ela não tem login nem ações de conta, só o chat público. Todo o
-// resto continua bloqueado em iframe (clickjacking).
-const rotaWidget = window.location.hash === '#/widget' || window.location.hash.startsWith('#/widget?');
-if (window.top !== window.self && !rotaWidget) {
+// Sem exceção por hash (v8.27): embutir /#/widget e trocar o hash para #/
+// abria o app inteiro no iframe, porque a trava rodava uma vez só e hash
+// não recarrega. O widget embutível mora em widget.html (entrada própria,
+// src/widget.tsx, sem roteador nem login); #/widget segue só para acesso
+// direto, fora de iframe.
+if (window.top !== window.self) {
   const aviso = document.createElement('main');
   aviso.style.cssText = 'font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:0 auto';
   const titulo = document.createElement('h1');

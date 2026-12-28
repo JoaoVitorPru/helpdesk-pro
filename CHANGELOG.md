@@ -4,6 +4,52 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.27.0] — 2026-12-28
+
+Onda 4 do sprint: **widget com rota própria no Docker** e um **furo de
+clickjacking fechado** que a lente de segurança do Claude Code Pro achou
+no desenho. 903 testes unitários + 206 E2E; sem SQL novo (a v23 segue aguardando o
+painel). Recheck da matriz de 165 capacidades: os diferenciais sem custo
+já entraram nas ondas anteriores; o que resta é custo ou passo do dono
+(regras no servidor, CI, SSO, domínio de e-mail) — nada inventado para
+encher a onda.
+
+### O furo (antes do placar)
+- Embutir `/#/widget` passava na trava anti-frame do app (exceção de
+  hash) e trocar o hash para `#/` abria o **app inteiro dentro do
+  iframe**, sem recarregar — a trava rodava uma vez só. No GitHub Pages
+  (sem cabeçalhos) ficava aberto; no Docker o DENY barrava. Agora app
+  embutido bloqueia sempre, sem exceção de hash; `#/widget` continua só
+  para acesso direto.
+
+### Widget em rota própria
+- `widget.html`: entrada separada (`src/widget.tsx`) que só renderiza o
+  chat público — sem roteador (hash não abre o app), sem login e sem
+  cliente Supabase (hash com token não planta sessão), sem registrar
+  service worker no iframe de outro site.
+- `widget.js` embute `widget.html`. No Docker, o nginx libera iframe
+  **só** nela: sem `X-Frame-Options`, CSP com `frame-ancestors *` e
+  `connect-src 'self'` (o widget é local, nada sai dele), demais
+  cabeçalhos repetidos e `try_files =404` — se faltar no build, 404,
+  nunca o app inteiro liberado. Todo o resto continua `DENY`/`'none'`.
+- Texto honesto no uso embutido: o navegador separa o armazenamento do
+  iframe, então a conversa **não** aparece para o técnico "no mesmo
+  navegador" — a tela diz isso em vez de prometer o contrário.
+- Service worker offline devolve cada página a si mesma (widget volta
+  widget, do cache do shell); antes, navegação offline caía no
+  `index.html` — o app no lugar do widget dentro do iframe.
+- Orçamento de bundle passou a somar entrada + modulepreloads do
+  `index.html` (a segunda entrada divide o JS inicial em dois
+  arquivos); teto ajustado só pela divisão, com o porquê no arquivo.
+
+### Limites declarados
+- Sem Docker nesta máquina: os cabeçalhos foram provados por teste
+  sobre o `docker/nginx.conf` e E2E com página hospedeira de outra
+  origem contra o build servido localmente — **não** contra o nginx da
+  imagem ao vivo. Quem subir a imagem confere com
+  `curl -I localhost:8080/widget.html` (sem `X-Frame-Options`) e
+  `curl -I localhost:8080/` (com `DENY`).
+
 ## [8.26.2] — 2026-12-28
 
 Segunda rodada do mesmo print: depois da 8.26.1, abrir chamado na conta

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Página do widget embutível: é a ÚNICA feita para abrir em iframe
+         de outro site (no Docker, o nginx libera frame-ancestors só
+         aqui). Sem login, sem conta, só o chat público local — por isso
+         connect-src é só 'self': nada sai daqui para servidor nenhum. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Falar com a TI — chat do HelpDesk Pro." />
+    <link rel="icon" type="image/png" sizes="32x32" href="./icones/favicon-32.png" />
+    <script src="./tema.js"></script>
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Falar com a TI · HelpDesk Pro</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/widget.tsx"></script>
+  </body>
+</html>

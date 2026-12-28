@@ -184,7 +184,8 @@ export function validarPreChat(nome: string, email: string): string | null {
 
 /**
  * Snippet para colar em qualquer site: carrega widget.js desta mesma origem,
- * que desenha o botão "Falar com a TI" e abre #/widget num iframe.
+ * que desenha o botão "Falar com a TI" e abre widget.html num iframe
+ * (página própria fora do hash desde a v8.27; #/widget é só acesso direto).
  */
 export function snippetWidget(baseUrl: string): string {
   const base = baseUrl.replace(/\/+$/, '');

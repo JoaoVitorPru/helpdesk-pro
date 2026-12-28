@@ -70,7 +70,6 @@ import {
   type TipoRelacionamento,
 } from '../lib/onda4';
 import { EstadoVazio, MarcaIcone, SeloDemo, TituloComSelo } from '../componentes';
-import { WidgetChat, useConversasPublicas } from './Chat';
 import { carregarStatusPublico } from '../lib/sincronizacao';
 
 type SalvarOnda4 = (dados: DadosOnda4, detalhe: string) => void;
@@ -225,33 +224,10 @@ export function PaginaStatusPublica() {
 }
 
 // ---------------------------------------------------------------------------
-// Widget de chat embutível: página do iframe (#/widget) + snippet
+// Widget de chat embutível: snippet (a página do iframe mora em
+// telas/WidgetPublico.tsx + widget.html desde a v8.27 — entrada própria,
+// sem roteador nem login, para o servidor liberar iframe só nela)
 // ---------------------------------------------------------------------------
-
-export function PaginaWidget() {
-  const [conversas, atualizar] = useConversasPublicas();
-  useEffect(() => {
-    document.title = 'Falar com a TI · HelpDesk Pro';
-    return () => { document.title = 'HelpDesk Pro'; };
-  }, []);
-  return (
-    <main className="pagina-widget">
-      <h1><MarcaIcone /> Falar com a TI</h1>
-      <p className="texto-suave">
-        Demonstração sem login: a conversa fica neste navegador e só aparece para o técnico que abrir a
-        demonstração no mesmo navegador. Quem entra na conta conversa de verdade, entre aparelhos, pelo
-        chat do app.
-      </p>
-      <WidgetChat
-        conversas={conversas}
-        onAtualizar={atualizar}
-        origem="widget"
-        demo
-        avisoEscopo="Sem login, a conversa fica neste navegador e aparece para o técnico que abrir a demonstração no mesmo navegador (outra aba). Quem entra na conta conversa entre aparelhos pelo chat no banco — nenhum serviço de terceiro é fingido aqui."
-      />
-    </main>
-  );
-}
 
 /** Snippet documentado para colar em qualquer site (tela de Integrações/Status). */
 export function SecaoWidget() {
@@ -278,7 +254,7 @@ export function SecaoWidget() {
         >
           <Copy size={16} className="icone" /> {copiado ? 'Copiado!' : 'Copiar o código'}
         </button>
-        <a className="botao-secundario" href="#/widget" target="_blank" rel="noreferrer">
+        <a className="botao-secundario" href="./widget.html" target="_blank" rel="noreferrer">
           <MessageCircle size={16} className="icone" /> Ver o chat do widget
         </a>
       </div>

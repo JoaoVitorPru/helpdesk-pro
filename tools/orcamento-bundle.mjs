@@ -35,7 +35,12 @@ const TETOS = {
   // 8.26.1: teto do JS cru +1,5 kB pelo lib/erros.ts no chunk principal
   // (tradução de erro de rede + retry idempotente, correção do "Load
   // failed" no iPhone do dono); o gzip segue dentro dos 214,0 kB.
-  js: { cru: 675_500, gzip: 214_000 },
+  // 8.27: segunda entrada (widget.html) divide o JS inicial em entrada +
+  // chunk compartilhado; o código do app é o mesmo, mas somar dois gzip
+  // perde o dicionário compartilhado (+~2,4 kB gzip medidos). Teto do JS
+  // +4,5 kB cru / +4,0 kB gzip só por essa divisão — a ferramenta passou
+  // a somar entrada + modulepreloads do index.html, não um arquivo só.
+  js: { cru: 680_000, gzip: 218_000 },
   css: { cru: 180_000, gzip: 33_400 },
 };
 
@@ -46,34 +51,33 @@ if (!existsSync(assets)) {
   process.exit(2);
 }
 
-// O chunk principal é o que o index.html carrega; se não der para ler o HTML,
-// cai para o maior index-*.js.
-function principal(ext) {
+// O JS inicial é o que o index.html carrega na abertura: a entrada
+// (script) + os modulepreloads dela. Desde a 8.27 são dois arquivos
+// (entrada do app + chunk compartilhado com o widget.html); medir um só
+// escondia metade. CSS é o link de folha do index.html.
+function iniciais(ext) {
   const html = existsSync(join(dist, 'index.html')) ? readFileSync(join(dist, 'index.html'), 'utf8') : '';
-  const padrao = ext === 'js'
-    ? /<script[^>]+src="[^"]*assets\/(index-[^"]+\.js)"/
-    : /<link[^>]+href="[^"]*assets\/(index-[^"]+\.css)"/;
-  const achado = html.match(padrao);
-  if (achado) return achado[1];
-  const candidatos = readdirSync(assets).filter((n) => n.startsWith('index-') && n.endsWith(`.${ext}`));
-  if (candidatos.length === 0) return null;
-  return candidatos
-    .map((n) => ({ n, t: readFileSync(join(assets, n)).length }))
-    .sort((a, b) => b.t - a.t)[0].n;
+  const nomes = new Set();
+  if (ext === 'js') {
+    for (const m of html.matchAll(/(?:src|href)="[^"]*assets\/([^"]+\.js)"/g)) nomes.add(m[1]);
+  } else {
+    for (const m of html.matchAll(/href="[^"]*assets\/([^"]+\.css)"/g)) nomes.add(m[1]);
+  }
+  return [...nomes].filter((n) => existsSync(join(assets, n)));
 }
 
 const kb = (b) => `${(b / 1000).toFixed(1).replace('.', ',')} kB`;
 const linhas = [];
 let estourou = false;
 for (const tipo of ['js', 'css']) {
-  const nome = principal(tipo);
-  if (!nome) {
-    process.stderr.write(`Não achei o ${tipo.toUpperCase()} principal em dist/assets.\n`);
+  const nomes = iniciais(tipo);
+  if (nomes.length === 0) {
+    process.stderr.write(`Não achei o ${tipo.toUpperCase()} inicial em dist/assets.\n`);
     process.exit(2);
   }
-  const conteudo = readFileSync(join(assets, nome));
-  const cru = conteudo.length;
-  const gz = gzipSync(conteudo, { level: 9 }).length;
+  const nome = nomes.join(' + ');
+  const cru = nomes.reduce((soma, n) => soma + readFileSync(join(assets, n)).length, 0);
+  const gz = nomes.reduce((soma, n) => soma + gzipSync(readFileSync(join(assets, n)), { level: 9 }).length, 0);
   const teto = TETOS[tipo];
   const ok = cru <= teto.cru && gz <= teto.gzip;
   if (!ok) estourou = true;

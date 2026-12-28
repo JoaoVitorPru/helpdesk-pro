@@ -311,7 +311,7 @@ const TelaCmdb = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.Te
 const TelaCampo = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.TelaCampo })));
 const TelaImportar = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.TelaImportar })));
 const PaginaStatusPublica = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.PaginaStatusPublica })));
-const PaginaWidget = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.PaginaWidget })));
+const PaginaWidget = lazy(() => import('./telas/WidgetPublico').then((m) => ({ default: m.PaginaWidget })));
 const AvisoIncidente = lazy(() => import('./telas/Onda4').then((m) => ({ default: m.AvisoIncidente })));
 // 8.5 — Onda 5 (segurança/MFA, primeiros passos)
 const TelaSeguranca = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.TelaSeguranca })));

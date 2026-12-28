@@ -1,6 +1,22 @@
 # Segurança — HelpDesk Pro
 
-Última conferência: **28/12/2026** (v8.25.0, Onda 3 do sprint) — revisão
+Última conferência: **28/12/2026** (v8.27.0, Onda 4 do sprint) — lente
+de segurança do Claude Code Pro sobre o desenho do widget no Docker
+achou um furo de clickjacking que já existia: embutir `/#/widget`
+passava na trava anti-frame (exceção de hash no `main.tsx`) e trocar o
+hash para `#/` abria o app inteiro dentro do iframe sem recarregar —
+aberto no GitHub Pages (sem cabeçalhos), barrado no Docker pelo DENY.
+Fechado na mesma onda: app embutido bloqueia sempre, sem exceção de
+hash; o widget embutível mora em `widget.html` (entrada própria sem
+roteador, login ou cliente Supabase — hash com token não planta
+sessão), única página liberada no nginx do Docker
+(`frame-ancestors *`, `connect-src 'self'`, `try_files =404`), e o
+service worker offline não devolve mais o app no lugar do widget.
+Prova: unitários da trava/cabeçalhos + E2E com página hospedeira de
+outra origem (embutir, trocar hash, token falso). Não verificado:
+imagem Docker rodando (sem Docker nesta máquina — cabeçalhos provados
+por leitura/teste do `nginx.conf`, não contra o nginx ao vivo).
+Antes, no mesmo dia: **28/12/2026** (v8.25.0, Onda 3 do sprint) — revisão
 independente do Claude Code Pro sobre a v23 (conversão vinculada +
 matriz no servidor) e o cliente: achados corrigidos na mesma onda
 (e-mail não confirmado recebendo chamado, e-mail falso no chat
