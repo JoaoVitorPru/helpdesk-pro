@@ -36,12 +36,12 @@ import {
   GaleriaAnexos,
   MarcadorStatus,
   SecaoRecolhivel,
-  SeletorImagens,
+  SeletorAnexos,
   TextoSla,
 } from '../componentes';
 import { formatarData, pilhaEsc } from '../lib/util';
 import { useToast } from '../toast';
-import { anexarImagens, imagensDoColar } from '../lib/anexos';
+import { anexarArquivos, imagensDoColar } from '../lib/anexos';
 import { chamadosParecidos, resumirChamado, sugerirResposta } from '../lib/assistente';
 import { mascararTexto } from '../lib/onda5';
 import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES, traduzirHistoricoSolicitante } from '../lib/papeis';
@@ -812,7 +812,7 @@ export function DetalheChamado({
           const imagens = imagensDoColar(e);
           if (!imagens.length) return;
           e.preventDefault();
-          void anexarImagens(imagens, anexos, onEnviarAnexo)
+          void anexarArquivos(imagens, anexos, onEnviarAnexo)
             .then(setAnexos)
             .catch((err: unknown) => notificar(err instanceof Error ? err.message : 'Não foi possível anexar o print.', 'erro'));
         }}
@@ -877,7 +877,7 @@ export function DetalheChamado({
               onRevisar={(m) => void macroParaEditar(m)}
             />
           )}
-          <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} compacto />
+          <SeletorAnexos anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} compacto />
         </div>
         <button type="submit" className="botao-primario" disabled={!comentario.trim() || enviando}>
           {comoEmail && podeGerenciar && !notaInterna ? <Mail size={16} className="icone" /> : <Send size={16} className="icone" />}

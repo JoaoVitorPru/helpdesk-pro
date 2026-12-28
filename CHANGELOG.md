@@ -4,6 +4,56 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.23.0] — 2026-12-27
+
+Onda 1 do sprint autorizado pelo Jota: **anexos PDF e log ligados no
+cliente**, fechando a pendência cuja parte de servidor já estava pronta
+(`supabase/v22-anexos-pdf-log.sql` executada em 27/12/2026 — bucket
+privado `anexos` aceitando `application/pdf` e `text/plain` além de
+imagem, teto de 5 MB). Até aqui o cliente recusava PDF/log com mensagem
+honesta; agora aceita de verdade, sem simulação. 878 testes unitários
++ 193 E2E + 202 verificações de banco.
+
+### Imagem, PDF ou log, até 5 MB cada
+- **Validação de conteúdo, não de rótulo**: imagem como antes (magic
+  bytes + reencode JPEG sem EXIF); PDF exige assinatura `%PDF-` e
+  `%%EOF`; log/texto (`.log`/`.txt`) exige conteúdo texto — sem
+  NUL/binário, sem HTML disfarçado (inclusive com BOM UTF-8), aceitando
+  UTF-16 com BOM do PowerShell. SVG e executável continuam fora; MIME
+  declarado sozinho não basta em nenhum caminho.
+- **Conta real**: upload ao bucket privado com `contentType` nosso
+  (`application/pdf`/`text/plain`), nome seguro com a extensão certa e
+  URL assinada temporária, como a imagem. O banco guarda só
+  nome+caminho: o tipo é derivado da extensão ao ler (anexo antigo sem
+  tipo continua imagem) e o tamanho aparece quando se sabe (logo após
+  o envio), sem número inventado.
+- **Demonstração**: PDF/log ficam neste navegador com teto honesto de
+  1 MB por arquivo, dito na recusa junto do teto da conta real; o
+  espaço que sobra é conferido na hora de anexar (contando os anexos
+  ainda não salvos), não só no "Abrir chamado".
+- **Tela**: seletor "Imagem, PDF ou log, até 5 MB cada" no novo
+  chamado, no catálogo e no comentário (Ctrl+V de print continua);
+  PDF/log aparecem como cartão de arquivo com nome, tipo/tamanho e
+  ação Baixar (demo) ou Abrir em nova aba (conta real) — nunca imagem
+  quebrada; imagem continua ampliando. Nome do download sempre com a
+  extensão do tipo. Claro/escuro, celular/desktop conferidos em
+  captura.
+- **URL segura por tipo**: `data:` só base64 do tipo aceito
+  (`text/html`/SVG nunca abrem); https só do host do projeto, caminho
+  do bucket `anexos` e extensão combinando com o tipo exibido.
+- Lente independente do Claude Code Pro do dono sobre o diff
+  (segurança/visual): achados reais corrigidos na mesma onda — quota
+  da demo conferida na hora, nome de download seguro, BOM/HTML
+  disfarçado, ícone da ação Abrir e largura do cartão no celular.
+  Resíduo documentado no `SECURITY.md`: a conferência de conteúdo é do
+  cliente; no servidor valem MIME da lista fechada, teto, pasta do
+  dono e URL assinada em outra origem.
+- Limite declarado: PDF/log da conta real não foram exercitados contra
+  o Storage real logado nesta onda (sem mexer em conta real); o caminho
+  é o mesmo da imagem já provada, com tipo/tamanho derivados e
+  testados localmente. Bundle dentro do orçamento (teto do CSS
+  +200 B gzip pelo cartão de arquivo, registrado na ferramenta).
+
 ## [8.22.1] — 2026-12-27
 
 Refino do aparelho da apresentação, a pedido do Jota depois de ver a

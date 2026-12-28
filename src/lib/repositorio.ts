@@ -6,7 +6,10 @@
 // primeira vez que a demo/conta real precisa deles. A API percebida pelas
 // telas é a mesma: todos os métodos já eram assíncronos.
 import {
+  LIMITE_ANEXO_DEMO_BYTES,
   avaliarChamado,
+  classificarAnexo,
+  formatarTamanho,
   normalizarChamado,
   type Anexo,
   type Artigo,
@@ -19,6 +22,7 @@ import {
   type Usuario,
 } from './domain';
 import { comprimirImagem } from './imagem';
+import { bytesParaDataUrl, lerPdfOuLogValidado, nomeSeguroAnexo } from './arquivo';
 import { limparChamados } from './validacao';
 import { estimarBytes, MAX_BYTES_PARTE } from './operacao';
 import { textoDeCampo } from './texto';
@@ -223,6 +227,22 @@ export function mesclarChamadoConcorrente(atual: Chamado, novo: Chamado, anterio
 function criarRepositorioLocal(): Repositorio {
   // id -> atualizadoEm conhecido, para detectar o que mudou em outra aba.
   let conhecido = new Map<string, string>();
+  // Anexos aceitos e ainda não salvos num chamado (formulário aberto):
+  // contam no espaço da demo para a recusa vir na hora de anexar, não só
+  // no "Abrir chamado" (lente 8.23). Expiram em 15 min se o formulário
+  // for abandonado; gravar limpa (o espaço já está na lista salva).
+  let anexosPendentes: { bytes: number; em: number }[] = [];
+  function conferirEspacoDemo(url: string, nome: string): void {
+    const agora = Date.now();
+    anexosPendentes = anexosPendentes.filter((a) => agora - a.em < 15 * 60_000);
+    const usado = estimarBytes(lerSalvo() ?? []) + anexosPendentes.reduce((t, a) => t + a.bytes, 0);
+    if (usado + url.length > MAX_BYTES_PARTE) {
+      throw new Error(
+        `“${nome}” não cabe nesta demonstração: o espaço deste navegador está quase cheio (${formatarTamanho(usado)} de ${formatarTamanho(MAX_BYTES_PARTE)}). Apague chamados antigos ou restaure os dados de exemplo. Na conta real, até 5 MB por arquivo.`,
+      );
+    }
+    anexosPendentes.push({ bytes: url.length, em: agora });
+  }
   const lembrar = (lista: Chamado[]) => {
     conhecido = new Map(lista.map((c) => [c.id, c.atualizadoEm]));
   };
@@ -239,9 +259,10 @@ function criarRepositorioLocal(): Repositorio {
       localStorage.setItem(CHAVE_STORAGE, JSON.stringify(lista));
     } catch {
       throw new Error(
-        'Não foi possível salvar: o armazenamento do navegador está cheio. Use imagens menores ou restaure os dados de exemplo.',
+        'Não foi possível salvar: o armazenamento do navegador está cheio. Use arquivos menores ou restaure os dados de exemplo.',
       );
     }
+    anexosPendentes = [];
     lembrar(lista);
   }
 
@@ -360,11 +381,37 @@ function criarRepositorioLocal(): Repositorio {
     anonimizarChamado: async (chamado) =>
       alterar(chamado.id, (atual) => aplicarRetencaoEm(atual, 'anonimizar')),
 
-    enviarAnexo: async (arquivo) => ({
-      id: `an-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      nome: arquivo.name,
-      url: await comprimirImagem(arquivo),
-    }),
+    enviarAnexo: async (arquivo) => {
+      const classe = classificarAnexo(arquivo);
+      if ('erro' in classe) throw new Error(classe.erro);
+      const id = `an-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const nomeLimpo = textoDeCampo(arquivo.name, 255) || 'arquivo';
+      if (classe.tipo === 'imagem') {
+        const url = await comprimirImagem(arquivo);
+        // Nome seguro com extensão certa (o conteúdo é JPEG), como na
+        // conta real: "x.html" declarado imagem não vira download .html.
+        const nome = nomeSeguroAnexo(nomeLimpo, 'imagem');
+        conferirEspacoDemo(url, nome);
+        // Tamanho do JPEG gerado (o que fica guardado), não o do original.
+        const base64 = url.slice(url.indexOf(',') + 1);
+        const tamanho = Math.max(0, Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0));
+        return { id, nome, url, tipo: 'imagem' as const, tamanho };
+      }
+      // PDF/log na demo ficam neste navegador (localStorage): teto menor
+      // e dito na hora, sem fingir os 5 MB da conta real.
+      if (arquivo.size > LIMITE_ANEXO_DEMO_BYTES) {
+        throw new Error(
+          `“${nomeLimpo}” tem ${formatarTamanho(arquivo.size)}. Na demonstração, PDF e log vão até ${formatarTamanho(LIMITE_ANEXO_DEMO_BYTES)} cada, porque ficam guardados neste navegador. Na conta real, até 5 MB.`,
+        );
+      }
+      const { tipo, mime, bytes } = await lerPdfOuLogValidado(arquivo);
+      // Nome seguro com a extensão do tipo (lente 8.23): PDF chamado
+      // "x.html" não pode baixar como .html e rodar ao abrir.
+      const nome = nomeSeguroAnexo(nomeLimpo, tipo);
+      const url = bytesParaDataUrl(bytes, mime);
+      conferirEspacoDemo(url, nome);
+      return { id, nome, url, tipo, tamanho: bytes.length };
+    },
 
     assinar: (aoMudar) => {
       const aoReceber = (e: StorageEvent) => {

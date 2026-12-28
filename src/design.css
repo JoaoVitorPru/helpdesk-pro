@@ -4613,3 +4613,15 @@ h1[tabindex='-1']:focus {
 .selo-sync-acoes:empty {
   display: none;
 }
+
+/* Anexo PDF/log: cartão de arquivo (8.23) */
+.anexo-arquivo{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:min(300px,100%);min-height:92px;padding:12px;border:1px solid var(--borda);border-radius:var(--raio-p);background:var(--painel)}
+.anexo-arquivo-icone{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:var(--raio-p);background:var(--selecao-bg);color:var(--primaria-texto)}
+.anexo-arquivo-texto{display:grid;gap:2px;min-width:0;flex:1}
+.anexo-arquivo-nome{font-weight:600;color:var(--texto);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anexo-arquivo-meta{font-size:var(--fs-apoio);color:var(--texto-suave)}
+.anexo-arquivo-acao{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:44px;padding:8px 12px;border:1px solid var(--borda-campo);border-radius:var(--raio-p);color:var(--primaria-texto);font-weight:600;font-size:var(--fs-apoio);text-decoration:none}
+.anexo-arquivo-acao:hover{background:var(--hover)}
+.anexo-arquivo-acao:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+.miniaturas li:has(.anexo-arquivo){flex:0 1 300px;min-width:0;max-width:100%}
+.miniaturas li:has(.anexo-arquivo) .anexo-arquivo{width:100%;padding-right:16px}

@@ -1,14 +1,18 @@
-import { anexarImagens } from './lib/anexos';
+import { anexarArquivos } from './lib/anexos';
+import { nomeSeguroAnexo } from './lib/arquivo';
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Download, ExternalLink, FileText, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import {
   ROTULO_NOTA,
   ROTULO_PRIORIDADE,
   ROTULO_SLA,
   ROTULO_STATUS,
   estadoSla,
+  formatarTamanho,
   parsearConteudo,
   tempoRestanteSla,
+  tipoDoAnexo,
+  urlAnexoSegura,
   urlImagemSegura,
   type Anexo,
   type Artigo,
@@ -801,15 +805,68 @@ export function Estrelas({
 }
 
 // ---------------------------------------------------------------------------
-// Anexos de imagem
+// Anexos (imagem, PDF e log — 8.23)
 // ---------------------------------------------------------------------------
 
+const ROTULO_TIPO_ANEXO = { pdf: 'PDF', texto: 'Texto' } as const;
 
-export function SeletorImagens({
+/**
+ * Cartão de arquivo para PDF/log: nome, tipo/tamanho e ação de abrir ou
+ * baixar. Nunca vira <img> quebrado; URL fora da lista segura não vira
+ * link (mostra "arquivo indisponível").
+ */
+function CartaoArquivo({ anexo }: { anexo: Anexo }) {
+  const tipo = tipoDoAnexo(anexo);
+  const url = tipo === 'imagem' ? '' : urlAnexoSegura(anexo.url, tipo);
+  const meta = [
+    tipo === 'imagem' ? 'Arquivo' : ROTULO_TIPO_ANEXO[tipo],
+    anexo.tamanho !== undefined ? formatarTamanho(anexo.tamanho) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  // data:/blob: (demo) baixa com o nome certo; https assinada (conta
+  // real) abre em outra aba — o atributo download é ignorado entre
+  // origens, então o rótulo diz o que de fato acontece.
+  const baixa = /^(data|blob):/i.test(url);
+  return (
+    <div className="anexo-arquivo">
+      <span className="anexo-arquivo-icone" aria-hidden="true">
+        <FileText size={20} strokeWidth={1.8} />
+      </span>
+      <span className="anexo-arquivo-texto">
+        <span className="anexo-arquivo-nome" title={anexo.nome}>{anexo.nome}</span>
+        <span className="anexo-arquivo-meta">{meta}</span>
+      </span>
+      {url ? (
+        <a
+          className="anexo-arquivo-acao"
+          href={url}
+          {...(baixa
+            ? // Nome do download sempre com a extensão do tipo: anexo
+              // vindo de backup com nome .html não baixa como HTML.
+              { download: nomeSeguroAnexo(anexo.nome, tipo) }
+            : { target: '_blank', rel: 'noopener noreferrer' })}
+          aria-label={`${baixa ? 'Baixar' : 'Abrir'} ${anexo.nome}${baixa ? '' : ' (abre em nova aba)'}`}
+        >
+          {baixa ? (
+            <Download size={15} strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
+          )}
+          {baixa ? 'Baixar' : 'Abrir'}
+        </a>
+      ) : (
+        <span className="texto-suave">arquivo indisponível</span>
+      )}
+    </div>
+  );
+}
+
+export function SeletorAnexos({
   anexos,
   onChange,
   enviar,
-  rotulo = 'Anexar imagem',
+  rotulo = 'Anexar arquivo',
   max = 3,
   compacto = false,
 }: {
@@ -833,9 +890,9 @@ export function SeletorImagens({
     setErro('');
     setEnviando(true);
     try {
-      onChange(await anexarImagens(arquivos, anexos, enviar, max));
+      onChange(await anexarArquivos(arquivos, anexos, enviar, max));
     } catch (err) {
-      setErro(err instanceof Error ? err.message : 'Não foi possível anexar a imagem.');
+      setErro(err instanceof Error ? err.message : 'Não foi possível anexar o arquivo.');
     } finally {
       setEnviando(false);
     }
@@ -848,7 +905,7 @@ export function SeletorImagens({
           ref={entrada}
           id={idEntrada}
           type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
+          accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.log,.txt,text/plain"
           multiple
           className="anexador-input"
           onChange={escolher}
@@ -856,11 +913,11 @@ export function SeletorImagens({
         <label
           htmlFor={idEntrada}
           className="botao-secundario botao-pequeno anexador-botao"
-          title={compacto ? `Só imagens, até 5 MB cada (máx. ${max}).` : undefined}
+          title={compacto ? `Imagem, PDF ou log, até 5 MB cada (máx. ${max}).` : undefined}
         >
           {enviando ? 'Enviando…' : rotulo}
         </label>
-        <small className={compacto ? 'visualmente-oculto' : 'texto-suave'}>Só imagens, até 5 MB cada (máx. {max}). Dá para colar um print com Ctrl+V no texto.</small>
+        <small className={compacto ? 'visualmente-oculto' : 'texto-suave'}>Imagem, PDF ou log, até 5 MB cada (máx. {max}). Dá para colar um print com Ctrl+V no texto.</small>
       </div>
       {erro && (
         <p className="erro" role="alert">
@@ -871,10 +928,14 @@ export function SeletorImagens({
         <ul className="miniaturas">
           {anexos.map((a) => (
             <li key={a.id}>
-              {urlImagemSegura(a.url) ? (
-                <img src={urlImagemSegura(a.url)} alt={`Pré-visualização de ${a.nome}`} />
+              {tipoDoAnexo(a) === 'imagem' ? (
+                urlImagemSegura(a.url) ? (
+                  <img src={urlImagemSegura(a.url)} alt={`Pré-visualização de ${a.nome}`} />
+                ) : (
+                  <span className="texto-suave">{a.nome} (imagem indisponível)</span>
+                )
               ) : (
-                <span className="texto-suave">{a.nome} (imagem indisponível)</span>
+                <CartaoArquivo anexo={a} />
               )}
               <button
                 type="button"
@@ -899,7 +960,9 @@ export function GaleriaAnexos({ anexos }: { anexos: Anexo[] | undefined }) {
       <ul className="miniaturas miniaturas-leitura">
         {anexos.map((a) => (
           <li key={a.id}>
-            {urlImagemSegura(a.url) ? (
+            {tipoDoAnexo(a) !== 'imagem' ? (
+              <CartaoArquivo anexo={a} />
+            ) : urlImagemSegura(a.url) ? (
               <button type="button" className="miniatura-botao" onClick={() => setAberto(a)} aria-label={`Ampliar imagem ${a.nome}`}>
                 <img src={urlImagemSegura(a.url)} alt={a.nome} loading="lazy" />
               </button>

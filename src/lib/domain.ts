@@ -46,11 +46,24 @@ export interface Usuario {
   fotoUrl?: string;
 }
 
-/** Imagem anexada. `url` é um dataURL (modo demo) ou a URL pública do Storage (Supabase). */
+/** Tipo de anexo aceito (8.23): imagem, PDF ou log/texto. SVG e executável ficam fora. */
+export type TipoAnexo = 'imagem' | 'pdf' | 'texto';
+
+/**
+ * Arquivo anexado. `url` é um dataURL (modo demo) ou a URL assinada do
+ * Storage privado (conta real). `tipo`/`tamanho` são opcionais: dado
+ * antigo (só imagem) não tem nenhum dos dois e continua imagem — ver
+ * `tipoDoAnexo`. Na conta real o banco guarda só nome+caminho, então o
+ * tipo é derivado da extensão ao ler e o tamanho só aparece logo após o
+ * envio (quando se sabe); não se inventa número.
+ */
 export interface Anexo {
   id: string;
   nome: string;
   url: string;
+  tipo?: TipoAnexo;
+  /** Tamanho em bytes, quando conhecido. */
+  tamanho?: number;
 }
 
 export interface Comentario {
@@ -104,7 +117,7 @@ export interface Chamado {
   resolucoes: number;
   comentarios: Comentario[];
   historico: EventoHistorico[];
-  /** Imagens anexadas na abertura do chamado. */
+  /** Arquivos anexados na abertura do chamado (imagem, PDF ou log). */
   anexos?: Anexo[];
   /** Avaliação do solicitante (1–5) após a resolução; null/ausente = sem avaliação. */
   satisfacao?: number | null;
@@ -1418,12 +1431,80 @@ export function parsearConteudo(conteudo: string): BlocoArtigo[] {
 
 export const LIMITE_ANEXO_BYTES = 5 * 1024 * 1024;
 
-/** Valida um arquivo candidato a anexo: só imagens, até 5 MB. Retorna a mensagem de erro ou null. */
+/**
+ * Teto de PDF/log na demonstração: o arquivo fica guardado neste
+ * navegador (localStorage, ~5 MB no total, em base64 — 1 MB vira
+ * ~1,4 MB de texto). Além do teto por arquivo, o repositório local
+ * confere o espaço que sobra antes de aceitar; na conta real vale os
+ * 5 MB do bucket.
+ */
+export const LIMITE_ANEXO_DEMO_BYTES = 1024 * 1024;
+
 const TIPOS_IMAGEM_ACEITOS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
+/** Extensão minúscula do nome/caminho (sem query), ou '' se não houver. */
+export function extensaoDoNome(nome: string): string {
+  const limpo = nome.split(/[?#]/)[0];
+  const m = /\.([a-z0-9]{1,10})$/i.exec(limpo.trim());
+  return m ? m[1].toLowerCase() : '';
+}
+
+/**
+ * Tipo de um anexo já guardado. Campo explícito válido vence; sem ele,
+ * deriva do dataURL ou da extensão do nome/caminho. Dado antigo sem tipo
+ * é imagem (era o único tipo possível até a 8.22).
+ */
+export function tipoDoAnexo(anexo: Pick<Anexo, 'nome' | 'url'> & { tipo?: unknown }): TipoAnexo {
+  if (anexo.tipo === 'imagem' || anexo.tipo === 'pdf' || anexo.tipo === 'texto') return anexo.tipo;
+  if (/^data:application\/pdf[;,]/i.test(anexo.url)) return 'pdf';
+  if (/^data:text\/plain[;,]/i.test(anexo.url)) return 'texto';
+  const ext = extensaoDoNome(anexo.nome) || extensaoDoNome(anexo.url);
+  if (ext === 'pdf') return 'pdf';
+  if (ext === 'log' || ext === 'txt') return 'texto';
+  return 'imagem';
+}
+
+/**
+ * Classifica um arquivo candidato pelo tipo declarado + extensão. É só a
+ * primeira peneira: o conteúdo é conferido de verdade em lib/arquivo.ts
+ * (assinatura %PDF-, texto sem binário, magic bytes da imagem) — MIME
+ * declarado sozinho nunca basta. Retorna o tipo ou a mensagem de erro.
+ */
+export function classificarAnexo(
+  arquivo: { type: string; size: number; name?: string },
+): { tipo: TipoAnexo } | { erro: string } {
+  const nome = arquivo.name ?? 'Arquivo';
+  const ext = extensaoDoNome(arquivo.name ?? '');
+  const declarado = arquivo.type.toLowerCase().split(';')[0].trim();
+  let tipo: TipoAnexo | null = null;
+  if (TIPOS_IMAGEM_ACEITOS.includes(declarado)) {
+    tipo = 'imagem';
+  } else if (declarado === 'application/pdf' || (ext === 'pdf' && (declarado === '' || declarado === 'application/octet-stream'))) {
+    tipo = 'pdf';
+  } else if ((ext === 'log' || ext === 'txt') && (declarado === '' || declarado === 'text/plain' || declarado === 'application/octet-stream')) {
+    // Texto exige extensão .log/.txt: text/html renomeado não entra, e o
+    // conteúdo ainda é conferido (HTML disfarçado é recusado lá).
+    tipo = 'texto';
+  }
+  if (!tipo) {
+    return { erro: `“${nome}” não é aceito. Anexe imagem, PDF ou log (.log/.txt), até 5 MB cada.` };
+  }
+  if (arquivo.size <= 0) return { erro: `“${nome}” está vazio. Escolha outro arquivo.` };
+  if (arquivo.size > LIMITE_ANEXO_BYTES) {
+    return { erro: `“${nome}” passa de 5 MB. Escolha um arquivo menor.` };
+  }
+  return { tipo };
+}
+
+/** Valida um arquivo candidato a anexo (imagem, PDF ou log). Retorna a mensagem de erro ou null. */
+export function validarAnexo(arquivo: { type: string; size: number; name?: string }): string | null {
+  const r = classificarAnexo(arquivo);
+  return 'erro' in r ? r.erro : null;
+}
+
+/** Só imagem (contextos que não aceitam PDF/log, ex.: foto). */
 export function validarImagem(arquivo: { type: string; size: number; name?: string }): string | null {
-  // Lista fechada (sem SVG: é XML e pode carregar script; o bucket do
-  // Supabase aceita exatamente estes quatro tipos).
+  // Lista fechada (sem SVG: é XML e pode carregar script).
   if (!TIPOS_IMAGEM_ACEITOS.includes(arquivo.type)) {
     return `“${arquivo.name ?? 'Arquivo'}” não é uma imagem. Anexe apenas imagens (PNG, JPG, WebP…).`;
   }
@@ -1433,18 +1514,46 @@ export function validarImagem(arquivo: { type: string; size: number; name?: stri
   return null;
 }
 
-/** URL de anexo: blob/data:image (demo) ou https do Storage do Supabase
- *  (URL assinada). https arbitrário viraria pixel de rastreio no chamado. */
+/** Tamanho legível em pt-BR ("12 KB", "1,4 MB"). */
+export function formatarTamanho(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1).replace('.', ',') : Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb < 10 ? mb.toFixed(1).replace('.', ',') : Math.round(mb)} MB`;
+}
+
+/** URL de anexo: blob/data: do tipo aceito (demo) ou https do Storage do
+ *  Supabase (URL assinada). https arbitrário viraria pixel de rastreio no
+ *  chamado; data: de outro tipo (text/html, SVG) nunca abre. */
 let hostStorageProjeto: string | null = null;
 /** Host exato do projeto Supabase (ex.: abc.supabase.co); sem ele, https é recusado. */
 export function definirHostStorage(host: string | null): void {
   hostStorageProjeto = host?.trim().toLowerCase() || null;
 }
-export function urlImagemSegura(url: string, hostProjeto: string | null = hostStorageProjeto): string {
+
+const DATA_URL_DO_TIPO: Record<TipoAnexo, RegExp> = {
+  // data: só base64 — charset/texto cru podia carregar SVG disfarçado de
+  // png (rodada 3 nº 1) ou HTML disfarçado de log.
+  imagem: /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i,
+  pdf: /^data:application\/pdf;base64,[a-z0-9+/=\s]+$/i,
+  texto: /^data:text\/plain;base64,[a-z0-9+/=\s]+$/i,
+};
+
+const EXTENSOES_DO_TIPO: Record<TipoAnexo, string[]> = {
+  imagem: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+  pdf: ['pdf'],
+  texto: ['log', 'txt'],
+};
+
+export function urlAnexoSegura(
+  url: string,
+  tipo: TipoAnexo,
+  hostProjeto: string | null = hostStorageProjeto,
+): string {
   if (!url || typeof url !== 'string') return '';
-  // data: só base64 de imagem raster — charset/texto cru podia carregar
-  // SVG disfarçado de png (rodada 3 nº 1).
-  if (/^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(url)) return url;
+  if (/^data:/i.test(url)) return DATA_URL_DO_TIPO[tipo].test(url) ? url : '';
   // blob: só da própria origem (blob é origin-bound; de outra origem é lixo).
   if (/^blob:/i.test(url)) {
     return typeof location !== 'undefined' && url.toLowerCase().startsWith(`blob:${location.origin}/`) ? url : '';
@@ -1459,10 +1568,17 @@ export function urlImagemSegura(url: string, hostProjeto: string | null = hostSt
     if (u.port !== '' && u.port !== '443') return '';
     if (/%2f|%5c/i.test(u.pathname)) return '';
     if (!u.pathname.startsWith('/storage/v1/object/sign/anexos/')) return '';
+    // A extensão do caminho tem que combinar com o tipo exibido: PDF que
+    // aponta para .html (ou imagem para .pdf) é dado adulterado.
+    if (!EXTENSOES_DO_TIPO[tipo].includes(extensaoDoNome(u.pathname))) return '';
     return url;
   } catch {
     return '';
   }
+}
+
+export function urlImagemSegura(url: string, hostProjeto: string | null = hostStorageProjeto): string {
+  return urlAnexoSegura(url, 'imagem', hostProjeto);
 }
 
 // ---------------------------------------------------------------------------

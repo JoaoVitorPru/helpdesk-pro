@@ -2,7 +2,9 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ARTIGOS } from './artigos';
 import {
   CATEGORIAS,
+  classificarAnexo,
   normalizarChamado,
+  tipoDoAnexo,
   type Anexo,
   type Artigo,
   type CampoPreenchido,
@@ -17,6 +19,7 @@ import { eventoAbertura, type NovoChamadoDados, type Repositorio, type Tecnico }
 import { comTimeout, supabase } from './supabase';
 import { textoDeCampo } from './texto';
 import { comprimirImagem } from './imagem';
+import { lerPdfOuLogValidado, nomeSeguroAnexo } from './arquivo';
 import {
   ConflitoEdicaoError,
   MENSAGEM_SEM_PERMISSAO_UPDATE,
@@ -185,7 +188,10 @@ export function caminhoDoAnexo(url: string): string | null {
 function mapear(l: LinhaChamado, assinadas: Map<string, string> = new Map()): Chamado {
   const paraAnexo = (a: LinhaAnexo): Anexo => {
     const caminho = caminhoDoAnexo(a.url);
-    return { id: a.id, nome: textoDeCampo(a.nome ?? 'imagem', 255), url: (caminho && assinadas.get(caminho)) || a.url };
+    const nome = textoDeCampo(a.nome ?? 'arquivo', 255);
+    // O banco guarda só nome+caminho: o tipo vem da extensão (dado antigo
+    // .jpg continua imagem) e o tamanho não é inventado na leitura.
+    return { id: a.id, nome, url: (caminho && assinadas.get(caminho)) || a.url, tipo: tipoDoAnexo({ nome, url: caminho ?? a.url }) };
   };
   return normalizarChamado({
     id: l.id,
@@ -497,7 +503,7 @@ export function criarRepositorioSupabase(): Repositorio {
         const linhasAnexos = await Promise.all(dados.anexos.slice(0, 50).map(async (a, i) => ({
           id: await uuidDeterministico(`anexo:${id}:${i}:${a.url}`), chamado_id: id, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url,
         })));
-        await passoAuxiliar(falhas, 'as imagens anexadas não foram salvas (anexe de novo num comentário)', 'anexos', () =>
+        await passoAuxiliar(falhas, 'os arquivos anexados não foram salvos (anexe de novo num comentário)', 'anexos', () =>
           comTimeout((signal) => cliente.from('anexos').insert(linhasAnexos).abortSignal(signal), 15_000));
       }
       try {
@@ -740,7 +746,7 @@ export function criarRepositorioSupabase(): Repositorio {
           id: await uuidDeterministico(`anexo:${idComentario}:${i}:${a.url}`),
           chamado_id: chamado.id, comentario_id: idComentario, nome: a.nome, url: caminhoDoAnexo(a.url) ?? a.url,
         })));
-        const ok = await passoAuxiliar(falhas, 'as imagens não foram salvas (envie-as de novo numa nova mensagem)', 'anexos', () =>
+        const ok = await passoAuxiliar(falhas, 'os arquivos não foram salvos (envie de novo numa nova mensagem)', 'anexos', () =>
           comTimeout((signal) => cliente.from('anexos').insert(linhasAnexos).abortSignal(signal), 15_000));
         if (ok) anexosSalvos.push(...dados.anexos.slice(0, 50));
       }
@@ -771,21 +777,41 @@ export function criarRepositorioSupabase(): Repositorio {
     },
 
     enviarAnexo: async (arquivo, usuario) => {
-      // Reencoda para JPEG como na demo: EXIF/GPS do original não sobe.
-      const dataUrl = await comprimirImagem(arquivo);
-      const blob = await (await fetch(dataUrl)).blob();
-      const seguro = arquivo.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').slice(-60) || 'imagem';
+      const classe = classificarAnexo(arquivo);
+      if ('erro' in classe) throw new Error(classe.erro);
       const uuid = typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-      const caminho = `${usuario.id ?? 'anonimo'}/${uuid}-${seguro}.jpg`;
+      let blob: Blob;
+      let contentType: string;
+      let nome: string;
+      let tamanho: number;
+      if (classe.tipo === 'imagem') {
+        // Reencoda para JPEG como na demo: EXIF/GPS do original não sobe.
+        const dataUrl = await comprimirImagem(arquivo);
+        blob = await (await fetch(dataUrl)).blob();
+        contentType = 'image/jpeg';
+        nome = nomeSeguroAnexo(arquivo.name, 'imagem');
+        tamanho = blob.size;
+      } else {
+        // PDF/log sobem como são, depois da conferência de conteúdo
+        // (assinatura %PDF- / texto sem binário). O bucket privado já
+        // aceita application/pdf e text/plain (supabase/v22) e serve por
+        // URL assinada; o contentType é o nosso, nunca o declarado.
+        const validado = await lerPdfOuLogValidado(arquivo);
+        blob = new Blob([validado.bytes as BlobPart], { type: validado.mime });
+        contentType = validado.mime;
+        nome = nomeSeguroAnexo(arquivo.name, validado.tipo);
+        tamanho = validado.bytes.length;
+      }
+      const caminho = `${usuario.id ?? 'anonimo'}/${uuid}-${nome}`;
       const { error } = await comTimeout(
-        cliente.storage.from('anexos').upload(caminho, blob, { contentType: 'image/jpeg', upsert: false }),
-        60_000, 'Não foi possível enviar a imagem',
+        cliente.storage.from('anexos').upload(caminho, blob, { contentType, upsert: false }),
+        60_000, 'Não foi possível enviar o arquivo',
       );
-      falhou(error, 'Não foi possível enviar a imagem');
-      const { data } = await comTimeout(cliente.storage.from('anexos').createSignedUrl(caminho, 3600), 15_000, 'Não foi possível assinar a imagem');
-      return { id: `an-${Date.now()}`, nome: `${seguro}.jpg`, url: data?.signedUrl ?? caminho };
+      falhou(error, 'Não foi possível enviar o arquivo');
+      const { data } = await comTimeout(cliente.storage.from('anexos').createSignedUrl(caminho, 3600), 15_000, 'Não foi possível assinar o arquivo');
+      return { id: `an-${Date.now()}`, nome, url: data?.signedUrl ?? caminho, tipo: classe.tipo, tamanho };
     },
 
     recursosEstendidos: temRecursosEstendidos,

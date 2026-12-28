@@ -200,7 +200,12 @@ const enN = (valores: readonly string[]): Spec => ({ e: valores, anulavel: true 
 const faixa = (min: number, max: number, inteiro = false): Spec => ({ faixa: [min, max], inteiro });
 const faixaN = (min: number, max: number): Spec => ({ faixa: [min, max], anulavel: true });
 
-const ANEXO = obj({ id: 's', nome: 's', url: 'url' });
+// tipo/tamanho opcionais (8.23): dado antigo sem eles continua válido e
+// é tratado como imagem; tipo fora da lista recusa o dado inteiro.
+const ANEXO = obj(
+  { id: 's', nome: 's', url: 'url', tipo: en(['imagem', 'pdf', 'texto']), tamanho: 'n0' },
+  ['id', 'nome', 'url'],
+);
 const COMENTARIO = obj(
   {
     id: 's', autor: 's', papel: en(['solicitante', 'tecnico']), texto: 's', criadoEm: 'd',

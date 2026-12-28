@@ -34,7 +34,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
   - **Ranking de técnicos** por chamados resolvidos no período, com tempo médio de cada um
 - **Dados de exemplo realistas** de suporte (Windows, Microsoft 365, impressora, rede, Active Directory, hardware): 20 chamados contando uma história coerente (19 espalhados por ~25 dias e um fechado antigo, exemplo da retenção LGPD) — todos os status (inclusive *Aguardando solicitante* com o relógio de SLA pausado), SLA dentro do prazo, em risco e vencido, nota interna com @menção que o solicitante não vê, reaberturas e avaliações variadas — gerados com datas relativas para a demo nascer viva a qualquer momento (coerência travada em `src/lib/seed.test.ts`)
 - **Base de conhecimento** com 45 artigos de suporte nível 1/2 em 10 categorias (Microsoft 365, Windows, Rede, Hardware, Impressora, Active Directory, Segurança, Telefonia, Sistemas e Backup), cada um com sintomas, causa provável, passo a passo e quando escalar; tela agrupada por categoria com contagem, mais consultados e busca; ao abrir um chamado, o sistema **sugere artigos pelo título/descrição/categoria** e permite encerrar ali mesmo se o artigo resolver — menos chamado repetido na fila
-- **Anexo de imagem** no chamado e nos comentários (print do erro), com preview e ampliação
+- **Anexo de imagem, PDF ou log** no chamado e nos comentários (print do erro com Ctrl+V, relatório em PDF, arquivo `.log`/`.txt`), até 5 MB cada na conta real: imagem com preview e ampliação, PDF/log em cartão de arquivo com nome/tamanho e abrir/baixar. O conteúdo é conferido de verdade (magic bytes e reencode sem EXIF na imagem, assinatura `%PDF-` no PDF, texto sem binário/HTML disfarçado no log) — SVG e executável ficam fora. Na demonstração o PDF/log fica neste navegador, com teto honesto de 1 MB dito na tela
 - **Avaliação de satisfação** de 1 a 5 estrelas pelo solicitante, com média na tela **Hoje**
 - **Quadro kanban arrastar-e-soltar** por status (Aberto / Em atendimento / Resolvido / Fechado), respeitando a máquina de estados: coluna inválida sinaliza em vermelho e explica o que é permitido; alternativa por botões/teclado em cada cartão
 - **Ações rápidas na fila e no quadro**: assumir o chamado e avançar o status sem abrir o detalhe, com **confirmação antes de fechar**
@@ -309,8 +309,8 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   27/12/2026); onda 3 fechou detalhes (busca global completa, ITIL
   amarrado ao detalhe, macros que transferem de equipe, ADRs em
   `docs/adr/`) e preparou anexos PDF/log no bucket
-  (`supabase/v22-anexos-pdf-log.sql`, executado em 27/12/2026 — a parte
-  do cliente liga depois, sem fingir anexo que o app ainda recusa).
+  (`supabase/v22-anexos-pdf-log.sql`, executado em 27/12/2026; a parte
+  do cliente ligou na 8.23, sem fingir anexo que o app ainda recusava).
 - **8.18.1 (27/12/2026) — SSO honesto**: defeito achado testando no
   iPhone — tocar em entrar com conta corporativa jogava a pessoa na
   página crua de JSON do Supabase, porque Google/Microsoft não estão
@@ -435,7 +435,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
 - **Vitest** — 841 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 179 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Playwright** — 193 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -558,7 +558,7 @@ As decisões grandes estão registradas como ADRs curtos em [`docs/adr/`](docs/a
 
 ## Testes
 
-841 testes unitários + 202 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+878 testes unitários + 202 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -566,11 +566,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 841 testes unitários
+# ✓ 878 testes unitários
 npm run test:banco
 # ✓ 202 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22, Postgres local)
 npm run test:e2e
-# ✓ 179 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 193 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)
@@ -672,6 +672,7 @@ src/
     marketplace.ts     catálogo de integrações e estados honestos
     validacao.ts       schema profundo de backup/storage (tipos, enums, tetos)
     imagem.ts          magic bytes e teto de dimensões antes de decodificar
+    arquivo.ts         conteúdo real de PDF/log (assinatura, anti-HTML disfarçado)
     auth.ts            sessão, cargo/empresa do perfil, recuperação de senha
 supabase/
   schema.sql           tabelas, RLS, Realtime, bucket e trigger de perfil
@@ -693,7 +694,7 @@ supabase/
   v19-perfil.sql       perfil: foto (bucket privado avatares) e nome editável (executado 26/12/2026)
   v20-cargo-admin.sql  RPC de admin para trocar cargo de pessoa (executado 26/12/2026)
   v21-performance-rls.sql índices de FK + policies (select auth.uid()) (executado 27/12/2026)
-  v22-anexos-pdf-log.sql bucket anexos aceita PDF/texto além de imagem (executado 27/12/2026; cliente liga depois)
+  v22-anexos-pdf-log.sql bucket anexos aceita PDF/texto além de imagem (executado 27/12/2026; cliente ligado na 8.23)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 1–4, completude)
@@ -714,7 +715,7 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 841 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 878 testes unitários,
 `npm audit --audit-level=high`, build e 179 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
@@ -774,7 +775,6 @@ projeto.
 - Motor de regras rodando no servidor (Edge Function + Database Webhook/pg_cron) em vez do navegador do técnico — desenho em [`docs/adr/0004-sem-backend-proprio.md`](docs/adr/0004-sem-backend-proprio.md), sem simular que já roda lá
 - Backup real do banco: o plano gratuito do Supabase não tem backup automático; o app exporta/restaura JSON dos cadastros locais e não finge substituir o backup do banco (plano pago ou dump agendado são decisão/custo)
 - CAPTCHA no login/cadastro: exige chave própria (hCaptcha/Turnstile) configurada no painel do Supabase Auth; hoje o limite é o rate limit do Auth, com erro traduzido
-- Anexos PDF/log: a v22 já foi executada (27/12/2026); falta ligar a parte do cliente (validação + download na galeria); até lá, só imagem, dito na tela
 - Habilitar o SSO Google/Microsoft no painel do Supabase, se quiser usar: o código já é real via Supabase Auth e o botão só aparece com o provedor ligado (8.18.1); falta criar as credenciais OAuth (Google Cloud Console / Microsoft Entra ID) e colar Client ID/Secret em *Authentication → Providers* — passo a passo acima
 - Widget no Docker: criar rota própria fora do hash para liberar o iframe só do widget, sem enfraquecer o bloqueio do resto do app (hoje o iframe só abre na publicação do GitHub Pages)
 - Itens de custo real (WhatsApp oficial, telefonia, IA paga) seguem documentados para decisão — nenhum é ligado ou simulado por conta própria

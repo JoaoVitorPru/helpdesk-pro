@@ -17,7 +17,7 @@ import type { Ativo } from '../lib/ativos';
 import { ETAPAS_POR_TIPO, ROTULO_TIPO_APROVACAO, tipoAprovacaoDoServico, type TipoAprovacao } from '../lib/aprovacoes';
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { DEPARTAMENTOS } from '../lib/constantes';
-import { ConfirmarModal, EstadoVazio, Modal, SeletorImagens } from '../componentes';
+import { ConfirmarModal, EstadoVazio, Modal, SeletorAnexos } from '../componentes';
 import { ErroCampo, ResumoErros } from '../formErros';
 import { idErroDe, itensDoResumo, propsDeErro, useErrosFormulario } from '../formErrosEstado';
 import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
@@ -269,8 +269,8 @@ function PedidoServico({
           )}
         </div>
         <div className="campo-anexo">
-          <span className="rotulo-campo">Anexar imagem (opcional)</span>
-          <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar imagem" />
+          <span className="rotulo-campo">Anexar arquivo (opcional)</span>
+          <SeletorAnexos anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar arquivo" />
         </div>
         <label>
           Observação (opcional)

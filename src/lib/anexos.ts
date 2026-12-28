@@ -1,23 +1,23 @@
-// Anexar imagem por botão ou colando um print (Ctrl+V). Puro de UI:
+// Anexar arquivo por botão ou colando um print (Ctrl+V). Puro de UI:
 // valida, nomeia print sem nome e envia pelo repositório injetado.
-import { validarImagem, type Anexo } from './domain';
+// Desde a 8.23 aceita imagem, PDF e log/texto — o bucket da conta real
+// já aceitava os três (supabase/v22, executada em 27/12/2026) e o
+// conteúdo é conferido de verdade em lib/arquivo.ts / lib/imagem.ts.
+import { validarAnexo, type Anexo } from './domain';
 
 /**
- * Valida e envia arquivos de imagem (botão ou Ctrl+V colando um print).
+ * Valida e envia arquivos (botão ou Ctrl+V colando um print).
  * Devolve a lista nova ou lança Error com a mensagem para a tela.
- * PDF/log ainda NÃO entram: o bucket da conta real só aceita imagem
- * (supabase/schema.sql); ampliar é a v22, pendente de execução — aceitar
- * aqui antes disso fingiria um anexo que o servidor recusa.
  */
-export async function anexarImagens(
+export async function anexarArquivos(
   arquivos: File[],
   atuais: Anexo[],
   enviar: (arquivo: File) => Promise<Anexo>,
   max = 3,
 ): Promise<Anexo[]> {
-  if (atuais.length + arquivos.length > max) throw new Error(`Você pode anexar até ${max} imagens.`);
+  if (atuais.length + arquivos.length > max) throw new Error(`Você pode anexar até ${max} arquivos.`);
   for (const a of arquivos) {
-    const problema = validarImagem(a);
+    const problema = validarAnexo(a);
     if (problema) throw new Error(problema);
   }
   const novos: Anexo[] = [];
@@ -35,4 +35,3 @@ export async function anexarImagens(
 export function imagensDoColar(e: { clipboardData: DataTransfer | null }): File[] {
   return [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
 }
-

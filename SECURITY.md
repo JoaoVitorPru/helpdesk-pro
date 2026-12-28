@@ -261,8 +261,9 @@ para acesso anônimo.
 6. ~~**Executar `supabase/v21-performance-rls.sql`** (Onda 2, v8.17) no SQL~~
    — **executada em 27/12/2026**, junto com a
    `supabase/v22-anexos-pdf-log.sql` (bucket de anexos aceita PDF/texto
-   além de imagem; a parte do cliente liga depois, sem fingir anexo que
-   o app ainda recusa). Registro histórico do passo:
+   além de imagem; a parte do cliente ligou na 8.23 — validação de
+   conteúdo no cliente e cartão de arquivo na galeria). Registro
+   histórico do passo:
    Editor: índices nas 36 FKs sem índice líder + composto quente de
    `chamados` e reescrita programática das 212 policies para a forma
    `(select auth.uid())`/`(select helper())` (InitPlan em vez de chamada
@@ -284,6 +285,17 @@ para acesso anônimo.
 
 - Depois da v8 §5, anexo só é legível pelo dono da pasta, técnico ou
   solicitante do chamado. Antes de executá-la, vale o achado 10.
+- Anexo PDF/log (8.23): a conferência de conteúdo (assinatura `%PDF-`,
+  texto sem binário/HTML disfarçado, imagem reencodada) é do cliente.
+  No servidor, o bucket privado confere MIME da lista fechada
+  (imagem/`application/pdf`/`text/plain`, sem SVG), teto de 5 MB e a
+  pasta do dono; quem chama a API direto com a própria sessão poderia
+  subir conteúdo forjado com MIME da lista. A defesa continua sendo:
+  URL assinada temporária em outra origem, extensão do caminho
+  conferida pelo cliente antes de virar link (`urlAnexoSegura`) e
+  leitura só por dono/técnico/solicitante do chamado. Varredura de
+  conteúdo no servidor (antivírus/Edge Function) é custo/decisão do
+  dono, documentada e não simulada.
 - Histórico registrado pela API agora carrega autor e data do servidor
   (v8 §5); a linha continua possível no próprio chamado, mas atribuível.
 - Cargos finos (auditor, atendente etc.) são aplicados na interface e, com a

@@ -240,7 +240,7 @@ describe('depois do ponto de não-retorno (nº 8)', () => {
     const salvo = await criarRepositorioSupabase().comentar(
       chamado, { texto: 'Segue o print', anexos: [{ id: 'a1', nome: 'print.jpg', url: 'u-tecnico/x-print.jpg' }] }, usuario,
     );
-    expect(avisoDaGravacao(salvo)).toBe('Comentário publicado, mas as imagens não foram salvas (envie-as de novo numa nova mensagem).');
+    expect(avisoDaGravacao(salvo)).toBe('Comentário publicado, mas os arquivos não foram salvos (envie de novo numa nova mensagem).');
   });
 
   it('comentar: releitura falhou depois do insert → mostra o comentário gravado com aviso', async () => {

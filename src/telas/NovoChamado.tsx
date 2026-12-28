@@ -13,8 +13,8 @@ import {
   type Prioridade,
 } from '../lib/domain';
 import type { NovoChamadoDados } from '../lib/repositorio';
-import { SecaoRecolhivel, SeletorImagens } from '../componentes';
-import { anexarImagens, imagensDoColar } from '../lib/anexos';
+import { SecaoRecolhivel, SeletorAnexos } from '../componentes';
+import { anexarArquivos, imagensDoColar } from '../lib/anexos';
 import { ROTULO_IMPACTO, linhaImpacto, possivelDuplicado, type Impacto } from '../lib/abertura';
 import type { Chamado } from '../lib/domain';
 import { ErroCampo, ResumoErros } from '../formErros';
@@ -229,7 +229,7 @@ export function NovoChamado({
     classificacaoDefinida ? categoria : '',
     classificacaoDefinida ? `prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}` : '',
     departamento,
-    anexos.length ? `${anexos.length} ${anexos.length === 1 ? 'imagem' : 'imagens'}` : '',
+    anexos.length ? `${anexos.length} ${anexos.length === 1 ? 'arquivo' : 'arquivos'}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -269,7 +269,7 @@ export function NovoChamado({
           const imagens = imagensDoColar(e);
           if (!imagens.length) return;
           e.preventDefault();
-          void anexarImagens(imagens, anexos, onEnviarAnexo)
+          void anexarArquivos(imagens, anexos, onEnviarAnexo)
             .then(setAnexos)
             .catch((err: unknown) => notificar(err instanceof Error ? err.message : 'Não foi possível anexar o print.', 'erro'));
         }}
@@ -475,8 +475,8 @@ export function NovoChamado({
 
           {!marcaResolvido && (
             <div className="campo-anexo">
-              <span className="rotulo-campo">Imagem do problema</span>
-              <SeletorImagens anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar imagem" />
+              <span className="rotulo-campo">Arquivo do problema (print, PDF ou log)</span>
+              <SeletorAnexos anexos={anexos} onChange={setAnexos} enviar={onEnviarAnexo} rotulo="Anexar arquivo" />
             </div>
           )}
         </SecaoRecolhivel>

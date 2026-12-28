@@ -25,8 +25,11 @@ const TETOS = {
   // da cena (Dynamic Island, botões laterais, barra de status, home
   // indicator) e pelo arrasto interativo, depois de enxugar a cena
   // de +133 B para +31 B sobre o teto anterior; JS 211,0/214,0 kB.
+  // 8.23: teto do CSS +200 B gzip pelo cartão de arquivo dos anexos
+  // PDF/log (ícone, nome/tamanho, ação abrir/baixar), depois de
+  // enxugar o bloco novo; o cru segue dentro dos 177,0 kB.
   js: { cru: 674_000, gzip: 214_000 },
-  css: { cru: 177_000, gzip: 32_500 },
+  css: { cru: 177_000, gzip: 32_700 },
 };
 
 const dist = join(process.cwd(), 'dist');

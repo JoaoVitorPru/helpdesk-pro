@@ -78,8 +78,9 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
 17. `supabase/v22-anexos-pdf-log.sql` **por último** — anexos (8.18): o
     bucket privado `anexos` passa a aceitar `application/pdf` e
     `text/plain` além de imagem (mesmo teto de 5 MB, mesmas policies).
-    Executar é seguro antes do cliente: o app continua recusando PDF/log
-    até a parte dele ser ligada, sem fingir anexo que o servidor recusa.
+    Executada em 27/12/2026; a parte do cliente ligou na 8.23 (validação
+    de conteúdo: assinatura `%PDF-`, texto sem binário/HTML disfarçado;
+    galeria mostra PDF/log como cartão de arquivo com URL assinada).
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR) — a única exceção é a
