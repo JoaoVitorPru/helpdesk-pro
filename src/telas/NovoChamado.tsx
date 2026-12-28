@@ -15,6 +15,7 @@ import {
 import type { NovoChamadoDados } from '../lib/repositorio';
 import { SecaoRecolhivel, SeletorAnexos } from '../componentes';
 import { anexarArquivos, imagensDoColar } from '../lib/anexos';
+import { mensagemAmigavel } from '../lib/erros';
 import { ROTULO_IMPACTO, linhaImpacto, possivelDuplicado, type Impacto } from '../lib/abertura';
 import type { Chamado } from '../lib/domain';
 import { ErroCampo, ResumoErros } from '../formErros';
@@ -280,7 +281,7 @@ export function NovoChamado({
           e.preventDefault();
           void anexarArquivos(imagens, anexos, onEnviarAnexo)
             .then(setAnexos)
-            .catch((err: unknown) => notificar(err instanceof Error ? err.message : 'Não foi possível anexar o print.', 'erro'));
+            .catch((err: unknown) => notificar(mensagemAmigavel(err, 'Não foi possível anexar o print.'), 'erro'));
         }}
       >
         <ResumoErros
@@ -465,9 +466,16 @@ export function NovoChamado({
           {textoSuficiente && (
             <details className="triagem-aviso" aria-live="polite">
               <summary>
-                {categoriaSugerida || prioridadeSugerida
-                  ? `Por que ${sugestao.categoria} e prioridade ${ROTULO_PRIORIDADE[sugestao.prioridade].toLowerCase()}?`
-                  : 'Você ajustou a sugestão da triagem, e tudo bem. Ver o que ela sugeria'}
+                {/* Só cita o que ainda é sugestão e com o valor do campo:
+                    antes dizia "prioridade média" com Crítica já escolhida
+                    à mão (print do dono, 28/12/2026). */}
+                {categoriaSugerida && prioridadeSugerida
+                  ? `Por que ${categoria} e prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}?`
+                  : categoriaSugerida
+                    ? `Por que ${categoria}?`
+                    : prioridadeSugerida
+                      ? `Por que prioridade ${ROTULO_PRIORIDADE[prioridade].toLowerCase()}?`
+                      : 'Você ajustou a sugestão da triagem, e tudo bem. Ver o que ela sugeria'}
               </summary>
               <ul>
                 {sugestao.motivos.map((m) => (

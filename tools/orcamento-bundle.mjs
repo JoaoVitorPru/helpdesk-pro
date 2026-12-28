@@ -32,7 +32,10 @@ const TETOS = {
   // chamado no celular pedida pelo dono com print do iPhone (foco
   // suave só no campo, impacto numa linha, barra de ações grudada e
   // barra inferior que some ao digitar), só CSS, sem biblioteca.
-  js: { cru: 674_000, gzip: 214_000 },
+  // 8.26.1: teto do JS cru +1,5 kB pelo lib/erros.ts no chunk principal
+  // (tradução de erro de rede + retry idempotente, correção do "Load
+  // failed" no iPhone do dono); o gzip segue dentro dos 214,0 kB.
+  js: { cru: 675_500, gzip: 214_000 },
   css: { cru: 180_000, gzip: 33_400 },
 };
 

@@ -22,7 +22,7 @@ const estado = vi.hoisted(() => ({
   responder: (() => ({})) as (op: never) => unknown,
 }));
 
-vi.mock('./supabase', () => {
+vi.mock('./supabase', async () => {
   const construtor = (tabela: string) => {
     const op: Op = { tabela, acao: 'select', filtros: [], ordem: [] };
     const b: Record<string, unknown> = {};
@@ -64,8 +64,8 @@ vi.mock('./supabase', () => {
       auth: { getUser: async () => ({ data: { user: { id: 'u-tecnico' } } }) },
       storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
     },
-    comTimeout: (p: unknown) =>
-      Promise.resolve(typeof p === 'function' ? (p as (s: AbortSignal) => unknown)(new AbortController().signal) : p),
+    // comTimeout REAL (timeout + tradução de erro de rede), como em produção.
+    comTimeout: (await vi.importActual<typeof import('./supabaseConfig')>('./supabaseConfig')).comTimeout,
   };
 });
 
@@ -295,6 +295,42 @@ describe('depois do ponto de não-retorno (nº 8)', () => {
       titulo: 'Rede caiu no setor', descricao: 'Ninguém do setor financeiro tem rede desde cedo.',
       categoria: 'Rede', prioridade: 'alta', departamento: 'Financeiro', anexos: [],
     }, usuario)).rejects.toThrow('já existe um registro igual');
+  });
+
+  it('criarChamado: rede caiu no insert ("Load failed") → repete sozinho uma vez, mesmo id, e cria', async () => {
+    // Print do dono (28/12/2026): anexo e chamado falharam com o TypeError
+    // cru do Safari. A nova tentativa automática usa o id reservado.
+    let tentativas = 0;
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.acao === 'insert' && op.tabela === 'chamados') {
+        tentativas++;
+        if (tentativas === 1) throw new TypeError('Load failed');
+        return {};
+      }
+      if (op.acao === 'select' && op.filtros[0]?.[0] === 'id') return { data: linha(String(op.filtros[0][1])) };
+      return {};
+    });
+    const criado = await criarRepositorioSupabase().criarChamado({
+      titulo: 'Rede caiu no setor', descricao: 'Ninguém do setor financeiro tem rede desde cedo.',
+      categoria: 'Rede', prioridade: 'critica', departamento: 'Administrativo', anexos: [],
+    }, usuario);
+    const ids = ops().filter((o) => o.acao === 'insert' && o.tabela === 'chamados').map((o) => (o.payload as { id: string }).id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+    expect(criado.id).toBe(ids[0]);
+  });
+
+  it('criarChamado: rede fora nas duas tentativas → erro em português, nunca "Load failed"', async () => {
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.acao === 'insert' && op.tabela === 'chamados') throw new TypeError('Load failed');
+      return {};
+    });
+    await expect(criarRepositorioSupabase().criarChamado({
+      titulo: 'Rede caiu no setor', descricao: 'Ninguém do setor financeiro tem rede desde cedo.',
+      categoria: 'Rede', prioridade: 'critica', departamento: 'Administrativo', anexos: [],
+    }, usuario)).rejects.toThrow(/sem conexão com o servidor agora/);
   });
 });
 

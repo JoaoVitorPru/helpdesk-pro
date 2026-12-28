@@ -7,6 +7,7 @@
 // conta real existe neste build, capturar o retorno implícito do e-mail
 // ANTES de qualquer cliente PKCE existir, o host dos anexos e o timeout.
 import { definirHostStorage } from './domain';
+import { ErroDeRede, ehErroDeRede } from './erros';
 import {
   lerRetornoAuth,
   lerRetornoImplicit,
@@ -145,5 +146,18 @@ export function comTimeout<T>(
         reject(new Error(`${contexto}. Confira a conexão e tente de novo.`));
       }, ms);
     }),
-  ]).finally(() => clearTimeout(timer));
+  ])
+    .catch((e: unknown) => {
+      // Rede caiu no meio: o fetch rejeita com TypeError cru ("Load failed"
+      // no Safari). Traduz aqui, na origem, para nenhuma tela exibir isso —
+      // e marca como ErroDeRede para quem pode tentar de novo sozinho.
+      if (ehErroDeRede(e) && !(e instanceof ErroDeRede))
+        throw new ErroDeRede(
+          contexto === 'O servidor demorou demais'
+            ? 'Sem conexão com o servidor agora. Confira a internet e tente de novo.'
+            : `${contexto}: sem conexão com o servidor agora. Confira a internet e tente de novo.`,
+        );
+      throw e;
+    })
+    .finally(() => clearTimeout(timer));
 }

@@ -17,8 +17,10 @@ import {
 } from './domain';
 import { eventoAbertura, type NovoChamadoDados, type Repositorio, type Tecnico } from './repositorio';
 import { comTimeout, supabase } from './supabase';
+import { tentarDeNovoSeRede } from './erros';
 import { textoDeCampo } from './texto';
 import { comprimirImagem } from './imagem';
+import { dataUrlParaBlob } from './perfil';
 import { lerPdfOuLogValidado, nomeSeguroAnexo } from './arquivo';
 import {
   ConflitoEdicaoError,
@@ -504,7 +506,10 @@ export function criarRepositorioSupabase(): Repositorio {
         // RPC ausente (v23 não executada): segue para o insert comum abaixo,
         // que nasce no nome de quem converteu — a tela avisa pelo dono.
       }
-      const { error } = convertido ? { error: null } : await comTimeout((signal) => cliente
+      // Falha de rede no insert repete uma vez sozinha: o id reservado é o
+      // mesmo, então se a primeira tentativa gravou e a resposta se perdeu,
+      // a segunda bate na PK e conta como criada (ehPkDuplicada abaixo).
+      const { error } = convertido ? { error: null } : await tentarDeNovoSeRede(() => comTimeout((signal) => cliente
         .from('chamados')
         .insert({
           id: idCliente,
@@ -529,7 +534,7 @@ export function criarRepositorioSupabase(): Repositorio {
               }
             : {}),
         })
-        .abortSignal(signal), 20_000, 'Não foi possível criar o chamado');
+        .abortSignal(signal), 20_000, 'Não foi possível criar o chamado'));
       // PK repetida = a tentativa anterior já tinha criado este chamado.
       if (error && !ehPkDuplicada(error, 'chamados')) falhou(error, 'Não foi possível criar o chamado');
       const id = idCliente;
@@ -822,9 +827,6 @@ export function criarRepositorioSupabase(): Repositorio {
     enviarAnexo: async (arquivo, usuario) => {
       const classe = classificarAnexo(arquivo);
       if ('erro' in classe) throw new Error(classe.erro);
-      const uuid = typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
       let blob: Blob;
       let contentType: string;
       let nome: string;
@@ -832,7 +834,9 @@ export function criarRepositorioSupabase(): Repositorio {
       if (classe.tipo === 'imagem') {
         // Reencoda para JPEG como na demo: EXIF/GPS do original não sobe.
         const dataUrl = await comprimirImagem(arquivo);
-        blob = await (await fetch(dataUrl)).blob();
+        // Sem fetch(dataUrl): decodifica local (fetch podia rejeitar com
+        // "Load failed" no Safari e derrubar o anexo sem rede envolvida).
+        blob = dataUrlParaBlob(dataUrl);
         contentType = 'image/jpeg';
         nome = nomeSeguroAnexo(arquivo.name, 'imagem');
         tamanho = blob.size;
@@ -847,14 +851,30 @@ export function criarRepositorioSupabase(): Repositorio {
         nome = nomeSeguroAnexo(arquivo.name, validado.tipo);
         tamanho = validado.bytes.length;
       }
-      const caminho = `${usuario.id ?? 'anonimo'}/${uuid}-${nome}`;
-      const { error } = await comTimeout(
-        cliente.storage.from('anexos').upload(caminho, blob, { contentType, upsert: false }),
-        60_000, 'Não foi possível enviar o arquivo',
-      );
-      falhou(error, 'Não foi possível enviar o arquivo');
-      const { data } = await comTimeout(cliente.storage.from('anexos').createSignedUrl(caminho, 3600), 15_000, 'Não foi possível assinar o arquivo');
-      return { id: `an-${Date.now()}`, nome, url: data?.signedUrl ?? caminho, tipo: classe.tipo, tamanho };
+      // Falha de rede no upload repete uma vez com nome novo (se a primeira
+      // subiu e a resposta se perdeu, o arquivo órfão fica no bucket privado
+      // sem linha apontando para ele — inofensivo; repetir no mesmo caminho
+      // com upsert:false daria "já existe" e perderia o anexo).
+      const caminho = await tentarDeNovoSeRede(async () => {
+        const uuid = typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+        const destino = `${usuario.id ?? 'anonimo'}/${uuid}-${nome}`;
+        const { error } = await comTimeout(
+          cliente.storage.from('anexos').upload(destino, blob, { contentType, upsert: false }),
+          60_000, 'Não foi possível enviar o arquivo',
+        );
+        falhou(error, 'Não foi possível enviar o arquivo');
+        return destino;
+      });
+      // Assinar é só para exibir agora: se a rede falhar aqui, o arquivo já
+      // subiu — devolve o caminho e a listagem assina depois (mapear).
+      let url = caminho;
+      try {
+        const { data } = await comTimeout(cliente.storage.from('anexos').createSignedUrl(caminho, 3600), 15_000, 'Não foi possível assinar o arquivo');
+        url = data?.signedUrl ?? caminho;
+      } catch { /* caminho basta; a próxima listagem assina */ }
+      return { id: `an-${Date.now()}`, nome, url, tipo: classe.tipo, tamanho };
     },
 
     recursosEstendidos: temRecursosEstendidos,

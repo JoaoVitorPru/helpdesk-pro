@@ -1,4 +1,5 @@
 import { anexarArquivos } from './lib/anexos';
+import { mensagemAmigavel } from './lib/erros';
 import { nomeSeguroAnexo } from './lib/arquivo';
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Download, ExternalLink, FileText, Minus, Star, TriangleAlert, X, type LucideIcon } from 'lucide-react';
@@ -892,7 +893,7 @@ export function SeletorAnexos({
     try {
       onChange(await anexarArquivos(arquivos, anexos, enviar, max));
     } catch (err) {
-      setErro(err instanceof Error ? err.message : 'Não foi possível anexar o arquivo.');
+      setErro(mensagemAmigavel(err, 'Não foi possível anexar o arquivo.'));
     } finally {
       setEnviando(false);
     }

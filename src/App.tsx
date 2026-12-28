@@ -74,6 +74,7 @@ import {
   usuarioDaSessao,
 } from './lib/contaReal';
 import { dataUrlParaBlob } from './lib/perfil';
+import { MENSAGEM_SEM_CONEXAO, ehErroDeRede } from './lib/erros';
 import {
   atalhosTeclaAtivos,
   avisosQuarentena,
@@ -514,6 +515,8 @@ function ehCampoDeTexto(alvo: EventTarget | null): boolean {
 }
 
 function mensagemErro(e: unknown, simples = true): string {
+  // Rede caiu: nem técnico nem solicitante ganham com "Load failed" cru.
+  if (ehErroDeRede(e)) return MENSAGEM_SEM_CONEXAO;
   const texto = e instanceof Error ? e.message : 'Ocorreu um erro inesperado.';
   // Técnico precisa do detalhe (ex.: qual SQL rodar); solicitante, não.
   if (!simples) return texto;

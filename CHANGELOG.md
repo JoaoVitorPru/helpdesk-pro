@@ -4,6 +4,39 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.26.1] — 2026-12-28
+
+Correção urgente a partir de print do dono na conta real (iPhone, logo
+depois da 8.26.0): anexar arquivo mostrou **"Load failed"** cru e abrir
+o chamado falhou com erro genérico. Investigação: o servidor estava
+saudável e o caminho comum de criação não mudou na 8.25/8.26 — as duas
+requisições (upload do anexo e insert do chamado) morreram na rede
+entre o aparelho e o Supabase, e o código não tratava essa rejeição:
+sem nova tentativa e com o TypeError cru do Safari indo à tela.
+894 testes unitários + 202 E2E; sem SQL novo (a v23 segue aguardando o
+painel e não tem relação com esta falha).
+
+### Rede que cai no meio não derruba o chamado
+- `comTimeout` traduz a rejeição de rede na origem ("Load failed" /
+  "Failed to fetch" → "…: sem conexão com o servidor agora. Confira a
+  internet e tente de novo.") e marca `ErroDeRede` (`lib/erros.ts`).
+- Operação idempotente repete **uma vez sozinha** após ~1,2 s: insert
+  do chamado (mesmo id reservado; se a primeira gravou e a resposta se
+  perdeu, a segunda bate na PK e conta como criada, sem duplicar) e
+  upload do anexo (nome novo por tentativa). Erro de negócio/permissão
+  não repete.
+- Assinar a URL do anexo depois do upload vira tolerante: se a rede
+  falhar ali, o arquivo já subiu e a listagem assina depois — não
+  perde o anexo por causa da prévia.
+- Imagem anexada não passa mais por `fetch(dataUrl)` (mais uma
+  requisição que podia rejeitar no Safari): decodifica local com o
+  `dataUrlParaBlob` que o perfil já usava.
+- Pontos de tela que exibiam `err.message` cru (seletor de anexos,
+  colar print, toast de erro) passam por `mensagemAmigavel`.
+- Resumo da triagem coerente com os campos: com Prioridade escolhida
+  à mão (Crítica no print), o explicador não diz mais "prioridade
+  média" — só cita o que ainda é sugestão, com o valor do campo.
+
 ## [8.26.0] — 2026-12-28
 
 Tela **Novo chamado** refeita no celular a pedido do dono, com print do
