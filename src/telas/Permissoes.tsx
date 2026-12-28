@@ -118,10 +118,12 @@ export function TelaPermissoes({
       )}
       {contaReal && (
         <p className="aviso-simulacao">
-          Esta matriz controla o que cada cargo vê e faz no app, mas o servidor tem limites
-          fixos por cargo que a matriz não afrouxa. Conceder além do limite não libera a
-          ação no servidor — a alteração ficaria só neste navegador, e o app avisa quando
-          isso acontece. Caixas travadas abaixo são os limites já conhecidos.
+          Esta matriz controla o que cada cargo vê e faz no app. Com a v23 no servidor,
+          retirar uma permissão também fecha a escrita no servidor nas áreas amarradas
+          (caixa de e-mail, status, CMDB, campo, contratos, catálogo, automação,
+          integrações, equipes, governança, retenção, importação e a conversão
+          vinculada). O contrário não vale: limites fixos por cargo no servidor não
+          afrouxam pela matriz — as caixas travadas abaixo são esses limites.
         </p>
       )}
 

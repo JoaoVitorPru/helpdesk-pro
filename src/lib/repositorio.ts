@@ -63,8 +63,12 @@ export interface NovoChamadoDados {
   prioridade: Prioridade;
   departamento: string;
   anexos: Anexo[];
-  /** Quem pediu, quando um técnico registra em nome de outra pessoa (ex.: e-mail). Só na demo; no Supabase o RLS exige o próprio usuário. */
+  /** Quem pediu, quando um técnico registra em nome de outra pessoa (ex.: e-mail). Na demo vira o solicitante; na conta real, quem manda é a RPC de conversão (v23) pelo e-mail de quem pediu. */
   solicitante?: string;
+  /** Conversão de e-mail/chat: na conta real usa a RPC criar_chamado_convertido (v23), que nasce o chamado na conta de quem pediu se ela existir; sem a v23, cai no caminho antigo (nome de quem converteu, com aviso). */
+  converterDe?: 'email' | 'chat';
+  /** Conversa de origem (chat): o servidor usa o visitante_id dela, não o e-mail digitado. */
+  conversaId?: string;
   origem?: OrigemChamado;
   emailRemetente?: string | null;
   servicoId?: string | null;

@@ -2260,6 +2260,19 @@ function Aplicacao() {
 
   // ---- e-mail → chamado ------------------------------------------------------
 
+  /** Resultado real da conversão na conta real: vinculado ou aviso honesto. */
+  function avisarConversao(novo: Chamado, quemSemConta: string | null) {
+    if (modoAcesso !== 'supabase' || !usuario) return;
+    if (novo.solicitanteId && novo.solicitanteId !== usuario.id)
+      notificar(`O ${novo.codigo} ficou no nome de ${novo.solicitante}, que acompanha pelo portal.`);
+    else if (quemSemConta)
+      notificar(
+        `Atenção: o ${novo.codigo} ficou no seu nome. ${quemSemConta} não foi vinculado a uma conta ` +
+          'e não verá o chamado no portal; quem pediu ficou registrado como requerente.',
+        'erro',
+      );
+  }
+
   async function converterEmail(item: ItemCaixa, classificacao: { categoria: Categoria; prioridade: Prioridade }, pessoa: string) {
     if (!usuario) return;
     if (!pode('email.gerenciar')) { notificar('Seu cargo não gerencia a caixa de e-mail.', 'erro'); return; }
@@ -2275,18 +2288,14 @@ function Aplicacao() {
       anexos: [],
       solicitante: base.solicitante,
       origem: 'email',
+      converterDe: 'email',
       emailRemetente: base.emailRemetente,
       triagem: registrarTriagem(sugestao, classificacao),
     });
     if (!novo) return;
     atualizarOp('caixa', (l) => l.map((x) => (x.id === item.id ? { ...x, estado: 'convertido', chamadoCodigo: novo.codigo } : x)));
     notificar(`E-mail convertido no chamado ${novo.codigo}.`);
-    if (modoAcesso === 'supabase')
-      notificar(
-        `Atenção: o ${novo.codigo} ficou no seu nome. Quem enviou (${item.email}) não foi vinculado ` +
-          'a uma conta e não verá o chamado no portal; o remetente ficou registrado como requerente no chamado.',
-        'erro',
-      );
+    avisarConversao(novo, item.email.toLowerCase() !== (usuario.email ?? '').toLowerCase() ? `Quem enviou (${item.email})` : null);
   }
 
   const divergenciasConfirmadas = useRef(new Set<string>());
@@ -2593,10 +2602,13 @@ function Aplicacao() {
       prioridade: d.prioridade,
       departamento: 'Administrativo',
       anexos: [],
-      // Na demo o chamado fica no nome de quem conversou; na conta real o
-      // servidor registra no nome de quem converteu (policy de criação exige
-      // solicitante = quem cria) e o e-mail de quem pediu fica como requerente.
+      // Na demo o chamado fica no nome de quem conversou; na conta real a
+      // RPC de conversão (v23) nasce o chamado na conta de quem pediu, se
+      // o e-mail da conversa tiver conta ativa — senão fica no nome de
+      // quem converteu, com aviso abaixo.
       solicitante: d.solicitante,
+      converterDe: 'chat',
+      conversaId: conversa.id,
       emailRemetente: conversa.email ?? null,
     });
     if (!novo) return null;
@@ -2604,12 +2616,7 @@ function Aplicacao() {
     atualizarOp('conversas', (l) => l.map((c) => (c.id === conversa.id ? vincularChamado(c, novo.codigo) : c)));
     auditar('chat.converter', novo.codigo, `conversa com ${conversa.visitante}`);
     notificar(`Conversa virou o chamado ${novo.codigo}.`);
-    if (modoAcesso === 'supabase')
-      notificar(
-        `Atenção: o ${novo.codigo} ficou no seu nome. ${conversa.visitante} não foi vinculado a uma conta ` +
-          'e não verá o chamado no portal; quem pediu ficou registrado como requerente no chamado.',
-        'erro',
-      );
+    avisarConversao(novo, conversa.visitante);
     return novo.codigo;
   }
 

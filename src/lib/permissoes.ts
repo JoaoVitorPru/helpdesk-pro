@@ -8,9 +8,11 @@
 // `pode()` antes de mostrar ou executar qualquer coisa.
 //
 // Honestidade: na demonstração e nos cadastros deste navegador, a barreira é
-// da interface + regras. Na conta real, o RLS do Supabase continua impondo a
-// separação técnico/solicitante no banco; cargo fino no banco exige a coluna
-// `cargo` em perfis (supabase/v7.sql, incluído e não executado).
+// da interface + regras. Na conta real, o RLS do Supabase impõe a separação
+// técnico/solicitante e o piso fixo por cargo; desde a v23 o servidor também
+// consulta esta matriz (tenho_permissao) para APERTAR a escrita das áreas
+// amarradas e a conversão de e-mail/chat — retirar aqui fecha lá, conceder
+// além do piso continua não liberando (docs/adr/0006).
 
 import type { CargoId, Usuario } from './domain';
 import type { TelaApp } from './papeis';

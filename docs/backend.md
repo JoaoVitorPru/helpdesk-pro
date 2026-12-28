@@ -75,22 +75,33 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     `(select auth.uid())`/`(select helper())` via `ALTER POLICY`
     programático e idempotente, sem mudar semântica. Sem ela tudo
     funciona, só mais lento conforme a base cresce.
-17. `supabase/v22-anexos-pdf-log.sql` **por último** — anexos (8.18): o
+17. `supabase/v22-anexos-pdf-log.sql` — anexos (8.18): o
     bucket privado `anexos` passa a aceitar `application/pdf` e
     `text/plain` além de imagem (mesmo teto de 5 MB, mesmas policies).
     Executada em 27/12/2026; a parte do cliente ligou na 8.23 (validação
     de conteúdo: assinatura `%PDF-`, texto sem binário/HTML disfarçado;
     galeria mostra PDF/log como cartão de arquivo com URL assinada).
+18. `supabase/v23-conversao-e-matriz.sql` **por último** — conversão e
+    matriz (8.25): RPC `criar_chamado_convertido` (chamado de e-mail/chat
+    nasce na conta ativa de quem pediu, pelo e-mail; sem conta, no nome
+    de quem converteu, com `vinculado=false`) e `tenho_permissao` +
+    policies restritivas que amarram a escrita das áreas listadas à
+    matriz editável — retirar permissão na tela fecha no servidor,
+    conceder além do piso continua não liberando (ADR 0006). Matriz
+    padrão semeada só onde não há linha. **Ainda não executada no
+    projeto publicado** (pendente do dono, 28/12/2026): sem ela, o app
+    converte do jeito antigo e avisa.
 
 Rodar fora da ordem deixa furos, e **reexecutar arquivo antigo depois dos
 novos reabre furos** (policy permissiva soma por OR) — a única exceção é a
 segunda passada da v17 depois da v18 (passo 13), que só valida constraints
 e não toca em policy. Fora isso, o último arquivo executado deve ser
-sempre o mais novo; a cadeia termina na v22. No projeto publicado ela já
+sempre o mais novo; a cadeia termina na v23. No projeto publicado ela já
 foi executada até a v22: schema–v9 em 23/12/2026; v10–v14, v15+v16 e
 v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026 (v20 executada às
 23h28, com templates de convite/reautenticação reaplicados no painel);
-v21 e v22 executadas em 27/12/2026. v8 em diante são transacionais;
+v21 e v22 executadas em 27/12/2026; a v23 aguarda execução do dono.
+v8 em diante são transacionais;
 schema/v4/v6/v7 não têm begin/commit. Validação reproduzível da cadeia
 inteira (duas passadas + RLS por papel, Postgres local): `npm run test:banco`.
 

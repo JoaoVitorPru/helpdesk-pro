@@ -311,7 +311,7 @@ describe('avaliar e comentário público via atualização (onda 3)', () => {
     const salvo = await repo.avaliar(chamadoTeste({ id: 'c1' }), 5);
     expect(salvo.satisfacao).toBe(5);
     const rpc = ops().find((o) => o.tabela === 'rpc:avaliar_chamado');
-    expect(rpc?.payload).toEqual({ p_chamado: 'c1', p_nota: 5 });
+    expect(rpc!.payload).toEqual({ p_chamado: 'c1', p_nota: 5 });
     expect(ops().some((o) => o.tabela === 'chamados' && o.acao === 'update')).toBe(false);
   });
 
@@ -342,5 +342,58 @@ describe('avaliar e comentário público via atualização (onda 3)', () => {
     expect(linhas).toHaveLength(1);
     expect(linhas[0]!.interna).toBe(false);
     expect(linhas[0]!.automatico).toBe(true);
+  });
+});
+
+describe('conversão de e-mail/chat (v23, Onda 3 do sprint)', () => {
+  const dadosConversao = {
+    titulo: 'Computador não liga', descricao: 'O computador da recepção não liga desde cedo.',
+    categoria: 'Hardware' as const, prioridade: 'alta' as const, departamento: 'Administrativo',
+    anexos: [], solicitante: 'Fernanda Rocha', origem: 'email' as const,
+    converterDe: 'email' as const, emailRemetente: 'fernanda@empresa.example',
+  };
+
+  it('com a v23, converte pela RPC e o dono é quem pediu (sem insert comum)', async () => {
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.tabela === 'rpc:criar_chamado_convertido')
+        return { data: [{ chamado_id: 'c9', chamado_codigo: 'CH-2001', dono_id: 'u-fernanda', dono_nome: 'Fernanda Rocha', vinculado: true, ja_existia: false }] };
+      if (op.tabela === 'chamados' && op.acao === 'select')
+        return { data: linha(String(op.filtros[0]?.[1]), { solicitante: { nome: 'Fernanda Rocha' }, solicitante_id: 'u-fernanda' }) };
+      return {};
+    });
+    const criado = await criarRepositorioSupabase().criarChamado(dadosConversao, usuario);
+    expect(criado.solicitanteId).toBe('u-fernanda');
+    expect(criado.solicitante).toBe('Fernanda Rocha');
+    const rpc = ops().find((o) => o.tabela === 'rpc:criar_chamado_convertido');
+    expect((rpc!.payload as { p_email: string }).p_email).toBe('fernanda@empresa.example');
+    expect(ops().some((o) => o.tabela === 'chamados' && o.acao === 'insert')).toBe(false);
+  });
+
+  it('sem a v23 (RPC ausente), cai no insert comum no nome de quem converteu', async () => {
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.tabela === 'rpc:criar_chamado_convertido')
+        return { error: { code: 'PGRST202', message: 'Could not find the function public.criar_chamado_convertido in the schema cache' } };
+      if (op.tabela === 'chamados' && op.acao === 'select')
+        return { data: linha(String(op.filtros[0]?.[1]), { solicitante: { nome: 'Alex Ribeiro' }, solicitante_id: 'u-tecnico' }) };
+      return {};
+    });
+    const criado = await criarRepositorioSupabase().criarChamado(dadosConversao, usuario);
+    expect(criado.solicitanteId).toBe('u-tecnico');
+    const insert = ops().find((o) => o.tabela === 'chamados' && o.acao === 'insert');
+    expect((insert!.payload as { solicitante_id: string }).solicitante_id).toBe('u-tecnico');
+  });
+
+  it('RPC recusa pela matriz: erro honesto e NENHUM insert comum furando', async () => {
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.tabela === 'rpc:criar_chamado_convertido')
+        return { error: { message: 'A permissão email.gerenciar foi retirada do seu cargo na matriz de permissões.' } };
+      return {};
+    });
+    await expect(criarRepositorioSupabase().criarChamado(dadosConversao, usuario))
+      .rejects.toThrow(/retirada do seu cargo/);
+    expect(ops().some((o) => o.tabela === 'chamados' && o.acao === 'insert')).toBe(false);
   });
 });

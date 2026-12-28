@@ -26,6 +26,9 @@ import v17Sql from '../../supabase/v17-validar-constraints.sql?raw';
 import v18Sql from '../../supabase/v18-auditoria-onda3.sql?raw';
 import v19Sql from '../../supabase/v19-perfil.sql?raw';
 import v20Sql from '../../supabase/v20-cargo-admin.sql?raw';
+import v21Sql from '../../supabase/v21-performance-rls.sql?raw';
+import v22Sql from '../../supabase/v22-anexos-pdf-log.sql?raw';
+import v23Sql from '../../supabase/v23-conversao-e-matriz.sql?raw';
 
 const arquivos: Array<[string, string]> = [
   ['schema.sql', schemaSql],
@@ -46,6 +49,9 @@ const arquivos: Array<[string, string]> = [
   ['v18-auditoria-onda3.sql', v18Sql],
   ['v19-perfil.sql', v19Sql],
   ['v20-cargo-admin.sql', v20Sql],
+  ['v21-performance-rls.sql', v21Sql],
+  ['v22-anexos-pdf-log.sql', v22Sql],
+  ['v23-conversao-e-matriz.sql', v23Sql],
 ];
 
 describe('SQL do Supabase — cast ::regclass proibido', () => {

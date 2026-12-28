@@ -379,6 +379,14 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   notificações em primeira pessoa, erro de bastidor traduzido só
   para quem pede ajuda (técnico vê o detalhe). 881 unitários + 197
   E2E + 202 de banco; sem SQL novo.
+- **8.25 (Onda 3 do sprint)**: chamado convertido de e-mail/chat nasce na
+  conta de quem pediu (e-mail confirmado ou conta autenticada da conversa;
+  sem conta, no nome de quem converteu, com aviso) e a matriz de permissões
+  passa a valer também no servidor para apertar a escrita das áreas
+  amarradas — nunca para afrouxar o piso por cargo (ADR 0006). SQL novo
+  `supabase/v23-conversao-e-matriz.sql` versionado e **aguardando execução
+  no painel**; sem ele o app converte do jeito antigo e avisa. 887
+  unitários + 197 E2E + 221 de banco.
 
 ### O que é real e o que é simulado
 
@@ -407,7 +415,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política sincroniza com `supabase/v14.sql` (executado em 24/12/2026) |
 | Marketplace | conectar/desconectar simulado e registrado; nativas já funcionam | igual; WhatsApp oficial exige custo aprovado |
 | Problemas, mudanças e plantão (ITIL) | `localStorage`, com atribuição automática ao plantonista | neste navegador; com `supabase/v7.sql`, tabelas + RLS no banco |
-| Cargos e permissões | matriz aplicada nas regras do app (testada) | matriz sincroniza (v16, só admin edita) e a RLS escreve por cargo fino |
+| Cargos e permissões | matriz aplicada nas regras do app (testada) | matriz sincroniza (v16, só admin edita); RLS escreve por cargo fino e, com a v23, retirar permissão fecha a escrita amarrada também no servidor (conceder além do piso não libera) |
 | Backup | arquivo JSON completo da demonstração, restaurável | arquivo dos cadastros locais; backup do banco é o do Supabase (não substituído) |
 | Aplicativo (PWA) | instalável, atalhos, offline, notificação local | igual; push com app fechado e lojas **não** incluídos (caminho documentado) |
 | Distribuição automática, nota interna/@menção, seguidores, merge/split, pai/filho | `localStorage`, regras puras em `src/lib/fila.ts` | colunas + RLS de `supabase/v10.sql` (detectadas; sem a migração, recusado com aviso — nota interna nunca vira comentário público); configuração da distribuição sincroniza (v16) |
@@ -451,7 +459,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 881 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Vitest** — 887 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
 - **Playwright** — 197 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
@@ -472,7 +480,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
   rotulado na interface. O **chat logado é real** (banco, entre aparelhos);
   sem login, fica neste navegador. Chamados/comentários/anexos e cadastros
   da conta real são reais (Supabase); a cadeia SQL foi executada no projeto
-  publicado até `supabase/v22-anexos-pdf-log.sql` (v21 e v22 executadas em 27/12/2026).
+  publicado até `supabase/v22-anexos-pdf-log.sql` (v21 e v22 executadas em 27/12/2026; v23 versionada, aguardando execução).
 - **Widget × Docker**: o widget embutível abre em iframe na publicação do
   GitHub Pages, mas **não** na imagem Docker (nginx bloqueia iframe em tudo,
   e a rota `#/widget` no hash não chega ao servidor). Liberar só o widget no
@@ -544,7 +552,7 @@ A **anon key é pública por design**: ela identifica o projeto no navegador e n
 Para rodar localmente com outro projeto Supabase:
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
-2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v22-anexos-pdf-log.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v22 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em 27/12/2026 — ver `SECURITY.md`).
+2. No SQL Editor, rode a cadeia SQL **inteira e na ordem** do runbook em [`docs/backend.md`](docs/backend.md) — é a única fonte da ordem (schema → … → `supabase/v23-conversao-e-matriz.sql` por último). Não pare na v9 e **não reexecute arquivo antigo depois dos novos**: isso reabre furos de RLS (policy permissiva soma por OR). No projeto publicado, a cadeia já foi executada até a v22 (schema–v9 em 23/12/2026; v10–v18 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em 27/12/2026; v23 aguardando execução — ver `SECURITY.md`).
 3. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
 4. `npm run dev` — o login mostrará demonstração local e conta real.
 
@@ -583,11 +591,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 878 testes unitários
+# ✓ 887 testes unitários
 npm run test:banco
-# ✓ 202 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22, Postgres local)
+# ✓ 221 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22 + conversão/matriz v23, Postgres local)
 npm run test:e2e
-# ✓ 193 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 197 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)
@@ -712,6 +720,7 @@ supabase/
   v20-cargo-admin.sql  RPC de admin para trocar cargo de pessoa (executado 26/12/2026)
   v21-performance-rls.sql índices de FK + policies (select auth.uid()) (executado 27/12/2026)
   v22-anexos-pdf-log.sql bucket anexos aceita PDF/texto além de imagem (executado 27/12/2026; cliente ligado na 8.23)
+  v23-conversao-e-matriz.sql conversão vinculada + matriz no servidor (aguardando execução no painel)
 docker/nginx.conf      servidor estático da imagem
 Dockerfile, docker-compose.yml, .dockerignore
 e2e/                   testes Playwright (fluxo principal, UX, papéis, mobile, 4.0, ondas 1–4, completude)
@@ -724,7 +733,7 @@ Auditoria registrada em [`SECURITY.md`](SECURITY.md), com achados por
 severidade. No projeto publicado, a cadeia SQL já foi executada até
 `supabase/v22-anexos-pdf-log.sql` (schema–v9 em 23/12/2026; v10–v14, v15+v16 e
 v17→v18→v17 em 24/12/2026; v19 e v20 em 26/12/2026; v21 e v22 em
-27/12/2026). Para recriar o backend do zero, a ordem única e obrigatória está
+27/12/2026; v23 aguardando execução). Para recriar o backend do zero, a ordem única e obrigatória está
 em [`docs/backend.md`](docs/backend.md); reexecutar arquivo antigo depois
 dos novos reabre furos. Histórico de versões em
 [`CHANGELOG.md`](CHANGELOG.md); cada versão tem tag e release no GitHub.
@@ -732,7 +741,7 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 878 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 887 testes unitários,
 `npm audit --audit-level=high`, build e 179 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

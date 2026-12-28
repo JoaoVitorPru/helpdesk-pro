@@ -1,6 +1,14 @@
 # Segurança — HelpDesk Pro
 
-Última conferência: **27/12/2026** (v8.18.1) — maratona de revisão em
+Última conferência: **28/12/2026** (v8.25.0, Onda 3 do sprint) — revisão
+independente do Claude Code Pro sobre a v23 (conversão vinculada +
+matriz no servidor) e o cliente: achados corrigidos na mesma onda
+(e-mail não confirmado recebendo chamado, e-mail falso no chat
+injetando chamado em terceiro, regex de "RPC ausente" largo, corrida
+de idempotência). A v23 está versionada e provada no harness local
+(221 verificações), mas **ainda não executada no projeto publicado**
+(cadeia executada até a v22) — até o dono rodar no painel, conversão e
+matriz se comportam como antes, com aviso. Antes: **27/12/2026** (v8.18.1) — maratona de revisão em
 3 ondas (v8.16–v8.18, lentes independentes de solicitante, técnico,
 backend/e-mail, performance e acessibilidade, com Claude Code Pro) e
 correção do SSO honesto (v8.18.1: botão corporativo só com o provedor
@@ -45,7 +53,7 @@ preparou `supabase/v17-validar-constraints.sql`: valida as 42
 constraints NOT VALID da cadeia (v9 §7, v15 §9, v16) inventariando
 `pg_constraint` sem lista fixa, com falha isolada por constraint e
 relatório de violadores — sem alterar dado. Provado localmente
-(`npm run test:banco`, hoje 202 verificações com a cadeia até a v22: inventário exato, dados nos
+(`npm run test:banco`, hoje 221 verificações com a cadeia até a v23: inventário exato, dados nos
 limites, 42 violadores rejeitados, violador antigo isolado); executada
 no projeto publicado em 24/12/2026 (42 constraints validadas, depois as
 3 novas da v18; 0 NOT VALID restantes). Antes: 23/12/2026, em

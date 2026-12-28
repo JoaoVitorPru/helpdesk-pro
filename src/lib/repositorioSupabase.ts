@@ -446,11 +446,12 @@ export function criarRepositorioSupabase(): Repositorio {
       const v10 = await temFilaV10();
       if ((dados.paiId || dados.seguidores?.length) && !v10)
         throw new Error('Para chamado filho/CC na conta real, rode supabase/v10.sql no projeto. Nada foi criado.');
-      // RLS: quem cria é sempre o próprio usuário (a policy de criação exige
+      // RLS: criação comum é sempre o próprio usuário (a policy exige
       // solicitante_id = auth.uid() e o trigger congela a coluna depois).
-      // Pedido convertido de e-mail/chat fica no nome de quem converteu; quem
-      // pediu fica registrado como requerente no texto, no histórico e em
-      // email_remetente — vincular à conta da pessoa exige RPC nova no banco.
+      // Conversão de e-mail/chat vai pela RPC criar_chamado_convertido
+      // (v23): o chamado nasce na conta de quem pediu, se ela existir e
+      // estiver ativa; sem conta (ou sem a v23 no banco), nasce no nome de
+      // quem converteu e a tela avisa — nunca finge vínculo.
       const quem = dados.solicitante?.trim() || usuario.nome;
       // Id gerado aqui e reaproveitado se a pessoa tentar de novo o MESMO
       // pedido: timeout depois do commit + nova tentativa bate na PK em vez
@@ -462,7 +463,48 @@ export function criarRepositorioSupabase(): Repositorio {
         dados.anexos.map((a) => a.url),
       );
       const idCliente = reservaChamados.reservar(chaveReserva);
-      const { error } = await comTimeout((signal) => cliente
+      // Dono confirmado pelo servidor na conversão (para o retorno montado
+      // se a busca falhar); criação comum é sempre quem está logado.
+      let donoId: string = usuario.id;
+      let donoNome: string = usuario.nome;
+      let codigoConfirmado: string | null = null;
+      let convertido = false;
+      if (dados.converterDe) {
+        const { data, error: erroRpc } = await comTimeout((signal) => cliente
+          .rpc('criar_chamado_convertido', {
+            p_id: idCliente,
+            p_origem: dados.converterDe,
+            p_email: dados.emailRemetente ?? null,
+            p_titulo: dados.titulo,
+            p_descricao: dados.descricao,
+            p_categoria: dados.categoria,
+            p_prioridade: dados.prioridade,
+            p_departamento: dados.departamento,
+            p_empresa_id: dados.empresaId ?? usuario.empresaId ?? null,
+            p_triagem: dados.triagem ?? null,
+            p_conversa_id: dados.conversaId ?? null,
+          })
+          .abortSignal(signal), 20_000, 'Não foi possível criar o chamado');
+        if (!erroRpc) {
+          const linha = (Array.isArray(data) ? data[0] : data) as
+            | { chamado_codigo?: unknown; dono_id?: unknown; dono_nome?: unknown }
+            | undefined;
+          if (typeof linha?.dono_id === 'string') donoId = linha.dono_id;
+          if (typeof linha?.dono_nome === 'string' && linha.dono_nome) donoNome = textoDeCampo(linha.dono_nome, 120);
+          if (typeof linha?.chamado_codigo === 'string') codigoConfirmado = linha.chamado_codigo;
+          convertido = true;
+        } else if (!(erroRpc.code === 'PGRST202' || erroRpc.code === '42883' || /could not find the function/i.test(erroRpc.message ?? ''))) {
+          // RPC existe e recusou (cargo/matriz): NÃO cai no insert comum,
+          // que furaria a permissão retirada na matriz. Mensagem da RPC já
+          // é em português e segura para a tela.
+          const m = erroRpc.message ?? '';
+          if (/^(Seu cargo|A permissão|Sessão inválida|Conversão inválida)/.test(m)) throw new Error(m);
+          falhou(erroRpc, 'Não foi possível criar o chamado');
+        }
+        // RPC ausente (v23 não executada): segue para o insert comum abaixo,
+        // que nasce no nome de quem converteu — a tela avisa pelo dono.
+      }
+      const { error } = convertido ? { error: null } : await comTimeout((signal) => cliente
         .from('chamados')
         .insert({
           id: idCliente,
@@ -514,11 +556,12 @@ export function criarRepositorioSupabase(): Repositorio {
         // próxima listagem/Realtime traz o código definitivo.
         const iso = new Date().toISOString();
         return comAviso(normalizarChamado({
-          id, codigo: 'CH-novo', titulo: textoDeCampo(dados.titulo, 200),
+          id, codigo: codigoConfirmado ?? 'CH-novo', titulo: textoDeCampo(dados.titulo, 200),
           descricao: textoDeCampo(dados.descricao, 20_000), categoria: dados.categoria,
-          // Espelho do servidor: solicitante é quem criou, não o remetente.
-          prioridade: dados.prioridade, status: 'aberto', solicitante: usuario.nome,
-          solicitanteId: usuario.id, departamento: textoDeCampo(dados.departamento, 200),
+          // Espelho do servidor: na conversão é o dono confirmado pela RPC
+          // (quem pediu, se tinha conta); na criação comum, quem criou.
+          prioridade: dados.prioridade, status: 'aberto', solicitante: donoNome,
+          solicitanteId: donoId, departamento: textoDeCampo(dados.departamento, 200),
           tecnico: null, tecnicoId: null, criadoEm: iso, atualizadoEm: iso,
           resolvidoEm: null, reaberturas: 0, resolucoes: 0, satisfacao: null,
           comentarios: [], historico: [], anexos: dados.anexos,

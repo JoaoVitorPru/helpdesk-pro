@@ -63,6 +63,7 @@ await db.exec(`
   create table auth.users (
     id uuid primary key,
     email text,
+    email_confirmed_at timestamptz,
     raw_user_meta_data jsonb not null default '{}'::jsonb
   );
   create or replace function auth.uid() returns uuid
@@ -975,6 +976,128 @@ for (const rodada of [1, 2]) {
     !bucket.allowed_mime_types.some((m) => m.includes('svg')),
     JSON.stringify(bucket));
 }
+
+// --- Conversão + matriz no servidor (v23, Onda 3 do sprint) ----------------
+// Chamado convertido nasce na conta de quem pediu; matriz editável aperta
+// a escrita no servidor sem afrouxar o piso fixo por cargo.
+const v23 = readFileSync(join(raiz, 'supabase', 'v23-conversao-e-matriz.sql'), 'utf8');
+for (const rodada of [1, 2]) {
+  const erroV23 = await tentar(v23);
+  ok(`v23: executa (rodada ${rodada})`, !erroV23, erroV23 ? String(erroV23.message).slice(0, 300) : '');
+  if (erroV23) { console.error(erroV23); process.exit(1); }
+}
+{
+  const linhas = await q(`select cargo_id, cardinality(permissoes)::int n
+    from public.cargos_permissoes order by cargo_id`);
+  const porCargo = Object.fromEntries(linhas.map((l) => [l.cargo_id, l.n]));
+  ok('v23: matriz padrão semeada (6 cargos, admin 31, solicitante 2)',
+    linhas.length === 6 && porCargo.admin === 31 && porCargo.solicitante === 2
+    && porCargo.tecnico === 13 && porCargo.atendente === 8,
+    JSON.stringify(porCargo));
+}
+await db.exec(`update auth.users set email_confirmed_at = now()
+  where id in ('${U.admin}', '${U.tecnico}', '${U.atendente}', '${U.solA}', '${U.solB}')`);
+const convId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+r = await como(U.tecnico, `select * from public.criar_chamado_convertido(
+  '${convId}', 'email', 'A@teste', 'Computador nao liga',
+  'O computador da recepcao nao liga desde cedo, ja troquei de tomada.',
+  'Hardware', 'alta', 'Administrativo', null, null)`);
+ok('v23: e-mail de quem tem conta nasce no nome dela (vinculado)',
+  !r.erro && r.rows[0].dono_id === U.solA && r.rows[0].vinculado === true
+  && r.rows[0].ja_existia === false, r.erro?.message ?? JSON.stringify(r.rows));
+r = await como(U.solA, `select id, empresa_id, origem from public.chamados where id='${convId}'`);
+ok('v23: solicitante vê o convertido no portal, com a empresa dela',
+  !r.erro && r.rows.length === 1 && r.rows[0].empresa_id === 'emp-a'
+  && r.rows[0].origem === 'email', r.erro?.message ?? JSON.stringify(r.rows));
+r = await como(U.tecnico, `select * from public.criar_chamado_convertido(
+  '${convId}', 'email', 'a@teste', 'Computador nao liga',
+  'O computador da recepcao nao liga desde cedo, ja troquei de tomada.',
+  'Hardware', 'alta', 'Administrativo', null, null)`);
+ok('v23: repetir a conversão devolve o mesmo chamado (idempotente)',
+  !r.erro && r.rows[0].ja_existia === true && r.rows[0].dono_id === U.solA,
+  r.erro?.message ?? JSON.stringify(r.rows));
+r = await como(U.tecnico, `select * from public.criar_chamado_convertido(
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'email', 'semconta@teste', 'Pedido de fora',
+  'Mensagem de quem ainda nao tem conta no portal de suporte.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: sem conta nasce no nome de quem converteu, vinculado=false',
+  !r.erro && r.rows[0].dono_id === U.tecnico && r.rows[0].vinculado === false,
+  r.erro?.message ?? JSON.stringify(r.rows));
+await como(U.solB, `insert into public.conversas_chat (id, visitante, email, origem, estado)
+  values ('conv-v23', 'Sol B', 'a@teste', 'portal', 'em_atendimento')`);
+r = await como(U.atendente, `select * from public.criar_chamado_convertido(
+  'cccccccc-cccc-cccc-cccc-cccccccccccc', 'chat', 'a@teste', 'Chat da Sol B',
+  'Conversa do chat ao vivo com a solicitante B sobre a senha.',
+  'Outro', 'media', 'Administrativo', null, null, 'conv-v23')`);
+ok('v23: chat nasce na conta autenticada da conversa, não no e-mail digitado',
+  !r.erro && r.rows[0].dono_id === U.solB && r.rows[0].vinculado === true,
+  r.erro?.message ?? JSON.stringify(r.rows));
+await db.exec(`insert into auth.users (id, email)
+  values ('12121212-1212-1212-1212-121212121212', 'carla@teste')`);
+r = await como(U.tecnico, `select * from public.criar_chamado_convertido(
+  '34343434-3434-3434-3434-343434343434', 'email', 'carla@teste', 'Conta nao confirmada',
+  'Conta criada com este e-mail mas nunca confirmada nao recebe o chamado.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: e-mail não confirmado não recebe chamado no nome da conta',
+  !r.erro && r.rows[0].dono_id === U.tecnico && r.rows[0].vinculado === false,
+  r.erro?.message ?? JSON.stringify(r.rows));
+r = await como(U.atendente, `select * from public.criar_chamado_convertido(
+  'dddddddd-dddd-dddd-dddd-dddddddddddd', 'email', 'a@teste', 'E-mail pelo atendente',
+  'Atendente nao gerencia a caixa de e-mail no servidor.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: atendente não converte e-mail (piso do servidor)', !!r.erro);
+r = await como(U.solA, `select * from public.criar_chamado_convertido(
+  'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'email', 'b@teste', 'Forjado',
+  'Solicitante nao converte pedido em nome de outra pessoa.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: solicitante não converte em nome de outro', !!r.erro);
+r = await como(U.auditor, `select * from public.criar_chamado_convertido(
+  'ffffffff-ffff-ffff-ffff-ffffffffffff', 'chat', 'a@teste', 'Auditor convertendo',
+  'Auditor e somente leitura, nao converte conversa nenhuma.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: auditor não converte', !!r.erro);
+r = await comoAnon(`select * from public.criar_chamado_convertido(
+  '99999999-9999-9999-9999-999999999999', 'email', 'a@teste', 'Anon',
+  'Anonimo nao converte nada no servidor de suporte.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: anon não converte', !!r.erro);
+// Matriz aperta: tirar email.gerenciar do técnico fecha RPC e caixa_email.
+r = await como(U.admin, `update public.cargos_permissoes
+  set permissoes = array_remove(permissoes, 'email.gerenciar')
+  where cargo_id = 'tecnico' returning cargo_id`);
+ok('v23: admin edita a matriz', !r.erro && r.rows.length === 1, r.erro?.message);
+r = await como(U.tecnico, `select * from public.criar_chamado_convertido(
+  '88888888-8888-8888-8888-888888888888', 'email', 'a@teste', 'Sem permissao',
+  'Permissao retirada na matriz fecha a conversao no servidor.',
+  'Outro', 'media', 'Administrativo', null, null)`);
+ok('v23: retirar email.gerenciar na matriz fecha a conversão', !!r.erro);
+r = await como(U.tecnico, `insert into public.caixa_email (id, nome, email, assunto, corpo)
+  values ('cx-v23', 'Teste', 'a@teste', 'Oi', 'corpo')`);
+ok('v23: retirar email.gerenciar na matriz fecha a caixa no servidor', !!r.erro);
+await como(U.admin, `update public.cargos_permissoes
+  set permissoes = array_append(permissoes, 'email.gerenciar')
+  where cargo_id = 'tecnico'`);
+// Matriz não afrouxa: conceder email.gerenciar ao atendente não abre o piso.
+await como(U.admin, `update public.cargos_permissoes
+  set permissoes = array_append(permissoes, 'email.gerenciar')
+  where cargo_id = 'atendente'`);
+r = await como(U.atendente, `insert into public.caixa_email (id, nome, email, assunto, corpo)
+  values ('cx-v23b', 'Teste', 'a@teste', 'Oi', 'corpo')`);
+ok('v23: conceder além do piso não libera a caixa para atendente', !!r.erro);
+await como(U.admin, `update public.cargos_permissoes
+  set permissoes = array_remove(permissoes, 'email.gerenciar')
+  where cargo_id = 'atendente'`);
+// Restritiva em outra área: tirar cmdb.gerenciar do técnico fecha o CMDB.
+await como(U.admin, `update public.cargos_permissoes
+  set permissoes = array_remove(permissoes, 'cmdb.gerenciar')
+  where cargo_id = 'tecnico'`);
+r = await como(U.tecnico, `insert into public.cmdb_itens (id, nome, tipo) values ('cmdb-v23','Servidor V23','ativo')`);
+ok('v23: retirar cmdb.gerenciar na matriz fecha o CMDB no servidor', !!r.erro);
+await como(U.admin, `update public.cargos_permissoes
+  set permissoes = array_append(permissoes, 'cmdb.gerenciar')
+  where cargo_id = 'tecnico'`);
+r = await como(U.tecnico, `insert into public.cmdb_itens (id, nome, tipo) values ('cmdb-v23','Servidor V23','ativo') returning id`);
+ok('v23: devolver a permissão reabre a escrita', !r.erro, r.erro?.message);
 
 console.log(`\n${passaram} verificações passaram, ${falhas.length} falharam.`);
 if (falhas.length) { console.log('Falhas:', falhas.join('; ')); process.exit(1); }

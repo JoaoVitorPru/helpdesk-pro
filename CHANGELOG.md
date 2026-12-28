@@ -4,6 +4,53 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.25.0] — 2026-12-28
+
+Onda 3 do sprint: **chamado convertido nasce de quem pediu** e a
+**matriz de permissões passa a valer também no servidor — para apertar,
+nunca para afrouxar**. 887 testes unitários + 197 E2E + 221 verificações
+de banco. SQL novo versionado (`supabase/v23-conversao-e-matriz.sql`),
+**ainda não executado no projeto publicado**: até o dono rodar no
+painel, o app converte do jeito antigo e avisa, sem fingir vínculo.
+
+### Conversão vinculada (v23)
+- Nova RPC `criar_chamado_convertido`: exige o piso fixo de cargo
+  (e-mail: admin/sênior/técnico; chat: + atendente) **e** a permissão na
+  matriz editável. No e-mail, procura quem pediu em conta ativa com
+  e-mail confirmado e o chamado nasce no nome dela (empresa e
+  departamento do perfil dela; ela acompanha pelo portal). No chat, o
+  dono é a conta autenticada da conversa (`visitante_id`), nunca o
+  e-mail digitado nela. Sem conta, nasce no nome de quem converteu e a
+  tela continua avisando. Idempotente pelo id reservado; recusa da RPC
+  não cai para o insert comum (furaria a permissão retirada).
+- A tela diz o resultado real: "ficou no nome de X, que acompanha pelo
+  portal" ou o aviso de não vinculado. E-mail do próprio técnico não
+  gera aviso errado.
+
+### Matriz honesta no servidor (v23, ADR 0006)
+- `tenho_permissao()` + policies **restritivas** amarram a escrita de
+  caixa de e-mail, status, CMDB, campo, governança do assistente,
+  retenção, importação, contratos, automação, catálogo, integrações,
+  equipes e da própria matriz: retirar permissão na tela agora fecha
+  também pela API. Conceder além do piso fixo continua não liberando —
+  a tela já travava essas caixas e continua dizendo isso.
+- Matriz padrão semeada só onde não há linha (edição do admin nunca é
+  sobrescrita). Leitura e tabelas com dono próprio ficam fora, de
+  propósito e documentado no ADR.
+- Revisão independente do Claude Code Pro sobre o SQL e o cliente
+  achou e a mesma onda corrigiu: e-mail não confirmado recebendo
+  chamado, e-mail falso no chat injetando chamado em terceiro, regex de
+  "RPC ausente" largo demais e corrida de idempotência com erro cru.
+
+### Limites declarados
+- A v23 não foi executada no banco real nem testada na conta real/iPhone
+  nesta onda — a prova é o harness em Postgres local (cadeia inteira,
+  duas passadas, matriz negativa) e os testes do cliente com Supabase
+  falso. Quem gerencia a caixa descobre ao converter se o remetente tem
+  conta (necessário para vincular; cada conversão é um chamado
+  auditado). Abrir chamado no próprio nome pela API continua direito de
+  qualquer técnico.
+
 ## [8.24.0] — 2026-12-27
 
 Onda 2 do sprint, antecipada pelo Jota ("pode passar já pra próxima

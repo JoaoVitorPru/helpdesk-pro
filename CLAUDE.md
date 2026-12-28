@@ -47,7 +47,8 @@ técnico/solicitante); mudança de SQL pede `test:banco`.
    Nunca reexecute arquivo antigo depois dos novos: policy permissiva
    soma por OR e reabre furo de RLS. SQL novo entra como arquivo
    versionado idempotente; executar no painel é decisão do dono.
-   Cadeia executada no projeto publicado até a v22 (27/12/2026).
+   Cadeia executada no projeto publicado até a v22 (27/12/2026); v23
+   versionada e aguardando o dono executar no painel.
 5. **Identidade aprovada:** emblema headset + azul do microfone
    (`--primaria: #2563eb` claro, `#60a5fa` escuro). Tela calma, uma ação
    principal por tela, nada poluído nem com cara de IA. Fonte dos
