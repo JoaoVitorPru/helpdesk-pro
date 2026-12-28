@@ -1,7 +1,9 @@
-// HelpDesk Pro — widget de chat embutível (onda 4, v8.4).
+// HelpDesk Pro — widget de chat embutível (onda 4, v8.4; rota própria na v8.27).
 // Uso: <script src="https://SEU-ENDERECO/widget.js" data-helpdesk="https://SEU-ENDERECO" async></script>
-// Desenha o botão "Falar com a TI" e abre o chat da central (#/widget) num
-// iframe. Sem serviço de terceiro, sem rastreamento: só esta origem.
+// Desenha o botão "Falar com a TI" e abre o chat (widget.html, página
+// própria fora do hash) num iframe — é ela que o servidor libera para
+// embutir, sem abrir o resto do app. Sem serviço de terceiro, sem
+// rastreamento: só esta origem.
 (function () {
   'use strict';
   var script = document.currentScript;
@@ -40,7 +42,7 @@
     'box-shadow:0 12px 40px rgba(0,0,0,.3);background:#fff';
 
   var iframe = document.createElement('iframe');
-  iframe.src = base + '/#/widget';
+  iframe.src = base + '/widget.html';
   iframe.title = 'Chat com a TI — HelpDesk Pro';
   iframe.style.cssText = 'width:100%;height:100%;border:0';
   iframe.setAttribute('loading', 'lazy');

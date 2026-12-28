@@ -8,7 +8,7 @@
 // abaixo em dist/sw.js por `helpdesk-pro-v<package.json>-<hash do build>`.
 // Deploy novo = bytes novos = o navegador instala o SW novo, o activate
 // apaga o cache antigo e o app avisa "Nova versão". NÃO fixe uma versão aqui.
-const VERSAO = 'helpdesk-pro-v8.26.2-fbdd4c539a78857d';
+const VERSAO = 'helpdesk-pro-v8.27.0-812e0e4c24abfa52';
 const PREFIXO_CACHE = 'helpdesk-pro-';
 /* Teto de entradas do cache desta versão (pré-cache + runtime): asset novo
  * pedido no runtime não faz o cache crescer sem limite dentro da versão. */
@@ -25,6 +25,7 @@ async function aparar(cache) {
 const SHELL = [
   './',
   './index.html',
+  './widget.html',
   './manifest.webmanifest',
   './tema.js',
   './icones/icone-192.png',
@@ -118,6 +119,7 @@ self.addEventListener('fetch', (evento) => {
     // (cache poisoning, rodada 3 nº 8).
     const escopo = new URL(self.registration.scope).pathname;
     const ehRaizDoApp = url.pathname === escopo || url.pathname === `${escopo}index.html`;
+    const ehWidget = url.pathname === `${escopo}widget.html`;
     evento.respondWith(
       fetch(evento.request)
         .then((resposta) => {
@@ -129,7 +131,20 @@ self.addEventListener('fetch', (evento) => {
           }
           return resposta;
         })
-        .catch(() => caches.match('./index.html')),
+        .catch(async () => {
+          // Offline: cada página volta a si mesma, nunca o app no lugar
+          // de outra (widget.html offline devolvendo o index abria o app
+          // inteiro dentro do iframe de outro site — v8.27).
+          if (ehRaizDoApp) return caches.match('./index.html');
+          if (ehWidget) {
+            const guardado = await caches.match('./widget.html');
+            if (guardado) return guardado;
+          }
+          return new Response('Sem conexão agora. Tente de novo quando a internet voltar.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        }),
     );
     return;
   }

@@ -1,0 +1,1 @@
+import{bc as e,q as t,s as n,yc as r}from"./rascunho-D4Wd3q1M.js";import{t as i}from"./WidgetPublico-NRp2Yyhc.js";var a=e(),o=r(),s=t();o.createRoot(document.getElementById(`root`)).render(s.jsx(a.StrictMode,{children:s.jsx(n,{children:s.jsx(i,{})})}));
