@@ -4,6 +4,42 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.26.0] — 2026-12-28
+
+Tela **Novo chamado** refeita no celular a pedido do dono, com print do
+iPhone dele (tema escuro): linhas azuis grossas cercando o campo, barra
+inferior subindo com o teclado, título repetido e impacto empilhado.
+887 testes unitários + 201 E2E; sem SQL novo (banco segue 221
+verificações da v8.25.0, não rerodadas nesta versão de tela).
+
+### Novo chamado (solicitante e técnico, mesma tela)
+- No celular o título não duplica mais: a barra superior já diz "Novo
+  chamado" e o `h1` fica só para leitor de tela. No desktop o título
+  continua visível.
+- Impacto ("Isso está parando quem?") vira três opções iguais numa
+  linha só — Só eu · Minha equipe · Empresa toda — com fundo e check na
+  escolhida, alvo de 48px e setas do teclado movendo a seleção. O
+  texto gravado na descrição segue o rótulo longo de antes. Correção
+  junto: a seleção usava `--acento`, variável inexistente, e no tema
+  escuro ficava com o azul do tema claro e só uma borda fina.
+- Placeholders curtos que cabem no iPhone ("Ex.: Outlook pede senha
+  toda hora"; "Conte o que acontece e desde quando.") e a orientação
+  de erro/tentativas vira dica fixa abaixo da descrição, que não some
+  ao digitar.
+- Catálogo vira linha discreta ("Acesso, equipamento ou senha? Ver
+  catálogo de serviços"), com alvo de toque de 44px.
+- Botão "Abrir chamado" alcançável sem rolar até o fim: barra de ações
+  grudada acima da navegação inferior no celular. A dica de Ctrl+Enter
+  some no toque.
+
+### Foco e teclado (app inteiro)
+- Foco de campo suave: só o campo ganha borda de destaque e anel leve;
+  sem outline grosso e sem contorno ao redor do rótulo/grupo, nos dois
+  temas e também na navegação por teclado.
+- Com o teclado aberto (campo de texto focado no celular), a barra
+  inferior some em vez de flutuar no meio da tela sobre o formulário;
+  volta ao sair do campo. A barra de ações desgruda enquanto digita.
+
 ## [8.25.0] — 2026-12-28
 
 Onda 3 do sprint: **chamado convertido nasce de quem pediu** e a

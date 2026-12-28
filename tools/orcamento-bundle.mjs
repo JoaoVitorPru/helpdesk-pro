@@ -28,8 +28,12 @@ const TETOS = {
   // 8.23: teto do CSS +200 B gzip pelo cartão de arquivo dos anexos
   // PDF/log (ícone, nome/tamanho, ação abrir/baixar), depois de
   // enxugar o bloco novo; o cru segue dentro dos 177,0 kB.
+  // 8.26: teto do CSS +3,0 kB cru / +700 B gzip pela tela Novo
+  // chamado no celular pedida pelo dono com print do iPhone (foco
+  // suave só no campo, impacto numa linha, barra de ações grudada e
+  // barra inferior que some ao digitar), só CSS, sem biblioteca.
   js: { cru: 674_000, gzip: 214_000 },
-  css: { cru: 177_000, gzip: 32_700 },
+  css: { cru: 180_000, gzip: 33_400 },
 };
 
 const dist = join(process.cwd(), 'dist');

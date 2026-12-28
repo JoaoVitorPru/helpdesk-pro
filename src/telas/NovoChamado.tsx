@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, CircleCheck, Send } from 'lucide-react';
+import { Check, ChevronRight, CircleCheck, Send } from 'lucide-react';
 import { ICONE_CATEGORIA } from '../icones';
 import {
   CATEGORIAS,
@@ -28,6 +28,13 @@ import { chaveRascunho, gravarRascunho, lerRascunho } from '../lib/rascunho';
 
 /** Abaixo disso o texto ainda é curto demais para a triagem opinar. */
 const MIN_TEXTO_TRIAGEM = 12;
+
+/** Rótulo curto dos botões de impacto; o texto gravado usa ROTULO_IMPACTO. */
+const ROTULO_IMPACTO_CURTO: Record<Impacto, string> = {
+  so_voce: 'Só eu',
+  equipe: 'Minha equipe',
+  empresa: 'Empresa toda',
+};
 
 /** Mesma redação no resumo e junto ao campo. */
 const REGRAS_NOVO = {
@@ -237,14 +244,16 @@ export function NovoChamado({
 
   return (
     <>
-      <header className="cabecalho">
+      <header className="cabecalho novo-cabecalho">
         <div>
-          <h1>Novo chamado</h1>
+          {/* No celular a barra superior já diz "Novo chamado": o h1 fica
+              só para leitor de tela, sem repetir na tela. */}
+          <h1 className="novo-titulo">Novo chamado</h1>
           {onCatalogo && (
             <p className="texto-suave novo-desvio">
-              Pedido de acesso, equipamento ou senha?{' '}
+              Acesso, equipamento ou senha?{' '}
               <button type="button" className="link-inline" onClick={onCatalogo}>
-                Use o catálogo de serviços
+                Ver catálogo de serviços
               </button>
             </p>
           )}
@@ -285,7 +294,7 @@ export function NovoChamado({
           Título do problema
           <input maxLength={200}
             ref={refTitulo}
-            placeholder="Ex.: Outlook não sincroniza e pede senha toda hora"
+            placeholder="Ex.: Outlook pede senha toda hora"
             value={titulo}
             {...propsDeErro('novo-titulo', erros.titulo)}
             onChange={(e) => { setTitulo(e.target.value); aoMudar('titulo', e.target.value); }}
@@ -298,13 +307,14 @@ export function NovoChamado({
           <textarea maxLength={20000}
             ref={refDescricao}
             rows={6}
-            placeholder="O que está acontecendo? Desde quando? Aparece alguma mensagem de erro? O que você já tentou?"
+            placeholder="Conte o que acontece e desde quando."
             value={descricao}
             {...propsDeErro('novo-descricao', erros.descricao)}
             onChange={(e) => { setDescricao(e.target.value); aoMudar('descricao', e.target.value); }}
             onBlur={(e) => aoSair('descricao', e.target.value)}
           />
           <ErroCampo idCampo="novo-descricao" erro={erros.descricao} />
+          <small className="texto-suave dica-campo">Se aparecer mensagem de erro, copie aqui. Conte também o que você já tentou.</small>
         </label>
 
         {mostrarDuplicado && (
@@ -328,22 +338,40 @@ export function NovoChamado({
         )}
 
         <fieldset className="impacto-novo">
-          <legend>Isso está parando quem?</legend>
-          <div className="impacto-opcoes" role="radiogroup" aria-label="Impacto do problema">
+          <legend>
+            Isso está parando quem? <span className="texto-suave impacto-opcional">(opcional)</span>
+          </legend>
+          <div
+            className="impacto-opcoes"
+            role="radiogroup"
+            aria-label="Impacto do problema"
+            onKeyDown={(e) => {
+              if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+              e.preventDefault();
+              const opcoes = Object.keys(ROTULO_IMPACTO) as Impacto[];
+              const atual = impacto ? opcoes.indexOf(impacto) : -1;
+              const passo = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+              const proxima = opcoes[(atual + passo + opcoes.length) % opcoes.length];
+              setImpacto(proxima);
+              document.getElementById(`impacto-${proxima}`)?.focus();
+            }}
+          >
             {(Object.keys(ROTULO_IMPACTO) as Impacto[]).map((i) => (
               <button
                 key={i}
+                id={`impacto-${i}`}
                 type="button"
                 role="radio"
                 aria-checked={impacto === i}
+                aria-label={ROTULO_IMPACTO[i]}
                 className={impacto === i ? 'impacto-opcao ativa' : 'impacto-opcao'}
                 onClick={() => setImpacto(impacto === i ? null : i)}
               >
-                {ROTULO_IMPACTO[i]}
+                {impacto === i && <Check size={15} aria-hidden="true" className="impacto-check" />}
+                {ROTULO_IMPACTO_CURTO[i]}
               </button>
             ))}
           </div>
-          <small className="texto-suave">Opcional — ajuda a equipe a dar a prioridade certa.</small>
         </fieldset>
 
         {sugestoes.length > 0 && (

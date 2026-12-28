@@ -387,6 +387,13 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   `supabase/v23-conversao-e-matriz.sql` versionado e **aguardando execução
   no painel**; sem ele o app converte do jeito antigo e avisa. 887
   unitários + 197 E2E + 221 de banco.
+- **8.26**: tela Novo chamado refeita no celular a pedido do dono
+  (print do iPhone): título sem duplicar, impacto em três opções numa
+  linha com seleção clara, placeholders curtos com dica fixa, catálogo
+  discreto, botão de abrir grudado acima da navegação, foco suave só
+  no campo (sem linhas grossas cercando o grupo) e barra inferior que
+  some com o teclado aberto em vez de flutuar sobre o formulário.
+  887 unitários + 201 E2E; sem SQL novo.
 
 ### O que é real e o que é simulado
 
@@ -595,7 +602,7 @@ npm test
 npm run test:banco
 # ✓ 221 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22 + conversão/matriz v23, Postgres local)
 npm run test:e2e
-# ✓ 197 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 201 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)

@@ -4625,3 +4625,169 @@ h1[tabindex='-1']:focus {
 .anexo-arquivo-acao:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 .miniaturas li:has(.anexo-arquivo){flex:0 1 300px;min-width:0;max-width:100%}
 .miniaturas li:has(.anexo-arquivo) .anexo-arquivo{width:100%;padding-right:16px}
+
+/* ---------- v8.26: Novo chamado no celular + foco suave ----------
+   Pedido do dono com print do iPhone: linhas azuis grossas cercando o
+   grupo do campo, barra inferior subindo com o teclado, título
+   repetido e opções de impacto empilhadas. */
+
+/* Foco de campo: só o campo ganha borda de destaque + anel suave.
+   Sem outline grosso e sem contorno ao redor do rótulo/grupo. Vale
+   para toque e teclado (o anel continua bem visível nos dois temas). */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--primaria);
+  outline: none;
+  border-width: 1px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primaria) 20%, transparent);
+}
+label:has(> input:focus-visible),
+label:has(> select:focus-visible),
+label:has(> textarea:focus-visible) {
+  outline: none;
+}
+
+/* Impacto: três opções iguais numa linha, seleção com fundo + check.
+   (recursos.css usava --acento, variável que não existe: no escuro a
+   seleção ficava com o azul do tema claro e só uma borda fina.) */
+.impacto-novo {
+  margin: 0;
+}
+.impacto-novo legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.impacto-opcional {
+  font-weight: 400;
+}
+.impacto-opcoes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.impacto-opcao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 48px;
+  padding: 8px 6px;
+  border: 1px solid var(--borda-campo, var(--borda));
+  border-radius: var(--raio);
+  background: var(--campo);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--fs-apoio);
+  font-weight: 550;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.impacto-opcao:hover {
+  border-color: var(--primaria);
+}
+.impacto-opcao.ativa {
+  border-color: var(--primaria);
+  background: color-mix(in srgb, var(--primaria) 16%, var(--campo));
+  box-shadow: inset 0 0 0 1px var(--primaria);
+  font-weight: 650;
+}
+.impacto-check {
+  flex: none;
+  color: var(--primaria-texto);
+}
+.dica-campo {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-apoio);
+}
+.novo-desvio {
+  margin: 0;
+  font-size: var(--fs-apoio);
+}
+.novo-desvio .link-inline {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 550;
+}
+
+@media (max-width: 720px) {
+  /* A barra superior já mostra "Novo chamado": h1 só p/ leitor de tela. */
+  .novo-cabecalho .novo-titulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .novo-cabecalho {
+    margin-bottom: 4px;
+  }
+  .form-novo {
+    gap: 16px;
+  }
+  .form-novo textarea {
+    min-height: 132px;
+  }
+  /* Enviar sempre alcançável: barra de ações grudada acima da navegação. */
+  .form-novo .acoes-form {
+    flex-direction: row;
+    position: sticky;
+    bottom: calc(var(--nav-total, 62px) + 8px);
+    z-index: 40;
+    align-items: stretch;
+    padding: 10px;
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    background: color-mix(in srgb, var(--painel) 92%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+  }
+  .form-novo .acoes-form .botao-primario {
+    flex: 1;
+    width: auto;
+    min-height: 52px;
+    font-size: var(--fs-corpo);
+    white-space: nowrap;
+  }
+  .form-novo .acoes-form .botao-secundario {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 52px;
+    padding-inline: 18px;
+  }
+  /* Dica de atalho de teclado não faz sentido no toque. */
+  .form-novo .dica-envio {
+    display: none;
+  }
+  /* Teclado aberto (campo de texto focado): a barra inferior some em
+     vez de flutuar no meio da tela sobre o formulário (iOS). A barra
+     de ações desgruda para não acompanhar o teclado. */
+  .sidebar nav {
+    transition: transform 180ms ease-out, opacity 180ms ease-out;
+  }
+  body:has(main input:not([type='checkbox']):not([type='radio']):focus, main textarea:focus) .sidebar nav {
+    transform: translateY(calc(100% + 12px));
+    opacity: 0;
+    pointer-events: none;
+  }
+  body:has(main input:not([type='checkbox']):not([type='radio']):focus, main textarea:focus)
+    .form-novo
+    .acoes-form {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar nav,
+  .impacto-opcao {
+    transition: none;
+  }
+}
