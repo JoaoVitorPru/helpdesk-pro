@@ -10,7 +10,6 @@ import {
   TELAS_ENTRADA,
   hubDaTela,
   ROTULO_STATUS_SIMPLES,
-  traduzirHistoricoSolicitante,
   chamadosVisiveisPara,
   ehSolicitanteDoChamado,
   ehTecnico,
@@ -19,6 +18,7 @@ import {
   telaInicial,
   telasPermitidas,
 } from './papeis';
+import { traduzirHistoricoSolicitante } from './historicoSimples';
 
 let seq = 0;
 function chamado(parcial: Partial<Chamado> = {}): Chamado {
@@ -117,11 +117,13 @@ describe('telas por papel', () => {
   it('telas permitidas', () => {
     expect(telasPermitidas('tecnico')).toEqual([
       'dashboard', 'chamados', 'novo', 'conhecimento',
-      'status', 'campo', 'cmdb', 'importar', 'itil', 'plantao', 'chat', 'caixa', 'empresas', 'equipes', 'aprovacoes', 'contratos', 'relatorios',
-      'macros', 'catalogo', 'ativos', 'automacao', 'expediente', 'integracoes',
-      'permissoes', 'backup', 'aplicativo', 'auditoria', 'privacidade', 'seguranca', 'perfil',
+      'caixa', 'chat',
+      'status', 'campo', 'equipes', 'aprovacoes', 'plantao', 'itil',
+      'relatorios', 'contratos', 'empresas', 'ativos', 'cmdb', 'catalogo',
+      'expediente', 'campos', 'macros', 'automacao', 'integracoes', 'assistente', 'retencao', 'permissoes', 'importar', 'backup', 'auditoria',
+      'perfil', 'seguranca', 'aplicativo', 'privacidade',
     ]);
-    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'perfil', 'conversa', 'equipamentos', 'aplicativo', 'privacidade', 'seguranca']);
+    expect(telasPermitidas('solicitante')).toEqual(['inicio', 'catalogo', 'novo', 'conhecimento', 'conversa', 'equipamentos', 'perfil', 'seguranca', 'aplicativo', 'privacidade']);
   });
 
   it('técnico não cai na tela de chat do solicitante (e vice-versa)', () => {
@@ -200,13 +202,18 @@ describe('navegação v8 (hubs + conta)', () => {
     expect(new Set(lugares).size).toBe(lugares.length);
   });
 
-  it('extras do solicitante ficam todos na conta', () => {
-    expect([...CONTA_SOLICITANTE].sort()).toEqual([...EXTRAS_SOLICITANTE].sort());
+  it('conversa mora na Ajuda, não na conta; o resto dos extras é a conta', () => {
+    expect(CONTA_SOLICITANTE).not.toContain('conversa');
+    expect([...EXTRAS_SOLICITANTE].sort()).toEqual(['conversa', ...CONTA_SOLICITANTE].sort());
   });
 
   it('hubDaTela acha o hub e devolve null fora deles', () => {
     expect(hubDaTela('itil')).toBe('operacao');
-    expect(hubDaTela('macros')).toBe('gestao');
+    expect(hubDaTela('macros')).toBe('configuracao');
+    expect(hubDaTela('campos')).toBe('configuracao');
+    expect(hubDaTela('retencao')).toBe('configuracao');
+    expect(hubDaTela('assistente')).toBe('configuracao');
+    expect(hubDaTela('relatorios')).toBe('gestao');
     expect(hubDaTela('auditoria')).toBe('configuracao');
     expect(hubDaTela('caixa')).toBeNull();
     expect(hubDaTela('dashboard')).toBeNull();
@@ -214,7 +221,9 @@ describe('navegação v8 (hubs + conta)', () => {
 });
 
 describe('histórico em linguagem simples (Onda 2)', () => {
-  it('traduz status, atribuição e escalonamento; resto passa como está', () => {
+  it('traduz status (com pausa de SLA), atribuição e escalonamento', () => {
+    expect(traduzirHistoricoSolicitante('Status alterado de Em atendimento para Aguardando solicitante (relógio de SLA pausado)'))
+      .toBe('Seu pedido agora está: precisamos da sua resposta');
     expect(traduzirHistoricoSolicitante('Status alterado de Aberto para Em atendimento'))
       .toBe('Seu pedido agora está: sendo atendido');
     expect(traduzirHistoricoSolicitante('Status alterado de Resolvido para Fechado'))
@@ -224,6 +233,26 @@ describe('histórico em linguagem simples (Onda 2)', () => {
     expect(traduzirHistoricoSolicitante('Escalonamento automático: prioridade alta. Motivo qualquer'))
       .toBe('A equipe foi avisada para dar prioridade ao seu pedido');
     expect(traduzirHistoricoSolicitante('Chamado criado pelo catálogo'))
-      .toBe('Chamado criado pelo catálogo');
+      .toBe('Você abriu este pedido por um serviço');
+    expect(traduzirHistoricoSolicitante('Chamado aberto por Fernanda Rocha')).toBe('Você abriu este pedido');
+    expect(traduzirHistoricoSolicitante('Atendimento avaliado pelo solicitante: 5 de 5 (Excelente)'))
+      .toBe('Você avaliou o atendimento com 5 de 5');
+    expect(traduzirHistoricoSolicitante('Fechado automaticamente após 7 dias aguardando o solicitante'))
+      .toBe('Seu pedido foi concluído depois de 7 dias sem resposta');
+  });
+
+  it('evento interno da equipe não aparece para quem pediu (null)', () => {
+    for (const ev of [
+      'Prioridade alterada de Média para Alta',
+      'Categoria alterada de Rede para Windows',
+      'Tag adicionada: vip',
+      'Macro “Recebido” aplicada por Marina Costa',
+      'Automação “Regra X”: feito',
+      'Ação em lote: prioridade alta',
+      'Transferido para a equipe Infraestrutura',
+      'Andar: 2º (campo personalizado)',
+      'Tempo apontado: 30 min',
+      'Vinculado como filho de CH-1000 por Alex',
+    ]) expect(traduzirHistoricoSolicitante(ev), ev).toBeNull();
   });
 });

@@ -44,7 +44,8 @@ import { useToast } from '../toast';
 import { anexarArquivos, imagensDoColar } from '../lib/anexos';
 import { chamadosParecidos, resumirChamado, sugerirResposta } from '../lib/assistente';
 import { mascararTexto } from '../lib/onda5';
-import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES, traduzirHistoricoSolicitante } from '../lib/papeis';
+import { EXPLICACAO_STATUS_SIMPLES, ROTULO_STATUS_SIMPLES } from '../lib/papeis';
+import { traduzirHistoricoSolicitante } from '../lib/historicoSimples';
 import { descreverAcoes, substituirVariaveis, type Macro } from '../lib/macros';
 import { montarEmailSaida } from '../lib/email';
 import { ROTULO_SENTIMENTO, ROTULO_URGENCIA, triar } from '../lib/triagem';
@@ -390,7 +391,7 @@ export function DetalheChamado({
       if (!base.tecnico) base = assumirChamado(base, usuario);
       base = aplicarTransicao(base, 'em_atendimento');
     }
-    onAtualizar(aplicarTransicao(base, para), `${chamado.codigo}: status alterado para ${ROTULO_STATUS[para]}.`);
+    onAtualizar(aplicarTransicao(base, para), visaoTecnica ? `${chamado.codigo}: status alterado para ${ROTULO_STATUS[para]}.` : `Seu pedido agora está: ${ROTULO_STATUS_SIMPLES[para].toLowerCase()}.`);
   }
 
   function mudarStatus(para: Status) {
@@ -555,7 +556,7 @@ export function DetalheChamado({
           </p>
           {notaPendente <= 3 && (
             <label>
-              O que faltou? (opcional — vira comentário para a equipe)
+              O que faltou? (opcional — vai como mensagem para a equipe)
               <textarea maxLength={2000} rows={2} value={motivoNota} onChange={(e) => setMotivoNota(e.target.value)} />
             </label>
           )}
@@ -643,7 +644,7 @@ export function DetalheChamado({
       </fieldset>
       <fieldset className="nps-ces-grupo">
         <legend>Foi fácil resolver isso com a gente?</legend>
-        <div className="nps-escala" role="group" aria-label="Esforço de 1 a 5">
+        <div className="nps-escala" role="group" aria-label="Facilidade de 1 a 5">
           {['Muito difícil', 'Difícil', 'Normal', 'Fácil', 'Muito fácil'].map((rotulo, i) => (
             <button
               key={rotulo}
@@ -703,7 +704,7 @@ export function DetalheChamado({
     setConfirmandoResolucao(false);
     onAtualizar(
       comEvento(aplicarTransicao(chamado, 'fechado'), `${usuario.nome} confirmou que o problema foi resolvido`, 'conf'),
-      'Obrigado por confirmar! Chamado fechado.',
+      'Obrigado por confirmar! Pedido concluído.',
     );
   }
 
@@ -719,9 +720,9 @@ export function DetalheChamado({
           )}
           {confirmandoResolucao && (
             <>
-              <span>Fechar o chamado como resolvido?</span>
+              <span>Marcar este pedido como concluído?</span>
               <button type="button" className="botao-primario" onClick={confirmarResolucao}>
-                Sim, fechar
+                Sim, concluir
               </button>
               <button type="button" className="botao-secundario" onClick={() => setConfirmandoResolucao(false)}>
                 Ainda não
@@ -768,7 +769,7 @@ export function DetalheChamado({
   const campoResposta = somenteLeitura ? null : encerrado && !podeGerenciar ? (
     <div className="reabrir-chamado">
       <p className="texto-suave">
-        Este chamado está {ROTULO_STATUS_SIMPLES[chamado.status].toLowerCase()}. Comentar aqui não reabre o
+        Este chamado está {ROTULO_STATUS_SIMPLES[chamado.status].toLowerCase()}. Escrever aqui não reabre o
         atendimento — se o problema voltou, reabra para a equipe ser acionada.
       </p>
       <button
@@ -798,7 +799,7 @@ export function DetalheChamado({
       <textarea
         maxLength={20000}
         rows={4}
-        aria-label={notaInterna && podeGerenciar ? 'Escrever nota interna' : 'Escrever comentário'}
+        aria-label={notaInterna && podeGerenciar ? 'Escrever nota interna' : visaoTecnica ? 'Escrever comentário' : 'Escrever mensagem'}
         placeholder={notaInterna && podeGerenciar ? 'Nota para a equipe… (@Nome menciona um colega)' : `Responder como ${usuario.nome}…`}
         value={comentario}
         onChange={(e) => setComentario(e.target.value)}
@@ -881,16 +882,17 @@ export function DetalheChamado({
         </div>
         <button type="submit" className="botao-primario" disabled={!comentario.trim() || enviando}>
           {comoEmail && podeGerenciar && !notaInterna ? <Mail size={16} className="icone" /> : <Send size={16} className="icone" />}
-          {enviando ? 'Enviando…' : notaInterna && podeGerenciar ? 'Salvar nota interna' : comoEmail && podeGerenciar ? 'Responder e registrar e-mail simulado' : 'Enviar comentário'}
+          {enviando ? 'Enviando…' : notaInterna && podeGerenciar ? 'Salvar nota interna' : comoEmail && podeGerenciar ? 'Responder e registrar e-mail simulado' : visaoTecnica ? 'Enviar comentário' : 'Enviar mensagem'}
         </button>
       </div>
     </form>
   );
 
+  const historicoVisivel = [...chamado.historico].reverse().filter((ev) => visaoTecnica || traduzirHistoricoSolicitante(ev.descricao) !== null);
   const historico = (
     <>
       <ul className="historico">
-        {[...chamado.historico].reverse().slice(0, mostrarHistorico).map((ev) => (
+        {historicoVisivel.slice(0, mostrarHistorico).map((ev) => (
           <li key={ev.id}>
             <span className="ponto" />
             <div>
@@ -900,9 +902,9 @@ export function DetalheChamado({
           </li>
         ))}
       </ul>
-      {chamado.historico.length > mostrarHistorico && (
+      {historicoVisivel.length > mostrarHistorico && (
         <button type="button" className="botao-secundario botao-pequeno" onClick={() => setMostrarHistorico((n) => n + 100)}>
-          Mostrar histórico anterior ({chamado.historico.length - mostrarHistorico} ocultos)
+          Mostrar o que aconteceu antes
         </button>
       )}
     </>
@@ -933,13 +935,13 @@ export function DetalheChamado({
             )}
             {chamado.origem === 'email' && (
               <span className="selo-origem">
-                Quem pediu por e-mail{chamado.emailRemetente ? ` · ${chamado.emailRemetente}` : ''}
+                {visaoTecnica ? `Quem pediu por e-mail${chamado.emailRemetente ? ` · ${chamado.emailRemetente}` : ''}` : 'Pedido enviado por e-mail'}
               </span>
             )}
             {chamado.origem !== 'email' && chamado.emailRemetente && (
-              <span className="selo-origem">Quem pediu · {chamado.emailRemetente}</span>
+              <span className="selo-origem">{visaoTecnica ? `Quem pediu · ${chamado.emailRemetente}` : 'Pedido registrado pela equipe'}</span>
             )}
-            {chamado.servicoNome && <span className="selo-origem">Catálogo · {chamado.servicoNome}</span>}
+            {chamado.servicoNome && <span className="selo-origem">{visaoTecnica ? `Catálogo · ${chamado.servicoNome}` : `Serviço · ${chamado.servicoNome}`}</span>}
           </p>
         </div>
         {podeGerenciar && (
@@ -995,7 +997,7 @@ export function DetalheChamado({
             <p className="descricao">{descricaoSemFormulario(chamado)}</p>
             {chamado.camposServico && chamado.camposServico.length > 0 && (
               <div className="formulario-servico">
-                <h3 className="subtitulo">Formulário — {chamado.servicoNome}</h3>
+                <h3 className="subtitulo">{visaoTecnica ? `Formulário — ${chamado.servicoNome}` : 'O que você preencheu'}</h3>
                 <dl>
                   {chamado.camposServico.map((c) => (
                     <div key={c.rotulo}>
@@ -1022,7 +1024,7 @@ export function DetalheChamado({
               <>
                 {conversa.length > mostrarComentarios && (
                   <button type="button" className="link-acao" onClick={() => setMostrarComentarios((n) => n + 100)}>
-                    Mostrar comentários anteriores ({conversa.length - mostrarComentarios} ocultos)
+                    {visaoTecnica ? `Mostrar comentários anteriores (${conversa.length - mostrarComentarios} ocultos)` : 'Mostrar mensagens anteriores'}
                   </button>
                 )}
                 <ul className="comentarios">
@@ -1033,7 +1035,7 @@ export function DetalheChamado({
                         <p className="comentario-autor">
                           <strong>{cm.autor}</strong>
                           <small className="texto-suave">
-                            {cm.papel === 'tecnico' ? 'Técnico' : 'Solicitante'} · {formatarData(cm.criadoEm)}
+                            {visaoTecnica ? (cm.papel === 'tecnico' ? 'Técnico' : 'Solicitante') : cm.autor === usuario.nome ? 'Você' : cm.papel === 'tecnico' ? 'Equipe de suporte' : 'Outra pessoa'} · {formatarData(cm.criadoEm)}
                             {cm.canal === 'email' && ' · por e-mail'}
                             {cm.automatico && ' · automático'}
                             {cm.interna && ' · nota interna (só a equipe vê)'}
@@ -1055,7 +1057,7 @@ export function DetalheChamado({
             <div className="detalhe-avaliado">
               Obrigado pelas respostas
               {avaliacaoExtra.nps !== null ? ` · recomendação ${avaliacaoExtra.nps} de 10` : ''}
-              {avaliacaoExtra.ces !== null ? ` · esforço ${avaliacaoExtra.ces} de 5` : ''}.
+              {avaliacaoExtra.ces !== null ? ` · facilidade ${['muito difícil','difícil','normal','fácil','muito fácil'][avaliacaoExtra.ces - 1]}` : ''}.
             </div>
           )}
           {!visaoTecnica && avaliacaoRegistrada && (
@@ -1067,15 +1069,13 @@ export function DetalheChamado({
             <div className="detalhe-mais">
               <SecaoRecolhivel id="pedido-detalhes" titulo="Detalhes do pedido">
                 <dl className="lista-dados">
-                  <Linha rotulo="Número">{chamado.codigo}</Linha>
-                  <Linha rotulo="Situação">{ROTULO_STATUS_SIMPLES[chamado.status]}</Linha>
                   <Linha rotulo="Prazo de atendimento">
                     {tempoRestanteSla(chamado, agora)}
                     <small className="texto-suave bloco">{textoPrazo}</small>
                   </Linha>
                   <Linha rotulo="Quem está cuidando">{chamado.tecnico ?? 'Ainda sem técnico'}</Linha>
                   <Linha rotulo="Assunto">{chamado.categoria}</Linha>
-                  <Linha rotulo="Urgência">{ROTULO_PRIORIDADE[chamado.prioridade]}</Linha>
+                  <Linha rotulo="Urgência">{{ baixa: 'Baixa', media: 'Média', alta: 'Alta', critica: 'Muito alta' }[chamado.prioridade]}</Linha>
                   {ativo && (
                     <Linha rotulo="Equipamento">
                       {ativo.tipo} · {ativo.modelo} ({ativo.patrimonio})

@@ -52,7 +52,7 @@ test('demo: editar nome e foto no perfil, sem chamar o Supabase', async ({ page 
   chamadasSupabase = 0;
 
   // Nome novo reflete na tela e os chamados dela continuam visíveis.
-  await page.getByLabel('Nome de exibição').fill('Fernanda R. Souza');
+  await page.getByLabel('Seu nome').fill('Fernanda R. Souza');
   await page.getByRole('button', { name: 'Salvar nome' }).click();
   await expect(page.getByText('Nome atualizado.')).toBeVisible();
 
@@ -184,10 +184,10 @@ test('conta real: nome, foto e senha salvam de verdade (mock)', async ({ page })
   await menu.getByRole('menuitem', { name: 'Meu perfil' }).click();
   await expect(page.getByRole('heading', { name: 'Meu perfil' })).toBeVisible();
   await expect(page.getByText(EMAIL)).toBeVisible();
-  await expect(page.getByText(/O e-mail é o seu login e não muda por aqui/)).toBeVisible();
+  await expect(page.getByText(/Este e-mail é o que você usa para entrar/)).toBeVisible();
 
   // Nome
-  await page.getByLabel('Nome de exibição').fill('Pessoa Renomeada');
+  await page.getByLabel('Seu nome').fill('Pessoa Renomeada');
   await page.getByRole('button', { name: 'Salvar nome' }).click();
   await expect(page.getByText('Nome atualizado.')).toBeVisible();
   expect(registro.nomeSalvo).toBe('Pessoa Renomeada');

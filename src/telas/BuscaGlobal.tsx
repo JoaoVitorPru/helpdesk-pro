@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { BookOpen, Clock, SearchX, Ticket } from 'lucide-react';
+import { BookOpen, Clock, SearchX, Settings, Ticket } from 'lucide-react';
 import {
   buscaGlobal,
   buscarChamadosGlobal,
@@ -10,6 +10,42 @@ import {
 import { EstadoVazio, Modal } from '../componentes';
 
 const MAX_RECENTES = 5;
+
+export interface TelaBuscavel {
+  id: string;
+  titulo: string;
+  detalhe: string;
+  /** Sinônimos de seção (ex.: retenção, MFA, OLA) que levam a esta tela. */
+  termos?: string;
+}
+
+type ItemBusca = ResultadoBusca | { tipo: 'tela'; id: string; titulo: string; detalhe: string };
+
+/** Sinônimos para achar configuração escondida pela busca rápida. */
+const TERMOS_TELA: Record<string, string> = {
+  expediente: 'sla horario feriado meta prazo ola aguardando solicitante',
+  campos: 'campo personalizado formulario informacao extra',
+  retencao: 'lgpd arquivar anonimizar apagar fechado antigo',
+  assistente: 'ia resumo sugestao mascara pii',
+  seguranca: 'mfa autenticador duas etapas codigo qr',
+  perfil: 'foto nome senha tema aparencia claro escuro',
+  aplicativo: 'instalar pwa notificacao aparelho offline iphone android',
+  privacidade: 'lgpd meus dados exportar apagar titular',
+  integracoes: 'api webhook widget marketplace disparos',
+  automacao: 'regra triagem log roteamento distribuicao',
+  equipes: 'fila distribuicao automatica roteamento habilidade',
+  conhecimento: 'base artigo governanca validade lacuna',
+  catalogo: 'servico formulario aprovacao sla servico',
+  relatorios: 'csv pdf imprimir qualidade nps ces satisfacao',
+  backup: 'restaurar exportar arquivo',
+  permissoes: 'cargo matriz permissao acesso',
+  macros: 'resposta pronta modelo texto',
+  importar: 'csv planilha lote',
+  status: 'pagina publica incidente servico fora do ar',
+};
+
+
+const normalizar = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 function lerRecentes(chave: string | undefined): ResultadoBusca[] {
   if (!chave) return [];
@@ -39,6 +75,8 @@ export function BuscaGlobal({
   incluirNotasInternas = false,
   chaveRecentes,
   onVerTodos,
+  telas = [],
+  onEscolherTela,
 }: {
   chamados: Chamado[];
   artigos: Artigo[];
@@ -50,6 +88,9 @@ export function BuscaGlobal({
   chaveRecentes?: string;
   /** "Ver todos na fila": aplica o termo como busca da fila. Só onde há fila. */
   onVerTodos?: (termo: string) => void;
+  /** Telas/configurações que o cargo enxerga (índice de configurações). */
+  telas?: TelaBuscavel[];
+  onEscolherTela?: (id: string) => void;
 }) {
   const [termo, setTermo] = useState('');
   const [indice, setIndice] = useState(0);
@@ -66,18 +107,27 @@ export function BuscaGlobal({
     [chamados, termoDebounced, opcoes],
   );
   const exibidosChamados = resultados.filter((r) => r.tipo === 'chamado').length;
+  const telasAchadas: ItemBusca[] = useMemo(() => {
+    const t = normalizar(termoDebounced.trim());
+    if (!t || !onEscolherTela) return [];
+    return telas
+      .filter((x) => normalizar(`${x.titulo} ${x.detalhe} ${x.termos ?? TERMOS_TELA[x.id] ?? ''}`).includes(t))
+      .slice(0, 4)
+      .map((x) => ({ tipo: 'tela' as const, id: x.id, titulo: x.titulo, detalhe: x.detalhe }));
+  }, [telas, termoDebounced, onEscolherTela]);
   const [recentes] = useState(() => lerRecentes(chaveRecentes));
   // Recente de chamado que não existe mais (ou saiu do alcance) não aparece.
   const recentesValidos = recentes.filter(
     (r) => r.tipo === 'artigo' ? artigos.some((a) => a.id === r.id) : chamados.some((c) => c.id === r.id),
   );
   const mostrandoRecentes = !termo.trim() && recentesValidos.length > 0;
-  const lista = mostrandoRecentes ? recentesValidos : resultados;
+  const lista: ItemBusca[] = mostrandoRecentes ? recentesValidos : [...telasAchadas, ...resultados];
   const campo = useRef<HTMLInputElement>(null);
   useEffect(() => { campo.current?.focus(); }, []);
   const ativo = Math.min(indice, Math.max(0, lista.length - 1));
 
-  function escolher(r: ResultadoBusca) {
+  function escolher(r: ItemBusca) {
+    if (r.tipo === 'tela') { onEscolherTela?.(r.id); return; }
     if (chaveRecentes) {
       try {
         const novos = [r, ...lerRecentes(chaveRecentes).filter((x) => !(x.tipo === r.tipo && x.id === r.id))]
@@ -113,8 +163,8 @@ export function BuscaGlobal({
         aria-expanded={lista.length > 0}
         aria-controls={idLista}
         aria-activedescendant={lista[ativo] ? `${idLista}-${ativo}` : undefined}
-        aria-label="Buscar chamados e artigos"
-        placeholder="Código, título, pessoa ou palavra da conversa…"
+        aria-label={telas.length ? "Buscar chamados, artigos e configurações" : "Buscar chamados e artigos"}
+        placeholder={telas.length ? "Código, título, pessoa, artigo ou configuração…" : "Código, título, pessoa ou palavra da conversa…"}
         value={termo}
         onChange={(e) => {
           setTermo(e.target.value);
@@ -137,8 +187,8 @@ export function BuscaGlobal({
             <span className={`badge ${r.tipo === 'chamado' ? 'status-aberto' : 'status-resolvido'}`}>
               {mostrandoRecentes
                 ? <Clock size={12} className="icone" />
-                : r.tipo === 'chamado' ? <Ticket size={12} className="icone" /> : <BookOpen size={12} className="icone" />}
-              {r.tipo === 'chamado' ? 'Chamado' : 'Artigo'}
+                : r.tipo === 'chamado' ? <Ticket size={12} className="icone" /> : r.tipo === 'tela' ? <Settings size={12} className="icone" /> : <BookOpen size={12} className="icone" />}
+              {r.tipo === 'chamado' ? 'Chamado' : r.tipo === 'tela' ? 'Tela' : 'Artigo'}
             </span>
             <span>
               <strong>{r.titulo}</strong>
@@ -147,12 +197,12 @@ export function BuscaGlobal({
           </li>
         ))}
       </ul>
-      {termo.trim() && resultados.length === 0 && (
+      {termo.trim() && lista.length === 0 && (
         <EstadoVazio
           compacto
           icone={SearchX}
           titulo={`Nada encontrado para “${termo.trim()}”`}
-          texto="Busque pelo código (CH-1048 ou ch1048), parte do título, nome da pessoa ou uma palavra da descrição e da conversa."
+          texto={telas.length ? "Busque pelo código (CH-1048), título, pessoa, artigo ou nome de uma configuração (ex.: retenção, campos, assistente)." : "Busque pelo código (CH-1048 ou ch1048), parte do título, nome da pessoa ou uma palavra da descrição e da conversa."}
         />
       )}
       {onVerTodos && termo.trim() && totalChamados > exibidosChamados && (

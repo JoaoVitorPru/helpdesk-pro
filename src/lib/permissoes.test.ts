@@ -70,6 +70,11 @@ describe('permissões por cargo', () => {
     expect(podeVerTela(CARGOS_PADRAO, 'auditor', 'itil')).toBe(true);
     expect(podeVerTela(CARGOS_PADRAO, 'atendente', 'automacao')).toBe(false);
     expect(podeVerTela(CARGOS_PADRAO, 'solicitante', 'conhecimento')).toBe(true);
+    // Casas novas de configuração seguem a permissão própria de cada uma.
+    expect(podeVerTela(CARGOS_PADRAO, 'admin', 'campos')).toBe(true);
+    expect(podeVerTela(CARGOS_PADRAO, 'tecnico', 'campos')).toBe(false);
+    expect(podeVerTela(CARGOS_PADRAO, 'tecnico_senior', 'retencao')).toBe(true);
+    expect(podeVerTela(CARGOS_PADRAO, 'auditor', 'assistente')).toBe(false);
   });
 });
 

@@ -79,6 +79,15 @@ describe('agruparPorTipo', () => {
     expect(itens[0].tipo === 'grupo' && itens[0].texto).toBe('3 comentários novos em 2 chamados');
   });
 
+  it('grupo do solicitante fala simples, sem SLA/status/comentário', () => {
+    const vencidos = agruparPorTipo([n('sla_vencido', '1', 'x'), n('sla_vencido', '2', 'y')], 2, 'solicitante');
+    expect(vencidos[0].tipo === 'grupo' && vencidos[0].texto).toBe('2 chamados passaram do prazo combinado');
+    const msgs = agruparPorTipo([n('comentario', '1', 'x'), n('comentario', '2', 'y')], 2, 'solicitante');
+    expect(msgs[0].tipo === 'grupo' && msgs[0].texto).toBe('2 mensagens novas em 2 chamados');
+    const status = agruparPorTipo([n('status', '1', 'x'), n('status', '2', 'y')], 2, 'solicitante');
+    expect(status[0].tipo === 'grupo' && status[0].texto).toBe('2 chamados mudaram de situação');
+  });
+
   it('lista vazia continua vazia; mínimo configurável', () => {
     expect(agruparPorTipo([])).toEqual([]);
     const dois = [n('status', '1', 'Status alterado para Resolvido'), n('status', '2', 'Status alterado para Fechado')];

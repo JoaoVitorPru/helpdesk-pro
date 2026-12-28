@@ -1,6 +1,6 @@
 // Regras puras de papel (técnico x solicitante) — sem dependência de UI.
 
-import { ROTULO_STATUS, STATUS_LIST, type Chamado, type Status, type Usuario } from './domain';
+import type { Chamado, Status, Usuario } from './domain';
 
 export type Papel = Usuario['papel'];
 export type TelaApp =
@@ -47,40 +47,11 @@ export type TelaApp =
   // v8.5 — Onda 5 (ambos: segurança da própria conta, MFA)
   | 'seguranca'
   // v8.14 — ambos: perfil e configurações da própria conta
-  | 'perfil';
-
-/** Ferramentas do técnico (agrupadas na barra lateral e no menu "Mais" do celular). */
-export const FERRAMENTAS_TECNICO: TelaApp[] = [
-  'status',
-  'campo',
-  'cmdb',
-  'importar',
-  'itil',
-  'plantao',
-  'chat',
-  'caixa',
-  'empresas',
-  'equipes',
-  'aprovacoes',
-  'contratos',
-  'relatorios',
-  'macros',
-  'catalogo',
-  'ativos',
-  'automacao',
-  'expediente',
-  'integracoes',
-  'permissoes',
-  'backup',
-  'aplicativo',
-  'auditoria',
-  'privacidade',
-  'seguranca',
-  'perfil',
-];
-
-/** Extras do solicitante, fora da navegação principal (menu "Mais"). */
-export const EXTRAS_SOLICITANTE: TelaApp[] = ['perfil', 'conversa', 'equipamentos', 'aplicativo', 'privacidade', 'seguranca'];
+  | 'perfil'
+  // v8.24 — configurações com casa própria (antes escondidas em outra tela)
+  | 'campos'
+  | 'retencao'
+  | 'assistente';
 
 // ---- Navegação v8: destinos diários + hubs + conta -------------------------
 
@@ -95,11 +66,11 @@ export interface HubNav {
 /** Hubs do técnico (acordeões fechados na barra lateral; seções na folha "Mais"). */
 export const HUBS_TECNICO: HubNav[] = [
   { id: 'operacao', rotulo: 'Operação', telas: ['status', 'campo', 'equipes', 'aprovacoes', 'plantao', 'itil'] },
-  { id: 'gestao', rotulo: 'Gestão', telas: ['relatorios', 'contratos', 'empresas', 'ativos', 'cmdb', 'importar', 'catalogo', 'macros'] },
+  { id: 'gestao', rotulo: 'Gestão', telas: ['relatorios', 'contratos', 'empresas', 'ativos', 'cmdb', 'catalogo'] },
   {
     id: 'configuracao',
-    rotulo: 'Configuração',
-    telas: ['expediente', 'automacao', 'integracoes', 'permissoes', 'backup', 'auditoria'],
+    rotulo: 'Configurações',
+    telas: ['expediente', 'campos', 'macros', 'automacao', 'integracoes', 'assistente', 'retencao', 'permissoes', 'importar', 'backup', 'auditoria'],
   },
 ];
 
@@ -108,7 +79,24 @@ export const TELAS_ENTRADA: TelaApp[] = ['caixa', 'chat'];
 
 /** Telas que moram no menu da conta (rodapé), por papel. */
 export const CONTA_TECNICO: TelaApp[] = ['perfil', 'seguranca', 'aplicativo', 'privacidade'];
-export const CONTA_SOLICITANTE: TelaApp[] = ['perfil', 'seguranca', 'equipamentos', 'conversa', 'aplicativo', 'privacidade'];
+export const CONTA_SOLICITANTE: TelaApp[] = ['equipamentos', 'perfil', 'seguranca', 'aplicativo', 'privacidade'];
+
+/**
+ * Ferramentas do técnico, derivadas dos lugares onde moram (Entrada, hubs e
+ * conta): a lista não é mais mantida à mão, então uma tela nova não pode
+ * existir sem casa nem morar em dois lugares.
+ */
+export const FERRAMENTAS_TECNICO: TelaApp[] = [
+  ...TELAS_ENTRADA,
+  ...HUBS_TECNICO.flatMap((h) => h.telas),
+  ...CONTA_TECNICO,
+];
+
+/**
+ * Extras do solicitante fora da navegação principal. A conversa mora na aba
+ * da Ajuda (não no menu da conta); o resto é a conta, derivada dela.
+ */
+export const EXTRAS_SOLICITANTE: TelaApp[] = ['conversa', ...CONTA_SOLICITANTE];
 
 /** Telas que o filtro de empresa recorta (o seletor só aparece nelas). */
 export const TELAS_COM_FILTRO_EMPRESA: TelaApp[] = ['dashboard', 'chamados', 'relatorios', 'ativos', 'contratos', 'empresas'];
@@ -179,24 +167,6 @@ export const EXPLICACAO_STATUS_SIMPLES: Record<Status, string> = {
   resolvido: 'O técnico informou que resolveu. Confira se ficou tudo certo e avalie.',
   fechado: 'Este pedido foi encerrado. Se o problema voltar, abra um novo chamado.',
 };
-
-/**
- * Histórico na língua de quem pede (exibição; o dado gravado não muda).
- * "Status alterado de Aberto para Em atendimento" vira frase de pessoa;
- * o que não casa com padrão conhecido passa como está.
- */
-export function traduzirHistoricoSolicitante(descricao: string): string {
-  const mStatus = /^Status alterado de .+ para (.+)$/.exec(descricao);
-  if (mStatus) {
-    const para = STATUS_LIST.find((st) => ROTULO_STATUS[st] === mStatus[1]);
-    if (para) return `Seu pedido agora está: ${ROTULO_STATUS_SIMPLES[para].toLowerCase()}`;
-  }
-  const mAtrib = /^Atribuído para (.+)$/.exec(descricao);
-  if (mAtrib) return `${mAtrib[1]} passou a cuidar do seu pedido`;
-  if (descricao.startsWith('Escalonamento automático'))
-    return 'A equipe foi avisada para dar prioridade ao seu pedido';
-  return descricao;
-}
 
 const ATIVOS: Status[] = ['aberto', 'em_atendimento', 'aguardando_solicitante'];
 const FINALIZADOS: Status[] = ['resolvido', 'fechado'];

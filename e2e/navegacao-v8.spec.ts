@@ -26,7 +26,7 @@ test('técnico: 5 destinos, hubs fechados por padrão e rodapé visível em 1440
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 
   await expect(botoesDaNav(page)).toHaveText(
-    [/^Hoje$/, /^Chamados$/, /^Entrada\s*\d*$/, /^Base de conhecimento$/, /^Busca rápida/, /^Operação$/, /^Gestão$/, /^Configuração$/],
+    [/^Hoje$/, /^Chamados$/, /^Entrada\s*\d*$/, /^Base de conhecimento$/, /^Busca rápida/, /^Operação$/, /^Gestão$/, /^Configurações$/],
     { useInnerText: true },
   );
   await expect(nav(page).getByRole('button', { name: 'Hoje' })).toHaveAttribute('aria-current', 'page');
@@ -36,7 +36,7 @@ test('técnico: 5 destinos, hubs fechados por padrão e rodapé visível em 1440
   await expect(page.getByRole('main').getByRole('button', { name: 'Novo chamado' })).toBeVisible();
   await expect(nav(page).getByRole('button', { name: 'Chamados', exact: true })).toBeVisible();
 
-  for (const hub of ['Operação', 'Gestão', 'Configuração']) {
+  for (const hub of ['Operação', 'Gestão', 'Configurações']) {
     await expect(tituloDoHub(page, hub)).toHaveAttribute('aria-expanded', 'false');
   }
   await expect(nav(page).getByRole('button', { name: /^Auditoria/ })).toHaveCount(0);
@@ -72,7 +72,7 @@ test('técnico: o hub da tela ativa abre sozinho (link direto)', async ({ page }
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   await page.goto('/#/auditoria');
   await expect(page.getByRole('heading', { name: 'Auditoria' })).toBeVisible();
-  await expect(tituloDoHub(page, 'Configuração')).toHaveAttribute('aria-expanded', 'true');
+  await expect(tituloDoHub(page, 'Configurações')).toHaveAttribute('aria-expanded', 'true');
   await expect(nav(page).getByRole('button', { name: 'Auditoria' })).toHaveAttribute('aria-current', 'page');
   await expect(tituloDoHub(page, 'Gestão')).toHaveAttribute('aria-expanded', 'false');
 });
@@ -98,11 +98,13 @@ test('técnico: menu da conta é acessível (abre, setas, Esc devolve o foco)', 
   await expect(botao).toHaveAttribute('aria-expanded', 'false');
 
   const menu = await abrirConta(page);
-  for (const item of ['Meu perfil', 'Segurança da conta', 'Aplicativo instalável', 'Meus dados (LGPD)', 'Atalhos de teclado', 'Restaurar dados de exemplo', 'Sair']) {
+  for (const item of ['Meu perfil', 'Segurança da conta', 'Aplicativo', 'Meus dados', 'Atalhos de teclado', 'Voltar aos dados de exemplo', 'Sair']) {
     await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
   }
   await expect(menu.getByRole('menuitem', { name: /Central de ajuda pública/ })).toHaveAttribute('target', '_blank');
-  await expect(menu.getByRole('menuitem', { name: /^Usar tema (claro|escuro)$/ })).toBeVisible();
+  // Tema e instalar têm casa única (Perfil/Aplicativo): fora do menu.
+  await expect(menu.getByRole('menuitem', { name: /^Usar tema/ })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: /Instalar o app/ })).toHaveCount(0);
 
   // Foco no primeiro item; seta para baixo anda; Esc fecha e devolve o foco ao botão.
   await expect(menu.getByRole('menuitem', { name: 'Meu perfil' })).toBeFocused();
@@ -149,13 +151,15 @@ test('solicitante: 4 destinos com Novo chamado em destaque e conta no rodapé', 
   await expect(nav(page).getByRole('button', { name: 'Início' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: /^Conta:/ })).toBeInViewport({ ratio: 1 });
 
-  // Conta: equipamentos, chat com a TI, aplicativo e meus dados.
+  // Conta sem chat (casa é a aba da Ajuda): equipamentos, aplicativo e meus dados.
   const menu = await abrirConta(page);
-  for (const item of ['Meus equipamentos', 'Chat com a TI', 'Aplicativo instalável', 'Meus dados (LGPD)', 'Sair']) {
+  for (const item of ['Meus equipamentos', 'Aplicativo', 'Meus dados', 'Sair']) {
     await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
   }
-  await expect(menu.getByRole('menuitem', { name: 'Restaurar dados de exemplo' })).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'Chat com a TI' }).click();
+  await expect(menu.getByRole('menuitem', { name: 'Voltar aos dados de exemplo' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Chat com a TI' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await irPara(page, 'Chat com a TI');
   await expect(page.getByRole('heading', { name: 'Chat com a TI' })).toBeVisible();
   // O chat é parte da Ajuda: o item fica marcado.
   await expect(nav(page).getByRole('button', { name: 'Ajuda' })).toHaveAttribute('aria-current', 'page');
@@ -186,7 +190,7 @@ test.describe('celular', () => {
     await nav(page).getByRole('button', { name: 'Mais' }).tap();
     const folha = page.getByRole('dialog', { name: 'Mais' });
     await expect(folha.getByRole('region', { name: 'Conta' }).getByRole('button', { name: 'Sair' })).toBeVisible();
-    await folha.getByRole('region', { name: 'Configuração' }).getByRole('button', { name: /^Auditoria/ }).tap();
+    await folha.getByRole('region', { name: 'Configurações' }).getByRole('button', { name: /^Auditoria/ }).tap();
     await expect(page.getByRole('heading', { name: 'Auditoria' })).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Mais' })).toHaveClass(/ativo/);
   });

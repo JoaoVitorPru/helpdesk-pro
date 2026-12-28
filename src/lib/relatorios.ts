@@ -9,6 +9,8 @@ import {
   ROTULO_PRIORIDADE,
   calcularMetricas,
   estadoSla,
+  prazoSla,
+  tempoRestanteSla,
   formatarDuracao,
   gerarCsv,
   fimPeriodo,
@@ -33,7 +35,8 @@ export type BlocoRelatorio =
   | 'horas'
   | 'satisfacao'
   | 'aprovacoes'
-  | 'chat';
+  | 'chat'
+  | 'vencidos';
 
 export const BLOCOS: { id: BlocoRelatorio; titulo: string; descricao: string }[] = [
   { id: 'resumo', titulo: 'Resumo', descricao: 'Total, abertos, encerrados e tempo médio' },
@@ -46,6 +49,7 @@ export const BLOCOS: { id: BlocoRelatorio; titulo: string; descricao: string }[]
   { id: 'satisfacao', titulo: 'Satisfação', descricao: 'Média e distribuição das notas' },
   { id: 'aprovacoes', titulo: 'Aprovações', descricao: 'Pendentes, aprovadas e recusadas' },
   { id: 'chat', titulo: 'Chat ao vivo', descricao: 'Conversas e quantas viraram chamado' },
+  { id: 'vencidos', titulo: 'SLA vencidos (lista)', descricao: 'Cada chamado vencido agora, do mais atrasado ao menos' },
 ];
 
 export type PeriodoRelatorio = Periodo | 'personalizado';
@@ -61,7 +65,7 @@ export interface VisaoRelatorio {
 }
 
 export const VISOES_PADRAO: VisaoRelatorio[] = [
-  { id: 'vr-gestao-mensal', nome: 'Gestão mensal', blocos: ['resumo', 'sla', 'equipes', 'horas'], periodo: 'mes' },
+  { id: 'vr-gestao-mensal', nome: 'Gestão mensal', blocos: ['resumo', 'sla', 'vencidos', 'equipes', 'horas'], periodo: 'mes' },
   { id: 'vr-qualidade', nome: 'Qualidade do atendimento', blocos: ['sla', 'satisfacao', 'tecnicos'], periodo: 'tudo' },
 ];
 
@@ -387,6 +391,18 @@ function secao(id: BlocoRelatorio, d: DadosRelatorio, r: RecortePeriodo, interva
           ['Aprovados', cont.aprovada],
           ['Recusados', cont.recusada],
         ],
+      };
+    }
+    case 'vencidos': {
+      const vencidos = r.ativosAgora
+        .filter((c) => estadoSla(c, agora) === 'vencido')
+        .sort((a, b) => prazoSla(a, undefined, agora).getTime() - prazoSla(b, undefined, agora).getTime());
+      return {
+        id,
+        titulo,
+        cabecalho: ['Chamado', 'Prioridade', 'Técnico', 'Situação'],
+        linhas: vencidos.map((c): CelulaCsv[] => [`${c.codigo} · ${c.titulo}`, ROTULO_PRIORIDADE[c.prioridade], c.tecnico ?? 'Não atribuído', tempoRestanteSla(c, agora)]),
+        vazio: 'Nenhum chamado com SLA vencido agora.',
       };
     }
     case 'chat': {

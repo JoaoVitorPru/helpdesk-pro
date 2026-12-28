@@ -93,7 +93,7 @@ test('cargos: atendente atende, mas não vê automação nem backup', async ({ p
   await abrirTodosOsHubs(page);
   await expect(nav(page).getByRole('button', { name: /^Escala de plantão/ })).toBeVisible();
   // Hub sem nenhum item visível some.
-  await expect(tituloDoHub(page, 'Configuração')).toHaveCount(0);
+  await expect(tituloDoHub(page, 'Configurações')).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: /^Automação/ })).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: /^Backup/ })).toHaveCount(0);
   await expect(nav(page).getByRole('button', { name: /^Cargos/ })).toHaveCount(0);
@@ -118,10 +118,10 @@ test('backup: exportar gera arquivo e entra no histórico; restaurar exige confi
   await expect(page.getByText(/Formato não reconhecido/)).toBeVisible();
 });
 
-test('aplicativo: checklist honesto de loja e atalhos do ícone', async ({ page }) => {
-  await entrarComo(page, 'Fernanda Rocha');
-  await irPara(page, 'Aplicativo instalável');
-  await expect(page.getByRole('heading', { name: 'Aplicativo instalável' })).toBeVisible();
+test('aplicativo: checklist honesto de loja e atalhos do ícone (técnico)', async ({ page }) => {
+  await entrarComo(page, 'Alex Ribeiro');
+  await irPara(page, 'Aplicativo');
+  await expect(page.getByRole('heading', { name: 'Aplicativo' })).toBeVisible();
   await expect(page.getByText('Só com loja (custo)').first()).toBeVisible();
   await expect(page.getByText(/instalável hoje/)).toBeVisible();
   await expect(page.getByText('Novo chamado — Abrir um chamado de suporte')).toBeVisible();

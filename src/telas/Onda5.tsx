@@ -31,11 +31,13 @@ export function TelaSeguranca({
   modo,
   onAuditar,
   onAviso,
+  onAbrirPerfil,
 }: {
   usuario: Usuario;
   modo: Escopo;
   onAuditar: (detalhe: string) => void;
   onAviso: (mensagem: string, tipo?: 'info' | 'erro') => void;
+  onAbrirPerfil?: () => void;
 }) {
   const contaReal = modo !== 'demo';
   const [fatores, setFatores] = useState<FatorTotp[] | null>(null);
@@ -125,14 +127,21 @@ export function TelaSeguranca({
             explicacao={
               contaReal
                 ? undefined
-                : 'Na demonstração não existe conta nem senha de verdade, então não há autenticador para cadastrar aqui. Na conta real, o cadastro é feito no Supabase Auth e o código passa a ser pedido no login.'
+                : 'Na demonstração não existe conta nem senha de verdade, então não há autenticador para cadastrar aqui. Na sua conta, o cadastro é feito aqui e o código passa a ser pedido ao entrar.'
             }
           />
           <p className="texto-suave">
-            {usuario.nome} · {contaReal ? 'conta real' : 'demonstração'}
+            {usuario.nome} · {contaReal ? (usuario.papel === 'tecnico' ? 'conta real' : 'sua conta') : 'demonstração'}
           </p>
         </div>
       </header>
+
+      {onAbrirPerfil && (
+        <p className="texto-suave">
+          A senha fica em outro lugar:{' '}
+          <button type="button" className="link-acao" onClick={onAbrirPerfil}>Trocar senha → Meu perfil</button>
+        </p>
+      )}
 
       <section className="painel" aria-labelledby="titulo-mfa">
         <h2 id="titulo-mfa">Verificação em duas etapas</h2>
@@ -508,5 +517,21 @@ export function PainelRetencao({
         />
       )}
     </section>
+  );
+}
+
+
+/** Casa própria da retenção (Configurações), fora da tela pessoal Meus dados. */
+export function TelaRetencao(props: Parameters<typeof PainelRetencao>[0]) {
+  return (
+    <>
+      <header className="cabecalho">
+        <div>
+          <h1>Retenção de dados</h1>
+          <p className="texto-suave">O que acontece com chamados fechados há muito tempo.</p>
+        </div>
+      </header>
+      <PainelRetencao {...props} />
+    </>
   );
 }

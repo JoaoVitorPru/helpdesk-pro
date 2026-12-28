@@ -11,7 +11,7 @@ export const TODAS_TELAS: TelaApp[] = [
   'chat', 'equipes', 'aprovacoes', 'contratos', 'relatorios', 'empresas',
   'itil', 'plantao', 'permissoes', 'backup', 'status', 'campo', 'cmdb', 'importar',
   'aplicativo', 'equipamentos',
-  'conversa', 'privacidade', 'seguranca', 'perfil',
+  'conversa', 'privacidade', 'seguranca', 'perfil', 'campos', 'retencao', 'assistente',
 ];
 
 export interface RotaApp {
@@ -22,7 +22,7 @@ export interface RotaApp {
 
 /** Lê a rota do hash; null se não é rota do app (ajuda/atalho/vazio/lixo). */
 export function lerRotaApp(hash: string): RotaApp | null {
-  const m = /^#\/([a-z]+)(?:\/([^/?#]+))?\/?$/.exec(hash);
+  const m = /^#\/([a-z-]+)(?:\/([^/?#]+))?\/?$/.exec(hash);
   if (!m) return null;
   const [, primeira, segunda] = m;
   if (primeira === 'chamado') {
@@ -35,10 +35,15 @@ export function lerRotaApp(hash: string): RotaApp | null {
     }
   }
   if (segunda) return null;
+  // #/status é a página pública (sem login); a tela interna do técnico usa
+  // #/pagina-status, senão recarregar o link interno caía no público.
+  if (primeira === 'pagina-status') return { tela: 'status' };
+  if (primeira === 'status') return null;
   return TODAS_TELAS.includes(primeira as TelaApp) ? { tela: primeira as TelaApp } : null;
 }
 
 /** Hash da tela/detalhe atual (detalhe vence: é onde a pessoa está). */
 export function hashDaRota(tela: TelaApp, chamadoCodigo?: string | null): string {
-  return chamadoCodigo ? `#/chamado/${encodeURIComponent(chamadoCodigo)}` : `#/${tela}`;
+  if (chamadoCodigo) return `#/chamado/${encodeURIComponent(chamadoCodigo)}`;
+  return tela === 'status' ? '#/pagina-status' : `#/${tela}`;
 }

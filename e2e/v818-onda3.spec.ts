@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 async function abrirBusca(page: Page) {
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog', { name: 'Busca rápida' })).toBeVisible();
-  return page.getByLabel('Buscar chamados e artigos');
+  return page.getByLabel(/Buscar chamados, artigos e configurações/);
 }
 
 test('busca global acha por descrição/comentário/código sem hífen e lembra recentes', async ({ page }) => {
@@ -93,7 +93,7 @@ test('solicitante: confirmar resolução em 1 toque fecha com registro', async (
   await entrarDemo(page, 'Fernanda Rocha');
   await page.getByRole('button', { name: /Ramal telefônico/ }).first().click();
   await page.getByRole('button', { name: 'Resolveu, obrigado' }).click();
-  await page.getByRole('button', { name: 'Sim, fechar' }).click();
+  await page.getByRole('button', { name: 'Sim, concluir' }).click();
   await expect(page.getByText(/Obrigado por confirmar/)).toBeVisible();
 });
 

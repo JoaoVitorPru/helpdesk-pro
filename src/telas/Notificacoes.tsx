@@ -63,6 +63,7 @@ export function CentralNotificacoes({
   onAbrir,
   onAbrirFila,
   onChamadosComNovas,
+  onAbrirAplicativo,
 }: {
   usuario: Usuario;
   notificacoes: Notificacao[];
@@ -72,6 +73,8 @@ export function CentralNotificacoes({
   onAbrirFila: () => void;
   /** Avisa quais chamados têm aviso não lido (contador da navegação). */
   onChamadosComNovas?: (chamadoIds: string[]) => void;
+  /** Casa das notificações do aparelho (tela Aplicativo). */
+  onAbrirAplicativo?: () => void;
 }) {
   const chave = chaveLidas(usuario);
   const [lidas, setLidas] = useState<Set<string>>(() => carregarLidas(chave));
@@ -85,7 +88,7 @@ export function CentralNotificacoes({
   const painel = montarPainel(notificacoes, lidas);
   const naoLidas = contarNaoLidas(painel.todas, lidas);
   const contador = rotuloContadorCurto(naoLidas);
-  const itensPainel = agruparPorTipo(painel.visiveis);
+  const itensPainel = agruparPorTipo(painel.visiveis, 2, usuario.papel);
   const nova = (n: Notificacao) => !lidas.has(n.id);
   const temAntigaNaoLida = painel.todas.some((n) => n.antiga && nova(n));
 
@@ -192,7 +195,7 @@ export function CentralNotificacoes({
               compacto
               icone={BellOff}
               titulo="Nenhuma notificação"
-              texto="Avisos de prazo, atribuições e comentários dos seus chamados aparecem aqui."
+              texto={usuario.papel === 'tecnico' ? 'Avisos de prazo, atribuições e comentários dos seus chamados aparecem aqui.' : 'Quando houver mensagem nova ou mudança nos seus pedidos, o aviso aparece aqui.'}
             />
           ) : (
             <ul className="lista-notificacoes">
@@ -259,6 +262,13 @@ export function CentralNotificacoes({
                 );
               })}
             </ul>
+          )}
+          {onAbrirAplicativo && (
+            <p className="texto-suave painel-notificacoes-rodape">
+              <button type="button" className="link-acao" onClick={() => { setAberto(false); onAbrirAplicativo(); }}>
+                Avisos neste aparelho → Aplicativo
+              </button>
+            </p>
           )}
           {(painel.ocultas > 0 || temAntigaNaoLida) && (
             <p className="texto-suave painel-notificacoes-rodape" role="status">

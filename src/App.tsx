@@ -16,7 +16,9 @@ import {
   Boxes,
   CalendarClock,
   ChevronDown,
-  Download,
+  Archive,
+  ListChecks,
+  Sparkles,
   Ellipsis,
   House,
   Inbox,
@@ -26,7 +28,6 @@ import {
   LifeBuoy,
   LogOut,
   MessageSquareText,
-  Moon,
   Activity,
   CircleUserRound,
   ClipboardList,
@@ -37,7 +38,6 @@ import {
   Search,
   ShieldCheck,
   SquarePlus,
-  Sun,
   Ticket,
   Webhook,
   Workflow,
@@ -177,7 +177,7 @@ import { contarAguardando, conversaParaChamado, vincularChamado, type Conversa }
 import { pendentesDeAprovacao } from './lib/aprovacoes';
 import { ArtigoModal, Avatar, ConfirmarModal, Esqueleto, FotosPerfilProvider, MarcaIcone, Modal, SecaoRecolhivel } from './componentes';
 import { baixarArquivo, focarQuandoExistir, focarTituloDaTela, pilhaEsc, prefereMenosMovimento } from './lib/util';
-import { useInstalacaoPwa, useRolouAlem } from './hooks';
+import { useRolouAlem } from './hooks';
 import type { CentralNotificacoes as CentralNotificacoesTipo } from './telas/Notificacoes';
 import { SeloSincronizacao } from './telas/SeloSincronizacao';
 import { ListaContaFolha, MenuConta, type ItemConta } from './telas/MenuConta';
@@ -317,6 +317,9 @@ const TelaSeguranca = lazy(() => import('./telas/Onda5').then((m) => ({ default:
 const PrimeirosPassos = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.PrimeirosPassos })));
 // 8.14 — perfil e configurações da conta
 const TelaPerfil = lazy(() => import('./telas/Perfil').then((m) => ({ default: m.Perfil })));
+const TelaCampos = lazy(() => import('./telas/Onda2').then((m) => ({ default: m.TelaCamposPersonalizados })));
+const TelaRetencao = lazy(() => import('./telas/Onda5').then((m) => ({ default: m.TelaRetencao })));
+const TelaAssistente = lazy(() => import('./telas/Empresas').then((m) => ({ default: m.TelaAssistente })));
 
 // Telas que mostram prazo/SLA assinam o relógio sozinhas (relogio.tsx):
 // o tique de 60 s re-renderiza só a tela aberta, não a raiz.
@@ -407,7 +410,7 @@ type GatilhoEvento = Exclude<GatilhoRegra, 'sem_resposta'>;
 interface ItemNav {
   tela: Tela;
   rotulo: string;
-  curto: string;
+  curto?: string;
   icone: LucideIcon;
   atalho?: string;
   descricao?: string;
@@ -444,35 +447,43 @@ function salvarHub(id: IdHub, aberto: boolean): void {
 }
 
 /** Ferramentas: rótulo, ícone e uma linha do que fazem (menu "Mais" no celular). */
-const META_TELA: Partial<Record<Tela, Omit<ItemNav, 'tela'>>> = {
-  chat: { rotulo: 'Chat ao vivo', curto: 'Chat', icone: MessagesSquare, descricao: 'Fila de conversas que viram chamado' },
-  equipes: { rotulo: 'Equipes e filas', curto: 'Equipes', icone: Users, descricao: 'Fila por equipe, transferência e carga' },
-  aprovacoes: { rotulo: 'Aprovações', curto: 'Aprovações', icone: ClipboardCheck, descricao: 'Compras e acessos em etapas' },
-  contratos: { rotulo: 'Contratos e horas', curto: 'Horas', icone: Clock3, descricao: 'Horas contratadas, saldo e alertas' },
-  relatorios: { rotulo: 'Relatórios personalizados', curto: 'Relatórios', icone: FileBarChart, descricao: 'Blocos, período, CSV e PDF' },
-  conversa: { rotulo: 'Chat com a TI', curto: 'Chat', icone: MessageCircle, descricao: 'Converse com um técnico agora' },
-  caixa: { rotulo: 'Caixa de e-mail', curto: 'E-mail', icone: Inbox, descricao: 'E-mails que viram chamados' },
-  macros: { rotulo: 'Macros', curto: 'Macros', icone: MessageSquareText, descricao: 'Respostas prontas com ações' },
-  catalogo: { rotulo: 'Catálogo de serviços', curto: 'Serviços', icone: LayoutGrid, descricao: 'Pedidos padronizados com formulário' },
-  ativos: { rotulo: 'Ativos', curto: 'Ativos', icone: Boxes, descricao: 'Equipamentos, patrimônio e garantia' },
-  automacao: { rotulo: 'Automação e triagem', curto: 'Automação', icone: Workflow, descricao: 'Regras, log e acurácia da triagem' },
-  expediente: { rotulo: 'Expediente e SLA', curto: 'SLA', icone: CalendarClock, descricao: 'Horário comercial e feriados' },
-  integracoes: { rotulo: 'API e webhooks', curto: 'API', icone: Webhook, descricao: 'Marketplace, API e disparos' },
-  empresas: { rotulo: 'Empresas', curto: 'Empresas', icone: Building2, descricao: 'Clientes separados, filtro e isolamento' },
-  itil: { rotulo: 'Problemas e mudanças', curto: 'ITIL', icone: GitBranch, descricao: 'Causa raiz, contorno, risco e janela' },
-  plantao: { rotulo: 'Escala de plantão', curto: 'Plantão', icone: MoonStar, descricao: 'Quem responde fora do expediente' },
-  permissoes: { rotulo: 'Cargos e permissões', curto: 'Cargos', icone: ShieldCheck, descricao: 'Matriz de quem pode ver e fazer' },
-  backup: { rotulo: 'Backup e restauração', curto: 'Backup', icone: DatabaseBackup, descricao: 'Arquivo versionado e histórico' },
-  aplicativo: { rotulo: 'Aplicativo instalável', curto: 'Aplicativo', icone: Smartphone, descricao: 'Instalar, atalhos, offline e notificações' },
-  auditoria: { rotulo: 'Auditoria', curto: 'Auditoria', icone: ScrollText, descricao: 'Quem fez o quê, quando' },
+const META_TELA: Record<Tela, Omit<ItemNav, 'tela'>> = {
+  inicio: { rotulo: 'Início', icone: House, descricao: 'Seus pedidos' },
+  dashboard: { rotulo: 'Hoje', icone: LayoutDashboard, descricao: 'Precisa de você' },
+  chamados: { rotulo: 'Chamados', icone: Ticket, descricao: 'Fila' },
+  novo: { rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, descricao: 'Pedir ajuda' },
+  conhecimento: { rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, descricao: 'Artigos' },
+  chat: { rotulo: 'Chat ao vivo', curto: 'Chat', icone: MessagesSquare, descricao: 'Conversas' },
+  equipes: { rotulo: 'Equipes e filas', curto: 'Equipes', icone: Users, descricao: 'Filas e carga' },
+  aprovacoes: { rotulo: 'Aprovações', icone: ClipboardCheck, descricao: 'Em etapas' },
+  contratos: { rotulo: 'Contratos e horas', curto: 'Horas', icone: Clock3, descricao: 'Saldo e alertas' },
+  relatorios: { rotulo: 'Relatórios personalizados', curto: 'Relatórios', icone: FileBarChart, descricao: 'CSV e PDF' },
+  conversa: { rotulo: 'Chat com a TI', curto: 'Chat', icone: MessageCircle, descricao: 'Fale com a equipe' },
+  caixa: { rotulo: 'Caixa de e-mail', curto: 'E-mail', icone: Inbox, descricao: 'Viram chamados' },
+  macros: { rotulo: 'Macros', icone: MessageSquareText, descricao: 'Respostas prontas' },
+  catalogo: { rotulo: 'Catálogo de serviços', curto: 'Serviços', icone: LayoutGrid, descricao: 'Pedidos prontos' },
+  ativos: { rotulo: 'Ativos', icone: Boxes, descricao: 'Patrimônio' },
+  automacao: { rotulo: 'Automação e triagem', curto: 'Automação', icone: Workflow, descricao: 'Regras e triagem' },
+  expediente: { rotulo: 'Expediente e SLA', curto: 'SLA', icone: CalendarClock, descricao: 'Horário e feriados' },
+  integracoes: { rotulo: 'API e webhooks', curto: 'API', icone: Webhook, descricao: 'Integrações' },
+  empresas: { rotulo: 'Empresas', icone: Building2, descricao: 'Clientes separados' },
+  itil: { rotulo: 'Problemas e mudanças', curto: 'ITIL', icone: GitBranch, descricao: 'Causa e mudanças' },
+  plantao: { rotulo: 'Escala de plantão', curto: 'Plantão', icone: MoonStar, descricao: 'Fora do expediente' },
+  permissoes: { rotulo: 'Cargos e permissões', curto: 'Cargos', icone: ShieldCheck, descricao: 'Quem pode o quê' },
+  backup: { rotulo: 'Backup e restauração', curto: 'Backup', icone: DatabaseBackup, descricao: 'Arquivo e histórico' },
+  aplicativo: { rotulo: 'Aplicativo', icone: Smartphone, descricao: 'Instalar e avisos' },
+  auditoria: { rotulo: 'Auditoria', icone: ScrollText, descricao: 'Quem fez o quê' },
   equipamentos: { rotulo: 'Meus equipamentos', curto: 'Equipamentos', icone: Laptop, descricao: 'O que está com você' },
-  privacidade: { rotulo: 'Meus dados (LGPD)', curto: 'Meus dados', icone: ShieldCheck, descricao: 'Exportar ou apagar seus dados' },
-  status: { rotulo: 'Página de status', curto: 'Status', icone: Activity, descricao: 'Serviços, incidentes e aviso aos solicitantes' },
-  campo: { rotulo: 'Serviço em campo', curto: 'Campo', icone: ClipboardList, descricao: 'Ordens, agenda, checklist e assinatura' },
-  cmdb: { rotulo: 'CMDB e impacto', curto: 'CMDB', icone: Network, descricao: 'O que depende do quê; se cair X, afeta Y' },
-  importar: { rotulo: 'Importar por CSV', curto: 'Importar', icone: FileUp, descricao: 'Chamados, ativos e solicitantes com prévia' },
-  seguranca: { rotulo: 'Segurança da conta', curto: 'Segurança', icone: ShieldCheck, descricao: 'Verificação em duas etapas (autenticador)' },
-  perfil: { rotulo: 'Meu perfil', curto: 'Perfil', icone: CircleUserRound, descricao: 'Foto, nome, senha e aparência' },
+  privacidade: { rotulo: 'Meus dados', icone: ShieldCheck, descricao: 'Levar ou apagar' },
+  status: { rotulo: 'Página de status', curto: 'Status', icone: Activity, descricao: 'Serviços e incidentes' },
+  campo: { rotulo: 'Serviço em campo', curto: 'Campo', icone: ClipboardList, descricao: 'Ordens e agenda' },
+  cmdb: { rotulo: 'CMDB e impacto', curto: 'CMDB', icone: Network, descricao: 'Dependências' },
+  importar: { rotulo: 'Importar por CSV', curto: 'Importar', icone: FileUp, descricao: 'Com prévia' },
+  seguranca: { rotulo: 'Segurança da conta', curto: 'Segurança', icone: ShieldCheck, descricao: 'Duas etapas' },
+  perfil: { rotulo: 'Meu perfil', curto: 'Perfil', icone: CircleUserRound, descricao: 'Foto, nome e senha' },
+  campos: { rotulo: 'Campos do chamado', curto: 'Campos', icone: ListChecks, descricao: 'Informações extras' },
+  retencao: { rotulo: 'Retenção de dados', curto: 'Retenção', icone: Archive, descricao: 'Fechados antigos' },
+  assistente: { rotulo: 'Assistente local', curto: 'Assistente', icone: Sparkles, descricao: 'Por empresa' },
 };
 
 const ATALHOS_TECNICO: [string, string][] = [
@@ -502,8 +513,16 @@ function ehCampoDeTexto(alvo: EventTarget | null): boolean {
   return alvo instanceof HTMLElement && Boolean(alvo.closest('input, textarea, select, [contenteditable="true"]'));
 }
 
-function mensagemErro(e: unknown): string {
-  return e instanceof Error ? e.message : 'Ocorreu um erro inesperado.';
+function mensagemErro(e: unknown, simples = true): string {
+  const texto = e instanceof Error ? e.message : 'Ocorreu um erro inesperado.';
+  // Técnico precisa do detalhe (ex.: qual SQL rodar); solicitante, não.
+  if (!simples) return texto;
+  console.error(e);
+  if (/supabase|\.sql/i.test(texto)) return 'Este recurso ainda não está ativado. Nada foi alterado; fale com a equipe de suporte.';
+  if (/sessão inválida/i.test(texto)) return 'Sua entrada expirou. Entre de novo.';
+  if (/dados inválidos/i.test(texto)) return 'Não deu para salvar. Nada foi alterado; confira e tente de novo.';
+  if (/assinar arquivo|url assinada/i.test(texto)) return 'Não deu para preparar o arquivo. Tente de novo.';
+  return texto;
 }
 
 /** Substitui (ou insere no topo) o chamado na lista. */
@@ -678,6 +697,7 @@ function Aplicacao() {
     }
   });
   const [usuario, setUsuario] = useState<Usuario | null>(usuarioDemoInicial);
+  const erroDe = useCallback((e: unknown) => mensagemErro(e, usuario?.papel !== 'tecnico'), [usuario?.papel]);
   const [modoAcesso, setModoAcesso] = useState<ModoAcesso | null>(
     usuarioDemoInicial ? 'demo' : null,
   );
@@ -828,8 +848,6 @@ function Aplicacao() {
     localStorage.setItem(CHAVE_EMPRESA_FILTRO, filtro);
     setSelecionadoId(null);
   }, []);
-  const [instalarIosAberto, setInstalarIosAberto] = useState(false);
-  const instalacao = useInstalacaoPwa();
   const [visao, setVisao] = useState<VisaoChamados>(carregarVisao);
   /** Recorte vindo de outra tela (ex.: "Ver os outros N" de Hoje); a fila consome e limpa. */
   const [filtroFilaInicial, setFiltroFilaInicial] = useState<Filtros | null>(null);
@@ -1102,14 +1120,14 @@ function Aplicacao() {
       })
       .catch((e) => {
         if (!ativo) return;
-        setErroCarga(mensagemErro(e));
-        notificar(mensagemErro(e), 'erro');
+        setErroCarga(erroDe(e));
+        notificar(erroDe(e), 'erro');
       })
       .finally(() => ativo && setCarregando(false));
     return () => {
       ativo = false;
     };
-  }, [idUsuario, modoAcesso, notificar, repositorio, tentativaCarga]);
+  }, [idUsuario, modoAcesso, notificar, repositorio, tentativaCarga, erroDe]);
 
   // Fotos de perfil (v8.14): conta real busca as URLs assinadas de quem o
   // RLS deixa ver; demo usa só a foto local do perfil de exemplo. O mapa
@@ -1322,7 +1340,7 @@ function Aplicacao() {
   /** Erro de gravação na tela; conflito de edição ganha "Recarregar" (o digitado fica onde está). */
   function notificarErroGravacao(e: unknown) {
     if (ehConflitoEdicao(e)) notificar(e.message, 'erro', { rotulo: 'Recarregar', onClick: recarregarListaEmSilencio });
-    else notificar(mensagemErro(e), 'erro');
+    else notificar(erroDe(e), 'erro');
   }
 
   function enfileirar<T>(fn: () => Promise<T>): Promise<T> {
@@ -1388,7 +1406,7 @@ function Aplicacao() {
       notificar(`Automação: ${r.execucoes.map((e) => `“${e.regraNome}”`).join(', ')} em ${salvo.codigo}.`, 'info');
       return atual;
     } catch (e) {
-      notificar(`Automação não aplicada: ${mensagemErro(e)}`, 'erro');
+      notificar(`Automação não aplicada: ${erroDe(e)}`, 'erro');
       return salvo;
     }
   }
@@ -1684,6 +1702,17 @@ function Aplicacao() {
       ? (telasPermitidasCargo[0] ?? telaInicial(usuario.papel))
       : tela;
 
+  // Link direto para tela sem permissão não some em silêncio: avisa uma vez
+  // por tela e cai na primeira tela permitida (a guarda continua a mesma).
+  const avisoTelaSemAcesso = useRef<string | null>(null);
+  useEffect(() => {
+    if (!usuario || telasPermitidasCargo.includes(tela)) { avisoTelaSemAcesso.current = null; return; }
+    if (avisoTelaSemAcesso.current === tela) return;
+    avisoTelaSemAcesso.current = tela;
+    notificar(`Você não tem acesso a “${META_TELA[tela].rotulo}”. Abrimos a sua tela inicial.`, 'erro');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario, tela, telasPermitidasCargo.join(',')]);
+
   // Entrar numa tela de hub abre o acordeão dele (sem gravar: a escolha salva é a do clique).
   const hubDaTelaAtiva = usuario?.papel === 'tecnico' ? hubDaTela(telaEfetiva) : null;
   if (hubDaTelaAtiva !== hubAutoAberto) {
@@ -1703,7 +1732,7 @@ function Aplicacao() {
       ? `${codigoSelecionado} · ${tituloSelecionado}`
       : selecionadoId
         ? 'Detalhe do chamado'
-        : (META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro');
+        : (META_TELA[telaEfetiva].rotulo);
     document.title = `${rotulo} · HelpDesk Pro`;
     if (primeiraTela.current) { primeiraTela.current = false; return; }
     return focarTituloDaTela();
@@ -2031,11 +2060,11 @@ function Aplicacao() {
       return novo;
       } catch (ePos) {
         setChamados((l) => inserirOuSubstituir(l, novo));
-        notificar(`Chamado ${novo.codigo} criado, mas uma etapa seguinte falhou: ${mensagemErro(ePos)} Não crie de novo.`, 'erro');
+        notificar(`Chamado ${novo.codigo} criado, mas uma etapa seguinte falhou: ${erroDe(ePos)} Não crie de novo.`, 'erro');
         return novo;
       }
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
+      notificar(erroDe(e), 'erro');
       return null;
     }
   }
@@ -2191,7 +2220,7 @@ function Aplicacao() {
       notificar('Obrigado pela avaliação!');
       return true;
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
+      notificar(erroDe(e), 'erro');
       return false;
     }
   }
@@ -2285,7 +2314,7 @@ function Aplicacao() {
       notificar(`Resposta anexada ao ${chamado.codigo}.`);
       void aposMudanca(chamado, salvo, 'comentario_adicionado', texto);
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
+      notificar(erroDe(e), 'erro');
     }
   }
 
@@ -2356,7 +2385,7 @@ function Aplicacao() {
       const salvo = await enfileirar(() => repositorio.atualizarChamado(comEvento(atual, descricao), atual));
       setChamados((l) => inserirOuSubstituir(l, salvo));
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
+      notificar(erroDe(e), 'erro');
     }
   }
 
@@ -2408,7 +2437,7 @@ function Aplicacao() {
       auditar('chamado.alterar', priSalvo.codigo, `duplicado ${dupSalvo.codigo} mesclado aqui`);
       notificar(`${dupSalvo.codigo} mesclado em ${priSalvo.codigo}. O histórico foi preservado.`);
     } catch (e) {
-      notificar(mensagemErro(e), 'erro');
+      notificar(erroDe(e), 'erro');
     }
   }
 
@@ -2472,7 +2501,7 @@ function Aplicacao() {
         setChamados((l) => inserirOuSubstituir(l, salvo));
         return salvo;
       },
-      mensagemErro,
+      mensagemErro: (e: unknown) => erroDe(e),
     }, { empresaFiltro: empresaFiltroEfetivo });
     const aplicados = r.salvos.length;
     // Transferências de equipe do lote (com motivo registrado).
@@ -2601,7 +2630,7 @@ function Aplicacao() {
         registrarDisparos(anterior, salvo);
         auditar('itil.alterar', salvo.codigo, `resolvido pelo problema ${problema.codigo}`);
       } catch (e) {
-        notificar(mensagemErro(e), 'erro');
+        notificar(erroDe(e), 'erro');
       }
     }
     if (alterados.length)
@@ -2708,7 +2737,7 @@ function Aplicacao() {
       notificar(`Backup restaurado: ${lista.length} chamados e cadastros de volta.`);
       return null;
     } catch (e) {
-      return mensagemErro(e);
+      return erroDe(e);
     }
   }
 
@@ -2987,7 +3016,7 @@ function Aplicacao() {
 
   const itemDaTela = (t: Tela): ItemNav => ({
     tela: t,
-    ...META_TELA[t]!,
+    ...META_TELA[t],
     contador: t === 'aprovacoes' ? contadorAprovacoes : undefined,
   });
 
@@ -2995,11 +3024,11 @@ function Aplicacao() {
   // no computador ele é ação no topo de Hoje e de Chamados.
   const navTecnico: ItemNav[] = tecnico
     ? [
-        { tela: 'dashboard', rotulo: 'Hoje', curto: 'Hoje', icone: LayoutDashboard, atalho: 'd' },
-        { tela: 'chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, atalho: 'c' },
+        { tela: 'dashboard', rotulo: 'Hoje', icone: LayoutDashboard, atalho: 'd' },
+        { tela: 'chamados', rotulo: 'Chamados', icone: Ticket, atalho: 'c' },
         { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n', classe: 'nav-novo nav-so-celular' },
         ...(telasEntrada.length
-          ? [{ tela: telasEntrada[0], rotulo: 'Entrada', curto: 'Entrada', icone: Inbox, atalho: 'e', ativoEm: TELAS_ENTRADA, contador: contadorEntrada }]
+          ? [{ tela: telasEntrada[0], rotulo: 'Entrada', icone: Inbox, atalho: 'e', ativoEm: TELAS_ENTRADA, contador: contadorEntrada }]
           : []),
         { tela: 'conhecimento', rotulo: 'Base de conhecimento', curto: 'Base', icone: BookOpen, atalho: 'k', classe: 'nav-so-computador' },
       ]
@@ -3009,13 +3038,13 @@ function Aplicacao() {
   const atencaoSolicitante = tecnico ? 0 : contarAtencaoSolicitante(chamadosVisiveis, chamadosComAvisoNovo);
   const navSolicitante: ItemNav[] = [
     {
-      tela: 'inicio', rotulo: 'Início', curto: 'Início', icone: House, atalho: 'm',
+      tela: 'inicio', rotulo: 'Início', icone: House, atalho: 'm',
       contador: atencaoSolicitante,
       dicaContador: atencaoSolicitante === 1 ? '1 chamado pede sua atenção' : `${atencaoSolicitante} chamados pedem sua atenção`,
     },
-    { tela: 'catalogo', rotulo: 'Serviços', curto: 'Serviços', icone: LayoutGrid },
+    { tela: 'catalogo', rotulo: 'Serviços', icone: LayoutGrid },
     { tela: 'novo', rotulo: 'Novo chamado', curto: 'Novo', icone: SquarePlus, atalho: 'n', classe: 'nav-novo nav-acao' },
-    { tela: 'conhecimento', rotulo: 'Ajuda', curto: 'Ajuda', icone: BookOpen, atalho: 'k', ativoEm: ['conhecimento', 'conversa'] },
+    { tela: 'conhecimento', rotulo: 'Ajuda', icone: BookOpen, atalho: 'k', ativoEm: ['conhecimento', 'conversa'] },
   ];
   const itensNav = (tecnico ? navTecnico : navSolicitante).filter((i) => ver(i.tela));
   const hubs = tecnico
@@ -3042,14 +3071,17 @@ function Aplicacao() {
     ? selecionado.codigo
     : TELAS_ENTRADA.includes(telaEfetiva)
       ? 'Entrada'
-      : (itensNav.find((i) => i.tela === telaEfetiva)?.rotulo ??
-        (telaEfetiva === 'dashboard' ? 'Hoje' : telaEfetiva === 'novo' ? 'Novo chamado' : telaEfetiva === 'conhecimento' ? 'Ajuda' : META_TELA[telaEfetiva]?.rotulo ?? 'HelpDesk Pro'));
+      : !tecnico && telaEfetiva === 'conhecimento'
+        ? 'Ajuda'
+        : !tecnico && telaEfetiva === 'catalogo'
+          ? 'Serviços'
+          : META_TELA[telaEfetiva].rotulo;
   const rotuloVoltar =
     telaEfetiva === 'chamados' || telaEfetiva === 'dashboard'
       ? 'Voltar para chamados'
       : telaEfetiva === 'inicio'
         ? 'Voltar para meus chamados'
-        : `Voltar para ${META_TELA[telaEfetiva]?.rotulo.toLowerCase() ?? 'a tela anterior'}`;
+        : `Voltar para ${META_TELA[telaEfetiva].rotulo.toLowerCase()}`;
   const ativosSelecionaveis = tecnico
     ? cadastrosDaEmpresa(op.ativos, empresaFiltroEfetivo).filter((a) => a.situacao !== 'baixado')
     : op.ativos.filter((a) => a.responsavel === usuario.nome && a.situacao !== 'baixado');
@@ -3082,19 +3114,19 @@ function Aplicacao() {
     ? cargoPorId(op.cargos, cargoAtual).nome
     : usuario.empresaId
       ? nomeEmpresa(op.empresas, usuario.empresaId)
-      : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`;
+      : (usuario.departamento ?? 'Sua conta');
   const backendCompleto =
     estadoBackend !== null && estadoBackend.v12 && estadoBackend.v13 && estadoBackend.v14;
   const seloModo =
     modoAcesso === 'supabase'
       ? {
-          texto: 'Conta real',
+          texto: tecnico ? 'Conta real' : 'Sua conta',
           titulo: backendCompleto
             ? 'Conta real: chamados e cadastros ficam salvos na sua conta'
             : 'Conta real: chamados ficam salvos na sua conta; alguns cadastros ainda ficam neste navegador',
           classe: 'selo-conectado',
         }
-      : { texto: 'Demo', titulo: 'Modo demonstração: dados de exemplo, só neste navegador', classe: '' };
+      : { texto: tecnico ? 'Demo' : 'Exemplo', titulo: 'Modo demonstração: dados de exemplo, só neste navegador', classe: '' };
 
   function alternarHub(id: IdHub) {
     const aberto = !hubsAbertos[id];
@@ -3111,39 +3143,19 @@ function Aplicacao() {
   const itensConta: ItemConta[] = [
     ...telasConta.map((t) => ({
       id: t,
-      rotulo: META_TELA[t]!.rotulo,
-      icone: META_TELA[t]!.icone,
-      grupo: 1,
+      rotulo: META_TELA[t].rotulo,
+      icone: META_TELA[t].icone,
+      grupo: !tecnico && t === 'equipamentos' ? 1 : 2,
+      secao: (!tecnico && t === 'equipamentos' ? 'atendimento' : 'conta') as 'atendimento' | 'conta',
       ativo: ativoNaNav(t),
       onSelecionar: () => irPara(t),
     })),
-    ...(instalacao.estado === 'pronto' || instalacao.estado === 'ios'
-      ? [
-          {
-            id: 'instalar',
-            rotulo: 'Instalar o app neste aparelho',
-            icone: Download,
-            grupo: 1,
-            onSelecionar: () =>
-              instalacao.estado === 'pronto'
-                ? void instalacao.instalar().then((ok) => ok && notificar('HelpDesk Pro instalado. Bom trabalho!'))
-                : setInstalarIosAberto(true),
-          },
-        ]
-      : []),
-    { id: 'ajuda-publica', rotulo: 'Central de ajuda pública', icone: LifeBuoy, grupo: 1, href: ROTA_AJUDA },
-    {
-      id: 'tema',
-      rotulo: tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro',
-      icone: tema === 'escuro' ? Sun : Moon,
-      grupo: 2,
-      onSelecionar: () => setTema(tema === 'escuro' ? 'claro' : 'escuro'),
-    },
-    { id: 'atalhos', rotulo: 'Atalhos de teclado', icone: Keyboard, grupo: 2, onSelecionar: abrirAtalhos },
+    { id: 'ajuda-publica', rotulo: tecnico ? 'Central de ajuda pública' : 'Ajuda sem entrar', icone: LifeBuoy, grupo: 3, secao: 'conta' as const, href: ROTA_AJUDA },
+    { id: 'atalhos', rotulo: 'Atalhos de teclado', icone: Keyboard, grupo: 3, secao: 'conta' as const, onSelecionar: abrirAtalhos },
     ...(modoAcesso === 'demo'
-      ? [{ id: 'restaurar', rotulo: 'Restaurar dados de exemplo', icone: RotateCcw, grupo: 3, onSelecionar: () => setConfirmarExemplos(true) }]
+      ? [{ id: 'restaurar', rotulo: 'Voltar aos dados de exemplo', icone: RotateCcw, grupo: 4, secao: 'conta' as const, onSelecionar: () => setConfirmarExemplos(true) }]
       : []),
-    { id: 'sair', rotulo: 'Sair', icone: LogOut, grupo: 3, onSelecionar: () => void sair() },
+    { id: 'sair', rotulo: 'Sair', icone: LogOut, grupo: 4, secao: 'conta' as const, onSelecionar: () => void sair() },
   ];
 
   function contadorNav(n: number | undefined) {
@@ -3164,7 +3176,7 @@ function Aplicacao() {
       >
         <Ic size={18} className="icone" />
         <span className="nav-rotulo nav-rotulo-longo">{item.rotulo}</span>
-        <span className="nav-rotulo nav-rotulo-curto">{item.curto}</span>
+        <span className="nav-rotulo nav-rotulo-curto">{item.curto ?? item.rotulo}</span>
         {contadorNav(item.contador)}
       </button>
     );
@@ -3181,10 +3193,11 @@ function Aplicacao() {
   ) {
     if (!pode(permissao)) {
       notificar('Seu cargo não altera este cadastro.', 'erro');
-      return;
+      return false;
     }
     atualizarOp(parte, valor as never);
     auditar(acao, alvo, detalhe);
+    return true;
   }
 
   // ---- Onda 3: base governada, NPS/CES, loop, rascunho de artigo ----------
@@ -3346,7 +3359,7 @@ function Aplicacao() {
         setChamados((l) => inserirOuSubstituir(l, salvo));
         feitos++;
       } catch (e) {
-        notificar(`${alvo.codigo}: ${mensagemErro(e)}`, 'erro');
+        notificar(`${alvo.codigo}: ${erroDe(e)}`, 'erro');
       }
     }
     if (feitos) {
@@ -3361,6 +3374,20 @@ function Aplicacao() {
           : `${feitos} chamado(s) anonimizado(s) pela retenção.`,
       );
     }
+  }
+
+  function alternarAssistente(empresaId: string | null, nome: string) {
+    if (!pode('assistente.gerenciar')) { notificar('Seu cargo não altera o assistente local.', 'erro'); return; }
+    const chave = empresaId ?? 'sem-empresa';
+    const estavaLigado = assistenteLigado(opRef.current.onda5, empresaId);
+    salvarOnda5({
+      ...opRef.current.onda5,
+      assistenteDesligadoEm: estavaLigado
+        ? [...opRef.current.onda5.assistenteDesligadoEm, chave]
+        : opRef.current.onda5.assistenteDesligadoEm.filter((e) => e !== chave),
+    });
+    auditar('assistente.alterar', nome, estavaLigado ? 'assistente local desligado para esta empresa' : 'assistente local ligado para esta empresa');
+    notificar(estavaLigado ? `Assistente desligado para ${nome}.` : `Assistente ligado para ${nome}.`);
   }
 
   function renderTela() {
@@ -3392,8 +3419,6 @@ function Aplicacao() {
             }}
             onVerExpediente={ver('expediente') ? () => irPara('expediente') : undefined}
             onVerRelatorios={ver('relatorios') ? () => irPara('relatorios') : undefined}
-            podeExportarCsv={pode('relatorios.ver')}
-            onExportado={(nome) => auditar('relatorio.exportar', nome, 'CSV do dashboard')}
             onNovo={ver('novo') ? () => irPara('novo') : undefined}
           />
         );
@@ -3425,7 +3450,7 @@ function Aplicacao() {
         return (
           <BaseConhecimentoR
             artigos={artigosValidos}
-            podeGerenciar={pode('conhecimento.gerenciar') || pode('catalogo.gerenciar')}
+            podeGerenciar={pode('conhecimento.gerenciar')}
             podeEditar={pode('conhecimento.gerenciar')}
             onAbrirArtigo={setArtigoAbertoId}
             onNovoChamado={() => irPara('novo')}
@@ -3531,7 +3556,7 @@ function Aplicacao() {
             empresas={op.empresas}
             equipes={op.equipes}
             configOnda2={op.onda2}
-            onSalvarOnda2={(c, detalhe) => salvarGuardado('config.gerenciar', 'onda2', c, 'config.alterar', 'Aguardando/OLA/campos', detalhe)}
+            onSalvarOnda2={(c, detalhe) => salvarGuardado('config.gerenciar', 'onda2', c, 'config.alterar', 'Aguardando e meta interna', detalhe)}
           />
         );
       case 'integracoes':
@@ -3632,25 +3657,7 @@ function Aplicacao() {
             modo={escopo}
             onFiltrar={filtrarEmpresa}
             onSalvar={(lista, detalhe) => salvarGuardado('empresas.gerenciar', 'empresas', lista, 'config.alterar', 'Empresas', detalhe)}
-            assistente={
-              pode('assistente.gerenciar')
-                ? {
-                    desligadoEm: op.onda5.assistenteDesligadoEm,
-                    onAlternar: (empresaId: string | null, nome: string) => {
-                      const chave = empresaId ?? 'sem-empresa';
-                      const estavaLigado = assistenteLigado(opRef.current.onda5, empresaId);
-                      salvarOnda5({
-                        ...opRef.current.onda5,
-                        assistenteDesligadoEm: estavaLigado
-                          ? [...opRef.current.onda5.assistenteDesligadoEm, chave]
-                          : opRef.current.onda5.assistenteDesligadoEm.filter((e) => e !== chave),
-                      });
-                      auditar('assistente.alterar', nome, estavaLigado ? 'assistente local desligado para esta empresa' : 'assistente local ligado para esta empresa');
-                      notificar(estavaLigado ? `Assistente desligado para ${nome}.` : `Assistente ligado para ${nome}.`);
-                    },
-                  }
-                : undefined
-            }
+            onAbrirAssistente={pode('assistente.gerenciar') ? () => irPara('assistente') : undefined}
           />
         );
       case 'itil':
@@ -3721,7 +3728,7 @@ function Aplicacao() {
           />
         );
       case 'aplicativo':
-        return <TelaAplicativo onAviso={(m) => notificar(m, 'info')} />;
+        return <TelaAplicativo papel={u.papel} onAviso={(m) => notificar(m, 'info')} />;
       case 'seguranca':
         return (
           <TelaSeguranca
@@ -3729,6 +3736,7 @@ function Aplicacao() {
             modo={escopo}
             onAuditar={(detalhe) => auditar('mfa.alterar', 'conta', detalhe)}
             onAviso={(m, tipo) => notificar(m, tipo === 'erro' ? 'erro' : 'info')}
+            onAbrirPerfil={() => irPara('perfil')}
           />
         );
       case 'privacidade':
@@ -3743,25 +3751,11 @@ function Aplicacao() {
             onExportar={(pacote) => {
               baixarJson(`meus-dados-helpdesk-pro-${new Date().toISOString().slice(0, 10)}.json`, pacote);
               auditar('lgpd.exportar', 'titular', 'pacote JSON gerado');
-              notificar('Seus dados foram exportados em JSON.');
+              notificar('Arquivo com seus dados baixado.');
             }}
             onApagar={apagarMeusDados}
             onPedirExclusao={pedirExclusaoReal}
-            retencao={
-              pode('retencao.gerenciar')
-                ? {
-                    config: op.onda5.retencao,
-                    chamados,
-                    // Prazos em meses: a hora do último tique basta.
-                    agora: agoraDoRelogio(),
-                    onSalvarConfig: (config: ConfigRetencao) => {
-                      salvarOnda5({ ...opRef.current.onda5, retencao: config });
-                      auditar('config.alterar', 'Retenção LGPD', `política ${config.ativa ? 'ativa' : 'desligada'}, ${config.meses} meses, ${config.acao}`);
-                    },
-                    onAplicar: aplicarRetencao,
-                  }
-                : undefined
-            }
+            onAbrirRetencao={pode('retencao.gerenciar') ? () => irPara('retencao') : undefined}
           />
         );
       case 'status':
@@ -3814,6 +3808,36 @@ function Aplicacao() {
             onSalvar={(dados, detalhe) => salvarOnda4('importacao.gerenciar', dados, detalhe)}
           />
         );
+      case 'campos':
+        return (
+          <TelaCampos
+            config={op.onda2}
+            onSalvar={(c, detalhe) => salvarGuardado('config.gerenciar', 'onda2', c, 'config.alterar', 'Campos do chamado', detalhe)}
+          />
+        );
+      case 'retencao':
+        return (
+          <TelaRetencao
+            config={op.onda5.retencao}
+            chamados={chamados}
+            modo={escopo}
+            agora={agoraDoRelogio()}
+            onSalvarConfig={(config: ConfigRetencao) => {
+              if (!pode('retencao.gerenciar')) { notificar('Seu cargo não altera a retenção de dados.', 'erro'); return; }
+              salvarOnda5({ ...opRef.current.onda5, retencao: config });
+              auditar('config.alterar', 'Retenção LGPD', `política ${config.ativa ? 'ativa' : 'desligada'}, ${config.meses} meses, ${config.acao}`);
+            }}
+            onAplicar={aplicarRetencao}
+          />
+        );
+      case 'assistente':
+        return (
+          <TelaAssistente
+            empresas={op.empresas}
+            desligadoEm={op.onda5.assistenteDesligadoEm}
+            onAlternar={alternarAssistente}
+          />
+        );
       case 'perfil':
         return (
           <TelaPerfil
@@ -3826,6 +3850,7 @@ function Aplicacao() {
             onRemoverFoto={removerFotoDoPerfil}
             onTrocarSenha={trocarSenha}
             onAviso={(m, tipo) => notificar(m, tipo === 'erro' ? 'erro' : 'info')}
+            onAbrirSeguranca={() => irPara('seguranca')}
           />
         );
       default:
@@ -3939,7 +3964,7 @@ function Aplicacao() {
                 <span>
                   {tecnico
                     ? cargoPorId(op.cargos, cargoAtual).nome
-                    : `Solicitante${usuario.departamento ? ` · ${usuario.departamento}` : ''}`}
+                    : (usuario.departamento ?? 'Sua conta')}
                 </span>
                 {!tecnico && usuario.empresaId && <span>{nomeEmpresa(op.empresas, usuario.empresaId)}</span>}
               </>
@@ -3977,7 +4002,7 @@ function Aplicacao() {
             <span />
           )}
           {modoAcesso === 'supabase' && usuario.id && (
-            <SeloSincronizacao escopo={escopo} onTentarAgora={tentarSyncAgora} />
+            <SeloSincronizacao escopo={escopo} papel={usuario.papel} onTentarAgora={tentarSyncAgora} />
           )}
           <SinoNotificacoes
             key={usuario.id ?? usuario.nome}
@@ -3988,6 +4013,7 @@ function Aplicacao() {
             onAbrir={abrirChamado}
             onAbrirFila={() => irPara(usuario.papel === 'tecnico' ? 'chamados' : 'inicio')}
             onChamadosComNovas={setChamadosComAvisoNovo}
+            onAbrirAplicativo={() => irPara('aplicativo')}
           />
         </div>
         <Suspense fallback={null}>
@@ -4266,7 +4292,7 @@ function Aplicacao() {
                   >
                     <BookOpen size={18} className="icone" aria-hidden="true" />
                     <span className="folha-mais-texto">
-                      <span>Ajuda</span>
+                      <span>Base de conhecimento</span>
                       <small className="folha-mais-descricao">Artigos e respostas prontas</small>
                     </span>
                   </button>
@@ -4283,7 +4309,7 @@ function Aplicacao() {
                   <Search size={18} className="icone" aria-hidden="true" />
                   <span className="folha-mais-texto">
                     <span>Busca rápida</span>
-                    <small className="folha-mais-descricao">Chamados e artigos num lugar só</small>
+                    <small className="folha-mais-descricao">{tecnico ? 'Chamados, artigos e configurações' : 'Seus chamados e artigos de ajuda'}</small>
                   </span>
                 </button>
               </li>
@@ -4316,6 +4342,12 @@ function Aplicacao() {
                 </ul>
               </section>
             ))}
+            {!tecnico && itensConta.some((i) => i.secao === 'atendimento') && (
+              <section className="folha-mais-secao" aria-labelledby="folha-atendimento">
+                <h3 id="folha-atendimento">Meu atendimento</h3>
+                <ListaContaFolha itens={itensConta.filter((i) => i.secao === 'atendimento')} onFechar={() => setMaisAberto(false)} />
+              </section>
+            )}
             <section className="folha-mais-secao" aria-labelledby="folha-conta">
               <h3 id="folha-conta">Conta</h3>
               <p className="folha-mais-conta">
@@ -4325,7 +4357,7 @@ function Aplicacao() {
                   <span>{nomeCargo}</span>
                 </span>
               </p>
-              <ListaContaFolha itens={itensConta} onFechar={() => setMaisAberto(false)} />
+              <ListaContaFolha itens={tecnico ? itensConta : itensConta.filter((i) => i.secao !== 'atendimento')} onFechar={() => setMaisAberto(false)} />
             </section>
           </div>
         </Modal>
@@ -4351,6 +4383,8 @@ function Aplicacao() {
           artigos={artigosValidos}
           onFechar={() => setBuscaAberta(false)}
           onEscolher={escolherResultado}
+          telas={[...new Set<Tela>([...itensNav.map((i) => i.tela), ...hubs.flatMap((h) => h.itens.map((i) => i.tela)), ...telasConta, ...(tecnico ? TELAS_ENTRADA.filter(ver) : ['conversa' as Tela])])].map((t) => ({ id: t, titulo: !tecnico && t === 'conhecimento' ? 'Ajuda' : !tecnico && t === 'catalogo' ? 'Serviços' : META_TELA[t].rotulo, detalhe: META_TELA[t].descricao ?? '' }))}
+          onEscolherTela={(id) => { setBuscaAberta(false); irPara(id as Tela); }}
           incluirNotasInternas={tecnico}
           chaveRecentes={`helpdesk-pro-busca-recentes:${donoRascunho}`}
           onVerTodos={
@@ -4366,26 +4400,11 @@ function Aplicacao() {
         />
         </Suspense>
       )}
-      {instalarIosAberto && (
-        <Modal titulo="Instalar no iPhone/iPad" onFechar={() => setInstalarIosAberto(false)}>
-          <ol className="passos-instalar">
-            <li>
-              Toque no botão <strong>Compartilhar</strong> do Safari (o quadrado com a seta para cima).
-            </li>
-            <li>
-              Role e toque em <strong>Adicionar à Tela de Início</strong>.
-            </li>
-            <li>
-              Confirme em <strong>Adicionar</strong>. O HelpDesk Pro abre em tela cheia, igual a um app.
-            </li>
-          </ol>
-        </Modal>
-      )}
       {confirmarExemplos && (
         <ConfirmarModal
-          titulo="Restaurar dados de exemplo?"
+          titulo="Voltar aos dados de exemplo?"
           mensagem="Isso apaga os chamados e cadastros atuais desta demonstração e volta aos dados de exemplo. Não tem volta — exporte um backup antes se quiser guardar."
-          rotuloConfirmar="Restaurar exemplos"
+          rotuloConfirmar="Voltar aos exemplos"
           onCancelar={() => setConfirmarExemplos(false)}
           onConfirmar={() => { setConfirmarExemplos(false); void restaurarDemo(); }}
         />

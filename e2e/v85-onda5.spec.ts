@@ -130,10 +130,9 @@ test('ESM: serviço de RH pelo catálogo cai na fila de Recursos Humanos', async
 
 test('assistente: desligar por empresa esconde resumo/sugestão e registra na auditoria', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
-  await irPara(page, 'Empresas');
+  await irPara(page, 'Assistente local');
   await expect(page.getByRole('heading', { name: 'Assistente local' })).toBeVisible();
-  const cartao = page.locator('.cartao-empresa', { hasText: 'Vetor Contabilidade' });
-  await cartao.getByLabel(/Assistente local ligado/).uncheck();
+  await page.getByLabel(/Vetor Contabilidade/).uncheck();
   await expect(page.getByText(/Assistente desligado para Vetor Contabilidade/)).toBeVisible();
 
   // Chamado da Vetor (CH-1048, da Fernanda): sem resumo nem sugestão.
@@ -171,7 +170,8 @@ test('assistente: uso fica na auditoria e PII não aparece no resumo', async ({ 
 
 test('retenção LGPD: prévia, confirmação e anonimização sem apagar', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
-  await irPara(page, 'Meus dados (LGPD)');
+  await irPara(page, 'Retenção de dados');
+  await expect(page.getByRole('heading', { name: 'Retenção de dados' })).toBeVisible();
   const painel = page.getByRole('region', { name: /Retenção de chamados fechados/ });
   await expect(painel).toBeVisible();
   await painel.getByLabel('Política de retenção ativa').check();

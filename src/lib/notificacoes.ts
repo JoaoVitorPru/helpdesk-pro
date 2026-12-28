@@ -52,7 +52,7 @@ export const RETENCAO_NAO_LIDA_DIAS = 30;
 export const MAX_NOTIFICACOES = 30;
 
 const PREFIXO_ATRIBUICAO = 'Atribuído para ';
-const RE_STATUS = /^Status alterado de .+ para (.+)$/;
+const RE_STATUS = /^Status alterado de .+? para (.+?)(?: \(.*\))?$/;
 
 function statusPorRotulo(rotulo: string): Status | null {
   return STATUS_LIST.find((s) => ROTULO_STATUS[s] === rotulo) ?? null;
@@ -186,7 +186,7 @@ export function gerarNotificacoes(
         ...base,
         id: `cm:${c.id}:${cm.id}`,
         tipo: 'comentario',
-        texto: `Novo comentário de ${cm.autor}`,
+        texto: usuario.papel === 'tecnico' ? `Novo comentário de ${cm.autor}` : `Nova mensagem de ${cm.autor}`,
         autor: cm.autor,
         criadoEm: cm.criadoEm,
         ...marca(cm.criadoEm),
@@ -254,7 +254,7 @@ export function gerarNotificacoes(
     if (extras === 0) agrupada.push(n);
     else {
       const primeira = agrupada.find((x) => `${x.chamadoId}:${x.tipo}` === chave);
-      if (primeira) primeira.texto = primeira.texto.replace(/ \(\+\d+ anteriores\)$/, '') + ` (+${extras} ${extras === 1 ? 'anterior' : 'anteriores'})`;
+      if (primeira) primeira.texto = primeira.texto.replace(/ \(\+\d+ (?:anterior|anteriores|outra|outras)\)$/, '') + (usuario.papel === 'tecnico' ? ` (+${extras} ${extras === 1 ? 'anterior' : 'anteriores'})` : ` (+${extras} ${extras === 1 ? 'outra' : 'outras'})`);
     }
   }
   return agrupada;
@@ -347,23 +347,23 @@ function plural(n: number, um: string, varios: string): string {
   return `${n} ${n === 1 ? um : varios}`;
 }
 
-function textoDoGrupo(itens: Notificacao[]): string {
+function textoDoGrupo(itens: Notificacao[], papel: Usuario['papel'] = 'tecnico'): string {
   const n = itens[0];
   const chamados = new Set(itens.map((x) => x.chamadoId)).size;
   const emChamados = plural(chamados, 'chamado', 'chamados');
   switch (n.tipo) {
     case 'sla_vencido':
-      return `${emChamados} com SLA vencido`;
+      return papel === 'tecnico' ? `${emChamados} com SLA vencido` : `${emChamados} passaram do prazo combinado`;
     case 'sla_risco':
-      return `${emChamados} com SLA em risco`;
+      return papel === 'tecnico' ? `${emChamados} com SLA em risco` : `${emChamados} perto de passar do prazo combinado`;
     case 'atribuido':
       return `${emChamados} ${chamados === 1 ? 'atribuído' : 'atribuídos'} a você`;
     case 'comentario':
-      return `${plural(itens.length, 'comentário novo', 'comentários novos')} em ${emChamados}`;
+      return papel === 'tecnico' ? `${plural(itens.length, 'comentário novo', 'comentários novos')} em ${emChamados}` : `${plural(itens.length, 'mensagem nova', 'mensagens novas')} em ${emChamados}`;
     case 'status':
-      return `${plural(itens.length, 'mudança de status', 'mudanças de status')} em ${emChamados}`;
+      return papel === 'tecnico' ? `${plural(itens.length, 'mudança de status', 'mudanças de status')} em ${emChamados}` : `${emChamados} mudaram de situação`;
     case 'escalonamento':
-      return `${emChamados} ${chamados === 1 ? 'escalonado' : 'escalonados'} automaticamente`;
+      return papel === 'tecnico' ? `${emChamados} ${chamados === 1 ? 'escalonado' : 'escalonados'} automaticamente` : `A equipe foi avisada para dar prioridade a ${emChamados}`;
     case 'mencao':
       return `${plural(itens.length, 'menção', 'menções')} em nota interna em ${emChamados}`;
     case 'loop':
@@ -380,7 +380,7 @@ function textoDoGrupo(itens: Notificacao[]): string {
  * "4 chamados com SLA vencido" em vez de quatro avisos iguais. Quem tem menos de
  * `minimo` repetições fica como aviso solto. Mantém a ordem pelo mais recente.
  */
-export function agruparPorTipo(notificacoes: Notificacao[], minimo = 2): ItemPainel[] {
+export function agruparPorTipo(notificacoes: Notificacao[], minimo = 2, papel: Usuario['papel'] = 'tecnico'): ItemPainel[] {
   const grupos = new Map<string, Notificacao[]>();
   for (const n of notificacoes) {
     const chave = chaveDeGrupo(n);
@@ -399,7 +399,7 @@ export function agruparPorTipo(notificacoes: Notificacao[], minimo = 2): ItemPai
     }
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    saida.push({ tipo: 'grupo', chave, tipoNotificacao: n.tipo, texto: textoDoGrupo(itens), itens, criadoEm: itens[0].criadoEm });
+    saida.push({ tipo: 'grupo', chave, tipoNotificacao: n.tipo, texto: textoDoGrupo(itens, papel), itens, criadoEm: itens[0].criadoEm });
   }
   return saida;
 }

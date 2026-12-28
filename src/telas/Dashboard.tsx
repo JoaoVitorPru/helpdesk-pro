@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Award, CalendarClock, ChevronDown, CircleCheck, Download, FileText, Plus, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Award, CalendarClock, ChevronDown, CircleCheck, FileText, Plus, type LucideIcon } from 'lucide-react';
 import {
   CATEGORIAS,
   DIAS_SEMANA,
@@ -12,7 +12,6 @@ import {
   formatarDuracao,
   rankingTecnicos,
   rodapeSlaVencido,
-  resumoParaCsv,
   resumoPrimeiraResposta,
   type Chamado,
   type Filtros,
@@ -21,9 +20,6 @@ import {
 } from '../lib/domain';
 import { descreverExpediente, ehHorarioUtil, feriadoDoDia, proximoInicioExpediente, rotuloRetomada } from '../lib/expediente';
 import { Avatar, EstadoVazio, Estrelas, MarcadorPrioridade, TextoSla } from '../componentes';
-import { baixarCsv, dataParaNomeArquivo } from '../lib/util';
-import { useToast } from '../toast';
-import { Relatorio } from './Relatorio';
 import { medirQualidadeParecidos, preverEstouroSla, preverVolume } from '../lib/assistente';
 import { LIMIAR_SEM_TECNICO_HORAS, precisaDeVoce, rotuloMotivo } from '../lib/hoje';
 import { explicacaoSlaCumprido, numerosDoPainel } from '../lib/relatorios';
@@ -55,8 +51,6 @@ export function Dashboard({
   onVerChamados,
   onVerExpediente,
   onVerRelatorios,
-  podeExportarCsv = true,
-  onExportado,
   onNovo,
 }: {
   chamados: Chamado[];
@@ -68,21 +62,16 @@ export function Dashboard({
   /** Vai para a fila; com filtro, abre já com o recorte aplicado. */
   onVerChamados: (filtro?: Filtros) => void;
   onVerExpediente?: () => void;
-  /** Relatórios personalizados; ausente = cargo sem acesso à tela. */
+  /** Relatórios (casa única de CSV/PDF); ausente = cargo sem acesso à tela. */
   onVerRelatorios?: () => void;
-  podeExportarCsv?: boolean;
-  onExportado?: (nome: string) => void;
   /** Novo chamado saiu da navegação (v8): vira ação no topo de Hoje. Ausente = cargo sem permissão. */
   onNovo?: () => void;
 }) {
-  const notificar = useToast();
   const [periodo, setPeriodo] = useState<Periodo>('tudo');
-  const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [numerosAbertos, setNumerosAbertos] = useState(lerAberto);
   // Cada número pelo seu fato (lib/relatorios.ts): ativos/vencidos são foto de
   // agora; SLA cumprido conta os resolvidos no período (data da resolução).
   const numeros = numerosDoPainel(chamados, periodo, agora);
-  const m = numeros.criados;
   const fila = useMemo(() => precisaDeVoce(chamados, agora, nomeUsuario), [chamados, agora, nomeUsuario]);
   const filaVisivel = fila.slice(0, LIMITE_FILA);
   const maisUrgente = fila[0]?.chamado;
@@ -95,30 +84,6 @@ export function Dashboard({
     } catch {
       /* armazenamento indisponível: só não lembra a escolha */
     }
-  }
-
-  function exportar() {
-    if (!podeExportarCsv) { notificar('Seu cargo não exporta relatórios (CSV).', 'erro'); return; }
-    const nome = `resumo-dashboard-${periodo}-${dataParaNomeArquivo()}.csv`;
-    // CSV do resumo: volume dos abertos no período; fila/SLA de agora e
-    // resolução/satisfação pelos seus próprios fatos (mesma conta da tela).
-    baixarCsv(
-      nome,
-      resumoParaCsv({
-        ...m,
-        slaVencidos: numeros.agora.slaVencidos,
-        slaEmRisco: numeros.agora.slaEmRisco,
-        tempoMedioResolucaoHoras: numeros.resolvidos.tempoMedioResolucaoHoras,
-        tempoMedioPorCategoria: numeros.resolvidos.tempoMedioPorCategoria,
-        percentualSlaCumprido: numeros.resolvidos.percentualSlaCumprido,
-        slaCumpridos: numeros.resolvidos.slaCumpridos,
-        slaEncerrados: numeros.resolvidos.slaEncerrados,
-        satisfacaoMedia: numeros.avaliados.satisfacaoMedia,
-        avaliacoes: numeros.avaliados.avaliacoes,
-      }),
-    );
-    onExportado?.(nome);
-    notificar('Resumo do dashboard exportado em CSV.');
   }
 
   return (
@@ -246,23 +211,13 @@ export function Dashboard({
             periodo={periodo}
             agora={agora}
             politica={politica}
-            podeExportarCsv={podeExportarCsv}
-            onExportar={exportar}
-            onRelatorio={() => setRelatorioAberto(true)}
+            onRelatorio={onVerRelatorios}
             onAbrir={onAbrir}
             onVerExpediente={onVerExpediente}
           />
         </div>
       )}
 
-      {relatorioAberto && (
-        <Relatorio
-          chamados={chamados}
-          periodo={periodo}
-          agora={agora}
-          onFechar={() => setRelatorioAberto(false)}
-        />
-      )}
     </>
   );
 }
@@ -274,8 +229,6 @@ function NumerosEGraficos({
   periodo,
   agora,
   politica,
-  podeExportarCsv,
-  onExportar,
   onRelatorio,
   onAbrir,
   onVerExpediente,
@@ -285,9 +238,7 @@ function NumerosEGraficos({
   periodo: Periodo;
   agora: Date;
   politica?: PoliticaSla;
-  podeExportarCsv: boolean;
-  onExportar: () => void;
-  onRelatorio: () => void;
+  onRelatorio?: () => void;
   onAbrir: (id: string) => void;
   onVerExpediente?: () => void;
 }) {
@@ -321,27 +272,17 @@ function NumerosEGraficos({
           Período: {ROTULO_PERIODO[periodo].toLowerCase()}
           {periodo !== 'tudo' ? ' · volume pelos abertos, tempo e SLA pelos resolvidos, satisfação pelas avaliações do período; fila e vencidos são de agora' : ''}
         </p>
-        {podeExportarCsv && (
+        {onRelatorio && (
           <div className="hoje-mais-acoes">
             <button
               type="button"
               className="botao-secundario botao-pequeno"
-              onClick={onExportar}
-              title="Baixa o resumo do período em CSV"
-              aria-label="Exportar CSV"
-            >
-              <Download size={15} className="icone" />
-              Exportar CSV
-            </button>
-            <button
-              type="button"
-              className="botao-secundario botao-pequeno"
               onClick={onRelatorio}
-              title="Abre o relatório do período para imprimir ou salvar em PDF"
-              aria-label="Relatório do período"
+              title="Abre Relatórios, onde ficam CSV e impressão/PDF"
+              aria-label="Abrir relatórios"
             >
               <FileText size={15} className="icone" />
-              Relatório
+              Relatórios
             </button>
           </div>
         )}

@@ -21,6 +21,7 @@ export interface PerfilProps {
   onRemoverFoto: () => Promise<void>;
   onTrocarSenha: (novaSenha: string) => Promise<void>;
   onAviso: (mensagem: string, tipo?: 'info' | 'erro') => void;
+  onAbrirSeguranca?: () => void;
 }
 
 export function Perfil({
@@ -33,6 +34,7 @@ export function Perfil({
   onRemoverFoto,
   onTrocarSenha,
   onAviso,
+  onAbrirSeguranca,
 }: PerfilProps) {
   const [nome, setNome] = useState(usuario.nome);
   const [salvandoNome, setSalvandoNome] = useState(false);
@@ -114,7 +116,7 @@ export function Perfil({
       await onTrocarSenha(novaSenha);
       setNovaSenha('');
       setConfirmacao('');
-      onAviso('Senha trocada. Use a senha nova no próximo login.');
+      onAviso('Senha trocada. Use a senha nova na próxima vez que entrar.');
     } catch (err) {
       setErroSenha(err instanceof Error ? err.message : 'Não foi possível trocar a senha.');
     } finally {
@@ -171,7 +173,7 @@ export function Perfil({
             )}
           </div>
           <p className="texto-suave perfil-foto-ajuda">
-            PNG, JPG, WebP ou GIF de até 8 MB. A foto é recortada em quadrado e reduzida antes de salvar.
+            Escolha uma foto de até 8 MB. Ela é recortada em quadrado antes de salvar.
           </p>
           {erroFoto && (
             <p className="erro" role="alert">
@@ -193,7 +195,7 @@ export function Perfil({
         <h2 id="perfil-dados-titulo">Seus dados</h2>
         <form className="perfil-form" onSubmit={salvarNome}>
           <label>
-            Nome de exibição
+            Seu nome
             <input
               value={nome}
               maxLength={120}
@@ -224,7 +226,7 @@ export function Perfil({
             <>
               <span className="perfil-email-valor">{usuario.email ?? '—'}</span>
               <p className="texto-suave perfil-ajuda">
-                O e-mail é o seu login e não muda por aqui. Para trocar, fale com quem administra o sistema.
+                Este e-mail é o que você usa para entrar e não muda por aqui. Para trocar, fale com a equipe de suporte.
               </p>
             </>
           ) : (
@@ -257,7 +259,7 @@ export function Perfil({
                 aria-invalid={erroSenha ? true : undefined}
               />
             </label>
-            <p className="texto-suave perfil-ajuda">Pelo menos 8 caracteres. A troca vale para o próximo login.</p>
+            <p className="texto-suave perfil-ajuda">Use pelo menos 8 letras ou números. A senha nova vale na próxima vez que você entrar.</p>
             {erroSenha && (
               <p className="erro" id="perfil-erro-senha" role="alert">
                 {erroSenha}
@@ -275,10 +277,17 @@ export function Perfil({
           </form>
         ) : (
           <p className="texto-suave">
-            Na demonstração não existe senha. Na conta real, a troca é feita aqui, com a sessão logada.
+            Na demonstração não existe senha. Na sua conta, a troca é feita aqui.
           </p>
         )}
       </section>
+
+      {onAbrirSeguranca && (
+        <p className="texto-suave">
+          Quer uma proteção a mais ao entrar?{' '}
+          <button type="button" className="link-acao" onClick={onAbrirSeguranca}>Verificação em duas etapas → Segurança da conta</button>
+        </p>
+      )}
 
       <section className="painel" aria-labelledby="perfil-tema-titulo">
         <h2 id="perfil-tema-titulo">Aparência</h2>

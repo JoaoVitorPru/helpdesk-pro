@@ -33,11 +33,10 @@ test('impressão: relatórios personalizados visíveis no modo print (não sai e
   expect(pdf.length).toBeGreaterThan(3000);
 });
 
-test('impressão: folha do dashboard visível no modo print', async ({ page }) => {
-  // v8: gráficos, exportar e relatório moram na seção recolhida de Hoje.
+test('impressão: Hoje leva à folha de Relatórios visível no modo print', async ({ page }) => {
   await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
-  await page.getByRole('button', { name: 'Relatório do período' }).click();
-  const folha = page.locator('.relatorio-folha');
+  await page.getByRole('button', { name: 'Abrir relatórios' }).click();
+  const folha = page.getByTestId('previa-relatorio');
   await expect(folha).toBeVisible();
   await page.emulateMedia({ media: 'print' });
   expect(await folha.evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
@@ -45,7 +44,7 @@ test('impressão: folha do dashboard visível no modo print', async ({ page }) =
 
 test('Ctrl+K abre a busca com foco no campo e digitar busca', async ({ page }) => {
   await page.keyboard.press('Control+k');
-  const campo = page.getByLabel('Buscar chamados e artigos');
+  const campo = page.getByLabel(/Buscar chamados, artigos e configurações/);
   await expect(campo).toBeFocused();
   await page.keyboard.type('outlook');
   await expect(page.getByRole('listbox').getByRole('option').first()).toBeVisible();
@@ -53,8 +52,8 @@ test('Ctrl+K abre a busca com foco no campo e digitar busca', async ({ page }) =
 
 test('restaurar exemplos pede confirmação e o foco não cai no confirmar', async ({ page }) => {
   const menu = await abrirConta(page);
-  await menu.getByRole('menuitem', { name: 'Restaurar dados de exemplo' }).click();
-  await expect(page.getByRole('dialog', { name: /Restaurar dados de exemplo/ })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Voltar aos dados de exemplo' }).click();
+  await expect(page.getByRole('dialog', { name: /Voltar aos dados de exemplo/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
   await page.getByRole('button', { name: 'Cancelar' }).click();
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();

@@ -9,7 +9,7 @@ import {
 } from '../lib/aplicativo';
 import { useInstalacaoPwa } from '../hooks';
 
-export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => void }) {
+export function TelaAplicativo({ onAviso, papel = 'tecnico' }: { onAviso: (mensagem: string) => void; papel?: 'tecnico' | 'solicitante' }) {
   const instalacao = useInstalacaoPwa();
   const [permissao, setPermissao] = useState(permissaoNotificacaoAtual);
 
@@ -42,11 +42,10 @@ export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => voi
     <>
       <header className="cabecalho">
         <div>
-          <h1>Aplicativo instalável</h1>
+          <h1>Aplicativo</h1>
           <p className="texto-suave">
             Dá para instalar o HelpDesk Pro na tela inicial do aparelho, como um aplicativo: abre em
             tela cheia, com ícone próprio, e a ajuda funciona até sem internet — sem loja e sem custo.
-            Abaixo, o que está pronto hoje e o que ainda não está, sem promessa vazia.
           </p>
         </div>
       </header>
@@ -139,6 +138,7 @@ export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => voi
         </section>
       </div>
 
+      {papel === 'tecnico' && (
       <section className="painel" aria-labelledby="titulo-checklist-app">
         <h2 id="titulo-checklist-app">O que tem hoje — e o caminho para as lojas</h2>
         <ul className="lista-checklist-app">
@@ -158,6 +158,7 @@ export function TelaAplicativo({ onAviso }: { onAviso: (mensagem: string) => voi
           nada aqui promete publicação.
         </p>
       </section>
+      )}
     </>
   );
 }

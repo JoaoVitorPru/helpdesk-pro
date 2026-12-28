@@ -156,7 +156,7 @@ test('solicitante pede pelo catálogo e o chamado nasce com o formulário do ser
   await page.getByRole('button', { name: 'Enviar pedido' }).click();
 
   await expect(page.getByText(/Chamado CH-\d+ criado com sucesso/)).toBeVisible();
-  await expect(page.getByText('Catálogo · Redefinir senha ou segundo fator (MFA)')).toBeVisible();
+  await expect(page.getByText('Serviço · Redefinir senha ou segundo fator (MFA)')).toBeVisible();
   await expect(page.getByText('Conta bloqueada')).toBeVisible();
 });
 
@@ -241,10 +241,10 @@ test('login leva à central de ajuda sem precisar entrar', async ({ page }) => {
 
 test('LGPD: solicitante exporta os dados em JSON e apaga os dados da demo', async ({ page }) => {
   await entrarComo(page, 'Fernanda Rocha');
-  await irPara(page, 'Meus dados (LGPD)');
+  await irPara(page, 'Meus dados');
 
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Baixar JSON' }).click();
+  await page.getByRole('button', { name: 'Baixar arquivo com meus dados' }).click();
   const arquivo = await download;
   expect(arquivo.suggestedFilename()).toMatch(/^meus-dados-helpdesk-pro-\d{4}-\d{2}-\d{2}\.json$/);
 
@@ -275,7 +275,7 @@ test.describe('mobile', () => {
     await nav(page).getByRole('button', { name: 'Mais', exact: true }).tap();
     const folha = page.getByRole('dialog', { name: 'Mais' });
     // Agrupada por hub, com a conta no fim.
-    for (const secao of ['Operação', 'Gestão', 'Configuração', 'Conta']) {
+    for (const secao of ['Operação', 'Gestão', 'Configurações', 'Conta']) {
       await expect(folha.getByRole('heading', { name: secao })).toBeVisible();
     }
     await folha.getByRole('region', { name: 'Gestão' }).getByRole('button', { name: /^Ativos/ }).tap();

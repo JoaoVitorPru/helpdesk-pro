@@ -363,6 +363,23 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   status refeita com respiro entre hora, ilha e ícones, lente mais
   discreta, botões laterais e abas espaçados como no aparelho real.
 
+- **8.24 (27/12/2026) — Onda 2 do sprint: uma casa para cada
+  configuração**: a folha "Relatório do período" e o CSV do Hoje
+  saíram (Relatórios personalizados é a casa única de CSV/PDF, com o
+  bloco novo "SLA vencidos (lista)" e Qualidade no topo); tema e
+  instalar saíram do menu da conta (Meu perfil → Aparência e
+  Aplicativo); Chat com a TI mora só na aba da Ajuda; Campos do
+  chamado, Retenção de dados e Assistente local ganharam casa própria
+  em **Configurações** (com Macros e Importar), cada um com a sua
+  permissão; Expediente com um rascunho e um Salvar só, sem
+  sobrescrever campo novo; Página de status interna em
+  `#/pagina-status` (`#/status` é só a pública); busca rápida acha
+  configuração por nome e sinônimo. Linguagem simples restante:
+  histórico do solicitante sem evento interno nem jargão, detalhe e
+  notificações em primeira pessoa, erro de bastidor traduzido só
+  para quem pede ajuda (técnico vê o detalhe). 881 unitários + 197
+  E2E + 202 de banco; sem SQL novo.
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (selo *simulado* ou aviso neutro na própria tela).
@@ -434,8 +451,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 841 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 193 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 881 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 197 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle

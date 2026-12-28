@@ -297,8 +297,14 @@ export const PERMISSAO_DA_TELA: Partial<Record<TelaApp, Permissao>> = {
   permissoes: 'cargos.ver',
   backup: 'backup.gerenciar',
   importar: 'importacao.gerenciar',
+  campos: 'config.gerenciar',
+  retencao: 'retencao.gerenciar',
+  assistente: 'assistente.gerenciar',
   // conhecimento, catalogo, inicio, conversa, equipamentos, privacidade,
   // aplicativo: liberadas para o papel (catálogo tem edição própria).
+  // status, campo e cmdb também ficam visíveis para todo técnico de
+  // propósito: acompanhar a operação é leitura; escrever exige a permissão
+  // própria de cada tela (status/campo/cmdb.gerenciar), barrada no salvar.
 };
 
 export function podeVerTela(cargos: Cargo[], cargoId: CargoId, tela: TelaApp): boolean {

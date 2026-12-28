@@ -6,11 +6,11 @@ import { expect, type Page } from '@playwright/test';
 export const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
 
 /** Em que hub mora cada ferramenta do técnico (espelha HUBS_TECNICO em src/lib/papeis.ts). */
-const HUB_DO_ITEM: Record<string, 'Operação' | 'Gestão' | 'Configuração'> = {
+const HUB_DO_ITEM: Record<string, 'Operação' | 'Gestão' | 'Configurações'> = {
   'Página de status': 'Operação',
   'Serviço em campo': 'Operação',
   'CMDB e impacto': 'Gestão',
-  'Importar por CSV': 'Gestão',
+  'Importar por CSV': 'Configurações',
   'Equipes e filas': 'Operação',
   'Aprovações': 'Operação',
   'Escala de plantão': 'Operação',
@@ -20,17 +20,20 @@ const HUB_DO_ITEM: Record<string, 'Operação' | 'Gestão' | 'Configuração'> =
   'Empresas': 'Gestão',
   'Ativos': 'Gestão',
   'Catálogo de serviços': 'Gestão',
-  'Macros': 'Gestão',
-  'Expediente e SLA': 'Configuração',
-  'Automação e triagem': 'Configuração',
-  'API e webhooks': 'Configuração',
-  'Cargos e permissões': 'Configuração',
-  'Backup e restauração': 'Configuração',
-  'Auditoria': 'Configuração',
+  'Macros': 'Configurações',
+  'Campos do chamado': 'Configurações',
+  'Retenção de dados': 'Configurações',
+  'Assistente local': 'Configurações',
+  'Expediente e SLA': 'Configurações',
+  'Automação e triagem': 'Configurações',
+  'API e webhooks': 'Configurações',
+  'Cargos e permissões': 'Configurações',
+  'Backup e restauração': 'Configurações',
+  'Auditoria': 'Configurações',
 };
 
 /** Telas que moram no menu da conta (rodapé). */
-const DA_CONTA = new Set(['Meu perfil', 'Aplicativo instalável', 'Meus dados (LGPD)', 'Meus equipamentos', 'Chat com a TI', 'Segurança da conta']);
+const DA_CONTA = new Set(['Meu perfil', 'Aplicativo', 'Meus dados', 'Meus equipamentos', 'Segurança da conta']);
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -49,7 +52,7 @@ export async function abrirHub(page: Page, hub: string) {
 
 /** Abre todos os hubs visíveis (para conferir o que o cargo enxerga dentro deles). */
 export async function abrirTodosOsHubs(page: Page) {
-  for (const hub of ['Operação', 'Gestão', 'Configuração']) {
+  for (const hub of ['Operação', 'Gestão', 'Configurações']) {
     if (await tituloDoHub(page, hub).count()) await abrirHub(page, hub);
   }
 }
@@ -62,6 +65,12 @@ export async function abrirConta(page: Page) {
 }
 
 export async function irPara(page: Page, rotulo: string) {
+  if (rotulo === 'Chat com a TI') {
+    // Casa única: aba da Ajuda do solicitante (saiu do menu da conta).
+    await nav(page).getByRole('button', { name: 'Ajuda', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Ajuda' }).getByRole('button', { name: 'Chat com a TI' }).click();
+    return;
+  }
   if (DA_CONTA.has(rotulo)) {
     const menu = await abrirConta(page);
     await menu.getByRole('menuitem', { name: rotulo, exact: true }).click();

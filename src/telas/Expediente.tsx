@@ -15,6 +15,8 @@ import type { Empresa } from '../lib/empresas';
 import type { Equipe } from '../lib/equipes';
 import type { ConfigOnda2 } from '../lib/onda2';
 import { SecoesConfigOnda2 } from './Onda2';
+import { validarConfigOnda2 } from '../lib/onda2';
+import { useToast } from '../toast';
 import {
   EXPEDIENTE_PADRAO,
   NOMES_DIAS,
@@ -53,19 +55,24 @@ export function TelaExpediente({
   politica: PoliticaSla;
   chamados: Chamado[];
   agora: Date;
-  onSalvar: (p: PoliticaSla, detalhe: string) => void;
+  onSalvar: (p: PoliticaSla, detalhe: string) => boolean;
   empresas?: Empresa[];
   equipes?: Equipe[];
   configOnda2?: ConfigOnda2;
-  onSalvarOnda2?: (c: ConfigOnda2, detalhe: string) => void;
+  onSalvarOnda2?: (c: ConfigOnda2, detalhe: string) => boolean;
 }) {
+  const notificar = useToast();
   const [p, setP] = useState<PoliticaSla>(politica);
+  const [configDraft, setConfigDraft] = useState<ConfigOnda2 | undefined>(configOnda2);
   const [novaData, setNovaData] = useState('');
   const [novoNome, setNovoNome] = useState('');
   const [erro, setErro] = useState('');
   const [verExemplos, setVerExemplos] = useState(false);
   const [erroFeriado, setErroFeriado] = useState('');
-  const alterado = JSON.stringify(p) !== JSON.stringify(politica);
+  // Só os campos desta tela contam: campos do chamado moram em outra casa e
+  // podem mudar com o Expediente aberto sem marcar alteração nem ser desfeitos.
+  const partePropria = (c?: ConfigOnda2) => c && JSON.stringify([c.lembreteDias, c.autoFecharDias, c.olaHorasPorEquipe]);
+  const alterado = JSON.stringify(p) !== JSON.stringify(politica) || partePropria(configDraft) !== partePropria(configOnda2);
   const exp = p.expediente;
   const noExpediente = ehHorarioUtil(agora, exp);
   const anos = [...new Set(exp.feriados.map((f) => f.data.slice(0, 4)))].sort();
@@ -94,13 +101,23 @@ export function TelaExpediente({
   }
 
   function salvar() {
-    const problema = validarExpediente(exp);
+    const problema = validarExpediente(exp) ?? (configDraft ? validarConfigOnda2(configDraft) : null);
     if (problema) {
       setErro(problema);
       return;
     }
     setErro('');
-    onSalvar(p, `${p.modo === 'comercial' ? 'SLA em horário comercial' : 'SLA 24×7'} · ${descreverExpediente(exp)} · ${exp.feriados.filter((f) => f.ativo).length} feriados ativos`);
+    // Um rascunho só e um Salvar só: horário, SLA por empresa, aguardando e
+    // OLA gravam juntos — nenhum salvar sobrescreve o outro com dado velho.
+    let ok = true;
+    if (JSON.stringify(p) !== JSON.stringify(politica))
+      ok = onSalvar(p, `${p.modo === 'comercial' ? 'SLA em horário comercial' : 'SLA 24×7'} · ${descreverExpediente(exp)} · ${exp.feriados.filter((f) => f.ativo).length} feriados ativos${p.slaPorEmpresa?.length ? ` · SLA próprio de ${p.slaPorEmpresa.length} empresa(s)` : ''}`) && ok;
+    if (configDraft && onSalvarOnda2 && partePropria(configDraft) !== partePropria(configOnda2)) {
+      // Sobre a configuração atual: preserva os campos do chamado de agora.
+      const novo = { ...(configOnda2 ?? configDraft), lembreteDias: configDraft.lembreteDias, autoFecharDias: configDraft.autoFecharDias, olaHorasPorEquipe: configDraft.olaHorasPorEquipe };
+      ok = onSalvarOnda2(novo, `lembrete ${novo.lembreteDias || 'desligado'}d · auto-fechar ${novo.autoFecharDias || 'desligado'}d · ${novo.olaHorasPorEquipe.length} metas internas`) && ok;
+    }
+    if (ok) notificar('Expediente e prazos salvos.');
   }
 
   // Exemplo vivo: um chamado de cada prioridade aberto agora.
@@ -164,7 +181,7 @@ export function TelaExpediente({
             </label>
           </div>
           <p className="texto-suave">
-            A primeira resposta é sempre medida em horas de expediente. O expediente vale no fuso fixo
+            Vale a meta mais exigente entre serviço, empresa e esta meta padrão. A primeira resposta é sempre medida em horas de expediente. O expediente vale no fuso fixo
             de São Paulo (America/Sao_Paulo), não no fuso do navegador de quem abre o app.
           </p>
         </fieldset>
@@ -194,7 +211,7 @@ export function TelaExpediente({
             </button>
           </SecaoRecolhivel>
 
-          <SecaoRecolhivel id="expediente-metas" titulo="Metas de SLA" resumo={resumoMetas}>
+          <SecaoRecolhivel id="expediente-metas" titulo="Metas padrão de SLA (fixas)" resumo={resumoMetas}>
             <div className="tabela-wrap">
               <table className="tabela">
                 <thead>
@@ -296,12 +313,12 @@ export function TelaExpediente({
           </SecaoRecolhivel>
           {configOnda2 && onSalvarOnda2 && (
             <SecoesConfigOnda2
-              politica={politica}
               empresas={empresas}
               equipes={equipes}
-              config={configOnda2}
-              onSalvarPolitica={onSalvar}
-              onSalvarConfig={onSalvarOnda2}
+              rascunho={configDraft ?? configOnda2}
+              onRascunho={setConfigDraft}
+              slaEmpresa={p.slaPorEmpresa}
+              onSlaEmpresa={(v) => setP((x) => ({ ...x, slaPorEmpresa: v }))}
             />
           )}
         </div>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { entrarDemo, abrirConta, nav, pularApresentacao  } from './apoio-nav';
+import { entrarDemo, irPara, nav, pularApresentacao  } from './apoio-nav';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -35,7 +35,7 @@ test('login: conta real primeiro e sozinha, demonstração recolhida abaixo', as
   await entrarDemo(page, 'Fernanda Rocha');
   // Solicitante cai na tela dela, não no dashboard de gestão.
   await expect(page.getByRole('heading', { name: 'Meus chamados' })).toBeVisible();
-  await expect(page.getByTitle(/Modo demonstração/)).toHaveText('Demo');
+  await expect(page.getByTitle(/Modo demonstração/)).toHaveText('Exemplo');
   await expect(page.getByTitle(/Modo demonstração/)).toBeVisible();
 });
 
@@ -75,8 +75,9 @@ test('base de conhecimento é pesquisável e sugere artigo no novo chamado', asy
 test('modo escuro alterna e persiste', async ({ page }) => {
   await entrarDemo(page, 'Alex Ribeiro');
   const temaAntes = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
-  const menu = await abrirConta(page);
-  await menu.getByRole('menuitem', { name: /tema (claro|escuro)/i }).click();
+  // Casa única do tema: Meu perfil → Aparência (saiu do menu da conta).
+  await irPara(page, 'Meu perfil');
+  await page.getByRole('button', { name: temaAntes === 'escuro' ? 'Claro' : 'Escuro', exact: true }).click();
   const temaDepois = await page.evaluate(() => document.documentElement.dataset.tema ?? '');
   expect(temaDepois).not.toBe(temaAntes);
   await page.reload();

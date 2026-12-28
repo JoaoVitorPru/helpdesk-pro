@@ -12,6 +12,8 @@ export interface ItemConta {
   icone: LucideIcon;
   /** Itens com o mesmo grupo ficam juntos; muda o grupo, entra um separador. */
   grupo: number;
+  /** Folha Mais do solicitante: atendimento separado da conta. */
+  secao?: 'atendimento' | 'conta';
   /** Link externo (abre em outra aba). */
   href?: string;
   onSelecionar?: () => void;

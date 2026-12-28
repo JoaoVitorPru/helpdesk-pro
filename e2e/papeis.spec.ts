@@ -58,7 +58,7 @@ test('solicitante acompanha, comenta e avalia sem poder mudar status', async ({ 
   await expect(page.getByText('Prazo de atendimento')).toBeVisible();
 
   await page.getByPlaceholder(/Responder como/).fill('Continua pedindo a senha, obrigada!');
-  await page.getByRole('button', { name: 'Enviar comentário' }).click();
+  await page.getByRole('button', { name: 'Enviar mensagem' }).click();
   await expect(page.getByText('Continua pedindo a senha, obrigada!')).toBeVisible();
 
   await page.getByRole('button', { name: 'Voltar para meus chamados' }).click();

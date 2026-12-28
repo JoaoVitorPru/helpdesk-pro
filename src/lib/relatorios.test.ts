@@ -55,6 +55,13 @@ describe('período', () => {
 });
 
 describe('montarRelatorio', () => {
+  it('bloco de vencidos lista cada chamado vencido agora (conteúdo da antiga folha)', () => {
+    const r = montarRelatorio(visao({ blocos: ['vencidos'], periodo: 'semana' }), dados(), agora);
+    expect(r.secoes[0]!.titulo).toBe('SLA vencidos (lista)');
+    expect(r.secoes[0]!.linhas.map((l) => String(l[0]))).toEqual(['CH-3 · Chamado de teste', 'CH-2 · Chamado de teste']);
+    expect(relatorioParaCsv(r)).toContain('CH-3');
+  });
+
   it('filtra pelo período e respeita a ordem do catálogo de blocos', () => {
     const r = montarRelatorio(visao({ blocos: ['equipes', 'resumo'] }), dados(), agora);
     expect(r.secoes.map((s) => s.id)).toEqual(['resumo', 'equipes']);

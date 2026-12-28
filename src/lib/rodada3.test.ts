@@ -179,6 +179,13 @@ describe('frente D — rotas, contadores, percentual', () => {
     expect(lerRotaApp('#/ajuda')).toBeNull();
     expect(hashDaRota('chamados', 'CH-1048')).toBe('#/chamado/CH-1048');
     expect(hashDaRota('dashboard')).toBe('#/dashboard');
+    // #/status é público; a tela interna tem slug próprio e ida/volta.
+    expect(lerRotaApp('#/status')).toBeNull();
+    expect(lerRotaApp('#/pagina-status')).toEqual({ tela: 'status' });
+    expect(hashDaRota('status')).toBe('#/pagina-status');
+    expect(lerRotaApp('#/campos')).toEqual({ tela: 'campos' });
+    expect(lerRotaApp('#/retencao')).toEqual({ tela: 'retencao' });
+    expect(lerRotaApp('#/assistente')).toEqual({ tela: 'assistente' });
   });
   it('contadores da home somam o total', () => {
     const lista = [

@@ -73,7 +73,7 @@ function useEstadoOutbox(escopo: string) {
   return { fila, pendentes, recusadas, online };
 }
 
-export function SeloSincronizacao({ escopo, onTentarAgora }: { escopo: string; onTentarAgora: () => void }) {
+export function SeloSincronizacao({ escopo, onTentarAgora, papel = 'tecnico' }: { escopo: string; onTentarAgora: () => void; papel?: 'tecnico' | 'solicitante' }) {
   const { fila, pendentes, recusadas, online } = useEstadoOutbox(escopo);
   const [aberto, setAberto] = useState(false);
   const id = useId();
@@ -106,8 +106,8 @@ export function SeloSincronizacao({ escopo, onTentarAgora }: { escopo: string; o
   const rotulo = !online
     ? 'Sem conexão'
     : pendentes.length > 0
-      ? plural(pendentes.length, 'alteração aguardando envio', 'alterações aguardando envio')
-      : plural(recusadas.length, 'alteração não sincronizada', 'alterações não sincronizadas');
+      ? papel === 'tecnico' ? plural(pendentes.length, 'alteração aguardando envio', 'alterações aguardando envio') : 'Enviando suas alterações…'
+      : papel === 'tecnico' ? plural(recusadas.length, 'alteração não sincronizada', 'alterações não sincronizadas') : 'Uma alteração não foi enviada';
   const Icone = !online ? CloudOff : pendentes.length > 0 ? RefreshCw : TriangleAlert;
   const alvosRecusados = [...new Set(recusadas.map((r) => rotuloAlvo(r.alvo)))];
 
@@ -127,22 +127,17 @@ export function SeloSincronizacao({ escopo, onTentarAgora }: { escopo: string; o
       <span id={id} role="status" className="selo-sync-nota" hidden={!aberto}>
         {!online && (
           <span className="selo-sync-paragrafo">
-            Sem conexão — alterações guardadas neste aparelho
-            {fila.length > 0 ? ` (${plural(fila.length, 'aguardando envio', 'aguardando envio')})` : ''}. Elas sobem
-            sozinhas quando a conexão voltar.
+            Sem conexão — o que você fez está guardado neste aparelho e será enviado sozinho quando a conexão voltar.
           </span>
         )}
         {online && pendentes.length > 0 && (
           <span className="selo-sync-paragrafo">
-            {plural(pendentes.length, 'alteração ainda não chegou', 'alterações ainda não chegaram')} ao servidor. Elas
-            estão guardadas neste aparelho e são reenviadas sozinhas
-            {espacadas > 0 ? `; ${plural(espacadas, 'está', 'estão')} em nova tentativa de hora em hora` : ''}.
+            {papel === 'tecnico' ? `${plural(pendentes.length, 'alteração ainda não chegou', 'alterações ainda não chegaram')} ao servidor. Elas estão guardadas neste aparelho e são reenviadas sozinhas${espacadas > 0 ? `; ${plural(espacadas, 'está', 'estão')} em nova tentativa de hora em hora` : ''}.` : 'Suas alterações estão guardadas neste aparelho e serão enviadas sozinhas. Você pode continuar usando.'}
           </span>
         )}
         {recusadas.length > 0 && (
           <span className="selo-sync-paragrafo">
-            O servidor não aceitou {alvosRecusados.join(', ')}. O dado continua neste navegador; edite o cadastro de
-            novo para reenviar ou peça ajuda a quem administra.
+            {papel === 'tecnico' ? `O servidor não aceitou ${alvosRecusados.join(', ')}. O dado continua neste navegador; edite o cadastro de novo para reenviar ou peça ajuda a quem administra.` : 'Uma alteração não foi aceita. Ela continua neste aparelho; tente de novo ou fale com a equipe de suporte.'}
           </span>
         )}
         <span className="selo-sync-acoes">

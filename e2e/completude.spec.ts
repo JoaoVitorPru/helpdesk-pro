@@ -24,20 +24,17 @@ test('PWA: manifest, ícones e service worker publicados', async ({ page, reques
   await expect(page.locator('meta[property="og:title"]')).toHaveCount(1);
 });
 
-test('relatório do período abre a folha imprimível com indicadores', async ({ page }) => {
+test('Hoje leva a Relatórios, casa única da folha imprimível', async ({ page }) => {
   await entrarDemo(page, 'Alex Ribeiro');
   await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
   // v8: gráficos, exportar e relatório moram na seção recolhida de Hoje.
   await page.getByRole('button', { name: 'Ver números e gráficos' }).click();
-  await page.getByRole('button', { name: 'Relatório do período' }).click();
+  await page.getByRole('button', { name: 'Abrir relatórios' }).click();
 
-  await expect(page.getByRole('dialog', { name: /Relatório/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Indicadores' })).toBeVisible();
-  await expect(page.getByText('Tempo médio de resolução').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /Imprimir \/ salvar em PDF/ })).toBeVisible();
-
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: /Relatório/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Relatórios personalizados' })).toBeVisible();
+  await expect(page.getByTestId('previa-relatorio')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Imprimir \/ PDF/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exportar CSV' })).toBeVisible();
 });
 
 test('escalonamento automático sobe chamado alta parado e registra no histórico', async ({ page }) => {

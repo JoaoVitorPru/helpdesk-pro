@@ -6,8 +6,6 @@ import type { Ativo } from '../lib/ativos';
 import type { RegistroAuditoria } from '../lib/auditoria';
 import { chavesDaDemo, type Escopo } from '../lib/operacao';
 import { Modal } from '../componentes';
-import type { AcaoRetencao, ConfigRetencao } from '../lib/onda5';
-import { PainelRetencao } from './Onda5';
 
 /** Direitos do titular (LGPD): portabilidade e eliminação, com confirmação. */
 export function Privacidade({
@@ -20,7 +18,7 @@ export function Privacidade({
   onExportar,
   onApagar,
   onPedirExclusao,
-  retencao,
+  onAbrirRetencao,
 }: {
   usuario: Usuario;
   modo: Escopo;
@@ -31,14 +29,8 @@ export function Privacidade({
   onExportar: (pacote: PacoteDados) => void;
   onApagar: () => Promise<void>;
   onPedirExclusao: () => Promise<void>;
-  /** Onda 5: retenção LGPD (só quem tem a permissão recebe). */
-  retencao?: {
-    config: ConfigRetencao;
-    chamados: Chamado[];
-    agora: Date;
-    onSalvarConfig: (config: ConfigRetencao) => void;
-    onAplicar: (alvos: Chamado[], acao: AcaoRetencao) => Promise<void>;
-  };
+  /** Atalho para a casa da retenção (Configurações), só com permissão. */
+  onAbrirRetencao?: () => void;
 }) {
   const [confirmando, setConfirmando] = useState(false);
   const [frase, setFrase] = useState('');
@@ -71,7 +63,7 @@ export function Privacidade({
       <header className="cabecalho">
         <div>
           <h1>Meus dados</h1>
-          <p className="texto-suave">Seus direitos de titular pela LGPD (Lei 13.709/2018): saber o que temos, levar com você e pedir para apagar.</p>
+          <p className="texto-suave">Saber o que guardamos sobre você, levar uma cópia e pedir para apagar (LGPD, Lei 13.709/2018).</p>
         </div>
       </header>
 
@@ -83,7 +75,7 @@ export function Privacidade({
             <dd>{previa.chamadosAbertos.length}</dd>
           </div>
           <div>
-            <dt>Comentários em outros chamados</dt>
+            <dt>Mensagens em outros chamados</dt>
             <dd>{previa.comentariosEmOutrosChamados.length}</dd>
           </div>
           {usuario.papel === 'tecnico' && (
@@ -97,7 +89,7 @@ export function Privacidade({
             <dd>{previa.equipamentos.length}</dd>
           </div>
           <div>
-            <dt>Registros de auditoria</dt>
+            <dt>Registros de alterações</dt>
             <dd>{previa.auditoria.length}</dd>
           </div>
         </dl>
@@ -118,7 +110,7 @@ export function Privacidade({
             <p className="texto-suave">Formato JSON legível, incluindo os cadastros guardados neste navegador (caixa de e-mail, aprovações, apontamentos, plantão, equipes e cargo) — portabilidade (LGPD, art. 18, V).</p>
           </details>
           <button type="button" className="botao-primario" onClick={() => onExportar(pacote())}>
-            <Download size={16} className="icone" /> Baixar JSON
+            <Download size={16} className="icone" /> Baixar arquivo com meus dados
           </button>
         </section>
 
@@ -164,15 +156,12 @@ export function Privacidade({
         </section>
       </div>
 
-      {retencao && (
-        <PainelRetencao
-          config={retencao.config}
-          chamados={retencao.chamados}
-          modo={modo}
-          agora={retencao.agora}
-          onSalvarConfig={retencao.onSalvarConfig}
-          onAplicar={retencao.onAplicar}
-        />
+      {onAbrirRetencao && (
+        <p className="texto-suave">
+          A retenção de chamados fechados é configurada em{' '}
+          <button type="button" className="link-acao" onClick={onAbrirRetencao}>Configurações → Retenção de dados</button>,
+          separada dos seus dados pessoais.
+        </p>
       )}
 
       {confirmando && (

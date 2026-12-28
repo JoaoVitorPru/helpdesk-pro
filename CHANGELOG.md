@@ -4,6 +4,72 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.24.0] — 2026-12-27
+
+Onda 2 do sprint, antecipada pelo Jota ("pode passar já pra próxima
+onda"): **cada configuração em uma casa só** e o resto da linguagem
+simples de quem pede ajuda. 881 testes unitários + 197 E2E + 202
+verificações de banco. Sem SQL novo e sem mexer na conta real.
+
+### Uma casa para cada coisa
+- **Relatório × Relatórios**: a folha "Relatório do período" e o CSV do
+  Hoje saíram; o Hoje leva a **Relatórios personalizados**, casa única
+  de CSV e impressão/PDF. O único conteúdo que só a folha tinha virou
+  bloco novo **"SLA vencidos (lista)"** (cada vencido agora, do mais
+  atrasado ao menos), já na visão "Gestão mensal" e aceito na
+  validação de backup. **Qualidade e voz do cliente** saiu debaixo da
+  folha imprimível e aparece no topo de Relatórios.
+- **Tema e instalar** saíram do menu da conta: tema mora em **Meu
+  perfil → Aparência**, instalar em **Aplicativo** (passos do iPhone
+  num lugar só). O menu da conta virou só conta. **Chat com a TI**
+  saiu da conta e mora só na aba da **Ajuda**; equipamentos ganharam
+  a seção "Meu atendimento" na folha Mais do celular.
+- **Configuração escondida ganhou casa** em **Configurações** (hub no
+  plural): **Campos do chamado** (saiu do Expediente), **Retenção de
+  dados** (saiu de Meus dados) e **Assistente local** (saiu de
+  Empresas), cada uma com a sua permissão conferida também no salvar;
+  nas telas de origem ficou só o link, para quem tem permissão.
+  **Macros** e **Importar por CSV** saíram de Gestão para
+  Configurações.
+- **Expediente com um rascunho e um Salvar só**: horário/feriados, SLA
+  por empresa, aguardando solicitante e meta interna gravam juntos —
+  nenhum salvar sobrescreve o outro com cópia velha, e o Expediente
+  preserva os campos do chamado atuais ao gravar. Metas viraram
+  "Metas padrão de SLA (fixas)", com a regra da meta mais exigente
+  dita na tela.
+- **Navegação sem lista mantida à mão**: ferramentas do técnico e
+  extras do solicitante derivam dos hubs/conta; toda tela tem nome e
+  descrição numa fonte só. A Página de status interna ganhou link
+  próprio (`#/pagina-status`) e `#/status` é só a página pública.
+  Link direto para tela sem permissão avisa em vez de sumir em
+  silêncio. A **busca rápida acha configuração** pelo nome e por
+  sinônimo (retenção/LGPD, MFA, tema, instalar, widget…), respeitando
+  o cargo.
+
+### Linguagem simples restante
+- **Histórico do solicitante**: evento interno da equipe não aparece
+  mais (antes vazava até "SLA" na pausa do prazo); o que aparece fala
+  em primeira pessoa ("Você abriu este pedido", "A equipe registrou
+  este pedido para você"). Detalhe sem repetir número/situação,
+  formulário virou "O que você preencheu", conversa é "mensagem"
+  (não "comentário"), autor é "Você"/"Equipe de suporte", concluir é
+  "concluir" e a avaliação extra fala em facilidade.
+- **Notificações** do solicitante sem SLA/status/comentário:
+  "passaram do prazo combinado", "mensagens novas", "mudaram de
+  situação". Erro de bastidor (SQL/servidor) vira frase simples só
+  para o solicitante — o técnico continua vendo o detalhe que orienta
+  o conserto. Selo de sincronização, Perfil, Segurança, Aplicativo e
+  Meus dados na mesma língua.
+- Lente do Claude Code Pro do dono sobre o diff: achados reais
+  corrigidos na mesma onda (erro técnico escondido, Expediente
+  gravando por cima de campo novo, sucesso+erro juntos ao salvar sem
+  permissão, botão de histórico sem item visível, autoria trocada na
+  conversa). Bundle dentro do orçamento sem subir teto: tradução do
+  histórico e sinônimos da busca saíram do pacote inicial.
+- Limites declarados: conferência visual em captura desktop/mobile,
+  claro/escuro, técnico/solicitante (demo local); conta real e iPhone
+  do dono não foram exercitados nesta onda.
+
 ## [8.23.0] — 2026-12-27
 
 Onda 1 do sprint autorizado pelo Jota: **anexos PDF e log ligados no

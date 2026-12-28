@@ -398,7 +398,7 @@ export const SPEC_OPERACAO: Record<string, Spec> = {
   visoesRelatorio: arr(obj(
     {
       id: 's', nome: 's',
-      blocos: arr(en(['resumo', 'sla', 'categorias', 'prioridades', 'tecnicos', 'equipes', 'horas', 'satisfacao', 'aprovacoes', 'chat'])),
+      blocos: arr(en(['resumo', 'sla', 'categorias', 'prioridades', 'tecnicos', 'equipes', 'horas', 'satisfacao', 'aprovacoes', 'chat', 'vencidos'])),
       periodo: en(['hoje', 'semana', 'mes', 'tudo', 'personalizado']), de: 'dc', ate: 'dc',
     },
     ['id', 'nome', 'blocos', 'periodo'],

@@ -93,7 +93,7 @@ export function TelaEmpresas({
   agora,
   onFiltrar,
   onSalvar,
-  assistente,
+  onAbrirAssistente,
 }: {
   empresas: Empresa[];
   chamados: Chamado[];
@@ -102,8 +102,8 @@ export function TelaEmpresas({
   agora: Date;
   onFiltrar: (filtro: FiltroEmpresa) => void;
   onSalvar: (lista: Empresa[], detalhe: string) => void;
-  /** Onda 5: governança do assistente local por empresa (só com permissão). */
-  assistente?: { desligadoEm: string[]; onAlternar: (empresaId: string | null, nome: string) => void };
+  /** Atalho para a casa do assistente (Configurações), só com permissão. */
+  onAbrirAssistente?: () => void;
 }) {
   const [editando, setEditando] = useState<Empresa | null>(null);
   const [excluindo, setExcluindo] = useState<Empresa | null>(null);
@@ -188,16 +188,6 @@ export function TelaEmpresas({
                   <dd>{satisfacaoMedia === null ? '—' : `${satisfacaoMedia.toFixed(1).replace('.', ',')}/5`}</dd>
                 </div>
               </dl>
-              {assistente && (
-                <label className="check empresa-assistente">
-                  <input
-                    type="checkbox"
-                    checked={!assistente.desligadoEm.includes(empresa.id)}
-                    onChange={() => assistente.onAlternar(empresa.id, empresa.nome)}
-                  />
-                  Assistente local ligado (resumo e sugestões, com dados pessoais mascarados)
-                </label>
-              )}
               <button
                 type="button"
                 className={filtro === empresa.id ? 'botao-primario botao-pequeno' : 'botao-secundario botao-pequeno'}
@@ -211,23 +201,11 @@ export function TelaEmpresas({
         </ul>
       )}
 
-      {assistente && (
-        <section className="painel" aria-labelledby="titulo-assistente-empresas">
-          <h2 id="titulo-assistente-empresas">Assistente local</h2>
-          <p className="texto-suave">
-            O assistente roda neste aparelho, sem IA externa: resume a conversa e sugere resposta a partir de casos
-            parecidos, sempre mascarando CPF, e-mail e telefone. O uso fica registrado na auditoria. Desligue por
-            empresa no cartão dela, ou para chamados sem empresa aqui:
-          </p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!assistente.desligadoEm.includes('sem-empresa')}
-              onChange={() => assistente.onAlternar(null, 'chamados sem empresa')}
-            />
-            Assistente ligado para chamados sem empresa
-          </label>
-        </section>
+      {onAbrirAssistente && (
+        <p className="texto-suave">
+          O assistente local de cada empresa é ligado e desligado em{' '}
+          <button type="button" className="link-acao" onClick={onAbrirAssistente}>Configurações → Assistente local</button>.
+        </p>
       )}
 
       {editando && (
@@ -263,6 +241,62 @@ export function TelaEmpresas({
           }}
         />
       )}
+    </>
+  );
+}
+
+
+/** Casa própria do assistente local (Configurações): ligar/desligar por empresa. */
+export function TelaAssistente({
+  empresas,
+  desligadoEm,
+  onAlternar,
+}: {
+  empresas: Empresa[];
+  desligadoEm: string[];
+  onAlternar: (empresaId: string | null, nome: string) => void;
+}) {
+  return (
+    <>
+      <header className="cabecalho">
+        <div>
+          <h1>Assistente local</h1>
+          <p className="texto-suave">Resumo e sugestões neste aparelho, sem IA externa e com dados pessoais mascarados.</p>
+        </div>
+      </header>
+      <section className="painel" aria-labelledby="titulo-assistente-empresas">
+        <h2 id="titulo-assistente-empresas">Para quais empresas ele ajuda</h2>
+        <p className="texto-suave">
+          O assistente resume a conversa e sugere resposta a partir de casos parecidos, sempre mascarando CPF,
+          e-mail e telefone. O uso fica registrado na auditoria.
+        </p>
+        <ul className="lista-campos-personalizados">
+          {empresas.map((empresa) => (
+            <li key={empresa.id}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!desligadoEm.includes(empresa.id)}
+                  onChange={() => onAlternar(empresa.id, empresa.nome)}
+                />
+                <strong>{empresa.nome}</strong>
+                <span className="texto-suave">{desligadoEm.includes(empresa.id) ? 'desligado' : 'ligado'}</span>
+              </label>
+            </li>
+          ))}
+          <li>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!desligadoEm.includes('sem-empresa')}
+                onChange={() => onAlternar(null, 'chamados sem empresa')}
+              />
+              <strong>Chamados sem empresa</strong>
+              <span className="texto-suave">{desligadoEm.includes('sem-empresa') ? 'desligado' : 'ligado'}</span>
+            </label>
+          </li>
+        </ul>
+      </section>
     </>
   );
 }

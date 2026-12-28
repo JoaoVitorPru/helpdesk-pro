@@ -265,10 +265,10 @@ test('Início do solicitante conta chamados que pedem atenção; abrir um aviso 
   await expect(inicio.locator('.contador')).toHaveText('2');
   await expect(inicio).toHaveAttribute('title', /2 chamados pedem sua atenção/);
 
-  // Abrir UM aviso marca só ele (os comentários vêm agrupados: abre o grupo e escolhe um).
+  // Abrir UM aviso marca só ele (as mensagens vêm agrupadas: abre o grupo e escolhe um).
   await sino.click();
   const painel = page.getByRole('dialog', { name: 'Notificações' });
-  await painel.getByRole('button', { name: /^Ver os 2 avisos: 2 comentários novos/ }).click();
+  await painel.getByRole('button', { name: /^Ver os 2 avisos: 2 mensagens novas/ }).click();
   await painel.locator('.lista-notificacoes-grupo button.notificacao').filter({ hasText: 'CH-1048' }).click();
   await expect(page.getByRole('heading', { name: /Outlook não sincroniza/ })).toBeVisible();
   await expect(sino).toHaveAccessibleName('Notificações: 3 não lidas');

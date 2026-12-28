@@ -38,26 +38,31 @@ import { useToast } from '../toast';
 // ---------------------------------------------------------------------------
 
 export function SecoesConfigOnda2({
-  politica,
   empresas,
   equipes,
-  config,
-  onSalvarPolitica,
-  onSalvarConfig,
+  rascunho,
+  onRascunho,
+  slaEmpresa,
+  onSlaEmpresa,
+  mostrarExpediente = true,
+  mostrarCampos = false,
 }: {
-  politica: PoliticaSla;
   empresas: Empresa[];
   equipes: Equipe[];
-  config: ConfigOnda2;
-  onSalvarPolitica: (p: PoliticaSla, detalhe: string) => void;
-  onSalvarConfig: (c: ConfigOnda2, detalhe: string) => void;
+  rascunho: ConfigOnda2;
+  onRascunho: (c: ConfigOnda2) => void;
+  slaEmpresa: PoliticaSla['slaPorEmpresa'];
+  onSlaEmpresa: (v: PoliticaSla['slaPorEmpresa']) => void;
+  mostrarExpediente?: boolean;
+  mostrarCampos?: boolean;
 }) {
   const notificar = useToast();
-  const [rascunho, setRascunho] = useState<ConfigOnda2>(config);
-  const [slaEmpresa, setSlaEmpresa] = useState<PoliticaSla['slaPorEmpresa']>(politica.slaPorEmpresa ?? []);
   const [novoCampo, setNovoCampo] = useState('');
   const [tipoCampo, setTipoCampo] = useState<'texto' | 'selecao'>('texto');
   const [opcoesCampo, setOpcoesCampo] = useState('');
+  const setRascunho = onRascunho;
+  const setSlaEmpresa = (fn: (atual: PoliticaSla['slaPorEmpresa']) => PoliticaSla['slaPorEmpresa']) =>
+    onSlaEmpresa(fn(slaEmpresa));
 
   const horasEmpresa = (empresaId: string, prioridade: Prioridade) =>
     slaEmpresa?.find((e) => e.empresaId === empresaId)?.horas[prioridade];
@@ -74,29 +79,6 @@ export function SecoesConfigOnda2({
       else lista.push(entrada);
       return lista.filter((e) => Object.keys(e.horas).length > 0);
     });
-  }
-
-  function salvarSlaEmpresa() {
-    onSalvarPolitica(
-      { ...politica, slaPorEmpresa: slaEmpresa },
-      slaEmpresa?.length
-        ? `SLA próprio de ${slaEmpresa.length} ${slaEmpresa.length === 1 ? 'empresa' : 'empresas'}`
-        : 'SLA por empresa desligado (vale a meta geral)',
-    );
-    notificar('SLA por empresa salvo.');
-  }
-
-  function salvarConfig() {
-    const erro = validarConfigOnda2(rascunho);
-    if (erro) {
-      notificar(erro, 'erro');
-      return;
-    }
-    onSalvarConfig(
-      rascunho,
-      `lembrete ${rascunho.lembreteDias || 'desligado'}d · auto-fechar ${rascunho.autoFecharDias || 'desligado'}d · ${rascunho.camposPersonalizados.filter((c) => c.ativo).length} campos ativos`,
-    );
-    notificar('Configuração salva.');
   }
 
   function adicionarCampo(e: React.FormEvent) {
@@ -118,11 +100,10 @@ export function SecoesConfigOnda2({
     setOpcoesCampo('');
   }
 
-  const alterouConfig = JSON.stringify(rascunho) !== JSON.stringify(config);
-  const alterouSla = JSON.stringify(slaEmpresa ?? []) !== JSON.stringify(politica.slaPorEmpresa ?? []);
 
   return (
     <>
+      {mostrarExpediente && (<>
       <SecaoRecolhivel
         id="expediente-sla-empresa"
         titulo="SLA por empresa"
@@ -167,9 +148,6 @@ export function SecoesConfigOnda2({
             </tbody>
           </table>
         </div>
-        <button type="button" className="botao-secundario botao-pequeno" disabled={!alterouSla} onClick={salvarSlaEmpresa}>
-          Salvar SLA por empresa
-        </button>
       </SecaoRecolhivel>
 
       <SecaoRecolhivel
@@ -233,6 +211,8 @@ export function SecoesConfigOnda2({
         </div>
       </SecaoRecolhivel>
 
+      </>)}
+      {mostrarCampos && (
       <SecaoRecolhivel
         id="expediente-campos"
         titulo="Campos personalizados do chamado"
@@ -303,10 +283,37 @@ export function SecoesConfigOnda2({
             <Plus size={14} className="icone" /> Adicionar campo
           </button>
         </form>
-        <button type="button" className="botao-primario botao-pequeno" disabled={!alterouConfig} onClick={salvarConfig}>
-          Salvar aguardando, OLA e campos
-        </button>
       </SecaoRecolhivel>
+      )}
+    </>
+  );
+}
+
+/** Casa própria dos campos do chamado (Configurações), fora do Expediente. */
+export function TelaCamposPersonalizados({ config, onSalvar }: { config: ConfigOnda2; onSalvar: (c: ConfigOnda2, detalhe: string) => boolean }) {
+  const notificar = useToast();
+  const [rascunho, setRascunho] = useState<ConfigOnda2>(config);
+  const alterado = JSON.stringify(rascunho.camposPersonalizados) !== JSON.stringify(config.camposPersonalizados);
+  function salvar() {
+    const novo = { ...config, camposPersonalizados: rascunho.camposPersonalizados };
+    const erro = validarConfigOnda2(novo);
+    if (erro) { notificar(erro, 'erro'); return; }
+    if (onSalvar(novo, `${novo.camposPersonalizados.filter((c) => c.ativo).length} campos personalizados ativos`)) notificar('Campos do chamado salvos.');
+  }
+  return (
+    <>
+      <header className="cabecalho">
+        <div>
+          <h1>Campos do chamado</h1>
+          <p className="texto-suave">Informações extras que a equipe preenche em cada chamado.</p>
+        </div>
+        <div className="cabecalho-acoes">
+          <button type="button" className="botao-primario" disabled={!alterado} onClick={salvar}>Salvar</button>
+        </div>
+      </header>
+      <div className="hub-pagina hub-leitura">
+        <SecoesConfigOnda2 empresas={[]} equipes={[]} rascunho={rascunho} onRascunho={setRascunho} slaEmpresa={[]} onSlaEmpresa={() => {}} mostrarExpediente={false} mostrarCampos />
+      </div>
     </>
   );
 }

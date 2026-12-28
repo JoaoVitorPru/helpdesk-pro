@@ -101,6 +101,18 @@ export function TelaRelatorios({
         </div>
       </header>
 
+      {dadosOnda3 && (
+        <QualidadeVoz
+          chamados={dados.chamados}
+          dados={dadosOnda3}
+          agora={agora}
+          empresaFiltro={empresaFiltro}
+          podeGerenciar={podeGerenciarLoop}
+          onConcluirTarefa={onConcluirTarefaLoop}
+          onAbrirChamado={onAbrirChamado}
+        />
+      )}
+
       <div className="relatorios-layout relatorios-v8">
         <div className="relatorio-montagem">
           {visoes.length > 0 && (
@@ -226,18 +238,6 @@ export function TelaRelatorios({
           )}
         </article>
       </div>
-
-      {dadosOnda3 && (
-        <QualidadeVoz
-          chamados={dados.chamados}
-          dados={dadosOnda3}
-          agora={agora}
-          empresaFiltro={empresaFiltro}
-          podeGerenciar={podeGerenciarLoop}
-          onConcluirTarefa={onConcluirTarefaLoop}
-          onAbrirChamado={onAbrirChamado}
-        />
-      )}
 
       {excluindo && (
         <ConfirmarModal

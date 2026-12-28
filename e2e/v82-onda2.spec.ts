@@ -31,8 +31,8 @@ test('aguardando solicitante pausa o SLA e a resposta retoma', async ({ page }) 
   await page.getByText(/Outlook não sincroniza/).first().click();
   await expect(page.getByText(/Precisamos da sua resposta/)).toBeVisible();
   await expect(page.getByText(/prazo fica pausado/)).toBeVisible();
-  await page.getByLabel(/Escrever comentário/).fill('Testei aqui: continua pedindo senha a cada abertura.');
-  await page.getByRole('button', { name: 'Enviar comentário' }).click();
+  await page.getByLabel(/Escrever mensagem/).fill('Testei aqui: continua pedindo senha a cada abertura.');
+  await page.getByRole('button', { name: 'Enviar mensagem' }).click();
   await expect(page.getByText(/Sendo atendido/)).toBeVisible();
 });
 
@@ -75,15 +75,16 @@ test('ações em lote na fila e filtro por tag', async ({ page }) => {
   await expect(page.getByText(/Outlook não sincroniza/)).toBeVisible();
 });
 
-test('configuração: SLA por empresa, aguardando, OLA e campos', async ({ page }) => {
+test('configuração: SLA por empresa, aguardando e OLA num Salvar só; campos em casa própria', async ({ page }) => {
   await entrarComo(page, 'Alex Ribeiro');
   await irPara(page, 'Expediente e SLA');
   await expect(page.getByText(/fuso fixo de São Paulo/)).toBeVisible();
 
   await page.getByRole('button', { name: /SLA por empresa/ }).click();
   await page.getByLabel(/SLA de Clínica Vitta Saúde para prioridade Alta/).fill('2');
-  await page.getByRole('button', { name: 'Salvar SLA por empresa' }).click();
-  await expect(page.getByText(/SLA por empresa salvo/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Salvar SLA por empresa' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(page.getByText(/Expediente e prazos salvos/)).toBeVisible();
 
   await page.getByRole('button', { name: /Aguardando solicitante/ }).click();
   await expect(page.getByLabel(/Lembrar após/)).toHaveValue('2');
@@ -92,6 +93,8 @@ test('configuração: SLA por empresa, aguardando, OLA e campos', async ({ page 
   await page.getByRole('button', { name: /Meta interna entre equipes/ }).click();
   await expect(page.getByLabel(/Suporte N1 \(horas\)/)).toHaveValue('8');
 
+  await irPara(page, 'Campos do chamado');
+  await expect(page.getByRole('heading', { name: 'Campos do chamado' })).toBeVisible();
   await page.getByRole('button', { name: /Campos personalizados/ }).click();
   await expect(page.getByText('Impacto no trabalho')).toBeVisible();
 });
