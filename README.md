@@ -401,6 +401,13 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   vez sozinhos (idempotentes, sem duplicar), assinar o anexo depois do
   upload é tolerante e o resumo da triagem acompanha os campos.
   894 unitários + 202 E2E; sem SQL novo.
+- **8.26.2**: abrir chamado na conta real como técnico/admin falhava
+  com toast genérico: o app mandava a empresa fictícia da demo
+  (`emp-vetor`) e o insert morria na FK da tabela `empresas` real
+  (vazia). Agora `empresa_id` só vai ao banco se existir na tabela
+  (senão `null`), e erro de FK/check do servidor nomeia a causa em
+  português. Causa provada na cadeia SQL local com o payload exato.
+  897 unitários + 223 verificações de banco; sem SQL novo.
 
 ### O que é real e o que é simulado
 
@@ -473,7 +480,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 894 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Vitest** — 897 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
 - **Playwright** — 197 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
@@ -605,9 +612,9 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 894 testes unitários
+# ✓ 897 testes unitários
 npm run test:banco
-# ✓ 221 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22 + conversão/matriz v23, Postgres local)
+# ✓ 223 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22 + conversão/matriz v23, Postgres local)
 npm run test:e2e
 # ✓ 202 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
@@ -755,7 +762,7 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 894 testes unitários,
+(`ci.yml`: lint, typecheck do app + E2E + configs, 897 testes unitários,
 `npm audit --audit-level=high`, build e 179 E2E no Playwright, com timeout e
 concurrency) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não

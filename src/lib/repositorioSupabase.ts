@@ -263,6 +263,13 @@ function falhou(erro: { message: string; code?: string } | null, contexto: strin
   if (erro.code === '42501' || /row-level security|permission denied/i.test(m))
     throw new Error(`${contexto}: sem permissão para esta operação.`);
   if (erro.code === '23505') throw new Error(`${contexto}: já existe um registro igual.`);
+  // FK (23503) e check (23514) são defeito de dado, não de rede: nomear a
+  // causa em português em vez do genérico "avise a TI" (28/12/2026: FK de
+  // empresa fictícia da demo escondida atrás do genérico por duas rodadas).
+  if (erro.code === '23503')
+    throw new Error(`${contexto}: referência que não existe no servidor (empresa ou registro vinculado).`);
+  if (erro.code === '23514')
+    throw new Error(`${contexto}: algum valor está fora do permitido pelo servidor.`);
   if (erro.code === 'PGRST116') throw new Error(`${contexto}: registro não encontrado.`);
   throw new Error(`${contexto}. Tente de novo; se continuar, avise a TI.`);
 }
@@ -273,6 +280,7 @@ export function criarRepositorioSupabase(): Repositorio {
   let tecnicos: Tecnico[] = [];
   let estendido: { em: number; valor: Promise<boolean> } | null = null;
   let multiEmpresa: { em: number; valor: Promise<boolean> } | null = null;
+  let empresasReais: { em: number; valor: Promise<Set<string>> } | null = null;
   let filaV10: { em: number; valor: Promise<boolean> } | null = null;
   let onda2V11: { em: number; valor: Promise<boolean> } | null = null;
   const SONDA_VALIDADE_MS = 60_000; // erro transitório não rebaixa a sessão para sempre
@@ -296,6 +304,34 @@ export function criarRepositorioSupabase(): Repositorio {
       multiEmpresa = { em: Date.now(), valor };
     }
     return multiEmpresa.valor;
+  }
+
+  /**
+   * Empresa que pode ir ao banco real: só id que existe na tabela
+   * `empresas`. Id fictício da demo ('emp-vetor', 'emp-propria'…) viola a
+   * FK chamados_empresa_id_fkey e o insert inteiro morre (28/12/2026, conta
+   * real do dono: toast genérico duas vezes). Mesmo critério do
+   * empresaValida da sincronização v16. Sem leitura (tabela vazia, RLS,
+   * rede), vai null: chamado sem empresa é válido, com empresa inventada
+   * não grava nada.
+   */
+  async function empresaReal(id: string | null | undefined): Promise<string | null> {
+    if (!id) return null;
+    if (!empresasReais || Date.now() - empresasReais.em > SONDA_VALIDADE_MS) {
+      const valor = (async () => {
+        try {
+          const { data, error } = await comTimeout(
+            (signal) => cliente!.from('empresas').select('id').limit(1_000).abortSignal(signal), 10_000,
+          );
+          if (error || !Array.isArray(data)) return new Set<string>();
+          return new Set(data.map((l) => (l as { id?: unknown }).id).filter((x): x is string => typeof x === 'string'));
+        } catch {
+          return new Set<string>();
+        }
+      })();
+      empresasReais = { em: Date.now(), valor };
+    }
+    return (await empresasReais.valor).has(id) ? id : null;
   }
 
   /** Detecta supabase/v10.sql (onda 1). Sem ela, nota interna/merge/pai/CC são recusados com aviso — nunca viram dado público. */
@@ -455,6 +491,9 @@ export function criarRepositorioSupabase(): Repositorio {
       // estiver ativa; sem conta (ou sem a v23 no banco), nasce no nome de
       // quem converteu e a tela avisa — nunca finge vínculo.
       const quem = dados.solicitante?.trim() || usuario.nome;
+      // Empresa fictícia da demo nunca vai ao banco real (FK): só id que
+      // existe na tabela empresas; o resto vira null (ver empresaReal).
+      const empresaIdReal = v6 ? await empresaReal(dados.empresaId ?? usuario.empresaId) : null;
       // Id gerado aqui e reaproveitado se a pessoa tentar de novo o MESMO
       // pedido: timeout depois do commit + nova tentativa bate na PK em vez
       // de abrir um segundo chamado igual (a tabela aceita id do cliente; os
@@ -482,7 +521,7 @@ export function criarRepositorioSupabase(): Repositorio {
             p_categoria: dados.categoria,
             p_prioridade: dados.prioridade,
             p_departamento: dados.departamento,
-            p_empresa_id: dados.empresaId ?? usuario.empresaId ?? null,
+            p_empresa_id: empresaIdReal,
             p_triagem: dados.triagem ?? null,
             p_conversa_id: dados.conversaId ?? null,
           })
@@ -519,7 +558,7 @@ export function criarRepositorioSupabase(): Repositorio {
           prioridade: dados.prioridade,
           departamento: dados.departamento,
           solicitante_id: usuario.id,
-          ...(v6 ? { empresa_id: dados.empresaId ?? usuario.empresaId ?? null } : {}),
+          ...(v6 ? { empresa_id: empresaIdReal } : {}),
           ...(v10 ? { pai_id: dados.paiId ?? null, seguidores: dados.seguidores ?? [] } : {}),
           ...(v4
             ? {
@@ -574,7 +613,7 @@ export function criarRepositorioSupabase(): Repositorio {
           servicoId: dados.servicoId ?? null, servicoNome: dados.servicoNome ?? null,
           camposServico: dados.camposServico ?? [], slaHoras: dados.slaHoras ?? null,
           ativoId: dados.ativoId ?? null, triagem: dados.triagem ?? null,
-          empresaId: dados.empresaId ?? usuario.empresaId ?? null,
+          empresaId: empresaIdReal,
           paiId: dados.paiId ?? null, mescladoEmId: null, seguidores: dados.seguidores ?? [],
         }), montarAviso('Chamado criado', [...falhas, 'o código definitivo aparece quando a lista recarregar']));
       }
@@ -611,6 +650,9 @@ export function criarRepositorioSupabase(): Repositorio {
       // Comentários novos trazidos na atualização (ex.: notas do merge) só
       // entram no banco com a v10; sem ela o merge já foi recusado acima.
       const comentariosNovos = novo.comentarios.filter((cm) => !anterior.comentarios.some((a) => a.id === cm.id));
+      // Mesma guarda da criação: empresa fictícia da demo não vai ao banco
+      // real (FK) — vira null em vez de derrubar a atualização inteira.
+      const empresaIdReal = v6 ? await empresaReal(novo.empresaId) : null;
       const { data: linhas, error } = await comTimeout((signal) => cliente
         .from('chamados')
         .update({
@@ -628,7 +670,7 @@ export function criarRepositorioSupabase(): Repositorio {
                 campos_servico: novo.camposServico ?? [], sla_horas: novo.slaHoras ?? null,
               }
             : {}),
-          ...(v6 ? { empresa_id: novo.empresaId ?? null } : {}),
+          ...(v6 ? { empresa_id: empresaIdReal } : {}),
           ...(v10 ? { pai_id: novo.paiId ?? null, mesclado_em_id: novo.mescladoEmId ?? null, seguidores: novo.seguidores ?? [] } : {}),
           ...(v11 ? { pausas_sla: novo.pausasSla ?? [], tags: novo.tags ?? [], campos_personalizados: novo.camposPersonalizados ?? {} } : {}),
           tecnico_id: tecnicoId,

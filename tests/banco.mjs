@@ -167,6 +167,25 @@ ok('solicitante cria chamado (status/pai forçados pelo trigger)',
   && r.rows[0].empresa_id === 'emp-a', r.erro?.message ?? JSON.stringify(r.rows));
 const chamadoA = r.rows[0].id;
 
+// Regressão 28/12/2026 (conta real do dono): técnico/admin abrindo chamado
+// com empresa fictícia da demo ('emp-vetor') morre na FK — o trigger só
+// reescreve empresa_id para não-técnico. O cliente agora manda null quando
+// a empresa não existe na tabela (empresaReal); aqui fica a prova do banco.
+r = await como(U.admin, `
+  insert into public.chamados (titulo, descricao, categoria, prioridade, departamento, solicitante_id, empresa_id)
+  values ('Internet caindo toda hora', 'A internet cai toda hora desde ontem de manha.',
+          'Rede', 'media', 'Administrativo', '${U.admin}', 'emp-vetor')
+  returning id`);
+ok('técnico com empresa fictícia da demo viola a FK (causa do toast genérico)',
+  !!r.erro && r.erro.code === '23503', r.erro?.message ?? JSON.stringify(r.rows));
+r = await como(U.admin, `
+  insert into public.chamados (titulo, descricao, categoria, prioridade, departamento, solicitante_id, empresa_id)
+  values ('Internet caindo toda hora', 'A internet cai toda hora desde ontem de manha.',
+          'Rede', 'media', 'Administrativo', '${U.admin}', null)
+  returning id, empresa_id`);
+ok('técnico sem empresa (null) abre chamado na conta real',
+  !r.erro && r.rows[0].empresa_id === null, r.erro?.message ?? JSON.stringify(r.rows));
+
 r = await como(U.solB, `select id from public.chamados where id='${chamadoA}'`);
 ok('outro solicitante não lê chamado alheio', !r.erro && r.rows.length === 0);
 r = await como(U.solB, `insert into public.anexos (chamado_id, nome, url)

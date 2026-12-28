@@ -332,6 +332,56 @@ describe('depois do ponto de não-retorno (nº 8)', () => {
       categoria: 'Rede', prioridade: 'critica', departamento: 'Administrativo', anexos: [],
     }, usuario)).rejects.toThrow(/sem conexão com o servidor agora/);
   });
+
+  // Print do dono (28/12/2026 10:42): conta real, toast genérico. Causa
+  // provada no harness local: empresa fictícia da demo ('emp-vetor') no
+  // insert viola a FK chamados_empresa_id_fkey (23503) quando a tabela
+  // empresas real está vazia — e o genérico escondia a causa.
+  it('criarChamado: empresa fictícia da demo não vai ao banco real (FK) — vira null e cria', async () => {
+    responder((op) => {
+      if (op.tabela === 'empresas') return { data: [] }; // tabela real vazia
+      if (ehSonda(op)) return {}; // esquema completo (v4/v6/v10)
+      if (op.acao === 'select' && op.filtros[0]?.[0] === 'id') return { data: linha(String(op.filtros[0][1])) };
+      return {};
+    });
+    const criado = await criarRepositorioSupabase().criarChamado({
+      titulo: 'Internet caindo toda hora', descricao: 'A internet cai toda hora desde ontem de manhã.',
+      categoria: 'Rede', prioridade: 'media', departamento: 'Administrativo', anexos: [],
+      empresaId: 'emp-vetor',
+    }, usuario);
+    const insert = ops().find((o) => o.acao === 'insert' && o.tabela === 'chamados')!;
+    expect((insert.payload as { empresa_id: unknown }).empresa_id).toBeNull();
+    expect(criado.id).toBe((insert.payload as { id: string }).id);
+  });
+
+  it('criarChamado: empresa que existe no banco real é mantida', async () => {
+    responder((op) => {
+      if (op.tabela === 'empresas') return { data: [{ id: 'emp-real-1' }] };
+      if (ehSonda(op)) return {};
+      if (op.acao === 'select' && op.filtros[0]?.[0] === 'id') return { data: linha(String(op.filtros[0][1])) };
+      return {};
+    });
+    await criarRepositorioSupabase().criarChamado({
+      titulo: 'Internet caindo toda hora', descricao: 'A internet cai toda hora desde ontem de manhã.',
+      categoria: 'Rede', prioridade: 'media', departamento: 'Administrativo', anexos: [],
+      empresaId: 'emp-real-1',
+    }, usuario);
+    const insert = ops().find((o) => o.acao === 'insert' && o.tabela === 'chamados')!;
+    expect((insert.payload as { empresa_id: unknown }).empresa_id).toBe('emp-real-1');
+  });
+
+  it('criarChamado: FK recusada pelo servidor (23503) nomeia a causa, sem genérico', async () => {
+    responder((op) => {
+      if (ehSonda(op)) return { error: { message: 'x' } };
+      if (op.acao === 'insert' && op.tabela === 'chamados')
+        return { error: { code: '23503', message: 'insert or update on table "chamados" violates foreign key constraint "chamados_empresa_id_fkey"' } };
+      return {};
+    });
+    await expect(criarRepositorioSupabase().criarChamado({
+      titulo: 'Internet caindo toda hora', descricao: 'A internet cai toda hora desde ontem de manhã.',
+      categoria: 'Rede', prioridade: 'media', departamento: 'Administrativo', anexos: [],
+    }, usuario)).rejects.toThrow(/referência que não existe no servidor/);
+  });
 });
 
 

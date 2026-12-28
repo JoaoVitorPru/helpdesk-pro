@@ -4,6 +4,38 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.26.2] — 2026-12-28
+
+Segunda rodada do mesmo print: depois da 8.26.1, abrir chamado na conta
+real continuou falhando — agora com o toast genérico "Não foi possível
+criar o chamado. Tente de novo; se continuar, avise a TI." (sem a
+mensagem de conexão nova, ou seja: não era rede). Causa provada
+reproduzindo a cadeia SQL inteira (até a v22) em Postgres local com o
+perfil real do dono (técnico/admin, sem empresa) e o payload exato do
+cliente: o app mandava `empresa_id='emp-vetor'` — empresa fictícia da
+demo, fallback de `empresaDoSolicitante` — e a tabela `empresas` real
+está vazia, então o insert morria na FK `chamados_empresa_id_fkey`
+(23503). O trigger de blindagem só reescreve `empresa_id` para
+não-técnico, por isso solicitante criava e técnico/admin não. O erro
+genérico escondia a causa. 897 testes unitários + 223 verificações de
+banco; sem SQL novo (a v23 segue aguardando o painel, sem relação).
+
+### Empresa fictícia da demo não vai ao banco real
+- `empresaReal` no repositório Supabase: `empresa_id` só é enviado se o
+  id existir na tabela `empresas` (leitura cacheada de 60 s, mesmo
+  critério do `empresaValida` da sincronização v16). Id da demo ou
+  leitura impossível vira `null` — chamado sem empresa é válido, com
+  empresa inventada não grava nada. Vale para criar, converter
+  (RPC) e atualizar chamado.
+- Erro do servidor nomeia a causa: FK (23503) vira "referência que não
+  existe no servidor (empresa ou registro vinculado)" e check (23514)
+  vira "algum valor está fora do permitido pelo servidor" — nunca mais
+  o genérico escondendo defeito de dado.
+- Regressão coberta: 3 unitários novos (fictícia vira null e cria,
+  empresa real é mantida, 23503 nomeia a causa) e 2 verificações no
+  harness do banco (técnico com empresa fictícia viola a FK; sem
+  empresa abre).
+
 ## [8.26.1] — 2026-12-28
 
 Correção urgente a partir de print do dono na conta real (iPhone, logo
