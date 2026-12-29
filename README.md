@@ -430,6 +430,24 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   no servidor, CI, SSO, domínio de e-mail), listado em *Próximos
   passos*. 903 unitários + 206 E2E; sem SQL novo.
 
+- **8.28 (29/12/2026) — Onda 5 do sprint: pronto para entrevista**:
+  guia de apresentação versionado em [`docs/entrevista.md`](docs/entrevista.md)
+  (o que mudou desde a 8.11, apresentação de 2 minutos, tour guiado da
+  demo, perguntas prováveis com resposta curta — incluindo a do uso de
+  IA — e o que não falar), revisado pelo Claude Code como entrevistador
+  sênior: a revisão pegou o roteiro dizendo "SLA só em horário
+  comercial" quando o padrão é 24×7 (horário comercial é opção), PDF
+  que é impressão do navegador e números velhos do próprio README —
+  tudo corrigido. Seed da demo conferido de verdade: Carlos Mendes
+  mudava de departamento entre chamados e os ativos da Renata e do
+  Lucas diziam "Comercial" enquanto os chamados deles são Financeiro e
+  Marketing — corrigido, com teste garantindo um departamento por
+  pessoa e ativo vinculado contando a mesma história. `VERSAO_APP`
+  estava parada na 8.20.0 (backup carimbava versão velha) e o
+  `package-lock.json` na 8.18.0: alinhados, com teste amarrando
+  `VERSAO_APP` ao `package.json`. 906 unitários + 206 E2E + 223 de
+  banco; sem SQL novo (a v23 segue aguardando o painel).
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (selo *simulado* ou aviso neutro na própria tela).
@@ -501,8 +519,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 897 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 197 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 906 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 206 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -529,8 +547,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (841)
-npm run test:e2e # testes E2E no navegador (Playwright, 179)
+npm test         # testes das regras de negócio (906)
+npm run test:e2e # testes E2E no navegador (Playwright, 206)
 npm run build    # build de produção
 ```
 
@@ -628,11 +646,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 897 testes unitários
+# ✓ 906 testes unitários
 npm run test:banco
 # ✓ 223 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22 + conversão/matriz v23, Postgres local)
 npm run test:e2e
-# ✓ 202 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 206 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)

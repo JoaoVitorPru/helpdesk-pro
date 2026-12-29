@@ -159,13 +159,13 @@ export function ativosExemplo(agora: Date = new Date()): Ativo[] {
     a('at-3', 'PAT-00045', 'Impressora', 'Brother MFC-L8900CDW (2º andar)', 'BR8900-33410', 'Administrativo', 'Administrativo', -120, 'em_uso', 'Multifuncional compartilhada do 2º andar.'),
     a('at-4', 'PAT-00078', 'Impressora', 'Zebra ZD220 (etiquetas)', 'ZB220-77201', 'Expedição', 'Expedição', 190),
     a('at-5', 'PAT-00090', 'Rede', 'Switch TP-Link 24p (rack Expedição)', 'TPL-SG1024-1901', 'Expedição', 'Expedição', 540),
-    a('at-6', 'PAT-00131', 'Desktop', 'Lenovo ThinkCentre M70s', 'LNM70-11873', 'Renata Alves', 'Comercial', -30),
+    a('at-6', 'PAT-00131', 'Desktop', 'Lenovo ThinkCentre M70s', 'LNM70-11873', 'Renata Alves', 'Financeiro', -30),
     a('at-7', 'PAT-00140', 'Notebook', 'Lenovo ThinkPad E14', 'TPE14-6621', 'Camila Ribeiro', 'Marketing', 280),
-    a('at-8', 'PAT-00141', 'Monitor', 'Samsung 27" F27T350', 'SMF27-90012', 'Lucas Ferreira', 'Comercial', 45),
+    a('at-8', 'PAT-00141', 'Monitor', 'Samsung 27" F27T350', 'SMF27-90012', 'Lucas Ferreira', 'Marketing', 45),
     a('at-9', 'PAT-00150', 'Telefone IP', 'Grandstream GXP1610 (recepção)', 'GXP-161044', 'Recepção', 'Administrativo', null),
     a('at-10', 'PAT-00151', 'Periférico', 'Kit mouse e teclado Logitech MK270', 'LGMK270-5521', 'Juliana Prado', 'Comercial', 300),
-    a('at-11', 'PAT-00160', 'Notebook', 'Dell Vostro 3520', 'DV3520-4410', 'Lucas Ferreira', 'Comercial', 15),
-    a('at-13', 'PAT-00134', 'Notebook', 'HP ProBook 440 G8', 'HP440-22871', 'Renata Alves', 'Comercial', -400, 'em_uso', 'Disco de 256 GB quase cheio.'),
+    a('at-11', 'PAT-00160', 'Notebook', 'Dell Vostro 3520', 'DV3520-4410', 'Lucas Ferreira', 'Marketing', 15),
+    a('at-13', 'PAT-00134', 'Notebook', 'HP ProBook 440 G8', 'HP440-22871', 'Renata Alves', 'Financeiro', -400, 'em_uso', 'Disco de 256 GB quase cheio.'),
     a('at-12', 'PAT-00170', 'Notebook', 'Dell Latitude 3440', 'DL3440-0091', 'Estoque TI', 'TI', 700, 'estoque', 'Reserva para novos colaboradores.'),
   ];
 }

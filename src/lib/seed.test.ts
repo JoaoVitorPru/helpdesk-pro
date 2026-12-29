@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { STATUS_LIST, estadoSla, slaPausado } from './domain';
+import { ativosExemplo } from './ativos';
 import { comentariosVisiveis } from './fila';
-import { chamadosSeed } from './seed';
+import { TECNICOS, chamadosSeed } from './seed';
 
 /**
  * A demo conta uma história coerente para a apresentação (onda 4):
@@ -74,5 +75,36 @@ describe('seed da demonstração (história coerente)', () => {
     expect(new Set(dela.map((c) => c.departamento))).toEqual(new Set(['Financeiro']));
     expect(dela.some((c) => c.status === 'em_atendimento')).toBe(true);
     expect(dela.some((c) => c.status === 'resolvido' && !c.satisfacao)).toBe(true);
+  });
+
+  it('cada pessoa tem um departamento só e técnico é da equipe (Onda 5)', () => {
+    const departamentoPorPessoa = new Map<string, string>();
+    for (const c of seed) {
+      const conhecido = departamentoPorPessoa.get(c.solicitante);
+      if (conhecido) expect(c.departamento, c.codigo).toBe(conhecido);
+      else departamentoPorPessoa.set(c.solicitante, c.departamento);
+      if (c.tecnico) expect(TECNICOS, c.codigo).toContain(c.tecnico);
+    }
+  });
+
+  it('ativo vinculado conta a mesma história do chamado (Onda 5)', () => {
+    const ativos = new Map(ativosExemplo().map((a) => [a.id, a]));
+    for (const c of seed) {
+      if (!c.ativoId) continue;
+      const ativo = ativos.get(c.ativoId);
+      expect(ativo, c.codigo).toBeDefined();
+      // Ativo de uma pessoa: é o solicitante, no mesmo departamento.
+      // Ativo compartilhado de setor (impressora do andar, switch) pode
+      // pertencer a outro departamento — quem relata não é o dono.
+      if (ativo!.responsavel === c.solicitante) {
+        expect(ativo!.departamento, c.codigo).toBe(c.departamento);
+      }
+    }
+    // Nenhum ativo de pessoa aponta para departamento diferente do dela.
+    const departamentoPorPessoa = new Map(seed.map((c) => [c.solicitante, c.departamento]));
+    for (const ativo of ativos.values()) {
+      const departamento = departamentoPorPessoa.get(ativo.responsavel);
+      if (departamento) expect(ativo.departamento, ativo.id).toBe(departamento);
+    }
   });
 });

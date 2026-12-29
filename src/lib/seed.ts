@@ -91,7 +91,7 @@ function listaSeed(): Chamado[] {
       prioridade: 'media',
       status: 'aberto',
       solicitante: 'Carlos Mendes',
-      departamento: 'Administrativo',
+      departamento: 'Comercial',
       tecnico: null,
       criadoEm: ha(5),
       atualizadoEm: ha(5),

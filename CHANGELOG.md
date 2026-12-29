@@ -4,6 +4,40 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.28.0] — 2026-12-29
+
+Onda 5 do sprint: **pronto para entrevista**. Guia de apresentação em
+`docs/entrevista.md` (mudanças desde a 8.11, apresentação de 2 minutos,
+tour guiado da demo, perguntas prováveis e o que não falar), seed da
+demo conferido e corrigido, versões alinhadas. 906 testes unitários +
+206 E2E + 223 verificações de banco; sem SQL novo (a v23 segue
+aguardando execução no painel do Supabase).
+
+### Revisão como entrevistador sênior (antes do placar)
+- O Claude Code Pro revisou o guia contra o código e achou: roteiro
+  dizendo "SLA só em horário comercial" (o padrão é 24×7; horário
+  comercial com feriados é opção, primeira resposta sempre comercial),
+  "exportação PDF" que é impressão do navegador, números velhos no
+  README (897/197/841/179/202 em lugares diferentes) e vocabulário de
+  fluxo interno que não é fala de entrevista. Corrigidos, e entraram
+  as perguntas que faltavam: mostrar uma policy de RLS, chave
+  `service_role`, por que Supabase sem backend próprio, triagem de
+  suporte de verdade (Outlook pedindo senha), decisão da IA pega
+  errada e por que a v23 ainda não rodou.
+
+### Seed coerente de verdade
+- Carlos Mendes era Administrativo num chamado e Comercial em outro;
+  ativos da Renata Alves e do Lucas Ferreira diziam "Comercial"
+  enquanto os chamados deles são Financeiro e Marketing. Corrigido nos
+  dados de exemplo, com testes novos: um departamento por pessoa,
+  técnico sempre da equipe e ativo vinculado no mesmo departamento do
+  dono.
+
+### Versões alinhadas
+- `VERSAO_APP` parada na 8.20.0 fazia o backup carimbar versão velha;
+  `package-lock.json` estava na 8.18.0. Alinhados à 8.28.0, com teste
+  amarrando `VERSAO_APP` ao `package.json` para não envelhecer de novo.
+
 ## [8.27.0] — 2026-12-28
 
 Onda 4 do sprint: **widget com rota própria no Docker** e um **furo de

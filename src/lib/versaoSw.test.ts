@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import fonte from '../../public/sw.js?raw';
 import pacoteBruto from '../../package.json?raw';
+import { VERSAO_APP } from './constantes';
 import { MARCADOR_VERSAO_SW, calcularVersaoSw, injetarVersaoSw, lerVersaoSw } from './versaoSw';
 
 const pacote = JSON.parse(pacoteBruto) as { version: string };
@@ -11,6 +12,10 @@ const swDoBuild = build['../../dist/sw.js'];
 const precacheDoBuild = build['../../dist/precache.json'];
 
 describe('versão do SW', () => {
+  it('VERSAO_APP acompanha o package.json (não fica velha no backup, Onda 5)', () => {
+    expect(VERSAO_APP).toBe(pacote.version);
+  });
+
   it('public/sw.js é fonte: tem o marcador, não uma versão fixa', () => {
     expect(lerVersaoSw(fonte)).toBe(MARCADOR_VERSAO_SW);
     expect(fonte).not.toContain('helpdesk-pro-v7.3.0');
