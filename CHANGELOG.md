@@ -4,6 +4,69 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.29.0] — 2026-12-29
+
+Onda 6 do sprint: **qualidade dura**. Cobertura medida e buracos
+fechados onde importa, axe em todas as telas principais, carga local
+repetida no estado atual, performance remedida e hook determinístico
+do Claude Code. Detalhe, números e limites em `docs/qualidade.md`.
+956 testes unitários + 214 E2E + 223 verificações de banco; sem SQL
+novo (a v23 segue aguardando execução no painel do Supabase). Não
+exercitado: conta real logada, painel, iPhone do dono, leitor de tela
+de verdade.
+
+### Defeitos achados e corrigidos (teste provando antes)
+- `tempoRelativo` com data inválida mostrava **"há NaN dias"**
+  (notificações, caixa de e-mail, fila). Agora "data inválida".
+- **MFA podia falhar aberto** num caminho estreito: servidor dizendo
+  aal1→aal2 mas lista de fatores sem verificado devolvia `null` e
+  entrava sem código. Agora lança e cai na tela fail-closed.
+- **Flush pessoal atrasava chamado em 60 s**: marcar notificação como
+  lida com chamado pendente na mesma fila jogava o chamado para o fim
+  da fila com espera. `flushOutbox` ganhou o filtro `apenas`;
+  operação alheia nem é tocada.
+- Ordenação da fila parseava datas ISO dentro do comparador: 10.000
+  chamados em ~122 ms ("antigos") → ~29 ms com instantes
+  pré-calculados.
+
+### Cobertura
+- `src/lib`: statements 73,46% → **75,47%**, functions 71,37% →
+  73,26%, branches 66,57% → 68,31%. `util.ts` 0% → 97,6%, `mfa.ts`
+  18,4% → 92,2%, `pessoalSync` 0% → 100%, `pessoalSyncMotor` 0% →
+  87,5%. Piso travado no `vitest.config.ts`. Cola de
+  navegador/Supabase continua provada por E2E/`test:banco`, não por
+  mock que finge rede.
+
+### Acessibilidade
+- Varredura axe de 12 para **31 telas/estados**: todas as telas
+  principais dos dois papéis, diálogos (notificações, busca), widget
+  público, tema escuro e celular 390px.
+- 6 violações graves reais corrigidas: contraste do azul de texto
+  pequeno sobre `--superficie-2` (4,46:1 → 5,78:1, um tom abaixo no
+  claro), alvos de toque < 24px (expandir notificações, `summary`, ×
+  dos chips) e nome acessível sem o texto visível ("Resolver" ×
+  "Marcar como resolvido").
+
+### Carga, performance e bundle
+- `src/lib/carga.test.ts`: 10.000 chamados com semente fixa (busca
+  fria ~133 ms, quente ~13 ms; filtrar+ordenar SLA ~55 ms) e outbox
+  no teto de 200 (flush misto ~38 ms, nada executado duas vezes,
+  ordem preservada em falha transitória). Local, sem rede: não mede
+  banco publicado nem concorrência real.
+- E2E de desempenho: fila com 2.000 chamados abre (~0,4 s) e busca
+  (~0,35 s) no navegador local, teto de regressão em 5 s.
+- Bundle inicial remedido: JS 677.689 B / 216.577 B gzip, CSS
+  179.800 / 33.219 — dentro do orçamento; folga pequena demais para
+  apertar o teto sem otimização de verdade, declarado no doc.
+
+### Ferramentas do agente
+- Hook PreToolUse determinístico (`.claude/hooks/`): bloqueia escrita
+  em `.env*` e `.github/workflows/`, `git push` e leitura de `.env`
+  via shell; testado com 9 entradas simuladas.
+- Auditoria das 33 skills instaladas na máquina: nenhuma pede
+  credencial; rede só onde é a função (registros públicos no auditor
+  de supply chain, rulesets opcionais no semgrep).
+
 ## [8.28.0] — 2026-12-29
 
 Onda 5 do sprint: **pronto para entrevista**. Guia de apresentação em

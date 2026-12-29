@@ -12,6 +12,9 @@ export const escopoPessoal = (usuarioId: string): string => `conta:${usuarioId}`
 export async function tentarFlushPessoal(usuario: UsuarioSync): Promise<void> {
   await flushOutbox({
     escopo: escopoPessoal(usuario.id),
+    // Só pessoal/voto: operação de chamado na mesma fila não é tocada
+    // (antes respondia "adiar" e atrasava o chamado em 60 s — Onda 6).
+    apenas: (op) => op.tipo === 'pessoal' || op.tipo === 'voto',
     executar: async (op) => {
       if (op.tipo !== 'pessoal' && op.tipo !== 'voto') return { ok: false, adiar: true };
       const estado = await sondarBackend();

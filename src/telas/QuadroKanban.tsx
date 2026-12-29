@@ -330,7 +330,11 @@ const CartaoKanban = memo(function CartaoKanban({
                 type="button"
                 className={`botao-acao ${principal ? 'botao-acao-principal' : 'botao-acao-icone'}`}
                 onClick={() => onMover(c, a.para)}
-                aria-label={`Mover ${c.codigo} para ${ROTULO_STATUS[a.para]}`}
+                aria-label={
+                  principal
+                    ? `${proxima.rotulo} ${c.codigo} (mover para ${ROTULO_STATUS[a.para]})`
+                    : `Mover ${c.codigo} para ${ROTULO_STATUS[a.para]}`
+                }
                 title={`${a.descricao} (mover para ${ROTULO_STATUS[a.para]})`}
               >
                 {principal ? (

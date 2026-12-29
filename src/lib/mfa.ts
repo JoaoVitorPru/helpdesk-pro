@@ -127,5 +127,10 @@ export async function desafioPendente(): Promise<{ factorId: string; nome: strin
   if (!precisaDesafioMfa(data.currentLevel, data.nextLevel)) return null;
   const fatores = await listarFatoresTotp();
   const verificado = fatores.find((f) => f.status === 'verified');
-  return verificado ? { factorId: verificado.id, nome: verificado.nome } : null;
+  // O servidor diz que a sessão pode (e deve) subir para aal2, mas a
+  // lista não traz fator verificado: resposta inconsistente. Fail-closed
+  // também aqui (Onda 6) — devolver null entrava sem código.
+  if (!verificado)
+    throw new Error('Não foi possível verificar a sessão: o autenticador não apareceu na lista. Confira a conexão e tente de novo.');
+  return { factorId: verificado.id, nome: verificado.nome };
 }

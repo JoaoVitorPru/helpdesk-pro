@@ -29,6 +29,13 @@ describe('contraste dos tokens (WCAG)', () => {
       for (const fundo of ['--painel', '--fundo', '--hover'])
         expect(razaoContraste(t['--primaria-escura'], t[fundo]), `${fundo}`).toBeGreaterThanOrEqual(4.5);
     });
+    it(`texto azul pequeno ≥ 4,5:1 em todo fundo onde aparece — tema ${nome}`, () => {
+      // Onda 6: o axe achou --primaria-texto a 4,46:1 sobre
+      // --superficie-2 (coluna do quadro, cartões) — fundo que este
+      // teste não conferia. Seleção entra pelo mesmo motivo.
+      for (const fundo of ['--painel', '--fundo', '--hover', '--superficie-2', '--selecao-bg'])
+        expect(razaoContraste(t['--primaria-texto'], t[fundo]), `${fundo}`).toBeGreaterThanOrEqual(4.5);
+    });
   }
 
   it('as regras usam esses tokens (não voltou para --borda / --primaria-texto)', () => {

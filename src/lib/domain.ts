@@ -940,11 +940,22 @@ export function ordenarChamados(
     if (!restante.has(c.id)) restante.set(c.id, slaRestanteMs(c, agora, politica));
     return restante.get(c.id)!;
   };
-  const maisAntigo = (a: Chamado, b: Chamado) => crescenteNuloNoFim(msOuNull(a.criadoEm), msOuNull(b.criadoEm));
-  const maisNovo = (a: Chamado, b: Chamado) => crescenteNuloNoFim(neg(msOuNull(a.criadoEm)), neg(msOuNull(b.criadoEm)));
-  const atualizado = (a: Chamado, b: Chamado) => crescenteNuloNoFim(neg(msOuNull(a.atualizadoEm)), neg(msOuNull(b.atualizadoEm)));
+  // Instantes pré-calculados uma vez por chamado: parsear ISO dentro do
+  // comparador custava ~330 ms para ordenar 10 mil em qualquer ordem
+  // (medido na Onda 6, src/lib/carga.test.ts).
+  const criadoMs = new Map<Chamado, number | null>();
+  const atualizadoMs = new Map<Chamado, number | null>();
+  const encerradoMs = new Map<Chamado, number | null>();
+  for (const c of chamados) {
+    criadoMs.set(c, msOuNull(c.criadoEm));
+    atualizadoMs.set(c, msOuNull(c.atualizadoEm));
+    encerradoMs.set(c, neg(msOuNull(c.resolvidoEm) ?? atualizadoMs.get(c)!));
+  }
+  const maisAntigo = (a: Chamado, b: Chamado) => crescenteNuloNoFim(criadoMs.get(a)!, criadoMs.get(b)!);
+  const maisNovo = (a: Chamado, b: Chamado) => crescenteNuloNoFim(neg(criadoMs.get(a)!), neg(criadoMs.get(b)!));
+  const atualizado = (a: Chamado, b: Chamado) => crescenteNuloNoFim(neg(atualizadoMs.get(a)!), neg(atualizadoMs.get(b)!));
   const porSla = (a: Chamado, b: Chamado) => crescenteNuloNoFim(resto(a), resto(b));
-  const encerradoEm = (c: Chamado) => neg(msOuNull(c.resolvidoEm) ?? msOuNull(c.atualizadoEm));
+  const encerradoEm = (c: Chamado) => encerradoMs.get(c)!;
   return [...chamados].sort((a, b) => {
     const ativoA = statusAtivo(a.status) ? 0 : 1;
     const ativoB = statusAtivo(b.status) ? 0 : 1;

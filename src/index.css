@@ -17,7 +17,9 @@
      Um tom abaixo no claro para texto branco passar no contraste AA. */
   --primaria: #2563eb;
   --primaria-escura: #1d4ed8;
-  --primaria-texto: #2563eb;
+  /* Texto azul pequeno: #2563eb sobre --superficie-2 dá 4,46:1 (abaixo
+     do AA 4,5:1 — achado do axe na Onda 6); um tom abaixo dá 5,78:1. */
+  --primaria-texto: #1d4ed8;
   --sobre-primaria: #ffffff;
   --emblema-fundo: #101c2c; /* ladrilho navy original do ícone */
   --emblema-headset: #ffffff;

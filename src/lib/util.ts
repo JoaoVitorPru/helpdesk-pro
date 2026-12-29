@@ -103,6 +103,7 @@ export function baixarCsv(nomeArquivo: string, conteudo: string): void {
 /** "agora", "há 5 min", "há 3 h", "há 2 dias" (ou "em …" para datas futuras). */
 export function tempoRelativo(iso: string, agora: Date = new Date()): string {
   const diff = agora.getTime() - new Date(iso).getTime();
+  if (!Number.isFinite(diff)) return 'data inválida';
   const futuro = diff < 0;
   const min = Math.round(Math.abs(diff) / 60_000);
   if (min < 1) return 'agora';

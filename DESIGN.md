@@ -24,6 +24,7 @@ Se este arquivo e o CSS divergirem, o CSS é o que roda; corrija um dos dois.
 | `--superficie-2` / `--hover` | `#f1eee5` / `#f1ede3` | faixa neutra, hover de linha |
 | `--primaria` | `#2563eb` | azul do microfone do emblema (`#3b82f6`, um tom abaixo p/ AA): botão primário, link, foco |
 | `--primaria-escura` | `#1d4ed8` | hover do primário |
+| `--primaria-texto` | `#1d4ed8` | texto azul pequeno (link, código): `#2563eb` sobre `--superficie-2` dava 4,46:1, abaixo do AA — um tom abaixo desde a 8.29 |
 | `--sobre-primaria` | `#ffffff` | texto sobre o primário |
 | `--selecao-bg` | `#e3ecfd` | item selecionado (chip, filtro, seleção de texto) |
 | `--sidebar` | `#efe9dc` | sidebar **clara**, barra do topo no mobile |

@@ -45,7 +45,7 @@ test('quadro: alterna para Quadro e move cartão pelo botão acessível; prefer�
 
   // v8: o cartão é enxuto; mover fica fora da vista até o foco do teclado entrar
   // no cartão, mas continua no leitor de tela e no Tab.
-  const mover = aberto.getByRole('button', { name: 'Mover CH-1047 para Em atendimento' });
+  const mover = aberto.getByRole('button', { name: 'Iniciar CH-1047 (mover para Em atendimento)' });
   expect((await cartao.locator('.kanban-acoes').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
   await mover.focus();
   expect((await cartao.locator('.kanban-acoes').boundingBox())?.width ?? 0).toBeGreaterThan(40);
@@ -71,7 +71,7 @@ test('quadro: mover para Fechado pede confirmação e cancelar mantém o status'
   // Resolvido e Fechado começam recolhidas (contagem + link); abrir mostra os cartões.
   await expect(resolvido.getByRole('article')).toHaveCount(0);
   await resolvido.getByRole('button', { name: 'Mostrar cartões de Resolvido' }).click();
-  await resolvido.getByRole('button', { name: 'Mover CH-1043 para Fechado' }).focus();
+  await resolvido.getByRole('button', { name: 'Fechar CH-1043 (mover para Fechado)' }).focus();
   await page.keyboard.press('Enter');
 
   const dialogo = page.getByRole('dialog', { name: 'Fechar chamado?' });
@@ -80,7 +80,7 @@ test('quadro: mover para Fechado pede confirmação e cancelar mantém o status'
   await expect(dialogo).toHaveCount(0);
   await expect(resolvido.getByRole('article', { name: /CH-1043/ })).toBeVisible();
 
-  await resolvido.getByRole('button', { name: 'Mover CH-1043 para Fechado' }).focus();
+  await resolvido.getByRole('button', { name: 'Fechar CH-1043 (mover para Fechado)' }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('dialog', { name: 'Fechar chamado?' }).getByRole('button', { name: 'Fechar chamado' }).click();
   const fechado = page.getByRole('region', { name: /^Fechado/ });
@@ -118,7 +118,7 @@ test('fila: ação rápida assumir e avançar sem abrir o detalhe', async ({ pag
   await expect(linha).toContainText('Alex Ribeiro');
 
   await expect(linha.getByRole('button')).toHaveCount(1);
-  await linha.getByRole('button', { name: 'Iniciar atendimento: CH-1047' }).click();
+  await linha.getByRole('button', { name: 'Iniciar CH-1047' }).click();
   await expect(linha).toContainText('Em atendimento');
   await expect(page.getByRole('heading', { name: 'Chamados', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Voltar para chamados' })).toHaveCount(0);
@@ -128,7 +128,7 @@ test('fila: fechar pela ação rápida pede confirmação', async ({ page }) => 
   await entrarComoTecnico(page);
   await irParaChamados(page);
   const linha = page.getByRole('row', { name: /CH-1043/ });
-  await linha.getByRole('button', { name: 'Fechar chamado: CH-1043' }).click();
+  await linha.getByRole('button', { name: 'Fechar CH-1043' }).click();
   const dialogo = page.getByRole('dialog', { name: 'Fechar chamado?' });
   await expect(dialogo).toContainText('CH-1043');
   await dialogo.getByRole('button', { name: 'Fechar chamado' }).click();

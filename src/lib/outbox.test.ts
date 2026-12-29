@@ -294,4 +294,55 @@ describe('executor ponta a ponta (offline → online)', () => {
     expect(execucoes).toBe(1);
     expect(lerOutbox(ESCOPO, s)).toHaveLength(0);
   });
+
+  it('flush com "apenas" não toca nas outras operações da mesma fila (Onda 6)', async () => {
+    // Defeito: o flush pessoal respondia "adiar" para a operação de
+    // chamado na cabeça — ela ia para o fim da fila com 60 s de espera.
+    // Marcar uma notificação como lida atrasava o envio do chamado.
+    const s = storageFalso();
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'chamados' }, s);
+    enfileirarOutbox(ESCOPO, { tipo: 'pessoal', chave: 'lidas', valor: ['n1'] }, s);
+    enfileirarOutbox(ESCOPO, { tipo: 'parte', parte: 'equipes' }, s);
+    const antes = lerOutbox(ESCOPO, s);
+    const executadas: string[] = [];
+    const r = await flushOutbox({
+      escopo: ESCOPO,
+      storage: s,
+      agora: () => 1_000_000,
+      apenas: (op) => op.tipo === 'pessoal' || op.tipo === 'voto',
+      executar: async (op) => {
+        executadas.push(op.tipo);
+        return { ok: true };
+      },
+    });
+    expect(executadas).toEqual(['pessoal']);
+    expect(r.enviadas).toHaveLength(1);
+    expect(r.restantes).toBe(2);
+    // As outras seguem na mesma ordem e sem espera nova.
+    const depois = lerOutbox(ESCOPO, s);
+    expect(depois.map((o) => o.id)).toEqual([antes[0].id, antes[2].id]);
+    expect(depois.every((o) => o.proximaEm === 0)).toBe(true);
+  });
+
+  it('flush com "apenas" respeita a espera da própria operação elegível', async () => {
+    const s = storageFalso();
+    enfileirarOutbox(ESCOPO, { tipo: 'pessoal', chave: 'lidas', valor: ['n1'] }, s);
+    // Primeira passada: pré-condição ausente adia a pessoal em 60 s.
+    await flushOutbox({
+      escopo: ESCOPO, storage: s, agora: () => 1_000_000,
+      apenas: (op) => op.tipo === 'pessoal',
+      executar: async () => ({ ok: false, adiar: true }),
+    });
+    let executou = 0;
+    const r = await flushOutbox({
+      escopo: ESCOPO, storage: s, agora: () => 1_030_000,
+      apenas: (op) => op.tipo === 'pessoal',
+      executar: async () => {
+        executou++;
+        return { ok: true };
+      },
+    });
+    expect(executou).toBe(0);
+    expect(r.restantes).toBe(1);
+  });
 });

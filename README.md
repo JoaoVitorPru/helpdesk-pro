@@ -448,6 +448,26 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   `VERSAO_APP` ao `package.json`. 906 unitários + 206 E2E + 223 de
   banco; sem SQL novo (a v23 segue aguardando o painel).
 
+- **8.29 (29/12/2026) — Onda 6 do sprint: qualidade dura** (detalhe e
+  limites em [`docs/qualidade.md`](docs/qualidade.md)): cobertura de
+  `src/lib` de 73,5% para 75,5% fechando os buracos que importavam
+  (`util`, MFA, sync pessoal eram 0% ou quase), com piso travado no
+  config; varredura axe de 12 para 31 telas/estados (todas as telas
+  principais, diálogos, widget, tema escuro, celular) — achou 6
+  violações graves reais (contraste do azul pequeno sobre superfície
+  bege, alvos de toque < 24px, nome acessível sem o texto visível),
+  corrigidas; carga local repetível com 10.000 chamados e outbox no
+  teto, que também pegou a ordenação parseando data dentro do
+  comparador (122 ms → ~29 ms em 10k); desempenho da fila com 2.000
+  chamados medido no navegador; bundle remediado dentro do orçamento
+  (folga pequena demais para apertar o teto, declarado); hook
+  determinístico do Claude Code protegendo `.env`/workflows/push e
+  auditoria das skills instaladas. Defeitos provados por teste antes
+  da correção: "há NaN dias" com data inválida, MFA podendo entrar sem
+  código com lista de fatores inconsistente e flush pessoal atrasando
+  chamado pendente em 60 s. 956 unitários + 214 E2E + 223 de banco;
+  sem SQL novo (a v23 segue aguardando o painel).
+
 ### O que é real e o que é simulado
 
 Nada aqui finge integração que não existe. Onde algo é simulado, a interface diz isso com um aviso discreto (selo *simulado* ou aviso neutro na própria tela).
@@ -519,8 +539,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 - **React 19 + TypeScript** — interface e tipagem
 - **Vite** — build e servidor de desenvolvimento
 - **Supabase** — Postgres, Auth, Realtime, Storage e RLS; a demo pública já está conectada ao projeto real
-- **Vitest** — 906 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
-- **Playwright** — 206 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
+- **Vitest** — 956 testes das regras de negócio, da lógica de UX, das regras de papel e das regressões das auditorias (cobertura de linhas de `src/lib` medida com `npm run test:coverage`)
+- **Playwright** — 214 testes E2E (fluxo principal, login demo + conta real, experiências de técnico e solicitante, quadro, ações rápidas, notificações, confirmações, mobile em 390px com toque, PWA, relatório, escalonamento, sugestão de resposta e os fluxos da 4.0)
 - **Docker + nginx** — imagem estática multi-stage
 - **Lucide** — ícones da interface
 - CSS próprio, sem biblioteca de componentes — layout responsivo pensado para uso diário em desktop e celular, fonte **Figtree** servida pelo próprio bundle
@@ -547,8 +567,8 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 ```bash
 npm ci --ignore-scripts
 npm run dev      # ambiente de desenvolvimento
-npm test         # testes das regras de negócio (906)
-npm run test:e2e # testes E2E no navegador (Playwright, 206)
+npm test         # testes das regras de negócio (956)
+npm run test:e2e # testes E2E no navegador (Playwright, 214)
 npm run build    # build de produção
 ```
 
@@ -646,11 +666,11 @@ A onda 3 soma testes de assistente (resumo, parecidos, sugestão com fontes, bus
 
 ```bash
 npm test
-# ✓ 906 testes unitários
+# ✓ 956 testes unitários
 npm run test:banco
 # ✓ 223 verificações de banco (cadeia SQL + RLS por papel + matriz negativa pós-v21 + bucket pós-v22 + conversão/matriz v23, Postgres local)
 npm run test:e2e
-# ✓ 206 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
+# ✓ 214 testes no navegador (incl. varredura axe em e2e/acessibilidade.spec.ts)
 ```
 
 ## Performance (medida, com orçamento)

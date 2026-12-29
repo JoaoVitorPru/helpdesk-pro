@@ -4358,6 +4358,8 @@ button.catalogo-linha:hover {
   justify-self: start;
   margin: -6px 0 6px 55px;
   font-size: var(--fs-apoio);
+  /* Alvo de toque mínimo (WCAG 2.5.8: 24px) — achado do axe na Onda 6. */
+  min-height: 24px;
 }
 
 .lista-notificacoes-grupo {
@@ -4790,4 +4792,16 @@ label:has(> textarea:focus-visible) {
   .impacto-opcao {
     transition: none;
   }
+}
+
+/* Onda 6 (v8.29): alvos mínimos achados pela varredura axe ampliada
+   (WCAG 2.5.8, 24px) — summary de details e o × dos chips. */
+summary {
+  min-height: 24px;
+}
+
+.chip .chip-excluir {
+  min-width: 24px;
+  min-height: 24px;
+  justify-content: center;
 }

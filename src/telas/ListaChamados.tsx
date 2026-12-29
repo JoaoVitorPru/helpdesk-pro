@@ -1020,7 +1020,7 @@ const LinhaChamado = memo(function LinhaChamado({
               type="button"
               className="botao-acao"
               onClick={() => onPedirMudanca(c, acao.para)}
-              aria-label={`${acao.descricao}: ${c.codigo}`}
+              aria-label={`${acao.rotulo} ${c.codigo}`}
               title={acao.descricao}
             >
               <IcAcao size={14} className="icone" />

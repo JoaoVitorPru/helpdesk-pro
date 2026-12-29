@@ -296,12 +296,23 @@ export interface ResultadoFlush {
  */
 const flushesEmAndamento = new Set<string>();
 
-export async function flushOutbox(opcoes: {
+export interface OpcoesFlush {
   escopo: string;
   executar: (op: OperacaoOutbox) => Promise<ResultadoExecucao>;
   storage?: StorageOutbox | null;
   agora?: () => number;
-}): Promise<ResultadoFlush> {
+  /**
+   * Só estas operações entram nesta passada; as outras nem são tocadas
+   * (ordem e espera intactas). É o flush pessoal (filtros/lidas/voto) na
+   * mesma fila dos chamados: responder "adiar" para a operação alheia
+   * jogava o chamado para o fim da fila com 60 s de espera (Onda 6).
+   * A ordem causal vale entre as elegíveis; operação pessoal não
+   * depende de operação de chamado, então pular é seguro.
+   */
+  apenas?: (op: OperacaoOutbox) => boolean;
+}
+
+export async function flushOutbox(opcoes: OpcoesFlush): Promise<ResultadoFlush> {
   // Um flush por escopo: telas pessoais e useOperacao compartilham a fila;
   // dois flushes juntos executariam a mesma operação duas vezes.
   if (flushesEmAndamento.has(opcoes.escopo))
@@ -314,12 +325,7 @@ export async function flushOutbox(opcoes: {
   }
 }
 
-async function flushOutboxInterno(opcoes: {
-  escopo: string;
-  executar: (op: OperacaoOutbox) => Promise<ResultadoExecucao>;
-  storage?: StorageOutbox | null;
-  agora?: () => number;
-}): Promise<ResultadoFlush> {
+async function flushOutboxInterno(opcoes: OpcoesFlush): Promise<ResultadoFlush> {
   const storage = opcoes.storage === undefined ? storagePadrao() : opcoes.storage;
   const agora = opcoes.agora ?? Date.now;
   const enviadas: OperacaoOutbox[] = [];
@@ -327,9 +333,10 @@ async function flushOutboxInterno(opcoes: {
 
   for (;;) {
     const fila = lerOutbox(opcoes.escopo, storage);
-    // Estritamente em ordem: a cabeça reagendada segura as seguintes
-    // (um apagar nunca passa na frente do envio que falhou).
-    const op = fila[0];
+    // Estritamente em ordem entre as elegíveis: a cabeça reagendada
+    // segura as seguintes (um apagar nunca passa na frente do envio
+    // que falhou). Sem "apenas", elegível é a fila inteira.
+    const op = opcoes.apenas ? fila.find(opcoes.apenas) : fila[0];
     if (!op || op.proximaEm > agora()) return { enviadas, falhas, restantes: fila.length };
 
     let resultado: ResultadoExecucao;
@@ -358,9 +365,8 @@ async function flushOutboxInterno(opcoes: {
           [...atual.filter((o) => o.id !== op.id), { ...aindaLa, proximaEm: agora() + 60_000 }],
           storage,
         );
-      const restantes = lerOutbox(opcoes.escopo, storage);
-      if (!restantes.length || restantes[0].proximaEm > agora())
-        return { enviadas, falhas, restantes: restantes.length };
+      // Quem decide parar é o topo do loop (primeira elegível e sua
+      // espera) — olhar fila[0] aqui erraria com "apenas".
       continue;
     }
     const tentativas = op.tentativas + 1;
@@ -387,12 +393,7 @@ async function flushOutboxInterno(opcoes: {
         );
       }
     }
-    if (espacada) {
-      const restantes = lerOutbox(opcoes.escopo, storage);
-      if (!restantes.length || restantes[0].proximaEm > agora())
-        return { enviadas, falhas, restantes: restantes.length };
-      continue;
-    }
+    if (espacada) continue; // idem: o topo do loop decide
     if (!desistiu) {
       // Transitória: para aqui para preservar a ordem; o próximo flush
       // (timer/online/reabertura) retoma da mesma operação.

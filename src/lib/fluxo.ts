@@ -26,7 +26,8 @@ export interface AcaoRapida {
   para: Status;
   /** Texto curto do botão (ex.: "Resolver"). */
   rotulo: string;
-  /** Texto completo, para title/aria-label (ex.: "Marcar como resolvido"). */
+  /** Texto completo, para title (ex.: "Marcar como resolvido"). O
+   *  aria-label começa pelo rótulo visível (WCAG label-in-name). */
   descricao: string;
 }
 
