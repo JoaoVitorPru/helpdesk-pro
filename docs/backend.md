@@ -83,8 +83,10 @@ No **SQL Editor**, um arquivo por vez, nesta ordem:
     galeria mostra PDF/log como cartão de arquivo com URL assinada).
 18. `supabase/v23-conversao-e-matriz.sql` **por último** — conversão e
     matriz (8.25): RPC `criar_chamado_convertido` (chamado de e-mail/chat
-    nasce na conta ativa de quem pediu, pelo e-mail; sem conta, no nome
-    de quem converteu, com `vinculado=false`) e `tenho_permissao` +
+    nasce na conta ativa de quem pediu — no e-mail, só conta com
+    e-mail confirmado; no chat, o dono é o `visitante_id` autenticado
+    da conversa, nunca o e-mail digitado; sem conta, no nome de quem
+    converteu, com `vinculado=false`) e `tenho_permissao` +
     policies restritivas que amarram a escrita das áreas listadas à
     matriz editável — retirar permissão na tela fecha no servidor,
     conceder além do piso continua não liberando (ADR 0006). Matriz
@@ -198,3 +200,7 @@ empresas nem aprova a própria mudança pela API.
   apagar conta no Auth).
 - **Deploy da demo**: build limpo (`npm run build`) publicado na branch
   `gh-pages`; nunca publicar a partir de um `dist/` antigo versionado.
+- **Backup do banco**: o plano gratuito do Supabase **não** tem backup
+  automático. O exportar/restaurar JSON do app cobre os cadastros
+  locais e não substitui backup do banco; plano pago ou `pg_dump`
+  agendado são decisão/custo do dono, documentados e não simulados.

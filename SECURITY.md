@@ -1,6 +1,23 @@
 # Segurança — HelpDesk Pro
 
-Última conferência: **28/12/2026** (v8.27.0, Onda 4 do sprint) — lente
+Última conferência: **30/12/2026** (v8.30.0, Onda 7 do sprint) —
+conferência documental completa contra o código da v8.29.0, com o
+Claude Code Pro do dono como lente independente: números velhos
+corrigidos (221 → 223 verificações de banco), modelo de anexos
+atualizado para imagem + PDF + log (cliente na 8.23) e limites
+declarados onde faltavam (upload de PDF/log na conta real logada
+ainda não confirmado ponta a ponta; matriz no servidor depende da
+v23, **versionada e não executada** no projeto publicado — cadeia
+executada até a v22). Nenhum defeito de código novo foi achado nesta
+conferência; o que ela não olhou: conta real logada, painel do
+Supabase, iPhone do dono e leitor de tela real. Antes:
+**29/12/2026** (v8.29.0, Onda 6) — defeito de segurança corrigido:
+MFA podia falhar aberto num caminho estreito (servidor pedindo
+desafio aal1→aal2 com lista de fatores sem verificado entrava sem
+código; agora lança e cai na tela fail-closed, provado por teste
+antes da correção); hook determinístico do Claude Code passou a
+proteger `.env*`, `.github/workflows/` e `git push`. Antes:
+**28/12/2026** (v8.27.0, Onda 4 do sprint) — lente
 de segurança do Claude Code Pro sobre o desenho do widget no Docker
 achou um furo de clickjacking que já existia: embutir `/#/widget`
 passava na trava anti-frame (exceção de hash no `main.tsx`) e trocar o
@@ -22,7 +39,7 @@ matriz no servidor) e o cliente: achados corrigidos na mesma onda
 (e-mail não confirmado recebendo chamado, e-mail falso no chat
 injetando chamado em terceiro, regex de "RPC ausente" largo, corrida
 de idempotência). A v23 está versionada e provada no harness local
-(221 verificações), mas **ainda não executada no projeto publicado**
+(223 verificações no harness local), mas **ainda não executada no projeto publicado**
 (cadeia executada até a v22) — até o dono rodar no painel, conversão e
 matriz se comportam como antes, com aviso. Antes: **27/12/2026** (v8.18.1) — maratona de revisão em
 3 ondas (v8.16–v8.18, lentes independentes de solicitante, técnico,
@@ -69,7 +86,7 @@ preparou `supabase/v17-validar-constraints.sql`: valida as 42
 constraints NOT VALID da cadeia (v9 §7, v15 §9, v16) inventariando
 `pg_constraint` sem lista fixa, com falha isolada por constraint e
 relatório de violadores — sem alterar dado. Provado localmente
-(`npm run test:banco`, hoje 221 verificações com a cadeia até a v23: inventário exato, dados nos
+(`npm run test:banco`, hoje 223 verificações no harness local, com a cadeia até a v23 — no projeto publicado, só até a v22 executada: inventário exato, dados nos
 limites, 42 violadores rejeitados, violador antigo isolado); executada
 no projeto publicado em 24/12/2026 (42 constraints validadas, depois as
 3 novas da v18; 0 NOT VALID restantes). Antes: 23/12/2026, em
@@ -94,7 +111,12 @@ administra. Sem maquiagem: defeito conhecido fica escrito aqui.
   `update public.perfis set papel = 'tecnico', cargo = 'tecnico' where id = '<uuid>';`
   (papel **e** cargo; a v9 mantém os dois coerentes por trigger)
 - **Anexos**: bucket privado, caminho com UUID imprevisível, leitura por URL
-  assinada de 1 hora. Só PNG/JPG/GIF/WebP, até 5 MB (validado no app e no bucket).
+  assinada de 1 hora. Imagem (PNG/JPG/GIF/WebP), PDF e log/texto, até
+  5 MB, sem SVG (validado no app e no bucket; PDF/log no bucket desde
+  a v22 executada em 27/12/2026, cliente ligado na 8.23). O upload de
+  PDF/log na conta real logada ainda não foi confirmado ponta a
+  ponta pelo dono — provado por testes unitários, E2E na demo e
+  harness do bucket.
 - **Interface**: React escapa texto por padrão; não há
   `dangerouslySetInnerHTML`/`innerHTML`/`eval` no código. CSP sem script
   inline; CSV com proteção contra injeção de fórmula; importações (`.eml`,
@@ -163,7 +185,10 @@ webhook simulado (disparo real exige anti-SSRF + segredo); widget sem
 login e presença entre aparelhos locais; clickjacking no GitHub Pages;
 termo de busca sem resultado pode conter dado pessoal digitado (leitura
 agora restrita a quem cuida da base); matriz de cargos editável da tela
-não reflete no banco (policies impõem o padrão); retenção não cobre
+não reflete no banco (policies impõem o padrão) — *atualização: a
+v23 resolve isso no sentido de apertar (ADR 0006), mas está
+versionada e **não executada** no projeto publicado; até o dono
+rodar no painel, vale o piso por cargo*; retenção não cobre
 caixa de e-mail nem solicitantes importados.
 
 ## Achados da revisão do banco de 24/12/2026 (v8.7.0)
@@ -281,7 +306,18 @@ para acesso anônimo.
    perde o acesso da equipe; autor de chat e avaliação NPS/CES não se
    forjam.
 4. Habilitar provedor SSO (Google/Microsoft) se for usar login corporativo.
-5. Validar Realtime no navegador e revisar backups do plano Supabase.
+5. Validar Realtime no navegador e revisar backups do plano Supabase
+   (o plano gratuito não tem backup automático do banco — plano pago
+   ou dump agendado são decisão/custo do dono; o JSON do app cobre só
+   os cadastros locais).
+7. **Executar `supabase/v23-conversao-e-matriz.sql`** no painel,
+   conferindo antes a matriz de permissões salva em
+   `cargos_permissoes` (a v23 semeia o padrão só onde não há linha e
+   não sobrescreve edição do admin). Até executar, conversão de
+   e-mail/chat nasce no nome de quem converteu, com aviso, e retirar
+   permissão na tela não fecha a escrita no servidor. Provada no
+   harness local (223 verificações); nenhuma onda executa SQL no
+   banco real sem o dono.
 6. ~~**Executar `supabase/v21-performance-rls.sql`** (Onda 2, v8.17) no SQL~~
    — **executada em 27/12/2026**, junto com a
    `supabase/v22-anexos-pdf-log.sql` (bucket de anexos aceita PDF/texto
@@ -323,8 +359,12 @@ para acesso anônimo.
 - Histórico registrado pela API agora carrega autor e data do servidor
   (v8 §5); a linha continua possível no próprio chamado, mas atribuível.
 - Cargos finos (auditor, atendente etc.) são aplicados na interface e, com a
-  `v7.sql` + v8 §6, o auditor não escreve no banco; a matriz completa no
-  servidor exigiria policies por permissão.
+  `v7.sql` + v8 §6, o auditor não escreve no banco. A matriz no
+  servidor entrou na v23 (policies restritivas que só apertam, ADR
+  0006), **versionada e ainda não executada** no projeto publicado:
+  até o dono executar no painel, vale o piso fixo por cargo; mesmo
+  depois, ativos/artigos/empresas/backup ficam fora da amarração, de
+  propósito (ADR 0006).
 - Restrição de domínio de e-mail (`VITE_DOMINIOS_PERMITIDOS`) é só na tela;
   imposição de verdade é Auth Hook no painel do Supabase.
 - Quota de 50 chamados/dia por solicitante entra com a v8 §6 (trigger).

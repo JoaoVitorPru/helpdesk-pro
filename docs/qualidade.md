@@ -129,3 +129,8 @@ pacotes) e o semgrep pode baixar rulesets de terceiros se configurado.
 Limite: varredura por padrão de texto, não leitura linha a linha dos
 500+ arquivos; a pasta `synced/` (skills sincronizadas do Muse) ficou
 fora do escopo.
+
+Reconfirmado na Onda 7 (v8.30.0, 30/12/2026): as suítes rodaram de
+novo nesta sessão com os mesmos números (956 unitários + 214 E2E +
+223 verificações de banco, typecheck limpo, lint 0 erros); nenhuma
+medição acima mudou, porque a 8.30 é só documentação.

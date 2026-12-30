@@ -1,12 +1,13 @@
 # HelpDesk Pro — guia de apresentação (entrevista)
 
-Material para apresentar o projeto ao vivo, atualizado na **v8.28.0**
-(29/12/2026, Onda 5 do sprint). Demo:
+Material para apresentar o projeto ao vivo, atualizado na **v8.30.0**
+(30/12/2026, Onda 7 do sprint — documentação conferida contra o
+código; o roteiro nasceu na Onda 5, v8.28.0, e ganhou a Onda 6). Demo:
 https://joaovitorpru.github.io/helpdesk-pro/ · Código:
 https://github.com/JoaoVitorPru/helpdesk-pro
 
-Números conferidos rodando as suítes nesta versão: **906 testes
-unitários + 206 de ponta a ponta (E2E) + 223 verificações de banco**
+Números conferidos rodando as suítes nesta versão: **956 testes
+unitários + 214 de ponta a ponta (E2E) + 223 verificações de banco**
 (cadeia SQL inteira em Postgres local, RLS por papel). Base de
 conhecimento: **45 artigos**. Chamados de exemplo na demo: **20**,
 todos os status, datas relativas à abertura da demo.
@@ -28,7 +29,7 @@ todos os status, datas relativas à abertura da demo.
   edição fica local e rotulada.
 - **Anexos PDF e log** (8.23): validação pela assinatura real do arquivo
   (PDF `%PDF-`, log como texto sem binário), teto de 5 MB, bucket
-  privado com URL assinada na conta real; na demo, teto menor, declarado na tela, de armazenamento local. SQL `supabase/v22` executado no banco real.
+  privado com URL assinada na conta real; na demo, teto menor, declarado na tela, de armazenamento local. SQL `supabase/v22` executado no banco real. Limite: o upload de PDF/log logado na conta real ainda não foi confirmado ponta a ponta.
 - **Configurações sem duplicação** (8.24): cada configuração num lugar só, linguagem simples para o solicitante em tudo.
 - **Conversão vinculada + matriz no servidor** (8.25): chamado
   convertido de e-mail/chat fica no nome de quem pediu, na conta confirmada dele
@@ -47,6 +48,14 @@ todos os status, datas relativas à abertura da demo.
 - **Seed coerente conferido** (8.28): cada pessoa da demo tem um
   departamento só e os ativos vinculados contam a mesma história dos
   chamados — com teste garantindo.
+- **Qualidade dura** (8.29): cobertura de `src/lib` em 75,5% com piso
+  travado, axe em 31 telas/estados (6 violações graves corrigidas),
+  carga local com 10.000 chamados e defeitos provados por teste
+  antes da correção (MFA que podia entrar sem código num caminho
+  estreito, "há NaN dias", flush pessoal atrasando chamado).
+- **Documentação conferida** (8.30): README, SECURITY, docs e segundo
+  cérebro contra o código, com lente independente — números velhos
+  corrigidos, nenhum limite escondido.
 
 ## Apresentação de 2 minutos (ordem para decorar, não as palavras)
 
@@ -85,7 +94,7 @@ nem na tela, nem no banco."
 **1:30–2:00 — Segurança e testes.**
 "Por trás é React + TypeScript e Supabase: Postgres com RLS, que é a
 regra de quem vê o quê dentro do banco, não só escondendo botão. São
-906 testes unitários, 206 de ponta a ponta e 223 verificações do banco.
+956 testes unitários, 214 de ponta a ponta e 223 verificações do banco.
 E o que é simulação está rotulado como simulação — caixa de e-mail e
 webhook na demo não fingem ser integração real; o caminho pra ligar de
 verdade está documentado."
@@ -168,7 +177,9 @@ prioridade, papel. O modo strict está ligado."
 "Sim: navegação inferior, botão de novo chamado no centro, letra
 legível sem zoom, e vira aplicativo instalável (PWA) com atalhos e
 funcionamento offline do shell. A tela de novo chamado foi refeita a
-partir de teste no meu iPhone."
+partir de teste no meu iPhone; as correções de contraste e alvo de
+toque da 8.29 foram provadas por teste automatizado, ainda não
+vistas no aparelho."
 
 **"Me mostra uma policy de RLS."**
 A de leitura de comentários: técnico lê tudo; solicitante só lê o que
@@ -221,7 +232,7 @@ deixar o passo explícito a rodar SQL no banco real sem conferir.
 
 - Não dizer que fez tudo sozinho na mão, nem que tem cliente usando —
   é projeto pessoal de portfólio, sem cliente.
-- Não inventar número: os conferidos são 906 + 206 + 223, 45 artigos,
+- Não inventar número: os conferidos são 956 + 214 + 223, 45 artigos,
   20 chamados de exemplo, SLA 4h/8h/24h/72h (padrão 24×7, opção de horário comercial).
 - Formação é **curso técnico de Análise e Desenvolvimento de Sistemas
   do SENAI** (concluído em dezembro de 2025) — não é graduação.

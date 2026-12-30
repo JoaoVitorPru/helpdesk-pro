@@ -4,6 +4,27 @@ Todas as versões, em ordem. Cada versão tem tag e release no GitHub com as
 mesmas notas. Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/),
 versionamento semântico.
 
+## [8.30.0] — 2026-12-30
+
+Onda 7 do sprint (antecipada de 05/01): **documentação final e
+segundo cérebro conferidos contra o código**. Nenhuma
+funcionalidade nova. README, SECURITY, DESIGN, CLAUDE, docs/
+(backend, entrevista, qualidade, SDK/MCP, ADRs) e o vault Obsidian
+conferidos item a item contra a v8.29.0, com o Claude Code Pro do
+dono como lente independente de revisão. Corrigidos números e
+textos velhos (testes 878/202 e CI 897/179 no README, entrevista
+parada na 8.28, SECURITY parado na 8.27 com 221 verificações e
+modelo de anexos só-imagem, ADR 0006 fora da lista, bundle sem o
+valor remedido, vault citado com 78 notas — hoje 93) e limites que
+faltavam declarar (upload de PDF/log logado não confirmado ponta a
+ponta; CI local sem `test:banco`/orçamento de bundle; backup do
+banco no runbook). Suítes reconfirmadas nesta sessão: 956
+unitários + 214 E2E + 223 verificações de banco, typecheck limpo,
+lint 0 erros. Sem SQL novo: cadeia executada no projeto publicado
+até a v22; a v23 segue versionada e **não executada**, aguardando o
+dono no painel. Não exercitado: conta real logada, painel do
+Supabase, iPhone do dono, leitor de tela real.
+
 ## [8.29.0] — 2026-12-29
 
 Onda 6 do sprint: **qualidade dura**. Cobertura medida e buracos

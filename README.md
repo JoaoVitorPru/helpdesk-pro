@@ -17,7 +17,7 @@ Empresas pequenas e médias costumam controlar pedidos de suporte por e-mail, Wh
 ## Funcionalidades
 
 - **Login simples, uma ação principal**: conta real primeiro e sozinha (e-mail, senha, **Entrar**; *Esqueci minha senha* e *Criar conta* como links discretos, SSO corporativo discreto — botão só aparece com o provedor habilitado no Supabase) e demonstração local sem cadastro recolhida abaixo, atrás do botão **Só quero conhecer** — mesma ordem no computador e no celular, sem abas, sem formulário de e-mail da demo e sem SSO simulado
-- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (tela **Hoje**, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação com avatar e frase de situação, convite com botão grande de abrir chamado, **Meus chamados** em painel (estado vazio acolhedor quando não há nenhum) e ajuda em cartões tocáveis com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem a tela **Hoje**, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco (cadeia SQL executada no projeto publicado até `supabase/v22-anexos-pdf-log.sql`, em 27/12/2026; para um projeto novo, a ordem completa e obrigatória está em [`docs/backend.md`](docs/backend.md) — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
+- **Experiência separada por papel, inclusive na demonstração**: o **técnico** vê a operação completa (tela **Hoje**, fila, quadro kanban, ações rápidas, relatório, escalonamento); a **solicitante** entra numa tela própria de quem pede ajuda — saudação com avatar e frase de situação, convite com botão grande de abrir chamado, **Meus chamados** em painel (estado vazio acolhedor quando não há nenhum) e ajuda em cartões tocáveis com status em linguagem simples ("Aguardando atendimento", "Sendo atendido", "Concluído"), acompanhamento e comentários, avaliação ao resolver e artigos para tentar resolver sozinha. Ela só enxerga os próprios chamados, sem a tela **Hoje**, fila geral nem botões de gestão — na conta real, o RLS do Supabase impõe a mesma regra no banco (cadeia SQL executada no projeto publicado até `supabase/v22-anexos-pdf-log.sql`, em 27/12/2026; a v23 está versionada e aguardando o dono executar no painel; para um projeto novo, a ordem completa e obrigatória está em [`docs/backend.md`](docs/backend.md) — ver `SECURITY.md`). Trocar de perfil na demo (sair e entrar com o outro) mostra os dois lados
 - **Abertura de chamado** com título, descrição, categoria, prioridade e departamento, com validação de qualidade da descrição
 - **Fila de chamados** com busca e filtros por status, prioridade, categoria e "só ativos" — ativos e mais urgentes primeiro
 - **Fluxo de atendimento** com transições controladas: `Aberto → Em atendimento → Resolvido → Fechado` (com reabertura), sem pular etapas
@@ -102,7 +102,7 @@ Na conta real, esses cadastros sincronizam com o banco: equipes, contratos, apro
 
 1. **ITIL — Problema e Mudança** — tela *Problemas e mudanças*: problema agrupa chamados recorrentes (com detecção de recorrência por categoria), registra **causa raiz, solução de contorno e solução definitiva** com transições que exigem cada registro, e **resolver/fechar reflete nos chamados ligados** ainda ativos. Mudança registra **risco × impacto** (pontuação 1–9 com leitura), **janela planejada** com detecção de conflito, **plano de retorno obrigatório** para pedir aprovação, aprovação/recusa com comentário e resultado (sucesso/falha) — ligada a chamados e problemas.
 2. **Escala de plantão** — quem está de plantão agora por equipe, próximos turnos, **troca de plantão** registrada, carga semanal por técnico e **atribuição automática**: chamado crítico/alto aberto durante o plantão já nasce com o plantonista da equipe (registrado no histórico e na auditoria). Sem plantonista, fica na fila — ninguém é inventado.
-3. **Permissões finas por cargo** — administrador, técnico sênior, técnico, atendente (N1), solicitante e **auditor somente-leitura**, com **matriz de 25 permissões editável** e cargo por pessoa. É aplicado de verdade: navegação, telas e ações consultam a matriz (auditor não vê “Novo chamado”, não comenta e não altera; atendente não vê automação/backup). A demonstração ganhou os perfis **Beatriz Santos** (atendente) e **Clara Auditora** para sentir a diferença.
+3. **Permissões finas por cargo** — administrador, técnico sênior, técnico, atendente (N1), solicitante e **auditor somente-leitura**, com **matriz de 25 permissões editável (hoje são 31, com as áreas que entraram depois)** e cargo por pessoa. É aplicado de verdade: navegação, telas e ações consultam a matriz (auditor não vê “Novo chamado”, não comenta e não altera; atendente não vê automação/backup). A demonstração ganhou os perfis **Beatriz Santos** (atendente) e **Clara Auditora** para sentir a diferença.
 4. **Backup e restauração** — arquivo **JSON versionado** (formato + versão + resumo) com chamados e todos os cadastros, **histórico** de exportações/restaurações e restauração com validação, resumo do conteúdo e confirmação digitada. Arquivo errado ou de versão futura é recusado sem tocar nos dados. Na conta real, o backup do banco é o do Supabase — a tela explica e não finge o contrário.
 5. **Aplicativo instalável (PWA no máximo)** — manifest com **atalhos do ícone** (Novo chamado, Meus chamados, Central de ajuda, Chat), screenshots de instalação, splash iOS, service worker que **pré-cacheia todos os chunks** (central de ajuda e telas abrem offline depois da primeira visita), **notificação local** com permissão (inclusive em segundo plano) e tela *Aplicativo instalável* com checklist honesto: o que está pronto hoje, o que depende de serviço (push) e o caminho para as lojas (TWA/Capacitor, com custo) sem prometer publicação.
 
@@ -466,7 +466,30 @@ v17/v18, pendentes na época, foram executadas em 24/12/2026.)
   da correção: "há NaN dias" com data inválida, MFA podendo entrar sem
   código com lista de fatores inconsistente e flush pessoal atrasando
   chamado pendente em 60 s. 956 unitários + 214 E2E + 223 de banco;
-  sem SQL novo (a v23 segue aguardando o painel).
+  sem SQL novo (a v23 segue aguardando o painel). Não exercitado:
+  conta real logada, painel, iPhone do dono e leitor de tela de
+  verdade.
+
+- **8.30 (30/12/2026) — Onda 7 do sprint: documentação final
+  conferida contra o código**: README, `SECURITY.md`, `DESIGN.md`,
+  `CLAUDE.md`, `docs/` (backend, entrevista, qualidade, SDK/MCP e os
+  6 ADRs) e segundo cérebro conferidos item a item contra a 8.29,
+  com o Claude Code Pro do dono como lente independente de revisão.
+  Achados corrigidos: números velhos (seção de testes dizia
+  878/202, CI dizia 897/179, entrevista e `SECURITY.md` parados na
+  8.28/8.27 com 221 verificações de banco), modelo de anexos do
+  `SECURITY.md` ainda só-imagem (PDF/log entraram na 8.23), lista de
+  ADRs sem a 0006, bundle da seção de performance sem o valor
+  remedido na 8.29, segundo cérebro citado com 78 notas (hoje 93) e
+  limites que faltavam declarar (upload de PDF/log na conta real
+  logada ainda não confirmado ponta a ponta; o workflow de CI
+  pronto localmente não roda `test:banco` nem o orçamento de
+  bundle). Nenhuma funcionalidade nova; suítes reconfirmadas nesta
+  sessão: 956 unitários + 214 E2E + 223 de banco, typecheck limpo,
+  lint 0 erros. Sem SQL novo — a cadeia executada no projeto
+  publicado segue até a v22 e a v23 continua aguardando o dono
+  executar no painel. Não exercitado nesta onda: conta real
+  logada, painel do Supabase, iPhone do dono, leitor de tela real.
 
 ### O que é real e o que é simulado
 
@@ -495,7 +518,7 @@ Nada aqui finge integração que não existe. Onde algo é simulado, a interface
 | Retenção LGPD (arquivar/anonimizar fechados) | **real na demo**, com prévia e confirmação | idem sobre os chamados que a conta lê; política sincroniza com `supabase/v14.sql` (executado em 24/12/2026) |
 | Marketplace | conectar/desconectar simulado e registrado; nativas já funcionam | igual; WhatsApp oficial exige custo aprovado |
 | Problemas, mudanças e plantão (ITIL) | `localStorage`, com atribuição automática ao plantonista | neste navegador; com `supabase/v7.sql`, tabelas + RLS no banco |
-| Cargos e permissões | matriz aplicada nas regras do app (testada) | matriz sincroniza (v16, só admin edita); RLS escreve por cargo fino e, com a v23, retirar permissão fecha a escrita amarrada também no servidor (conceder além do piso não libera) |
+| Cargos e permissões | matriz aplicada nas regras do app (testada) | matriz sincroniza (v16, só admin edita); RLS escreve por cargo fino e, com a v23 (versionada, **ainda não executada** no projeto publicado), retirar permissão fecha a escrita amarrada também no servidor (conceder além do piso não libera) |
 | Backup | arquivo JSON completo da demonstração, restaurável | arquivo dos cadastros locais; backup do banco é o do Supabase (não substituído) |
 | Aplicativo (PWA) | instalável, atalhos, offline, notificação local | igual; push com app fechado e lojas **não** incluídos (caminho documentado) |
 | Distribuição automática, nota interna/@menção, seguidores, merge/split, pai/filho | `localStorage`, regras puras em `src/lib/fila.ts` | colunas + RLS de `supabase/v10.sql` (detectadas; sem a migração, recusado com aviso — nota interna nunca vira comentário público); configuração da distribuição sincroniza (v16) |
@@ -637,7 +660,7 @@ Sem variáveis de ambiente, o app mostra apenas a **demonstração local**.
 
 ## Decisões técnicas
 
-As decisões grandes estão registradas como ADRs curtos em [`docs/adr/`](docs/adr/README.md) (demo × conta real, RLS como fronteira, outbox/mescla, sem backend próprio, e-mail transacional) — contexto, custo aceito e o que faria mudar de ideia.
+As decisões grandes estão registradas como ADRs curtos em [`docs/adr/`](docs/adr/README.md) (demo × conta real, RLS como fronteira, outbox/mescla, sem backend próprio, e-mail transacional, matriz de permissões no servidor) — contexto, custo aceito e o que faria mudar de ideia.
 
 - **Regras de negócio isoladas e puras** (`src/lib/domain.ts`): cálculo de SLA, transições de status, métricas e filtros não dependem de React nem de banco. Isso permite testar tudo com Vitest e trocar a camada de dados sem tocar nas regras.
 - **Transições de status como máquina de estados**: o mapa `TRANSICOES` define o que é permitido a partir de cada status; transição inválida lança erro em vez de corromper o chamado. Resolver registra `resolvidoEm`; reabrir limpa — o tempo médio e o SLA são calculados a partir disso.
@@ -658,7 +681,7 @@ As decisões grandes estão registradas como ADRs curtos em [`docs/adr/`](docs/a
 
 ## Testes
 
-878 testes unitários + 202 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
+956 testes unitários + 223 verificações de banco (`npm run test:banco`, Postgres local com RLS por papel). A base (113) cobre as regras principais, a lógica de UX (notificações, ações rápidas, validação de arrastar-e-soltar do quadro, avatares) e as regras de papel (quem gerencia, quem só vê os próprios chamados, telas permitidas por papel, resumo e linguagem simples do solicitante): prazos de SLA por prioridade, estados dentro/risco/vencido/cumprido/estourado, transições válidas e inválidas, registro de resolução e reabertura, métricas (tempo médio, % de SLA, taxa de reabertura, chamados por dia da semana, tempo médio por categoria), filtro de período (hoje/semana começando na segunda/mês/tudo), ranking de técnicos e filtros/busca/ordenação da fila. A 4.0 soma testes para cada regra pura nova: horas úteis (fim de semana, feriado, virada de dia, Páscoa 2026/2027), SLA comercial e primeira resposta, triagem (com limite mínimo de acurácia nos dados de exemplo), macros, parser de `.eml`, catálogo, ativos e garantia, webhooks, motor de regras (evento, tempo, idempotência, sem laço), central de ajuda e governança, auditoria, LGPD e persistência dos cadastros.
 
 Os E2E da 4.0 (`e2e/v4.spec.ts`) cobrem: e-mail → chamado + macro em 1 clique + resposta como e-mail; resposta com `[CH-1045]` anexada e importação de `.eml`; triagem no novo chamado + log da automação + acurácia; pedido pelo catálogo; ativos e meus equipamentos; SLA comercial no Hoje e na auditoria; disparo de webhook simulado; central de ajuda pública (busca, voto, visualizações) e o link do login; exportar/apagar dados (LGPD); e a folha **Mais** no celular para técnico e solicitante.
 
@@ -682,11 +705,17 @@ artigos da ajuda e o motor de sincronização viraram chunks carregados só
 quando usados. A meta de referência (< 200 kB gzip) **não** foi alcançada:
 o que resta é App + domínio + validação do estado persistido, e cortar
 mais exige refatorar essa fronteira — registrado, não escondido.
+Remedido na 8.29 (29/12/2026, detalhe em `docs/qualidade.md`): JS
+principal 677.689 B crus / 216.577 B gzip (teto 680.000 / 218.000),
+CSS 179.800 / 33.219 — dentro do orçamento, com folga pequena
+demais para apertar o teto sem otimização de verdade.
 
 Há um orçamento executável: `npm run build && npm run orcamento:bundle`
 mede o JS/CSS principal (cru e gzip) e **falha** se passar do teto
-(alcançado + ~5%, em `tools/orcamento-bundle.mjs`). O CI que rodaria isso
-automaticamente continua fora do remoto (escopo `workflow`, ver abaixo).
+(alcançado + ~5%, em `tools/orcamento-bundle.mjs`). O CI continua fora do
+remoto (escopo `workflow`, ver abaixo) — e o workflow pronto
+localmente nem roda este orçamento nem o `test:banco`: são
+verificações locais, declaradas, não cobertura de CI.
 
 Render com base grande (demo local, Chromium, medido): linhas da tabela e
 cartões do kanban memoizados — "Mostrar mais" caiu de ~458 ms (1.000 linhas
@@ -816,9 +845,10 @@ dos novos reabre furos. Histórico de versões em
 ## CI e licença
 
 **CI:** ainda **não** há GitHub Actions rodando neste repositório. O workflow
-(`ci.yml`: lint, typecheck do app + E2E + configs, 897 testes unitários,
-`npm audit --audit-level=high`, build e 179 E2E no Playwright, com timeout e
-concurrency) está pronto localmente, mas subir arquivo em
+(`ci.yml`: lint, typecheck do app + E2E + configs, testes unitários,
+`npm audit --audit-level=high`, build e E2E no Playwright, com timeout e
+concurrency — sem `test:banco` nem orçamento de bundle, que seguem
+locais) está pronto localmente, mas subir arquivo em
 `.github/workflows/` exige token com escopo `workflow`, que o token atual não
 tem. Até lá, a suíte roda localmente antes de cada release — os números deste
 README são dessa execução local.
@@ -857,7 +887,7 @@ diretas estão em [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 ## Segundo cérebro (Obsidian)
 
 Além deste repositório, o projeto tem um **segundo cérebro no Obsidian**:
-78 notas ligadas entre si (produto, decisões, arquitetura, versões,
+93 notas ligadas entre si (produto, decisões, arquitetura, versões,
 auditorias, concorrência, pendências, entrevista e operação), criado em
 27/12/2026 a pedido do dono. Decisão do dono: o vault vive **separado**
 deste repositório (não é commitado aqui inteiro) e é entregue como zip
@@ -870,6 +900,7 @@ projeto.
 
 ## Próximos passos
 
+- Executar `supabase/v23-conversao-e-matriz.sql` no painel do Supabase (conferindo antes a matriz de permissões salva, para não sobrescrever edição do dono): conversão vinculada e matriz no servidor já estão prontas e provadas no harness local; até executar, o app converte do jeito antigo e avisa
 - CI no GitHub Actions: o workflow está pronto localmente (lint, typecheck incluindo E2E, unitários, `npm audit`, build e Playwright), mas **não está rodando no repositório** — falta liberar o escopo `workflow` do token para subir `.github/workflows/ci.yml`. Hoje a verificação é local, antes de cada release
 - Domínio próprio para o e-mail transacional: hoje o remetente de teste só entrega para o e-mail do dono do projeto; sem domínio verificado, confirmação/convite/recuperação para terceiros não sai de verdade
 - Provedor de e-mail real (entrada e saída) via Edge Function — o núcleo puro já está em `src/lib/email.ts`; envolve custo/decisão, documentado antes de ligar
